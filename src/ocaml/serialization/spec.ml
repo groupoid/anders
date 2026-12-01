@@ -11,8 +11,8 @@ struct
     | Irrefutable, Ident _ -> -1
     | Ident _, Irrefutable -> 1
     | Ident (p, a), Ident (q, b) ->
-      if p = q then compare a b
-      else compare p q
+      let c = Int64.compare a b in
+      if c <> 0 then c else String.compare p q
 end
 
 module Env = Map.Make(Ident)

@@ -30,7 +30,16 @@ type term = Exp of exp | Value of value
 
 and record = scope * term * term * term
 
-and ctx = record Env.t
+and ctx = { globals : record Env.t; locals : record Env.t }
+
+let empty_ctx : ctx = { globals = Env.empty; locals = Env.empty }
+
+let ctx_find_opt x ctx =
+  match Env.find_opt x ctx.locals with
+  | Some _ as r -> r
+  | None -> Env.find_opt x ctx.globals
+
+let ctx_mem x ctx = Env.mem x ctx.locals || Env.mem x ctx.globals
 
 let dir d = VDir d
 let dim i = Var (i, VI)
@@ -40,9 +49,9 @@ let vone  = VDir One
 let isOne i = VApp (VApp (VId VI, VDir One), i)
 let extFace x e = e (List.map (fun (p, v) -> Var (p, isOne v)) x)
 
-let upVar p x ctx = match p with Irrefutable -> ctx | _ -> Env.add p x ctx
-let upLocal ctx p t v = upVar p (Local, Exp EHole, Value t, Value v) ctx
-let upGlobal ctx p t v = upVar p (Global, Exp EHole, Value t, Value v) ctx
+let upVar p x m = match p with Irrefutable -> m | _ -> Env.add p x m
+let upLocal ctx p t v = { ctx with locals = upVar p (Local, Exp EHole, Value t, Value v) ctx.locals }
+let upGlobal ctx p t v = { ctx with globals = upVar p (Global, Exp EHole, Value t, Value v) ctx.globals }
 
 let isGlobal : record -> bool = function Global, _, _, _ -> false | Local, _, _, _ -> true
 let freshVar ns n = match Env.find_opt n ns with Some x -> x | None -> n
@@ -54,12 +63,45 @@ exception IncompatibleFaces
 
 module IdentSet = Set.Make(Ident)
 
-let val_hash = function
-  | VLam (_, (Ident (_, id), _))
-  | VPi  (_, (Ident (_, id), _))
-  | VSig (_, (Ident (_, id), _))
-  | W    (_, (Ident (_, id), _)) -> Int64.to_int id
-  | v -> Hashtbl.hash_param 10 100 v
+let ident_hash = function
+  | Irrefutable -> 17
+  | Ident (s, 0L) -> Hashtbl.hash s
+  | Ident (_, id) -> (Int64.to_int id) * 2654435761
+
+let rec val_hash_d depth = function
+  | VKan u -> 1 + Z.hash u
+  | VPre u -> 2 + Z.hash u
+  | Var (id, _) -> 3 + ident_hash id
+  | VLam (_, (id, _)) -> 5 + ident_hash id
+  | VPi  (_, (id, _)) -> 6 + ident_hash id
+  | VSig (_, (id, _)) -> 7 + ident_hash id
+  | W    (_, (id, _)) -> 8 + ident_hash id
+  | VApp (f, x) ->
+    if depth <= 0 then 9
+    else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 9
+  | VPair (_, a, b) ->
+    if depth <= 0 then 10
+    else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 10
+  | VFst v -> if depth <= 0 then 11 else (val_hash_d (depth - 1) v) * 31 + 11
+  | VSnd v -> if depth <= 0 then 12 else (val_hash_d (depth - 1) v) * 31 + 12
+  | VAppFormula (f, x) ->
+    if depth <= 0 then 13
+    else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 13
+  | VPLam v -> if depth <= 0 then 14 else (val_hash_d (depth - 1) v) * 31 + 14
+  | VPathP v -> if depth <= 0 then 15 else (val_hash_d (depth - 1) v) * 31 + 15
+  | VHComp (_, r, _, u0) ->
+    if depth <= 0 then 16
+    else ((val_hash_d (depth - 1) r) * 31) lxor (val_hash_d (depth - 1) u0) lxor 16
+  | VDir Zero -> 17 | VDir One -> 18 | VI -> 19
+  | VAnd (a, b) -> if depth <= 0 then 20 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 20
+  | VOr (a, b) -> if depth <= 0 then 21 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 21
+  | VNeg a -> if depth <= 0 then 22 else (val_hash_d (depth - 1) a) * 31 + 22
+  | VEmpty -> 23 | VUnit -> 24 | VStar -> 25 | VBool -> 26 | VFalse -> 27 | VTrue -> 28 | VNat -> 29 | VZero -> 30
+  | VSucc v -> if depth <= 0 then 31 else (val_hash_d (depth - 1) v) * 31 + 31
+  | VHole -> 32
+  | v -> Hashtbl.hash_param 4 16 v
+
+let val_hash v = val_hash_d 3 v
 
 module PhysTbl = Hashtbl.Make(struct
   type t = value
@@ -69,7 +111,7 @@ end)
 
 let closed_tbl : unit PhysTbl.t = PhysTbl.create 4096
 
-let support_cache_size = 1048576
+let support_cache_size = 131072
 let support_cache = Array.make support_cache_size (VHole, IdentSet.empty)
 let support_cache_idx = ref 0
 
@@ -82,10 +124,14 @@ let rec mark_closed v =
   end
 
 let rec get_support v =
-  if PhysTbl.mem closed_tbl v then IdentSet.empty else
+  match v with
+  | VKan _ | VPre _ | VHole | VI | VDir _
+  | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
+  | _ ->
   let h = (val_hash v) land (support_cache_size - 1) in
   let (v', s) = support_cache.(h) in
   if v == v' then s else
+  if PhysTbl.mem closed_tbl v then (support_cache.(h) <- (v, IdentSet.empty); IdentSet.empty) else
   let s = support v in
   support_cache.(h) <- (v, s);
   s

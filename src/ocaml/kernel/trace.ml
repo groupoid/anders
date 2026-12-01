@@ -6,7 +6,7 @@ let callback = ref (fun (_ : resp) -> ())
 
 let traceHole v ctx =
   let gma =
-    Env.bindings ctx
+    Env.bindings ctx.locals
     |> List.filter_map
         (fun (p, x) -> match x with
           | Local, _, Value v, _ -> Some (p, rbV v)

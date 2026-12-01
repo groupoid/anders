@@ -14,24 +14,22 @@ let conv_depth = ref 0
 let reset_conv_depth () = conv_depth := 0
 let reset_fuel () = startTime := Unix.gettimeofday (); fuel := 50000000
 
-let conv_cache_size = 1048576
+let conv_cache_size = 131072
 let conv_cache = Array.make conv_cache_size (VHole, VHole, false)
 let conv_cache_idx = ref 0
 
-let act_cache_size = 4194304
+let act_cache_size = 262144
 let act_cache = Array.make act_cache_size (Env.empty, VHole, VHole)
 let act_cache_idx = ref 0
 
-let app_cache_size = 4194304
+let app_cache_size = 262144
 let app_cache = Array.make app_cache_size (VHole, VHole, VHole)
 
-let transport_cache_size = 1048576
+let transport_cache_size = 32768
 let transport_cache = Array.make transport_cache_size (VHole, VHole, VHole, VHole)
-let is_isContr_cache_size = 1048576
-let is_isContr_cache = Array.make is_isContr_cache_size (VHole, false)
-let is_idfun_cache_size = 1048576
+let is_idfun_cache_size = 32768
 let is_idfun_cache = Array.make is_idfun_cache_size (VHole, false)
-let idtoeqv_cache_size = 1048576
+let idtoeqv_cache_size = 32768
 let idtoeqv_cache = Array.make idtoeqv_cache_size (Ident ("", 0L), VHole, VHole)
 
 let app_hits = ref 0
@@ -67,7 +65,7 @@ let is_constant_motive = function
   | VLam (_, clos) -> is_constant_clos clos
   | _ -> false
 
-let rec getRho ctx x = match Env.find_opt x ctx with
+let rec getRho ctx x = match ctx_find_opt x ctx with
   | Some (_, _, _, Value v) -> v
   | Some (_, _, _, Exp e)   -> eval ctx e
   | None                    -> Var (x, VHole)
@@ -208,7 +206,7 @@ and transport i p phi u0 =
         if not (mem i p) then u0 else
         let i_can = Ident ("$i", 0L) in
         let p_can = act (Env.add i (Var (i_can, VI)) Env.empty) p in
-        let h = (Hashtbl.hash_param 10 100 (p_can, phi, u0)) land (transport_cache_size - 1) in
+        let h = (((val_hash p_can) * 65599) lxor ((val_hash phi) * 31) lxor (val_hash u0)) land (transport_cache_size - 1) in
         let (p', phi', u0', r) = transport_cache.(h) in
         if p_can == p' && phi == phi' && u0 == u0' then (incr trans_hits; r) else
         begin
@@ -223,7 +221,7 @@ and transport i p phi u0 =
     if not (mem i p) then u0 else
     let i_can = Ident ("$i", 0L) in
     let p_can = act (Env.add i (Var (i_can, VI)) Env.empty) p in
-    let h = (Hashtbl.hash_param 10 100 (p_can, phi, u0)) land (transport_cache_size - 1) in
+    let h = (((val_hash p_can) * 65599) lxor ((val_hash phi) * 31) lxor (val_hash u0)) land (transport_cache_size - 1) in
     let (p', phi', u0', r) = transport_cache.(h) in
     if p_can == p' && phi == phi' && u0 == u0' then (incr trans_hits; r) else
     begin
@@ -567,7 +565,7 @@ and invEquiv t1 t2 w =
               appFormula p j)))))))))))))
 
 and idtoeqv i e =
-  let h = (Hashtbl.hash_param 10 100 (i, e)) land (idtoeqv_cache_size - 1) in
+  let h = ((ident_hash i * 65599) lxor (val_hash e)) land (idtoeqv_cache_size - 1) in
   let (i', e', r) = idtoeqv_cache.(h) in
   if i == i' && e == e' then r else
   let res =
@@ -611,7 +609,7 @@ and idtoeqv i e =
   res
 
 and is_idfun t v =
-  let h = (Hashtbl.hash_param 10 100 v) land (is_idfun_cache_size - 1) in
+  let h = (val_hash v) land (is_idfun_cache_size - 1) in
   let (v', r) = is_idfun_cache.(h) in
   if v == v' then r else
   let res = match v with
@@ -850,13 +848,13 @@ and equivPtSingl t0 = VSig (inferV t0, (freshName "T", fun t -> prodv (equiv t t
 
 and closByVal ctx p t e v = traceClos e p v;
   let ctx' = match v with
-  | Var (x, t) -> if Env.mem x ctx then ctx else upLocal ctx x t v
+  | Var (x, t) -> if ctx_mem x ctx then ctx else upLocal ctx x t v
   | _          -> ctx in
   eval (upLocal ctx' p t v) e
 
 and app (v, x) =
 
-  let h = (Hashtbl.hash_param 10 100 (v, x)) land (app_cache_size - 1) in
+  let h = (((val_hash v) * 65599) lxor (val_hash x)) land (app_cache_size - 1) in
   let (v', x', r) = app_cache.(h) in
   let res = if v == v' && x == x' then (incr app_hits; r) else
   begin
@@ -932,8 +930,7 @@ and app (v, x) =
 
   (* coequ-ind A B f g X i rho (ι₂ b) ~> i b *)
 
-  | VIndCoequ (_, _, _, _, motive, i, _), VIota2 (_, _, _, _, b0) ->
-    if is_constant_motive motive then app (i, b0) else
+  | VIndCoequ (_, _, _, _, _, i, _), VIota2 (_, _, _, _, b0) ->
     app (i, b0)
 
   (* coequ-ind A B f g X i rho (resp a @ r) ~> rho a @ r *)
@@ -1132,8 +1129,10 @@ and updTerm alpha = function
   | Value v -> Value (upd alpha v)
 
 and faceEnv alpha ctx =
-  Env.map (fun (p, te, t, v) -> if p = Local then (p, updTerm alpha te, updTerm alpha t, updTerm alpha v) else (p, te, t, v)) ctx
-  |> Env.fold (fun p dir -> Env.add p (Local, Exp EHole, Value VI, Value (VDir dir))) alpha
+  let locals =
+    Env.map (fun (p, te, t, v) -> (p, updTerm alpha te, updTerm alpha t, updTerm alpha v)) ctx.locals
+    |> Env.fold (fun p dir -> Env.add p (Local, Exp EHole, Value VI, Value (VDir dir))) alpha in
+  { ctx with locals }
 
 and act rho v =
   if Env.is_empty rho then v else
@@ -1142,7 +1141,7 @@ and act rho v =
   let needs_filter = Env.exists (fun i v -> not (IdentSet.mem i s) || (match v with Var (j, VI) -> i = j | _ -> false)) rho in
   let rho = if needs_filter then Env.filter (fun i v -> IdentSet.mem i s && (match v with Var (j, VI) -> i <> j | _ -> true)) rho else rho in
   if Env.is_empty rho then v else
-  let h = (Hashtbl.hash_param 10 100 (rho, v)) land (act_cache_size - 1) in
+  let h = (((val_hash v) * 65599) lxor (Env.fold (fun k v acc -> acc lxor (ident_hash k * 31) lxor val_hash v) rho 0)) land (act_cache_size - 1) in
   let (rho', v', r) = act_cache.(h) in
   if v == v' && (rho == rho' || Env.equal (==) rho rho') then r else
   let r = act_internal rho v in
@@ -1321,7 +1320,7 @@ and act0 i j = act (Env.add i j Env.empty)
 
 and conv v1 v2 = traceConv v1 v2;
   if v1 == v2 then true else
-  let h = (Hashtbl.hash_param 10 100 (v1, v2)) land (conv_cache_size - 1) in
+  let h = ((val_hash v1) lxor (val_hash v2)) land (conv_cache_size - 1) in
   let (v1', v2', r) = conv_cache.(h) in
   if (v1 == v1' && v2 == v2') || (v1 == v2' && v2 == v1') then (incr conv_hits; r) else
   (incr conv_misses;
@@ -1331,8 +1330,8 @@ and conv v1 v2 = traceConv v1 v2;
 
 and conv_internal v1 v2 =
   burn ();
-  if convProofIrrel v1 v2 || convWithSystem (v1, v2) then true else
-  begin
+  if convWithSystem (v1, v2) then true else
+  let res =
     match v1, v2 with
     | VPair (_, a, b), VPair (_, c, d) -> conv a c && conv b d
     | VPair (_, a, b), v | v, VPair (_, a, b) ->
@@ -1412,7 +1411,8 @@ and conv_internal v1 v2 =
       (s1 == s2 || conv s1 s2) && (a1 == a2 || conv a1 a2) && (x1 == x2 || conv x1 x2) && (nc1 == nc2 || conv nc1 nc2) && (nh1 == nh2 || conv nh1 nh2) && (ns1 == ns2 || conv ns1 ns2)
     | VGlueElem (r, u, a), v | v, VGlueElem (r, u, a) -> conv a (unglue r u v)
     | _, _ -> false
-  end
+  in
+  if res then true else convProofIrrel v1 v2
 
 and convWithSystem = function
   | v, VApp (VSystem ts, _) | VApp (VSystem ts, _), v ->
@@ -1438,7 +1438,7 @@ and eqNf v1 v2 : unit = traceEqNF v1 v2;
 
 (* Type checker itself *)
 
-and lookup ctx x = match Env.find_opt x ctx with
+and lookup ctx x = match ctx_find_opt x ctx with
   | Some (_, _, Value v, _) -> v
   | Some (_, _, Exp e, _)   -> eval ctx e
   | None                    -> raise (Internal (VariableNotFound x))
@@ -1597,10 +1597,10 @@ and infer ctx e : value = traceInfer e; match e with
     let (c, (x, g)) = extPiG (infer ctx b) in eqNf (VFla t) c;
     ignore (extSet (g (Var (x, c)))); inferIndFla t (eval ctx b)
   | ECoequ (a, b, f, g) ->
-    let ta = eval ctx a in ignore (extSet (infer ctx a));
+    let ta = eval ctx a in let na = extSet (infer ctx a) in
     let tb = eval ctx b in ignore (extSet (infer ctx b));
     check ctx f (implv ta tb); check ctx g (implv ta tb);
-    VKan (extSet (infer ctx a))
+    VKan na
   | EIota2 (a, b, f, g, c) ->
     let ta = eval ctx a in ignore (extSet (infer ctx a));
     let tb = eval ctx b in ignore (extSet (infer ctx b));
@@ -1635,8 +1635,8 @@ and infer ctx e : value = traceInfer e; match e with
     VPi (t, (freshName "z", fun z -> app (tx, z)))
   | EDisc (s, a) ->
     ignore (eval ctx s); ignore (extSet (infer ctx s));
-    ignore (eval ctx a); ignore (extSet (infer ctx a));
-    VKan (extSet (infer ctx a))
+    ignore (eval ctx a); let na = extSet (infer ctx a) in
+    VKan na
   | EBase (s, a, v) ->
     let ts = eval ctx s in ignore (extSet (infer ctx s));
     let ta = eval ctx a in ignore (extSet (infer ctx a));
@@ -1683,10 +1683,11 @@ and inferInd fibrant ctx t e f =
 and inferField ctx p e = snd (getField p (eval ctx e) (infer ctx e))
 
 and inferTele ctx g p a b =
-  ignore (extSet (infer ctx a));
+  let ta = infer ctx a in
+  ignore (extSet ta);
   let t = eval ctx a in let x = Var (p, t) in
   let ctx' = upLocal ctx p t x in
-  let v = infer ctx' b in g (infer ctx a) v
+  let v = infer ctx' b in g ta v
 
 and inferLam ctx p a e =
   ignore (extSet (infer ctx a)); let t = eval ctx a in

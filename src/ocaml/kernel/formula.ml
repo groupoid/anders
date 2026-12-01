@@ -103,8 +103,14 @@ and uniq t =
   Disjunction.filter (fun x -> not (Disjunction.exists (super x) t)) t
 
 let orEq f g =
-  try Disjunction.equal (uniq (extOr f)) (uniq (extOr g))
-  with Internal _ -> false
+  if f == g then true else
+  match f, g with
+  | VDir d1, VDir d2 -> d1 = d2
+  | Var _, VDir _ | VDir _, Var _ -> false
+  | VNeg (Var _), VDir _ | VDir _, VNeg (Var _) -> false
+  | _ ->
+    try Disjunction.equal (uniq (extOr f)) (uniq (extOr g))
+    with Internal _ -> false
 
 let andEq f g =
   try Env.equal (=) (extAnd f) (extAnd g)

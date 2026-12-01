@@ -5,7 +5,7 @@ open Elab
 open Term
 open Rbv
 
-let ctx : ctx ref = ref Env.empty
+let ctx : ctx ref = ref empty_ctx
 let history : string list ref = ref []
 
 let getUnitVal opt = function
@@ -32,7 +32,7 @@ let getTerm e =
 let assign x te t e =
   if not (List.mem x !history) then history := x :: !history;
   mark_closed t;
-  ctx := Env.add (ident x) (Global, Exp te, Value t, getTerm e) !ctx
+  ctx := { !ctx with globals = Env.add (ident x) (Global, Exp te, Value t, getTerm e) !ctx.globals }
 
 let get_bundle ctx targets =
   let seen = ref IdentSet.empty in
@@ -41,7 +41,7 @@ let get_bundle ctx targets =
     if IdentSet.mem x !seen then () else
     begin
       seen := IdentSet.add x !seen;
-      match Env.find_opt x ctx with
+      match ctx_find_opt x ctx with
       | Some (Global, Exp te, Value _, Exp e) ->
         let deps = IdentSet.union (exp_support IdentSet.empty te) (exp_support IdentSet.empty e) in
         IdentSet.iter collect deps;
@@ -64,7 +64,7 @@ let get_bundle ctx targets =
     let v = eval ctx e in
     let t = infer ctx e in
     let final_e = match e with
-      | EVar i -> (match Env.find_opt i ctx with Some (_, _, _, Exp e) -> e | _ -> rbV v)
+      | EVar i -> (match ctx_find_opt i ctx with Some (_, _, _, Exp e) -> e | _ -> rbV v)
       | _ -> rbV v
     in
     let deps = IdentSet.union (exp_support IdentSet.empty (rbV t)) (exp_support IdentSet.empty final_e) in
@@ -105,21 +105,21 @@ let rec proto : req -> resp = function
   | RestoreBundle xs   -> List.iter (fun r -> ignore (proto r)) xs; OK
   | SaveBundle xs      -> promote (fun () -> RestoreBundle (get_bundle !ctx xs))
   | Def (x, t0, e0)    -> promote (fun () -> reset_fuel ();
-    if Env.mem (ident x) !ctx then Error (AlreadyDeclared x)
+    if ctx_mem (ident x) !ctx then Error (AlreadyDeclared x)
     else (let t = freshExp t0 in let e = freshExp e0 in
       ignore (extSet (infer !ctx t)); let t' = eval !ctx t in
       check !ctx e t'; assign x t0 t' e; OK))
   | Assign (x, t0, e0) -> promote (fun () -> reset_fuel ();
-    if Env.mem (ident x) !ctx then Error (AlreadyDeclared x)
+    if ctx_mem (ident x) !ctx then Error (AlreadyDeclared x)
     else (let t = freshExp t0 in ignore (extSet (infer !ctx t));
           assign x t0 (eval !ctx t) (freshExp e0); OK))
   | Assume (x, t0)     -> promote (fun () -> reset_fuel (); let t = freshExp t0 in
-    let y = ident x in if Env.mem y !ctx then Error (AlreadyDeclared x)
+    let y = ident x in if ctx_mem y !ctx then Error (AlreadyDeclared x)
     else (if not (List.mem x !history) then history := x :: !history;
           ignore (extSet (infer !ctx t)); let t' = eval !ctx t in
-          ctx := Env.add y (Global, Exp t0, Value t', Value (Var (y, t'))) !ctx; OK))
-  | Erase x            -> history := List.filter ((<>) x) !history; ctx := Env.remove (ident x) !ctx; OK
-  | Wipe               -> history := []; ctx := Env.empty; OK
+          ctx := { !ctx with globals = Env.add y (Global, Exp t0, Value t', Value (Var (y, t'))) !ctx.globals }; OK))
+  | Erase x            -> history := List.filter ((<>) x) !history; ctx := { !ctx with globals = Env.remove (ident x) !ctx.globals }; OK
+  | Wipe               -> history := []; ctx := empty_ctx; OK
   | Set (p, x)         ->
   begin match p with
     | "trace"           -> promote (fun () -> Options.trace           := getBoolVal p x; OK)

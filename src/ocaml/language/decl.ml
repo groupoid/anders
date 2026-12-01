@@ -32,8 +32,12 @@ let getBoolVal opt = function
 let rec checkLine fs : line -> Files.t = function
   | Decl d ->
     if !Prefs.verbose then begin
-      Printf.printf "Checking: %s\n" (getDeclName d); flush_all ()
-    end; checkDecl d; fs
+      Printf.printf "Checking: %s" (getDeclName d); flush_all ();
+      let t0 = Unix.gettimeofday () in
+      (try checkDecl d with exn -> Printf.printf "\n"; flush_all (); raise exn);
+      let dt = (Unix.gettimeofday () -. t0) *. 1000.0 in
+      Printf.printf " -- %.2f ms\n" dt; flush_all ()
+    end else checkDecl d; fs
   | Plugin p ->
     plugin := None;
     Dynlink.loadfile (plugExt p);

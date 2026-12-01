@@ -184,7 +184,44 @@ and unglue r u b = match r, u, b with
   | _, _, _ -> VUnglue (r, u, b)
 
 and transport i p phi u0 =
-    if not (mem i p) || orEq phi vone then u0 else
+    if orEq phi vone then u0 else
+    begin match p with
+    | VApp (VApp (VGlue _, _), VSystem s) when orEq phi vzero ->
+      let e0 = ref None in
+      let e1 = ref None in
+      System.iter (fun mu e ->
+        if Env.cardinal mu = 1 then
+          match Env.find_opt i mu with
+          | Some Zero -> e0 := Some e
+          | Some One  -> e1 := Some e
+          | None -> ()
+      ) s;
+      begin match !e0, !e1 with
+      | Some f0, Some f1 ->
+        let fn0 = vfst (vsnd f0) in
+        let w1  = vsnd (vsnd f1) in
+        vfst (vfst (app (w1, app (fn0, u0))))
+      | Some f0, None ->
+        app (vfst (vsnd f0), u0)
+      | None, Some f1 ->
+        vfst (vfst (app (vsnd (vsnd f1), u0)))
+      | None, None ->
+        if not (mem i p) then u0 else
+        let i_can = Ident ("$i", 0L) in
+        let p_can = act (Env.add i (Var (i_can, VI)) Env.empty) p in
+        let h = (Hashtbl.hash_param 10 100 (p_can, phi, u0)) land (transport_cache_size - 1) in
+        let (p', phi', u0', r) = transport_cache.(h) in
+        if p_can == p' && phi == phi' && u0 == u0' then (incr trans_hits; r) else
+        begin
+          incr trans_misses;
+          burn ();
+          let res = transport_internal i p phi u0 in
+          transport_cache.(h) <- (p_can, phi, u0, res);
+          res
+        end
+      end
+    | _ ->
+    if not (mem i p) then u0 else
     let i_can = Ident ("$i", 0L) in
     let p_can = act (Env.add i (Var (i_can, VI)) Env.empty) p in
     let h = (Hashtbl.hash_param 10 100 (p_can, phi, u0)) land (transport_cache_size - 1) in
@@ -196,6 +233,7 @@ and transport i p phi u0 =
       let res = transport_internal i p phi u0 in
       transport_cache.(h) <- (p_can, phi, u0, res);
       res
+    end
     end
 
 and transport_internal i p phi u0 = match p, phi, u0 with

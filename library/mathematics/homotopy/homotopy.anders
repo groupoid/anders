@@ -3,17 +3,20 @@
 
 module homotopy where
 import library/foundations/mltt/proto
-import library/mathematics/homotopy/S1
 import library/foundations/mltt/nat
-import library/mathematics/algebra/int
 import library/foundations/univalent/iso
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/S1
+
+option girard true
 
 -- Intermediary Type that carries number of turns of a path along the circle
 -- This type is used to define the loop space of S¹ and
 -- its higher-dimensional analogues
 
-def sucPathZ : Path U ℤ ℤ := iso→Path ℤ ℤ sucZ predZ sucpredZ predsucZ
-def helix (x : S¹) : U := S1-ind (λ (_ : S¹), U) ℤ sucPathZ x
+def sucPathZ : Path U ℤ ℤ := ua ℤ ℤ sucEquivZ
+def helix (x : S¹) : U
+ := coequ-ind 𝟏 𝟏 (id 𝟏) (id 𝟏) (λ (_ : S¹), U) (λ (_ : 𝟏), ℤ) (λ (_ : 𝟏), sucPathZ) x
 
 -- Transport Helix Paths from Integers
 
@@ -24,11 +27,6 @@ def loopPos (n : ℕ) : Path S¹ baseS1 baseS1
 def loopNeg (n : ℕ) : Path S¹ baseS1 baseS1
  := ind-nat (λ (_ : ℕ), Path S¹ baseS1 baseS1) (idp S¹ baseS1)
             (λ (_ : ℕ) (p : Path S¹ baseS1 baseS1), pcomp S¹ baseS1 baseS1 baseS1 p (sym S¹ baseS1 baseS1 loopS1)) n
-
--- Encoding a path along S¹ as an element of helix
--- This is done by transporting an element of ℤ along S¹ using the path p
--- The result is an element of helix x, which is a path
--- along S¹ that starts at baseS1 and ends at x
 
 -- Loops
 
@@ -53,12 +51,12 @@ def turnℤ (x : loopS1') : 𝟐 → loopS1' := ind₂ (\(_: 𝟐), Path S¹ bas
 def loopIt (n : ℤ) : Path S¹ baseS1 baseS1
  := +-ind ℕ ℕ (λ (_ : ℤ), Path S¹ baseS1 baseS1) (λ (n : ℕ), loopNeg (succ n)) loopPos n
 
--- Helix Path from Integer
+-- Encoding a path along S¹ as an element of helix
 
 def encode (x : S¹) (p : Path S¹ baseS1 x) : helix x
  := subst S¹ helix baseS1 x p zeroZ
 
--- Transport Integers from Helix Paths
+-- Transport Helpers
 
 def lemTransC (A : U) (a : A) : Path A (transp (<_> A) 0 a) a
  := <j> transp (<_> A) j a
@@ -73,6 +71,43 @@ def corFib1 (A : U) (F G : A -> U) (a : A) (fa ga : Π (u : F a), G a) (p : Path
         (pcomp (G a) (ga' u) (transp (<_> G a) 0 (ga' u)) (ga'' (transp (<_> F a) 0 u)) (<i> lemTransC (G a) (ga' u) @ -i) (ha u))
         (<i> ga'' (lemTransC (F a) u @ i)) @ i) a p fa ga h
 
+def ua-β-app (A B : U) (e : equiv A B) (x : A) : Path B (trans A B (ua A B e) x) (e.1 x)
+ := <i> (ua-β A B e @ i) x
+
+def transSucZ (n : ℤ) : Path ℤ (trans ℤ ℤ sucPathZ n) (sucZ n)
+ := ua-β-app ℤ ℤ sucEquivZ n
+
+def transPredZ (n : ℤ) : Path ℤ (trans⁻¹ ℤ ℤ sucPathZ n) (predZ n)
+ := pcomp ℤ (trans⁻¹ ℤ ℤ sucPathZ n) (trans⁻¹ ℤ ℤ sucPathZ (trans ℤ ℤ sucPathZ (predZ n))) (predZ n)
+      (cong ℤ ℤ (trans⁻¹ ℤ ℤ sucPathZ) n (trans ℤ ℤ sucPathZ (predZ n))
+         (sym ℤ (trans ℤ ℤ sucPathZ (predZ n)) n
+            (pcomp ℤ (trans ℤ ℤ sucPathZ (predZ n)) (sucZ (predZ n)) n
+               (transSucZ (predZ n)) (sucpredZ n))))
+      (sym ℤ (predZ n) (trans⁻¹ ℤ ℤ sucPathZ (trans ℤ ℤ sucPathZ (predZ n)))
+         (trans-trans⁻¹ ℤ ℤ sucPathZ (predZ n)))
+
+def subst-pcomp (A : U) (P : A → U) (x y z : A) (p : Path A x y) (q : Path A y z) (c : P x)
+  : Path (P z) (subst A P x z (pcomp A x y z p q) c) (subst A P y z q (subst A P x y p c))
+ := J A y (λ (y' z' : A) (q' : Path A y' z'), Π (p' : Path A x y'),
+             Path (P z') (subst A P x z' (pcomp A x y' z' p' q') c) (subst A P y' z' q' (subst A P x y' p' c)))
+      (λ (p' : Path A x y),
+        pcomp (P y) (subst A P x y (pcomp A x y y p' (idp A y)) c) (subst A P x y p' c) (subst A P y y (idp A y) (subst A P x y p' c))
+          (cong (Path A x y) (P y) (λ (r : Path A x y), subst A P x y r c) (pcomp A x y y p' (idp A y)) p'
+             (sym (Path A x y) p' (pcomp A x y y p' (idp A y)) (comp-Path-right A x y p')))
+          (sym (P y) (subst A P y y (idp A y) (subst A P x y p' c)) (subst A P x y p' c)
+             (lemTransC (P y) (subst A P x y p' c))))
+      z q p
+
+def subst-path-eq (A : U) (a b c : A) (p : Path A a b) (q : Path A b c)
+  : Path (Path A a c) (subst A (Path A a) b c q p) (pcomp A a b c p q)
+ := J A b (λ (b' c' : A) (q' : Path A b' c'), Π (p' : Path A a b'),
+             Path (Path A a c') (subst A (Path A a) b' c' q' p') (pcomp A a b' c' p' q'))
+      (λ (p' : Path A a b),
+        pcomp (Path A a b) (subst A (Path A a) b b (idp A b) p') p' (pcomp A a b b p' (idp A b))
+          (lemTransC (Path A a b) p')
+          (comp-Path-right A a b p'))
+      c q p
+
 -- Windings
 
 def winding (p : loopS1') : ℤ := trans ℤ ℤ (<i> helix (p @ i)) zeroZ
@@ -84,17 +119,104 @@ def loopZ4 : ℤ := winding loop4
 
 -- Integer from Helix Path
 
+def loopNeg-cancel (n : ℕ) : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg (succ n)) loopS1) (loopNeg n)
+ := pcomp loopS1'
+      (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) invLoop) loopS1)
+      (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) (pcomp S¹ baseS1 baseS1 baseS1 invLoop loopS1))
+      (loopNeg n)
+      (comp-Path-assoc S¹ baseS1 baseS1 baseS1 baseS1 (loopNeg n) invLoop loopS1)
+      (pcomp loopS1'
+         (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) (pcomp S¹ baseS1 baseS1 baseS1 invLoop loopS1))
+         (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) (idp S¹ baseS1))
+         (loopNeg n)
+         (cong loopS1' loopS1' (λ (r : loopS1'), pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) r)
+            (pcomp S¹ baseS1 baseS1 baseS1 invLoop loopS1) (idp S¹ baseS1)
+            (comp-inv-Path S¹ baseS1 baseS1 loopS1))
+         (sym loopS1' (loopNeg n) (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg n) (idp S¹ baseS1))
+            (comp-Path-right S¹ baseS1 baseS1 (loopNeg n))))
+
+def loopNeg-eq-sucZ (n : ℕ) : Path loopS1' (loopNeg n) (loopIt (sucZ (inl ℕ ℕ n)))
+ := ℕ-ind (λ (k : ℕ), Path loopS1' (loopNeg k) (loopIt (sucZ (inl ℕ ℕ k))))
+      (<_> idp S¹ baseS1)
+      (λ (k : ℕ) (_ : Path loopS1' (loopNeg k) (loopIt (sucZ (inl ℕ ℕ k)))), <_> loopNeg (succ k))
+      n
+
+def loopIt-sucZ (u : ℤ) : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt u) loopS1) (loopIt (sucZ u))
+ := +-ind ℕ ℕ (λ (v : ℤ), Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt v) loopS1) (loopIt (sucZ v)))
+      (λ (n : ℕ), pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg (succ n)) loopS1) (loopNeg n) (loopIt (sucZ (inl ℕ ℕ n)))
+                    (loopNeg-cancel n) (loopNeg-eq-sucZ n))
+      (λ (n : ℕ), <_> loopPos (succ n))
+      u
+
 def decode (x : S¹) (c : helix x) : Path S¹ baseS1 x
  := S1-ind (λ (y : S¹), helix y → Path S¹ baseS1 y) loopIt
-       (corFib1 S¹ helix (λ (y : S¹), Path S¹ baseS1 y) baseS1 loopIt loopIt loopS1
-         (λ (u : ℤ), +-ind ℕ ℕ (λ (v : ℤ), Path (Path S¹ baseS1 baseS1) (pcomp S¹ baseS1 baseS1 baseS1 (loopIt v) loopS1) (loopIt (sucℤ v)))
-            (λ (n : ℕ), <j i> hcomp S¹ (∂ i ∨ j) (λ (k : I), [(i = 0) → baseS1, (i = 1) → loopS1 @ -k ∧ -j, (j = 1) → baseS1]) (loopS1 @ i ∧ -j))
-            (λ (n : ℕ), <_> loopPos (succ n)) u)) x c
+      (corFib1 S¹ helix (λ (y : S¹), Path S¹ baseS1 y) baseS1 loopIt loopIt loopS1
+        (λ (u : ℤ),
+          pcomp loopS1'
+            (subst S¹ (Path S¹ baseS1) baseS1 baseS1 loopS1 (loopIt u))
+            (loopIt (sucZ u))
+            (loopIt (subst S¹ helix baseS1 baseS1 loopS1 u))
+            (pcomp loopS1'
+               (subst S¹ (Path S¹ baseS1) baseS1 baseS1 loopS1 (loopIt u))
+               (pcomp S¹ baseS1 baseS1 baseS1 (loopIt u) loopS1)
+               (loopIt (sucZ u))
+               (subst-path-eq S¹ baseS1 baseS1 baseS1 (loopIt u) loopS1)
+               (loopIt-sucZ u))
+            (cong ℤ loopS1' loopIt (sucZ u) (subst S¹ helix baseS1 baseS1 loopS1 u)
+               (sym ℤ (trans ℤ ℤ sucPathZ u) (sucZ u) (transSucZ u)))))
+      x c
+
+-- Encode-Decode Equivalence: π₁(S¹) = ℤ
+
+def decodeEncode (x : S¹) (p : Path S¹ baseS1 x) : Path (Path S¹ baseS1 x) (decode x (encode x p)) p
+ := J S¹ baseS1 (λ (a b : S¹) (q : Path S¹ a b), Path (Path S¹ a b) (decode b (subst S¹ helix a b q zeroZ)) q)
+      (cong ℤ loopS1' loopIt (transp (<_> ℤ) 0 zeroZ) zeroZ (lemTransC ℤ zeroZ))
+      x p
+
+def encodeLoopPos (n : ℕ) : Path ℤ (encode baseS1 (loopPos n)) (inr ℕ ℕ n)
+ := ℕ-ind (λ (k : ℕ), Path ℤ (encode baseS1 (loopPos k)) (inr ℕ ℕ k))
+      (lemTransC ℤ zeroZ)
+      (λ (k : ℕ) (ih : Path ℤ (encode baseS1 (loopPos k)) (inr ℕ ℕ k)),
+        pcomp ℤ (encode baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopPos k) loopS1))
+                (trans ℤ ℤ sucPathZ (encode baseS1 (loopPos k)))
+                (inr ℕ ℕ (succ k))
+          (subst-pcomp S¹ helix baseS1 baseS1 baseS1 (loopPos k) loopS1 zeroZ)
+          (pcomp ℤ (trans ℤ ℤ sucPathZ (encode baseS1 (loopPos k)))
+                   (sucZ (encode baseS1 (loopPos k)))
+                   (sucZ (inr ℕ ℕ k))
+             (transSucZ (encode baseS1 (loopPos k)))
+             (cong ℤ ℤ sucZ (encode baseS1 (loopPos k)) (inr ℕ ℕ k) ih)))
+      n
+
+def encodeLoopNeg (n : ℕ) : Path ℤ (encode baseS1 (loopNeg (succ n))) (inl ℕ ℕ n)
+ := ℕ-ind (λ (k : ℕ), Path ℤ (encode baseS1 (loopNeg (succ k))) (inl ℕ ℕ k))
+      (pcomp ℤ (encode baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (idp S¹ baseS1) invLoop))
+               (trans⁻¹ ℤ ℤ sucPathZ (encode baseS1 (idp S¹ baseS1)))
+               (inl ℕ ℕ zero)
+         (subst-pcomp S¹ helix baseS1 baseS1 baseS1 (idp S¹ baseS1) invLoop zeroZ)
+         (pcomp ℤ (trans⁻¹ ℤ ℤ sucPathZ (encode baseS1 (idp S¹ baseS1)))
+                  (predZ (encode baseS1 (idp S¹ baseS1)))
+                  (predZ zeroZ)
+            (transPredZ (encode baseS1 (idp S¹ baseS1)))
+            (cong ℤ ℤ predZ (encode baseS1 (idp S¹ baseS1)) zeroZ (lemTransC ℤ zeroZ))))
+      (λ (k : ℕ) (ih : Path ℤ (encode baseS1 (loopNeg (succ k))) (inl ℕ ℕ k)),
+        pcomp ℤ (encode baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg (succ k)) invLoop))
+                (trans⁻¹ ℤ ℤ sucPathZ (encode baseS1 (loopNeg (succ k))))
+                (inl ℕ ℕ (succ k))
+          (subst-pcomp S¹ helix baseS1 baseS1 baseS1 (loopNeg (succ k)) invLoop zeroZ)
+          (pcomp ℤ (trans⁻¹ ℤ ℤ sucPathZ (encode baseS1 (loopNeg (succ k))))
+                   (predZ (encode baseS1 (loopNeg (succ k))))
+                   (predZ (inl ℕ ℕ k))
+             (transPredZ (encode baseS1 (loopNeg (succ k))))
+             (cong ℤ ℤ predZ (encode baseS1 (loopNeg (succ k))) (inl ℕ ℕ k) ih)))
+      n
+
+def encodeDecode (n : ℤ) : Path ℤ (encode baseS1 (decode baseS1 n)) n
+ := +-ind ℕ ℕ (λ (z : ℤ), Path ℤ (encode baseS1 (loopIt z)) z) encodeLoopNeg encodeLoopPos n
 
 -- π₁(S¹) = ℤ
-def loopS1'=Z
-  : Path U loopS1' ℤ
- := iso→Path (Path S¹ baseS1 baseS1) ℤ (encode baseS1) (decode baseS1) (λ (n : ℤ), <_> n) (λ (p : Path S¹ baseS1 baseS1), <_> p)
 
+def loopS1'=Z : Path U loopS1' ℤ
+ := iso→Path loopS1' ℤ (encode baseS1) (decode baseS1) encodeDecode (decodeEncode baseS1)
 
-
+option girard false

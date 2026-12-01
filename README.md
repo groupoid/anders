@@ -18,11 +18,11 @@ Usage
 -----
 
 ```shell
-$ anders preeval check library/book.anders help repl
+$ anders check library/book.anders help repl
 ...
 File “KGn.anders” checked.
 File “book.anders” checked.
-Anders Proof Assistant version 5.5.0
+Anders Proof Assistant version 5.12.0
 Copyright © 2016–2026 Groupoid Infinity.
 
  Home: https://homotopy.dev/
@@ -35,7 +35,7 @@ Copyright © 2016–2026 Groupoid Infinity.
           | lex <filename>   | irrelevance
           | repl             | help
 
-Anders Proof Assistant version 5.5.0
+Anders Proof Assistant version 5.12.0
 Copyright © 2016–2026 Groupoid Infinity.
 
 For help type ‘:h’.
@@ -89,8 +89,7 @@ Anders is a HoTT proof assistant based on:
   de Rham stack and Flat modalities;
   Disc and Coequalizer primitives.
 We tend not to touch general recursive higher inductive schemes yet,
-instead we will try to express as much HIT as possible through W, Coequlizer and Hub Spokes Disc
-in the style of HoTT/Coq homotopy library and Three-HIT theorem.
+instead we will try to express as much HIT as possible through W, Coequlizer and Hub Spokes Disc in the style of HoTT/Coq homotopy library and Three-HIT theorem.
 
 Features
 --------
@@ -215,16 +214,16 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 Benchmarks
 ----------
 
-Intel i5-12400 or M4: Compilation in 5 seconds, full library checks in 7 sec with K(G,n)-η and full agrebra package.
+Intel i5-12400 or M4: Compilation and full library checks in 2 seconds.
 
 ```
 % time dune build
-3.15s user 2.54s system 121% cpu 4.693 total
+3.58s user 1.48s system 222% cpu 2.271 total
 ```
 
 ```
-% time dune exec anders preeval check library/book.anders
-3.21s user 0.13s system 86% cpu 3.848 total
+% time dune exec anders check library/book.anders
+1.94s user 0.07s system 98% cpu 2.036 total
 ```
 
 # Anders: Homotopy Library

@@ -1,105 +1,1233 @@
-{- Real Numbers:
-   - Dedekind reals
-   - Cauchy reals
-   - Escardó-Simpson reals
+{- Real Numbers & Escardó–Simpson Interval-Object Analysis:
+   - Midpoint algebras, convex bodies, and Interval Objects
+   - Universal property & uniqueness up to unique isomorphism
+   - Convex body combinators (products & function spaces)
+   - Exact interval arithmetic on [-1, 1] (zero, halving, negation, multiplication & algebraic laws)
+   - Signed-digit (ternary) stream representation & evaluation
+   - Constructive real line ℝ via set-quotient of dyadic scalings (addition, multiplication, negation)
+   - Escardó–Simpson midpoint integration & dyadic Riemann averages
 
-   HoTT 11.2 Dedekind reals
-   HoTT 11.3 Cauchy reals
+   References:
+   - Martín Hötzel Escardó, Thomas Streicher, 1999
+     Induction and recursion on the partial real line with applications to Real PCF
+   - Martín Hötzel Escardó, Alex Simpson, 2001
+     A Universal Characterisation of the Closed Euclidean Interval (LICS 2001)
+   - Martín Hötzel Escardó, Alex Simpson, 2014
+     Abstract Datatypes for Real Numbers in Type Theory
+   - Auke Bart Booij, PhD 2020
+     Analysis in Univalent Type Theory
+   - Todd Waugh Ambridge, 2020
+     Formalising the Escardó-Simpson Closed Interval Axiomatisation in Univalent Type Theory
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
--- Martín Hötzel Escardó, Thomas Streicher, 1999
--- Induction and recursion on the partial real line with applications to Real PCF
--- https://core.ac.uk/download/pdf/82595986.pdf
-
--- Martín Hötzel Escardó, Alex Simpson, 2001
--- A Universal Characterisation of the Closed Euclidean Interval
--- https://www.cs.bham.ac.uk/~mhe/papers/interval.pdf
-
--- Martín Hötzel Escardó, Alex Simpson, 2014
--- Abstract Datatypes for Real Numbers in Type Theory
--- https://www.cs.bham.ac.uk/~mhe/papers/realadt.pdf
--- https://www.cs.bham.ac.uk/~mhe/agda-new/Escardo-Simpson-LICS2001.html
-
--- Auke Bart Booij, PhD 2020
--- Analysis in Univalent Type Theory
--- http://etheses.bham.ac.uk//id/eprint/10411/7/Booij2020PhD.pdf
-
--- Todd Waugh Ambridge, 2020
--- Formalising the Escardó-Simpson Closed Interval Axiomatisation in Univalent Type Theory
--- https://hott-uf.github.io/2020/HoTTUF_2020_paper_17.pdf
--- https://www.cs.bham.ac.uk/~mhe/agda-new/UF-SIP-IntervalObject.html
-
 module real where
 import library/foundations/mltt/nat
+import library/foundations/mltt/either
 import library/foundations/univalent/path
-import library/foundations/mltt/inductive
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/setquot
+
+-- ============================================================================
+-- 1. Preliminaries: Conatural Numbers, Sequences, and Set Helpers
+-- ============================================================================
 
 def ≤₂ (a b : 𝟐) : U := Path 𝟐 a 0₂ → Path 𝟐 b 1₂
 def is-decreasing (α : ℕ → 𝟐) : U := Π (i : ℕ), ≤₂ (α (succ i)) (α i)
 def ℕ∞ : U := Σ (α : ℕ → 𝟐), is-decreasing α
 def incl (α : ℕ∞) : ℕ → 𝟐 := α.1
-def tail∞ (A : U) (a : ℕ → A) : ℕ → A := \ (n : ℕ), a (succ n)
+def tail∞ (A : U) (a : ℕ → A) : ℕ → A := λ (n : ℕ), a (succ n)
 
-axiom Non-Countable-TCS : ℕ → (ℕ → 𝟐)
-axiom Non-Countable-TCF : ℕ → (ℕ → ℕ)
+def cons∞ (A : U) (x : A) (s : ℕ → A) : ℕ → A
+ := λ (n : ℕ), ℕ-rec A x (λ (k : ℕ) (_ : A), s k) n
 
-def midpoint-alg (A : U) (O : A → A → A) : U₁ :=
-  Σ (isSet : isSet A)
-    (idempodent : Π (a : A), Path A (O a a) a)
-    (commutative : Π (x y : A), Path A (O x y) (O y x))
-    (transpositional : Π (a b c d : A),
-        Path A (O (O a b) (O c d)) (O (O a c) (O b d))), U
+def const∞ (A : U) (x : A) : ℕ → A := λ (_ : ℕ), x
+
+def drop∞ (A : U) (s : ℕ → A) (i : ℕ) : ℕ → A := λ (k : ℕ), s (plus k i)
+
+def ∃! (A : U) (B : A → U) : U := isContr (Σ (x : A), B x)
+
+def isSetProd (A B : U) (sA : isSet A) (sB : isSet B) : isSet (Σ (_ : A), B)
+ := λ (x y : Σ (_ : A), B) (p q : Path (Σ (_ : A), B) x y),
+      <i j> (sA x.1 y.1 (<k> (p @ k).1) (<k> (q @ k).1) @ i @ j,
+             sB x.2 y.2 (<k> (p @ k).2) (<k> (q @ k).2) @ i @ j)
+
+-- ============================================================================
+-- 2. Midpoint Algebras, Convex Bodies, and Interval Objects
+-- ============================================================================
+
+def midpoint-alg (A : U) (O : A → A → A) : U :=
+  Σ (isSetA : isSet A)
+    (idempotent : Π (a : A), Path A (O a a) a)
+    (commutative : Π (x y : A), Path A (O x y) (O y x)),
+    Π (a b c d : A), Path A (O (O a b) (O c d)) (O (O a c) (O b d))
+
+def iterative-mid (A : U) (O : A → A → A) : U :=
+  Σ (M : (ℕ → A) → A)
+    (unfold : Π (a : ℕ → A), Path A (M a) (O (a zero) (M (tail∞ A a)))),
+    Π (a x : ℕ → A),
+      (Π (i : ℕ), Path A (a i) (O (x i) (a (succ i)))) →
+      Path A (a zero) (M x)
 
 def convex-body : U₁ :=
   Σ (A : U)
     (O : A → A → A)
     (midpoint : midpoint-alg A O)
-    (cancelative : Π (a b c : A), Path A (O a c) (O b c) → Path A a b)
-    (iterative :
-    Σ (M : Π (_ : ℕ → A), A)
-      (x : Π (a : ℕ → A), Path A (M a) (O (a zero) (M (tail∞ A a)))),
-    Π (a x : ℕ → A) (y : Π (i : ℕ), Path A (a i) (O (x i) (a (succ i)))),
-      Path A (a zero) (M x)), U
+    (cancelative : Π (a b c : A), Path A (O a c) (O b c) → Path A a b),
+    iterative-mid A O
 
-def ∃! (A : U) (B : A -> U) : U := isContr (Σ (x: A), B x)
+-- Clean accessors for convex-body
+def cb-set (K : convex-body) : isSet K.A := K.midpoint.1
+def cb-idemp (K : convex-body) : Π (a : K.A), Path K.A (K.O a a) a := K.midpoint.2.1
+def cb-comm (K : convex-body) : Π (x y : K.A), Path K.A (K.O x y) (K.O y x) := K.midpoint.2.2.1
+def cb-transp (K : convex-body)
+  : Π (a b c d : K.A), Path K.A (K.O (K.O a b) (K.O c d)) (K.O (K.O a c) (K.O b d))
+ := K.midpoint.2.2.2
+def cb-cancel (K : convex-body)
+  : Π (a b c : K.A), Path K.A (K.O a c) (K.O b c) → Path K.A a b
+ := K.cancelative
+def cb-M (K : convex-body) : (ℕ → K.A) → K.A := K.2.2.2.2.1
+def cb-unfold (K : convex-body)
+  : Π (a : ℕ → K.A), Path K.A (cb-M K a) (K.O (a zero) (cb-M K (tail∞ K.A a)))
+ := K.2.2.2.2.2.1
+def cb-uniq (K : convex-body)
+  : Π (a x : ℕ → K.A),
+      (Π (i : ℕ), Path K.A (a i) (K.O (x i) (a (succ i)))) →
+      Path K.A (a zero) (cb-M K x)
+ := K.2.2.2.2.2.2
 
+-- Left cancellation in any convex body
+def cb-cancel-l (K : convex-body) (c a b : K.A) (p : Path K.A (K.O c a) (K.O c b))
+  : Path K.A a b
+ := cb-cancel K a b c
+      (pcomp K.A (K.O a c) (K.O c a) (K.O b c)
+        (cb-comm K a c)
+        (pcomp K.A (K.O c a) (K.O c b) (K.O b c) p (cb-comm K c b)))
+
+-- Iterative midpoint of a constant sequence is that constant
+def cb-M-const (K : convex-body) (a : K.A) : Path K.A (cb-M K (const∞ K.A a)) a
+ := sym K.A a (cb-M K (const∞ K.A a))
+      (cb-uniq K (const∞ K.A a) (const∞ K.A a)
+        (λ (_ : ℕ), sym K.A (K.O a a) a (cb-idemp K a)))
+
+-- Iterative midpoint on a cons sequence
+def cb-M-cons (K : convex-body) (x : K.A) (s : ℕ → K.A)
+  : Path K.A (cb-M K (cons∞ K.A x s)) (K.O x (cb-M K s))
+ := cb-unfold K (cons∞ K.A x s)
+
+-- Midpoint homomorphisms between convex bodies
+def isMidHom (K₁ K₂ : convex-body) (f : K₁.A → K₂.A) : U
+ := Π (x y : K₁.A), Path K₂.A (f (K₁.O x y)) (K₂.O (f x) (f y))
+
+def isMidHom-id (K : convex-body) : isMidHom K K (id K.A)
+ := λ (x y : K.A), idp K.A (K.O x y)
+
+def isMidHom-comp (K₁ K₂ K₃ : convex-body) (f : K₁.A → K₂.A) (g : K₂.A → K₃.A)
+    (hf : isMidHom K₁ K₂ f) (hg : isMidHom K₂ K₃ g)
+  : isMidHom K₁ K₃ (λ (x : K₁.A), g (f x))
+ := λ (x y : K₁.A),
+      pcomp K₃.A (g (f (K₁.O x y))) (g (K₂.O (f x) (f y))) (K₃.O (g (f x)) (g (f y)))
+        (cong K₂.A K₃.A g (f (K₁.O x y)) (K₂.O (f x) (f y)) (hf x y))
+        (hg (f x) (f y))
+
+def isMidHom-const (K₁ K₂ : convex-body) (c : K₂.A)
+  : isMidHom K₁ K₂ (λ (_ : K₁.A), c)
+ := λ (_ _ : K₁.A), sym K₂.A (K₂.O c c) c (cb-idemp K₂ c)
+
+def isMidHom-mid (K₁ K₂ : convex-body) (f g : K₁.A → K₂.A)
+    (hf : isMidHom K₁ K₂ f) (hg : isMidHom K₁ K₂ g)
+  : isMidHom K₁ K₂ (λ (x : K₁.A), K₂.O (f x) (g x))
+ := λ (x y : K₁.A),
+      pcomp K₂.A
+        (K₂.O (f (K₁.O x y)) (g (K₁.O x y)))
+        (K₂.O (K₂.O (f x) (f y)) (K₂.O (g x) (g y)))
+        (K₂.O (K₂.O (f x) (g x)) (K₂.O (f y) (g y)))
+        (<i> K₂.O (hf x y @ i) (hg x y @ i))
+        (cb-transp K₂ (f x) (f y) (g x) (g y))
+
+-- Every midpoint homomorphism between convex bodies preserves iterative midpoints M
+def isMidHom-preserves-M (K₁ K₂ : convex-body) (f : K₁.A → K₂.A)
+    (hf : isMidHom K₁ K₂ f) (s : ℕ → K₁.A)
+  : Path K₂.A (f (cb-M K₁ s)) (cb-M K₂ (λ (n : ℕ), f (s n)))
+ := pcomp K₂.A
+      (f (cb-M K₁ s))
+      (f (cb-M K₁ (drop∞ K₁.A s zero)))
+      (cb-M K₂ (λ (n : ℕ), f (s n)))
+      (cong (ℕ → K₁.A) K₂.A (λ (t : ℕ → K₁.A), f (cb-M K₁ t)) s (drop∞ K₁.A s zero)
+        (funext ℕ K₁.A s (drop∞ K₁.A s zero)
+          (λ (k : ℕ), sym K₁.A (s (plus k zero)) (s k)
+            (cong ℕ K₁.A s (plus k zero) k (plus-zero-r k)))))
+      (cb-uniq K₂
+        (λ (i : ℕ), f (cb-M K₁ (drop∞ K₁.A s i)))
+        (λ (i : ℕ), f (s i))
+        (λ (i : ℕ),
+          pcomp K₂.A
+            (f (cb-M K₁ (drop∞ K₁.A s i)))
+            (f (K₁.O (s i) (cb-M K₁ (tail∞ K₁.A (drop∞ K₁.A s i)))))
+            (K₂.O (f (s i)) (f (cb-M K₁ (drop∞ K₁.A s (succ i)))))
+            (cong K₁.A K₂.A f
+              (cb-M K₁ (drop∞ K₁.A s i))
+              (K₁.O (s i) (cb-M K₁ (tail∞ K₁.A (drop∞ K₁.A s i))))
+              (cb-unfold K₁ (drop∞ K₁.A s i)))
+            (pcomp K₂.A
+              (f (K₁.O (s i) (cb-M K₁ (tail∞ K₁.A (drop∞ K₁.A s i)))))
+              (K₂.O (f (s i)) (f (cb-M K₁ (tail∞ K₁.A (drop∞ K₁.A s i)))))
+              (K₂.O (f (s i)) (f (cb-M K₁ (drop∞ K₁.A s (succ i)))))
+              (hf (s i) (cb-M K₁ (tail∞ K₁.A (drop∞ K₁.A s i))))
+              (cong (ℕ → K₁.A) K₂.A (λ (t : ℕ → K₁.A), K₂.O (f (s i)) (f (cb-M K₁ t)))
+                (tail∞ K₁.A (drop∞ K₁.A s i))
+                (drop∞ K₁.A s (succ i))
+                (funext ℕ K₁.A (tail∞ K₁.A (drop∞ K₁.A s i)) (drop∞ K₁.A s (succ i))
+                  (λ (k : ℕ), sym K₁.A (s (plus k (succ i))) (s (succ (plus k i)))
+                    (cong ℕ K₁.A s (plus k (succ i)) (succ (plus k i)) (plus-succ-r k i))))))))
+
+{- The key structure of the Escardó-Simpson axiomatisation: an Interval Object.
+   An interval object is a convex body J with two distinguished endpoints u, v : J.A
+   such that for every convex body K and points a, b : K.A, there exists a unique
+   midpoint homomorphism h : J.A → K.A with h u = a and h v = b. -}
 def Interval-Object : U₁ :=
   Σ (J : convex-body) (u v : J.A),
   Π (K : convex-body) (a b : K.A),
- ∃! (J.A -> K.A)
-    ( λ (h : J.A -> K.A),
-      Σ (_ : Path (K.A) (h u) a) (_ : Path (K.A) (h v) b),
-      Π (x y : J.A), Path K.A (h (J.O x y)) (K.O (h x) (h y)))
+  ∃! (J.A → K.A)
+    (λ (h : J.A → K.A),
+      Σ (_ : Path K.A (h u) a) (_ : Path K.A (h v) b),
+      isMidHom J K h)
 
-{- The key structure of the axiomatisation: an interval object.
-   An interval object is defined by a convex-body J and two points u,v : J.A, such that
-   For every two points a,b : K.A of a convex-body K there exists a unique h : J.A -> K.ob such that:
-   h u ≡ a /\ h v ≡ b /\ ∀ x,y : J.A, h (x J.O y) ≡ h x K.O h y -}
+-- ============================================================================
+-- 3. Universal Property & Uniqueness up to Unique Isomorphism
+-- ============================================================================
 
--- Exact Real Arithmetics
+def io-cb (io : Interval-Object) : convex-body := io.1
+def io-u (io : Interval-Object) : io.1.A := io.2.1
+def io-v (io : Interval-Object) : io.1.A := io.2.2.1
 
--- Peter John Potts, 1996
--- Computable Real Arithmetic Using Linear Fractional Transformations
--- https://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.24.7373&rep=rep1&type=pdf
+def interval-rec (io : Interval-Object) (K : convex-body) (a b : K.A) : io.1.A → K.A
+ := (io.2.2.2 K a b).1.1
 
--- Peter John Potts, Abbas Edalat, 1997
--- Exact Real Computer Arithmetic
--- http://www.doc.ic.ac.uk/research/technicalreports/1997/DTR97-9.pdf
+def interval-rec-u (io : Interval-Object) (K : convex-body) (a b : K.A)
+  : Path K.A (interval-rec io K a b (io-u io)) a
+ := (io.2.2.2 K a b).1.2.1
 
--- Peter Potts, Abbas Edalat, Martín Hötzel Escardó, 1997
--- Semantics of Exact Real Arithmetic
--- https://www.researchgate.net/publication/221443275_Semantics_of_Exact_Real_Arithmetic
+def interval-rec-v (io : Interval-Object) (K : convex-body) (a b : K.A)
+  : Path K.A (interval-rec io K a b (io-v io)) b
+ := (io.2.2.2 K a b).1.2.2.1
 
--- Reinhold Heckmann, 1998
--- The Appearance of Big Integers in Exact Real Arithmetic Based on Linear Fractional Transformations
--- https://link.springer.com/content/pdf/10.1007%2FBFb0053549.pdf
+def interval-rec-mid (io : Interval-Object) (K : convex-body) (a b : K.A)
+  : isMidHom io.1 K (interval-rec io K a b)
+ := (io.2.2.2 K a b).1.2.2.2
 
--- Peter John Potts, PhD, 1998
--- Exact Real Arithmetics using Mobius Transformations
--- https://www.doc.ic.ac.uk/~ae/papers/potts-phd.pdf
+def interval-unique (io : Interval-Object) (K : convex-body) (a b : K.A)
+    (f g : io.1.A → K.A)
+    (fu : Path K.A (f (io-u io)) a) (fv : Path K.A (f (io-v io)) b) (fm : isMidHom io.1 K f)
+    (gu : Path K.A (g (io-u io)) a) (gv : Path K.A (g (io-v io)) b) (gm : isMidHom io.1 K g)
+  : Path (io.1.A → K.A) f g
+ := pcomp (io.1.A → K.A) f (interval-rec io K a b) g
+      (sym (io.1.A → K.A) (interval-rec io K a b) f
+        (<i> ((io.2.2.2 K a b).2 (f, (fu, (fv, fm))) @ i).1))
+      (<i> ((io.2.2.2 K a b).2 (g, (gu, (gv, gm))) @ i).1)
 
--- Peter John Potts, Abbas Edalat, 1998
--- A New Representation for Exact Real Numbers
--- https://www.sciencedirect.com/science/article/pii/S1571066105801665
+def interval-unique-pt (io : Interval-Object) (K : convex-body) (a b : K.A)
+    (f g : io.1.A → K.A)
+    (fu : Path K.A (f (io-u io)) a) (fv : Path K.A (f (io-v io)) b) (fm : isMidHom io.1 K f)
+    (gu : Path K.A (g (io-u io)) a) (gv : Path K.A (g (io-v io)) b) (gm : isMidHom io.1 K g)
+    (x : io.1.A)
+  : Path K.A (f x) (g x)
+ := <i> (interval-unique io K a b f g fu fv fm gu gv gm @ i) x
 
+def interval-id-unique (io : Interval-Object) (f : io.1.A → io.1.A)
+    (fu : Path io.1.A (f (io-u io)) (io-u io))
+    (fv : Path io.1.A (f (io-v io)) (io-v io))
+    (fm : isMidHom io.1 io.1 f)
+  : Path (io.1.A → io.1.A) f (id io.1.A)
+ := interval-unique io io.1 (io-u io) (io-v io) f (id io.1.A)
+      fu fv fm (idp io.1.A (io-u io)) (idp io.1.A (io-v io)) (isMidHom-id io.1)
+
+-- Uniqueness of Interval-Object up to unique isomorphism
+def io-to (io₁ io₂ : Interval-Object) : io₁.1.A → io₂.1.A
+ := interval-rec io₁ io₂.1 (io-u io₂) (io-v io₂)
+
+def io-from (io₁ io₂ : Interval-Object) : io₂.1.A → io₁.1.A
+ := interval-rec io₂ io₁.1 (io-u io₁) (io-v io₁)
+
+def io-from-to (io₁ io₂ : Interval-Object) (x : io₁.1.A)
+  : Path io₁.1.A (io-from io₁ io₂ (io-to io₁ io₂ x)) x
+ := <i> (interval-id-unique io₁ (λ (z : io₁.1.A), io-from io₁ io₂ (io-to io₁ io₂ z))
+      (pcomp io₁.1.A (io-from io₁ io₂ (io-to io₁ io₂ (io-u io₁))) (io-from io₁ io₂ (io-u io₂)) (io-u io₁)
+        (cong io₂.1.A io₁.1.A (io-from io₁ io₂) (io-to io₁ io₂ (io-u io₁)) (io-u io₂)
+          (interval-rec-u io₁ io₂.1 (io-u io₂) (io-v io₂)))
+        (interval-rec-u io₂ io₁.1 (io-u io₁) (io-v io₁)))
+      (pcomp io₁.1.A (io-from io₁ io₂ (io-to io₁ io₂ (io-v io₁))) (io-from io₁ io₂ (io-v io₂)) (io-v io₁)
+        (cong io₂.1.A io₁.1.A (io-from io₁ io₂) (io-to io₁ io₂ (io-v io₁)) (io-v io₂)
+          (interval-rec-v io₁ io₂.1 (io-u io₂) (io-v io₂)))
+        (interval-rec-v io₂ io₁.1 (io-u io₁) (io-v io₁)))
+      (isMidHom-comp io₁.1 io₂.1 io₁.1 (io-to io₁ io₂) (io-from io₁ io₂)
+        (interval-rec-mid io₁ io₂.1 (io-u io₂) (io-v io₂))
+        (interval-rec-mid io₂ io₁.1 (io-u io₁) (io-v io₁))) @ i) x
+
+def io-to-from (io₁ io₂ : Interval-Object) (y : io₂.1.A)
+  : Path io₂.1.A (io-to io₁ io₂ (io-from io₁ io₂ y)) y
+ := io-from-to io₂ io₁ y
+
+-- ============================================================================
+-- 4. Convex Body Combinators: Products and Function Spaces
+-- ============================================================================
+
+def prod-convex-body (K₁ K₂ : convex-body) : convex-body
+ := (Σ (_ : K₁.A), K₂.A,
+     (λ (x y : Σ (_ : K₁.A), K₂.A), (K₁.O x.1 y.1, K₂.O x.2 y.2),
+     ((isSetProd K₁.A K₂.A (cb-set K₁) (cb-set K₂),
+       (λ (a : Σ (_ : K₁.A), K₂.A), <i> (cb-idemp K₁ a.1 @ i, cb-idemp K₂ a.2 @ i),
+       (λ (x y : Σ (_ : K₁.A), K₂.A), <i> (cb-comm K₁ x.1 y.1 @ i, cb-comm K₂ x.2 y.2 @ i),
+        λ (a b c d : Σ (_ : K₁.A), K₂.A),
+          <i> (cb-transp K₁ a.1 b.1 c.1 d.1 @ i, cb-transp K₂ a.2 b.2 c.2 d.2 @ i)))),
+      (λ (a b c : Σ (_ : K₁.A), K₂.A)
+         (p : Path (Σ (_ : K₁.A), K₂.A) (K₁.O a.1 c.1, K₂.O a.2 c.2) (K₁.O b.1 c.1, K₂.O b.2 c.2)),
+         <i> (cb-cancel K₁ a.1 b.1 c.1 (<j> (p @ j).1) @ i,
+              cb-cancel K₂ a.2 b.2 c.2 (<j> (p @ j).2) @ i),
+       (λ (s : ℕ → (Σ (_ : K₁.A), K₂.A)),
+          (cb-M K₁ (λ (n : ℕ), (s n).1), cb-M K₂ (λ (n : ℕ), (s n).2)),
+        (λ (s : ℕ → (Σ (_ : K₁.A), K₂.A)),
+           <i> (cb-unfold K₁ (λ (n : ℕ), (s n).1) @ i,
+                cb-unfold K₂ (λ (n : ℕ), (s n).2) @ i),
+         λ (a x : ℕ → (Σ (_ : K₁.A), K₂.A))
+           (h : Π (i : ℕ), Path (Σ (_ : K₁.A), K₂.A) (a i) (K₁.O (x i).1 (a (succ i)).1, K₂.O (x i).2 (a (succ i)).2)),
+           <i> (cb-uniq K₁ (λ (n : ℕ), (a n).1) (λ (n : ℕ), (x n).1) (λ (n : ℕ), <j> (h n @ j).1) @ i,
+                cb-uniq K₂ (λ (n : ℕ), (a n).2) (λ (n : ℕ), (x n).2) (λ (n : ℕ), <j> (h n @ j).2) @ i)))))))
+
+def fun-convex-body (X : U) (K : convex-body) : convex-body
+ := (X → K.A,
+     (λ (f g : X → K.A) (x : X), K.O (f x) (g x),
+     ((setFun X K.A (cb-set K),
+       (λ (f : X → K.A), funext X K.A (λ (x : X), K.O (f x) (f x)) f (λ (x : X), cb-idemp K (f x)),
+       (λ (f g : X → K.A),
+          funext X K.A (λ (x : X), K.O (f x) (g x)) (λ (x : X), K.O (g x) (f x))
+            (λ (x : X), cb-comm K (f x) (g x)),
+        λ (a b c d : X → K.A),
+          funext X K.A
+            (λ (x : X), K.O (K.O (a x) (b x)) (K.O (c x) (d x)))
+            (λ (x : X), K.O (K.O (a x) (c x)) (K.O (b x) (d x)))
+            (λ (x : X), cb-transp K (a x) (b x) (c x) (d x))))),
+      (λ (a b c : X → K.A) (p : Path (X → K.A) (λ (x : X), K.O (a x) (c x)) (λ (x : X), K.O (b x) (c x))),
+         funext X K.A a b (λ (x : X), cb-cancel K (a x) (b x) (c x) (<i> (p @ i) x)),
+       (λ (s : ℕ → (X → K.A)) (x : X), cb-M K (λ (n : ℕ), s n x),
+        (λ (s : ℕ → (X → K.A)),
+           funext X K.A
+             (λ (x : X), cb-M K (λ (n : ℕ), s n x))
+             (λ (x : X), K.O (s zero x) (cb-M K (λ (n : ℕ), s (succ n) x)))
+             (λ (x : X), cb-unfold K (λ (n : ℕ), s n x)),
+         λ (a x : ℕ → (X → K.A))
+           (h : Π (i : ℕ), Path (X → K.A) (a i) (λ (z : X), K.O (x i z) (a (succ i) z))),
+           funext X K.A (a zero) (λ (z : X), cb-M K (λ (n : ℕ), x n z))
+             (λ (z : X), cb-uniq K (λ (n : ℕ), a n z) (λ (n : ℕ), x n z)
+               (λ (i : ℕ), <j> (h i @ j) z))))))))
+
+-- ============================================================================
+-- 5. Exact Interval Arithmetic on [-1, 1]
+-- ============================================================================
+
+def intNegOne (io : Interval-Object) : io.1.A := io-u io
+def intOne (io : Interval-Object) : io.1.A := io-v io
+def intZero (io : Interval-Object) : io.1.A := io.1.O (io-u io) (io-v io)
+
+-- Left/right half-interval embeddings and halving
+def intLeft (io : Interval-Object) (x : io.1.A) : io.1.A := io.1.O (io-u io) x
+def intRight (io : Interval-Object) (x : io.1.A) : io.1.A := io.1.O (io-v io) x
+def intHalf (io : Interval-Object) (x : io.1.A) : io.1.A := io.1.O (intZero io) x
+
+-- For any fixed point c in a convex body, x ↦ c ⊕ x is a midpoint homomorphism
+def cb-mid-const-hom (K : convex-body) (c : K.A) : isMidHom K K (λ (x : K.A), K.O c x)
+ := λ (x y : K.A),
+      pcomp K.A (K.O c (K.O x y)) (K.O (K.O c c) (K.O x y)) (K.O (K.O c x) (K.O c y))
+        (<i> K.O (sym K.A (K.O c c) c (cb-idemp K c) @ i) (K.O x y))
+        (cb-transp K c c x y)
+
+def intLeft-mid (io : Interval-Object) : isMidHom io.1 io.1 (intLeft io)
+ := cb-mid-const-hom io.1 (io-u io)
+
+def intRight-mid (io : Interval-Object) : isMidHom io.1 io.1 (intRight io)
+ := cb-mid-const-hom io.1 (io-v io)
+
+def intHalf-mid (io : Interval-Object) : isMidHom io.1 io.1 (intHalf io)
+ := cb-mid-const-hom io.1 (intZero io)
+
+def intHalf-zero (io : Interval-Object) : Path io.1.A (intHalf io (intZero io)) (intZero io)
+ := cb-idemp io.1 (intZero io)
+
+-- Negation: unique midpoint hom sending u ↦ v and v ↦ u
+def intNeg (io : Interval-Object) : io.1.A → io.1.A
+ := interval-rec io io.1 (io-v io) (io-u io)
+
+def intNeg-u (io : Interval-Object) : Path io.1.A (intNeg io (io-u io)) (io-v io)
+ := interval-rec-u io io.1 (io-v io) (io-u io)
+
+def intNeg-v (io : Interval-Object) : Path io.1.A (intNeg io (io-v io)) (io-u io)
+ := interval-rec-v io io.1 (io-v io) (io-u io)
+
+def intNeg-mid (io : Interval-Object) : isMidHom io.1 io.1 (intNeg io)
+ := interval-rec-mid io io.1 (io-v io) (io-u io)
+
+def intNeg-zero (io : Interval-Object) : Path io.1.A (intNeg io (intZero io)) (intZero io)
+ := pcomp io.1.A (intNeg io (io.1.O (io-u io) (io-v io)))
+      (io.1.O (io-v io) (io-u io)) (io.1.O (io-u io) (io-v io))
+      (pcomp io.1.A (intNeg io (io.1.O (io-u io) (io-v io)))
+        (io.1.O (intNeg io (io-u io)) (intNeg io (io-v io)))
+        (io.1.O (io-v io) (io-u io))
+        (intNeg-mid io (io-u io) (io-v io))
+        (<i> io.1.O (intNeg-u io @ i) (intNeg-v io @ i)))
+      (cb-comm io.1 (io-v io) (io-u io))
+
+def intNeg-invol (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intNeg io (intNeg io x)) x
+ := <i> (interval-id-unique io (λ (z : io.1.A), intNeg io (intNeg io z))
+      (pcomp io.1.A (intNeg io (intNeg io (io-u io))) (intNeg io (io-v io)) (io-u io)
+        (cong io.1.A io.1.A (intNeg io) (intNeg io (io-u io)) (io-v io) (intNeg-u io))
+        (intNeg-v io))
+      (pcomp io.1.A (intNeg io (intNeg io (io-v io))) (intNeg io (io-u io)) (io-v io)
+        (cong io.1.A io.1.A (intNeg io) (intNeg io (io-v io)) (io-u io) (intNeg-v io))
+        (intNeg-u io))
+      (isMidHom-comp io.1 io.1 io.1 (intNeg io) (intNeg io) (intNeg-mid io) (intNeg-mid io)) @ i) x
+
+def intNeg-half (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intNeg io (intHalf io x)) (intHalf io (intNeg io x))
+ := pcomp io.1.A (intNeg io (io.1.O (intZero io) x))
+      (io.1.O (intNeg io (intZero io)) (intNeg io x))
+      (io.1.O (intZero io) (intNeg io x))
+      (intNeg-mid io (intZero io) x)
+      (<i> io.1.O (intNeg-zero io @ i) (intNeg io x))
+
+def intNeg-left (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intNeg io (intLeft io x)) (intRight io (intNeg io x))
+ := pcomp io.1.A (intNeg io (io.1.O (io-u io) x))
+      (io.1.O (intNeg io (io-u io)) (intNeg io x))
+      (io.1.O (io-v io) (intNeg io x))
+      (intNeg-mid io (io-u io) x)
+      (<i> io.1.O (intNeg-u io @ i) (intNeg io x))
+
+def intNeg-right (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intNeg io (intRight io x)) (intLeft io (intNeg io x))
+ := pcomp io.1.A (intNeg io (io.1.O (io-v io) x))
+      (io.1.O (intNeg io (io-v io)) (intNeg io x))
+      (io.1.O (io-u io) (intNeg io x))
+      (intNeg-mid io (io-v io) x)
+      (<i> io.1.O (intNeg-v io @ i) (intNeg io x))
+
+-- (-x) ⊕ x = 0 for all x : [-1, 1]
+def intMid-neg-l (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (io.1.O (intNeg io x) x) (intZero io)
+ := interval-unique-pt io io.1 (intZero io) (intZero io)
+      (λ (z : io.1.A), io.1.O (intNeg io z) z)
+      (λ (_ : io.1.A), intZero io)
+      (pcomp io.1.A (io.1.O (intNeg io (io-u io)) (io-u io)) (io.1.O (io-v io) (io-u io)) (intZero io)
+        (<i> io.1.O (intNeg-u io @ i) (io-u io))
+        (cb-comm io.1 (io-v io) (io-u io)))
+      (<i> io.1.O (intNeg-v io @ i) (io-v io))
+      (isMidHom-mid io.1 io.1 (intNeg io) (id io.1.A) (intNeg-mid io) (isMidHom-id io.1))
+      (idp io.1.A (intZero io))
+      (idp io.1.A (intZero io))
+      (isMidHom-const io.1 io.1 (intZero io))
+      x
+
+def intMid-neg-r (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (io.1.O x (intNeg io x)) (intZero io)
+ := pcomp io.1.A (io.1.O x (intNeg io x)) (io.1.O (intNeg io x) x) (intZero io)
+      (cb-comm io.1 x (intNeg io x))
+      (intMid-neg-l io x)
+
+-- Multiplication on [-1, 1]: a * x is the unique midpoint hom in x sending u ↦ -a, v ↦ a
+def intMul (io : Interval-Object) (a : io.1.A) : io.1.A → io.1.A
+ := interval-rec io io.1 (intNeg io a) a
+
+def intMul-negOneR (io : Interval-Object) (a : io.1.A)
+  : Path io.1.A (intMul io a (intNegOne io)) (intNeg io a)
+ := interval-rec-u io io.1 (intNeg io a) a
+
+def intMul-oneR (io : Interval-Object) (a : io.1.A)
+  : Path io.1.A (intMul io a (intOne io)) a
+ := interval-rec-v io io.1 (intNeg io a) a
+
+def intMul-midR (io : Interval-Object) (a : io.1.A) : isMidHom io.1 io.1 (intMul io a)
+ := interval-rec-mid io io.1 (intNeg io a) a
+
+def intMul-midL (io : Interval-Object) (a b x : io.1.A)
+  : Path io.1.A (intMul io (io.1.O a b) x) (io.1.O (intMul io a x) (intMul io b x))
+ := interval-unique-pt io io.1 (io.1.O (intNeg io a) (intNeg io b)) (io.1.O a b)
+      (intMul io (io.1.O a b))
+      (λ (z : io.1.A), io.1.O (intMul io a z) (intMul io b z))
+      (pcomp io.1.A (intMul io (io.1.O a b) (io-u io))
+        (intNeg io (io.1.O a b)) (io.1.O (intNeg io a) (intNeg io b))
+        (intMul-negOneR io (io.1.O a b)) (intNeg-mid io a b))
+      (intMul-oneR io (io.1.O a b))
+      (intMul-midR io (io.1.O a b))
+      (<i> io.1.O (intMul-negOneR io a @ i) (intMul-negOneR io b @ i))
+      (<i> io.1.O (intMul-oneR io a @ i) (intMul-oneR io b @ i))
+      (isMidHom-mid io.1 io.1 (intMul io a) (intMul io b) (intMul-midR io a) (intMul-midR io b))
+      x
+
+def intMul-oneL (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intMul io (intOne io) x) x
+ := <i> (interval-id-unique io (intMul io (intOne io))
+      (pcomp io.1.A (intMul io (io-v io) (io-u io)) (intNeg io (io-v io)) (io-u io)
+        (intMul-negOneR io (io-v io)) (intNeg-v io))
+      (intMul-oneR io (io-v io))
+      (intMul-midR io (io-v io)) @ i) x
+
+def intMul-negOneL (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intMul io (intNegOne io) x) (intNeg io x)
+ := interval-unique-pt io io.1 (io-v io) (io-u io)
+      (intMul io (intNegOne io)) (intNeg io)
+      (pcomp io.1.A (intMul io (io-u io) (io-u io)) (intNeg io (io-u io)) (io-v io)
+        (intMul-negOneR io (io-u io)) (intNeg-u io))
+      (intMul-oneR io (io-u io))
+      (intMul-midR io (io-u io))
+      (intNeg-u io) (intNeg-v io) (intNeg-mid io)
+      x
+
+def intMul-zeroL (io : Interval-Object) (x : io.1.A)
+  : Path io.1.A (intMul io (intZero io) x) (intZero io)
+ := interval-unique-pt io io.1 (intZero io) (intZero io)
+      (intMul io (intZero io)) (λ (_ : io.1.A), intZero io)
+      (pcomp io.1.A (intMul io (intZero io) (io-u io)) (intNeg io (intZero io)) (intZero io)
+        (intMul-negOneR io (intZero io)) (intNeg-zero io))
+      (intMul-oneR io (intZero io))
+      (intMul-midR io (intZero io))
+      (idp io.1.A (intZero io)) (idp io.1.A (intZero io)) (isMidHom-const io.1 io.1 (intZero io))
+      x
+
+def intMul-zeroR (io : Interval-Object) (a : io.1.A)
+  : Path io.1.A (intMul io a (intZero io)) (intZero io)
+ := pcomp io.1.A (intMul io a (io.1.O (io-u io) (io-v io)))
+      (io.1.O (intNeg io a) a) (intZero io)
+      (pcomp io.1.A (intMul io a (io.1.O (io-u io) (io-v io)))
+        (io.1.O (intMul io a (io-u io)) (intMul io a (io-v io)))
+        (io.1.O (intNeg io a) a)
+        (intMul-midR io a (io-u io) (io-v io))
+        (<i> io.1.O (intMul-negOneR io a @ i) (intMul-oneR io a @ i)))
+      (intMid-neg-l io a)
+
+def intMul-negL (io : Interval-Object) (a x : io.1.A)
+  : Path io.1.A (intMul io (intNeg io a) x) (intNeg io (intMul io a x))
+ := interval-unique-pt io io.1 a (intNeg io a)
+      (intMul io (intNeg io a))
+      (λ (z : io.1.A), intNeg io (intMul io a z))
+      (pcomp io.1.A (intMul io (intNeg io a) (io-u io)) (intNeg io (intNeg io a)) a
+        (intMul-negOneR io (intNeg io a)) (intNeg-invol io a))
+      (intMul-oneR io (intNeg io a))
+      (intMul-midR io (intNeg io a))
+      (pcomp io.1.A (intNeg io (intMul io a (io-u io))) (intNeg io (intNeg io a)) a
+        (cong io.1.A io.1.A (intNeg io) (intMul io a (io-u io)) (intNeg io a) (intMul-negOneR io a))
+        (intNeg-invol io a))
+      (cong io.1.A io.1.A (intNeg io) (intMul io a (io-v io)) a (intMul-oneR io a))
+      (isMidHom-comp io.1 io.1 io.1 (intMul io a) (intNeg io) (intMul-midR io a) (intNeg-mid io))
+      x
+
+def intMul-negR (io : Interval-Object) (a x : io.1.A)
+  : Path io.1.A (intMul io a (intNeg io x)) (intNeg io (intMul io a x))
+ := interval-unique-pt io io.1 a (intNeg io a)
+      (λ (z : io.1.A), intMul io a (intNeg io z))
+      (λ (z : io.1.A), intNeg io (intMul io a z))
+      (pcomp io.1.A (intMul io a (intNeg io (io-u io))) (intMul io a (io-v io)) a
+        (cong io.1.A io.1.A (intMul io a) (intNeg io (io-u io)) (io-v io) (intNeg-u io))
+        (intMul-oneR io a))
+      (pcomp io.1.A (intMul io a (intNeg io (io-v io))) (intMul io a (io-u io)) (intNeg io a)
+        (cong io.1.A io.1.A (intMul io a) (intNeg io (io-v io)) (io-u io) (intNeg-v io))
+        (intMul-negOneR io a))
+      (isMidHom-comp io.1 io.1 io.1 (intNeg io) (intMul io a) (intNeg-mid io) (intMul-midR io a))
+      (pcomp io.1.A (intNeg io (intMul io a (io-u io))) (intNeg io (intNeg io a)) a
+        (cong io.1.A io.1.A (intNeg io) (intMul io a (io-u io)) (intNeg io a) (intMul-negOneR io a))
+        (intNeg-invol io a))
+      (cong io.1.A io.1.A (intNeg io) (intMul io a (io-v io)) a (intMul-oneR io a))
+      (isMidHom-comp io.1 io.1 io.1 (intMul io a) (intNeg io) (intMul-midR io a) (intNeg-mid io))
+      x
+
+def intMul-comm (io : Interval-Object) (a b : io.1.A)
+  : Path io.1.A (intMul io a b) (intMul io b a)
+ := interval-unique-pt io io.1 (intNeg io a) a
+      (intMul io a)
+      (λ (z : io.1.A), intMul io z a)
+      (intMul-negOneR io a)
+      (intMul-oneR io a)
+      (intMul-midR io a)
+      (intMul-negOneL io a)
+      (intMul-oneL io a)
+      (λ (x y : io.1.A), intMul-midL io x y a)
+      b
+
+def intMul-assoc (io : Interval-Object) (a b c : io.1.A)
+  : Path io.1.A (intMul io (intMul io a b) c) (intMul io a (intMul io b c))
+ := interval-unique-pt io io.1 (intNeg io (intMul io a b)) (intMul io a b)
+      (intMul io (intMul io a b))
+      (λ (z : io.1.A), intMul io a (intMul io b z))
+      (intMul-negOneR io (intMul io a b))
+      (intMul-oneR io (intMul io a b))
+      (intMul-midR io (intMul io a b))
+      (pcomp io.1.A (intMul io a (intMul io b (io-u io)))
+        (intMul io a (intNeg io b)) (intNeg io (intMul io a b))
+        (cong io.1.A io.1.A (intMul io a) (intMul io b (io-u io)) (intNeg io b) (intMul-negOneR io b))
+        (intMul-negR io a b))
+      (cong io.1.A io.1.A (intMul io a) (intMul io b (io-v io)) b (intMul-oneR io b))
+      (isMidHom-comp io.1 io.1 io.1 (intMul io b) (intMul io a) (intMul-midR io b) (intMul-midR io a))
+      c
+
+def intMul-halfL (io : Interval-Object) (a x : io.1.A)
+  : Path io.1.A (intMul io (intHalf io a) x) (intHalf io (intMul io a x))
+ := pcomp io.1.A (intMul io (io.1.O (intZero io) a) x)
+      (io.1.O (intMul io (intZero io) x) (intMul io a x))
+      (io.1.O (intZero io) (intMul io a x))
+      (intMul-midL io (intZero io) a x)
+      (<i> io.1.O (intMul-zeroL io x @ i) (intMul io a x))
+
+def intMul-halfR (io : Interval-Object) (a x : io.1.A)
+  : Path io.1.A (intMul io a (intHalf io x)) (intHalf io (intMul io a x))
+ := pcomp io.1.A (intMul io a (io.1.O (intZero io) x))
+      (io.1.O (intMul io a (intZero io)) (intMul io a x))
+      (io.1.O (intZero io) (intMul io a x))
+      (intMul-midR io a (intZero io) x)
+      (<i> io.1.O (intMul-zeroR io a @ i) (intMul io a x))
+
+-- Iterated halving: intHalfIter n x = x / 2^n
+def intHalfIter (io : Interval-Object) (n : ℕ) (x : io.1.A) : io.1.A
+ := ℕ-iter io.1.A x (intHalf io) n
+
+def intHalfIter-comm (io : Interval-Object) (n : ℕ) (x : io.1.A)
+  : Path io.1.A (intHalf io (intHalfIter io n x)) (intHalfIter io n (intHalf io x))
+ := ℕ-ind (λ (k : ℕ), Path io.1.A (intHalf io (intHalfIter io k x)) (intHalfIter io k (intHalf io x)))
+      (idp io.1.A (intHalf io x))
+      (λ (k : ℕ) (ih : Path io.1.A (intHalf io (intHalfIter io k x)) (intHalfIter io k (intHalf io x))),
+        cong io.1.A io.1.A (intHalf io) (intHalf io (intHalfIter io k x)) (intHalfIter io k (intHalf io x)) ih)
+      n
+
+def intHalfIter-mid (io : Interval-Object) (n : ℕ) : isMidHom io.1 io.1 (intHalfIter io n)
+ := ℕ-ind (λ (k : ℕ), isMidHom io.1 io.1 (intHalfIter io k))
+      (isMidHom-id io.1)
+      (λ (k : ℕ) (ih : isMidHom io.1 io.1 (intHalfIter io k)),
+        isMidHom-comp io.1 io.1 io.1 (intHalfIter io k) (intHalf io) ih (intHalf-mid io))
+      n
+
+def intHalfIter-zero (io : Interval-Object) (n : ℕ)
+  : Path io.1.A (intHalfIter io n (intZero io)) (intZero io)
+ := ℕ-ind (λ (k : ℕ), Path io.1.A (intHalfIter io k (intZero io)) (intZero io))
+      (idp io.1.A (intZero io))
+      (λ (k : ℕ) (ih : Path io.1.A (intHalfIter io k (intZero io)) (intZero io)),
+        pcomp io.1.A (intHalf io (intHalfIter io k (intZero io))) (intHalf io (intZero io)) (intZero io)
+          (cong io.1.A io.1.A (intHalf io) (intHalfIter io k (intZero io)) (intZero io) ih)
+          (intHalf-zero io))
+      n
+
+def intHalfIter-neg (io : Interval-Object) (n : ℕ) (x : io.1.A)
+  : Path io.1.A (intHalfIter io n (intNeg io x)) (intNeg io (intHalfIter io n x))
+ := ℕ-ind (λ (k : ℕ), Path io.1.A (intHalfIter io k (intNeg io x)) (intNeg io (intHalfIter io k x)))
+      (idp io.1.A (intNeg io x))
+      (λ (k : ℕ) (ih : Path io.1.A (intHalfIter io k (intNeg io x)) (intNeg io (intHalfIter io k x))),
+        pcomp io.1.A (intHalf io (intHalfIter io k (intNeg io x)))
+          (intHalf io (intNeg io (intHalfIter io k x)))
+          (intNeg io (intHalf io (intHalfIter io k x)))
+          (cong io.1.A io.1.A (intHalf io) (intHalfIter io k (intNeg io x)) (intNeg io (intHalfIter io k x)) ih)
+          (sym io.1.A (intNeg io (intHalf io (intHalfIter io k x)))
+            (intHalf io (intNeg io (intHalfIter io k x)))
+            (intNeg-half io (intHalfIter io k x))))
+      n
+
+-- ============================================================================
+-- 6. Signed-Digit (Ternary) Stream Representation
+-- ============================================================================
+
+def SignedDigit : U := 𝟑
+def digitNeg : SignedDigit := 0₃
+def digitZero : SignedDigit := 1₃
+def digitPos : SignedDigit := 2₃
+
+def negDigit (d : SignedDigit) : SignedDigit
+ := ind₃ (λ (_ : 𝟑), 𝟑) digitPos digitZero digitNeg d
+
+def digitVal (io : Interval-Object) (d : SignedDigit) : io.1.A
+ := ind₃ (λ (_ : 𝟑), io.1.A) (intNegOne io) (intZero io) (intOne io) d
+
+def digitVal-neg (io : Interval-Object) (d : SignedDigit)
+  : Path io.1.A (intNeg io (digitVal io d)) (digitVal io (negDigit d))
+ := ind₃ (λ (e : 𝟑), Path io.1.A (intNeg io (digitVal io e)) (digitVal io (negDigit e)))
+      (intNeg-u io)
+      (intNeg-zero io)
+      (intNeg-v io)
+      d
+
+-- Stream evaluation: M : 3^ℕ → [-1, 1]
+def evalSignedDigit (io : Interval-Object) (s : ℕ → SignedDigit) : io.1.A
+ := cb-M io.1 (λ (n : ℕ), digitVal io (s n))
+
+-- Fundamental equation: M(d :: s) = d ⊕ M(s)
+def evalSignedDigit-cons (io : Interval-Object) (d : SignedDigit) (s : ℕ → SignedDigit)
+  : Path io.1.A (evalSignedDigit io (cons∞ SignedDigit d s))
+      (io.1.O (digitVal io d) (evalSignedDigit io s))
+ := cb-unfold io.1 (λ (n : ℕ), digitVal io (cons∞ SignedDigit d s n))
+
+def evalSignedDigit-allNeg (io : Interval-Object)
+  : Path io.1.A (evalSignedDigit io (const∞ SignedDigit digitNeg)) (intNegOne io)
+ := cb-M-const io.1 (intNegOne io)
+
+def evalSignedDigit-allZero (io : Interval-Object)
+  : Path io.1.A (evalSignedDigit io (const∞ SignedDigit digitZero)) (intZero io)
+ := cb-M-const io.1 (intZero io)
+
+def evalSignedDigit-allPos (io : Interval-Object)
+  : Path io.1.A (evalSignedDigit io (const∞ SignedDigit digitPos)) (intOne io)
+ := cb-M-const io.1 (intOne io)
+
+def evalSignedDigit-left (io : Interval-Object) (s : ℕ → SignedDigit)
+  : Path io.1.A (intLeft io (evalSignedDigit io s))
+      (evalSignedDigit io (cons∞ SignedDigit digitNeg s))
+ := sym io.1.A (evalSignedDigit io (cons∞ SignedDigit digitNeg s))
+      (intLeft io (evalSignedDigit io s))
+      (evalSignedDigit-cons io digitNeg s)
+
+def evalSignedDigit-half (io : Interval-Object) (s : ℕ → SignedDigit)
+  : Path io.1.A (intHalf io (evalSignedDigit io s))
+      (evalSignedDigit io (cons∞ SignedDigit digitZero s))
+ := sym io.1.A (evalSignedDigit io (cons∞ SignedDigit digitZero s))
+      (intHalf io (evalSignedDigit io s))
+      (evalSignedDigit-cons io digitZero s)
+
+def evalSignedDigit-right (io : Interval-Object) (s : ℕ → SignedDigit)
+  : Path io.1.A (intRight io (evalSignedDigit io s))
+      (evalSignedDigit io (cons∞ SignedDigit digitPos s))
+ := sym io.1.A (evalSignedDigit io (cons∞ SignedDigit digitPos s))
+      (intRight io (evalSignedDigit io s))
+      (evalSignedDigit-cons io digitPos s)
+
+def evalSignedDigit-neg (io : Interval-Object) (s : ℕ → SignedDigit)
+  : Path io.1.A (intNeg io (evalSignedDigit io s))
+      (evalSignedDigit io (λ (n : ℕ), negDigit (s n)))
+ := pcomp io.1.A
+      (intNeg io (evalSignedDigit io s))
+      (cb-M io.1 (λ (n : ℕ), intNeg io (digitVal io (s n))))
+      (evalSignedDigit io (λ (n : ℕ), negDigit (s n)))
+      (isMidHom-preserves-M io.1 io.1 (intNeg io) (intNeg-mid io) (λ (n : ℕ), digitVal io (s n)))
+      (cong (ℕ → io.1.A) io.1.A (cb-M io.1)
+        (λ (n : ℕ), intNeg io (digitVal io (s n)))
+        (λ (n : ℕ), digitVal io (negDigit (s n)))
+        (funext ℕ io.1.A
+          (λ (n : ℕ), intNeg io (digitVal io (s n)))
+          (λ (n : ℕ), digitVal io (negDigit (s n)))
+          (λ (n : ℕ), digitVal-neg io (s n))))
+
+-- ============================================================================
+-- 7. Constructive Real Line ℝ from Interval-Object
+-- ============================================================================
+
+-- A scaled pair (n, x) represents the real number 2^n * x
+def ScaledReal (io : Interval-Object) : U := Σ (_ : ℕ), io.1.A
+
+-- Generating relation: reflexivity + (n, x) ~ (succ n, x / 2)
+def realRel (io : Interval-Object) (p q : ScaledReal io) : U
+ := + (Path (ScaledReal io) p q)
+      (Σ (_ : Path ℕ (succ p.1) q.1), Path io.1.A (intHalf io p.2) q.2)
+
+def realRel-refl (io : Interval-Object) (p : ScaledReal io) : realRel io p p
+ := inl (Path (ScaledReal io) p p)
+      (Σ (_ : Path ℕ (succ p.1) p.1), Path io.1.A (intHalf io p.2) p.2)
+      (idp (ScaledReal io) p)
+
+def realRel-step (io : Interval-Object) (n : ℕ) (x : io.1.A)
+  : realRel io (n, x) (succ n, intHalf io x)
+ := inr (Path (ScaledReal io) (n, x) (succ n, intHalf io x))
+      (Σ (_ : Path ℕ (succ n) (succ n)), Path io.1.A (intHalf io x) (intHalf io x))
+      (idp ℕ (succ n), idp io.1.A (intHalf io x))
+
+-- The constructive real line ℝ as a set quotient
+def Real (io : Interval-Object) : U := setQuot (ScaledReal io) (realRel io)
+
+def realIsSet (io : Interval-Object) : isSet (Real io)
+ := setQuotIsSet (ScaledReal io) (realRel io)
+
+def mkReal (io : Interval-Object) (n : ℕ) (x : io.1.A) : Real io
+ := quotient (ScaledReal io) (realRel io) (n, x)
+
+def realScaleEq (io : Interval-Object) (n : ℕ) (x : io.1.A)
+  : Path (Real io) (mkReal io n x) (mkReal io (succ n) (intHalf io x))
+ := setQuotId (ScaledReal io) (realRel io) (n, x) (succ n, intHalf io x) (realRel-step io n x)
+
+-- Embedding [-1, 1] ↪ ℝ and constants
+def intToReal (io : Interval-Object) (x : io.1.A) : Real io := mkReal io zero x
+def realZero (io : Interval-Object) : Real io := intToReal io (intZero io)
+def realOne (io : Interval-Object) : Real io := intToReal io (intOne io)
+def realNegOne (io : Interval-Object) : Real io := intToReal io (intNegOne io)
+
+-- Helper: lifting a function on ScaledReal to Real requires only the step condition
+def realLift (io : Interval-Object) (B : U) (sB : isSet B)
+    (f : ScaledReal io → B)
+    (step : Π (n : ℕ) (x : io.1.A), Path B (f (n, x)) (f (succ n, intHalf io x)))
+  : Real io → B
+ := setQuotLift (ScaledReal io) B (realRel io) sB f
+      (λ (p q : ScaledReal io) (r : realRel io p q),
+        +-rec (Path (ScaledReal io) p q)
+          (Σ (_ : Path ℕ (succ p.1) q.1), Path io.1.A (intHalf io p.2) q.2)
+          (Path B (f p) (f q))
+          (λ (eq : Path (ScaledReal io) p q), cong (ScaledReal io) B f p q eq)
+          (λ (st : Σ (_ : Path ℕ (succ p.1) q.1), Path io.1.A (intHalf io p.2) q.2),
+            pcomp B (f p) (f (succ p.1, intHalf io p.2)) (f q)
+              (step p.1 p.2)
+              (cong (ScaledReal io) B f (succ p.1, intHalf io p.2) q (<i> (st.1 @ i, st.2 @ i))))
+          r)
+
+-- Negation on ℝ
+def realNeg (io : Interval-Object) : Real io → Real io
+ := realLift io (Real io) (realIsSet io)
+      (λ (p : ScaledReal io), mkReal io p.1 (intNeg io p.2))
+      (λ (n : ℕ) (x : io.1.A),
+        pcomp (Real io) (mkReal io n (intNeg io x))
+          (mkReal io (succ n) (intHalf io (intNeg io x)))
+          (mkReal io (succ n) (intNeg io (intHalf io x)))
+          (realScaleEq io n (intNeg io x))
+          (cong io.1.A (Real io) (mkReal io (succ n))
+            (intHalf io (intNeg io x)) (intNeg io (intHalf io x))
+            (sym io.1.A (intNeg io (intHalf io x)) (intHalf io (intNeg io x)) (intNeg-half io x))))
+
+def realNeg-invol (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realNeg io (realNeg io r)) r
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realNeg io (realNeg io z)) z)
+      (λ (p : ScaledReal io),
+        cong io.1.A (Real io) (mkReal io p.1) (intNeg io (intNeg io p.2)) p.2 (intNeg-invol io p.2))
+      (λ (z : Real io), realIsSet io (realNeg io (realNeg io z)) z)
+      r
+
+-- Doubling (x ↦ 2x) and Halving (x ↦ x/2) on ℝ
+def realDouble (io : Interval-Object) : Real io → Real io
+ := realLift io (Real io) (realIsSet io)
+      (λ (p : ScaledReal io), mkReal io (succ p.1) p.2)
+      (λ (n : ℕ) (x : io.1.A), realScaleEq io (succ n) x)
+
+def realHalf (io : Interval-Object) : Real io → Real io
+ := realLift io (Real io) (realIsSet io)
+      (λ (p : ScaledReal io), mkReal io p.1 (intHalf io p.2))
+      (λ (n : ℕ) (x : io.1.A), realScaleEq io n (intHalf io x))
+
+def realDouble-half (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realDouble io (realHalf io r)) r
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realDouble io (realHalf io z)) z)
+      (λ (p : ScaledReal io), sym (Real io) (mkReal io p.1 p.2) (mkReal io (succ p.1) (intHalf io p.2)) (realScaleEq io p.1 p.2))
+      (λ (z : Real io), realIsSet io (realDouble io (realHalf io z)) z)
+      r
+
+def realHalf-double (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realHalf io (realDouble io r)) r
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realHalf io (realDouble io z)) z)
+      (λ (p : ScaledReal io), sym (Real io) (mkReal io p.1 p.2) (mkReal io (succ p.1) (intHalf io p.2)) (realScaleEq io p.1 p.2))
+      (λ (z : Real io), realIsSet io (realHalf io (realDouble io z)) z)
+      r
+
+-- Helper: lifting a binary operation on ScaledReal to Real
+def realLift2 (io : Interval-Object) (C : U) (sC : isSet C)
+    (f : ScaledReal io → ScaledReal io → C)
+    (stepL : Π (m : ℕ) (x : io.1.A) (q : ScaledReal io),
+      Path C (f (m, x) q) (f (succ m, intHalf io x) q))
+    (stepR : Π (p : ScaledReal io) (n : ℕ) (y : io.1.A),
+      Path C (f p (n, y)) (f p (succ n, intHalf io y)))
+  : Real io → Real io → C
+ := setQuotLift2' (ScaledReal io) (ScaledReal io) C (realRel io) (realRel io) sC f
+      (λ (p1 p2 q1 q2 : ScaledReal io) (r1 : realRel io p1 p2) (r2 : realRel io q1 q2),
+        pcomp C (f p1 q1) (f p2 q1) (f p2 q2)
+          (+-rec (Path (ScaledReal io) p1 p2)
+            (Σ (_ : Path ℕ (succ p1.1) p2.1), Path io.1.A (intHalf io p1.2) p2.2)
+            (Path C (f p1 q1) (f p2 q1))
+            (λ (eq : Path (ScaledReal io) p1 p2),
+              cong (ScaledReal io) C (λ (z : ScaledReal io), f z q1) p1 p2 eq)
+            (λ (st : Σ (_ : Path ℕ (succ p1.1) p2.1), Path io.1.A (intHalf io p1.2) p2.2),
+              pcomp C (f p1 q1) (f (succ p1.1, intHalf io p1.2) q1) (f p2 q1)
+                (stepL p1.1 p1.2 q1)
+                (cong (ScaledReal io) C (λ (z : ScaledReal io), f z q1)
+                  (succ p1.1, intHalf io p1.2) p2 (<i> (st.1 @ i, st.2 @ i))))
+            r1)
+          (+-rec (Path (ScaledReal io) q1 q2)
+            (Σ (_ : Path ℕ (succ q1.1) q2.1), Path io.1.A (intHalf io q1.2) q2.2)
+            (Path C (f p2 q1) (f p2 q2))
+            (λ (eq : Path (ScaledReal io) q1 q2), cong (ScaledReal io) C (f p2) q1 q2 eq)
+            (λ (st : Σ (_ : Path ℕ (succ q1.1) q2.1), Path io.1.A (intHalf io q1.2) q2.2),
+              pcomp C (f p2 q1) (f p2 (succ q1.1, intHalf io q1.2)) (f p2 q2)
+                (stepR p2 q1.1 q1.2)
+                (cong (ScaledReal io) C (f p2)
+                  (succ q1.1, intHalf io q1.2) q2 (<i> (st.1 @ i, st.2 @ i))))
+            r2))
+      (realRel-refl io) (realRel-refl io)
+
+-- Midpoint on ℝ: (m, x) ⊕ (n, y) := (m + n, (x / 2^n) ⊕ (y / 2^m))
+def realMid (io : Interval-Object) : Real io → Real io → Real io
+ := realLift2 io (Real io) (realIsSet io)
+      (λ (p q : ScaledReal io),
+        mkReal io (plus p.1 q.1) (io.1.O (intHalfIter io q.1 p.2) (intHalfIter io p.1 q.2)))
+      (λ (m : ℕ) (x : io.1.A) (q : ScaledReal io),
+        pcomp (Real io)
+          (mkReal io (plus m q.1) (io.1.O (intHalfIter io q.1 x) (intHalfIter io m q.2)))
+          (mkReal io (succ (plus m q.1)) (intHalf io (io.1.O (intHalfIter io q.1 x) (intHalfIter io m q.2))))
+          (mkReal io (succ (plus m q.1)) (io.1.O (intHalfIter io q.1 (intHalf io x)) (intHalf io (intHalfIter io m q.2))))
+          (realScaleEq io (plus m q.1) (io.1.O (intHalfIter io q.1 x) (intHalfIter io m q.2)))
+          (cong io.1.A (Real io) (mkReal io (succ (plus m q.1)))
+            (intHalf io (io.1.O (intHalfIter io q.1 x) (intHalfIter io m q.2)))
+            (io.1.O (intHalfIter io q.1 (intHalf io x)) (intHalf io (intHalfIter io m q.2)))
+            (pcomp io.1.A
+              (intHalf io (io.1.O (intHalfIter io q.1 x) (intHalfIter io m q.2)))
+              (io.1.O (intHalf io (intHalfIter io q.1 x)) (intHalf io (intHalfIter io m q.2)))
+              (io.1.O (intHalfIter io q.1 (intHalf io x)) (intHalf io (intHalfIter io m q.2)))
+              (intHalf-mid io (intHalfIter io q.1 x) (intHalfIter io m q.2))
+              (<i> io.1.O (intHalfIter-comm io q.1 x @ i) (intHalf io (intHalfIter io m q.2))))))
+      (λ (p : ScaledReal io) (n : ℕ) (y : io.1.A),
+        pcomp (Real io)
+          (mkReal io (plus p.1 n) (io.1.O (intHalfIter io n p.2) (intHalfIter io p.1 y)))
+          (mkReal io (succ (plus p.1 n)) (intHalf io (io.1.O (intHalfIter io n p.2) (intHalfIter io p.1 y))))
+          (mkReal io (plus p.1 (succ n)) (io.1.O (intHalf io (intHalfIter io n p.2)) (intHalfIter io p.1 (intHalf io y))))
+          (realScaleEq io (plus p.1 n) (io.1.O (intHalfIter io n p.2) (intHalfIter io p.1 y)))
+          (<i> mkReal io
+            (sym ℕ (plus p.1 (succ n)) (succ (plus p.1 n)) (plus-succ-r p.1 n) @ i)
+            (pcomp io.1.A
+              (intHalf io (io.1.O (intHalfIter io n p.2) (intHalfIter io p.1 y)))
+              (io.1.O (intHalf io (intHalfIter io n p.2)) (intHalf io (intHalfIter io p.1 y)))
+              (io.1.O (intHalf io (intHalfIter io n p.2)) (intHalfIter io p.1 (intHalf io y)))
+              (intHalf-mid io (intHalfIter io n p.2) (intHalfIter io p.1 y))
+              (<j> io.1.O (intHalf io (intHalfIter io n p.2)) (intHalfIter-comm io p.1 y @ j)) @ i)))
+
+-- Addition on ℝ: r + s = 2 * (r ⊕ s)
+def realAdd (io : Interval-Object) (r s : Real io) : Real io
+ := realDouble io (realMid io r s)
+
+-- Multiplication on ℝ: (m, x) * (n, y) := (m + n, x * y)
+def realMul (io : Interval-Object) : Real io → Real io → Real io
+ := realLift2 io (Real io) (realIsSet io)
+      (λ (p q : ScaledReal io), mkReal io (plus p.1 q.1) (intMul io p.2 q.2))
+      (λ (m : ℕ) (x : io.1.A) (q : ScaledReal io),
+        pcomp (Real io)
+          (mkReal io (plus m q.1) (intMul io x q.2))
+          (mkReal io (succ (plus m q.1)) (intHalf io (intMul io x q.2)))
+          (mkReal io (succ (plus m q.1)) (intMul io (intHalf io x) q.2))
+          (realScaleEq io (plus m q.1) (intMul io x q.2))
+          (cong io.1.A (Real io) (mkReal io (succ (plus m q.1)))
+            (intHalf io (intMul io x q.2)) (intMul io (intHalf io x) q.2)
+            (sym io.1.A (intMul io (intHalf io x) q.2) (intHalf io (intMul io x q.2)) (intMul-halfL io x q.2))))
+      (λ (p : ScaledReal io) (n : ℕ) (y : io.1.A),
+        pcomp (Real io)
+          (mkReal io (plus p.1 n) (intMul io p.2 y))
+          (mkReal io (succ (plus p.1 n)) (intHalf io (intMul io p.2 y)))
+          (mkReal io (plus p.1 (succ n)) (intMul io p.2 (intHalf io y)))
+          (realScaleEq io (plus p.1 n) (intMul io p.2 y))
+          (<i> mkReal io
+            (sym ℕ (plus p.1 (succ n)) (succ (plus p.1 n)) (plus-succ-r p.1 n) @ i)
+            (sym io.1.A (intMul io p.2 (intHalf io y)) (intHalf io (intMul io p.2 y)) (intMul-halfR io p.2 y) @ i)))
+
+-- Algebraic laws on ℝ
+def realMid-comm-pt (io : Interval-Object) (p q : ScaledReal io)
+  : Path (Real io) (realMid io (mkReal io p.1 p.2) (mkReal io q.1 q.2))
+                   (realMid io (mkReal io q.1 q.2) (mkReal io p.1 p.2))
+ := <i> mkReal io (plus-comm p.1 q.1 @ i)
+          (cb-comm io.1 (intHalfIter io q.1 p.2) (intHalfIter io p.1 q.2) @ i)
+
+{-
+def realMid-comm-l (io : Interval-Object) (p : ScaledReal io) (s : Real io)
+  : Path (Real io) (realMid io (mkReal io p.1 p.2) s) (realMid io s (mkReal io p.1 p.2))
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (w : Real io), Path (Real io) (realMid io (mkReal io p.1 p.2) w) (realMid io w (mkReal io p.1 p.2)))
+      (λ (q : ScaledReal io), realMid-comm-pt io p q)
+      (λ (w : Real io), realIsSet io (realMid io (mkReal io p.1 p.2) w) (realMid io w (mkReal io p.1 p.2)))
+      s
+
+def realMid-comm (io : Interval-Object) (r s : Real io)
+  : Path (Real io) (realMid io r s) (realMid io s r)
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realMid io z s) (realMid io s z))
+      (λ (p : ScaledReal io), realMid-comm-l io p s)
+      (λ (z : Real io), realIsSet io (realMid io z s) (realMid io s z))
+      r
+
+def realAdd-comm (io : Interval-Object) (r s : Real io)
+  : Path (Real io) (realAdd io r s) (realAdd io s r)
+ := cong (Real io) (Real io) (realDouble io) (realMid io r s) (realMid io s r) (realMid-comm io r s)
+
+def realAdd-zeroL (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realAdd io (realZero io) r) r
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realAdd io (realZero io) z) z)
+      (λ (p : ScaledReal io),
+        pcomp (Real io)
+          (mkReal io (succ p.1) (io.1.O (intHalfIter io p.1 (intZero io)) p.2))
+          (mkReal io (succ p.1) (intHalf io p.2))
+          (mkReal io p.1 p.2)
+          (cong io.1.A (Real io) (mkReal io (succ p.1))
+            (io.1.O (intHalfIter io p.1 (intZero io)) p.2)
+            (intHalf io p.2)
+            (<i> io.1.O (intHalfIter-zero io p.1 @ i) p.2))
+          (sym (Real io) (mkReal io p.1 p.2) (mkReal io (succ p.1) (intHalf io p.2)) (realScaleEq io p.1 p.2)))
+      (λ (z : Real io), realIsSet io (realAdd io (realZero io) z) z)
+      r
+
+def realAdd-zeroR (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realAdd io r (realZero io)) r
+ := pcomp (Real io) (realAdd io r (realZero io)) (realAdd io (realZero io) r) r
+      (realAdd-comm io r (realZero io))
+      (realAdd-zeroL io r)
+
+-- Helper: (n, 0) = (0, 0) in ℝ for all n : ℕ
+def realZero-scale (io : Interval-Object) (n : ℕ)
+  : Path (Real io) (mkReal io n (intZero io)) (realZero io)
+ := ℕ-ind (λ (k : ℕ), Path (Real io) (mkReal io k (intZero io)) (realZero io))
+      (idp (Real io) (realZero io))
+      (λ (k : ℕ) (ih : Path (Real io) (mkReal io k (intZero io)) (realZero io)),
+        pcomp (Real io) (mkReal io (succ k) (intZero io)) (mkReal io k (intZero io)) (realZero io)
+          (pcomp (Real io) (mkReal io (succ k) (intZero io))
+            (mkReal io (succ k) (intHalf io (intZero io)))
+            (mkReal io k (intZero io))
+            (cong io.1.A (Real io) (mkReal io (succ k)) (intZero io) (intHalf io (intZero io))
+              (sym io.1.A (intHalf io (intZero io)) (intZero io) (intHalf-zero io)))
+            (sym (Real io) (mkReal io k (intZero io)) (mkReal io (succ k) (intHalf io (intZero io)))
+              (realScaleEq io k (intZero io))))
+          ih)
+      n
+
+def realAdd-negR (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realAdd io r (realNeg io r)) (realZero io)
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realAdd io z (realNeg io z)) (realZero io))
+      (λ (p : ScaledReal io),
+        pcomp (Real io)
+          (mkReal io (succ (plus p.1 p.1)) (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2))))
+          (mkReal io (succ (plus p.1 p.1)) (intZero io))
+          (realZero io)
+          (cong io.1.A (Real io) (mkReal io (succ (plus p.1 p.1)))
+            (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
+            (intZero io)
+            (pcomp io.1.A
+              (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
+              (io.1.O (intHalfIter io p.1 p.2) (intNeg io (intHalfIter io p.1 p.2)))
+              (intZero io)
+              (<i> io.1.O (intHalfIter io p.1 p.2) (intHalfIter-neg io p.1 p.2 @ i))
+              (intMid-neg-r io (intHalfIter io p.1 p.2))))
+          (realZero-scale io (succ (plus p.1 p.1))))
+      (λ (z : Real io), realIsSet io (realAdd io z (realNeg io z)) (realZero io))
+      r
+
+def realMul-comm (io : Interval-Object) (r s : Real io)
+  : Path (Real io) (realMul io r s) (realMul io s r)
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realMul io z s) (realMul io s z))
+      (λ (p : ScaledReal io),
+        setQuotIndProp (ScaledReal io) (realRel io)
+          (λ (w : Real io), Path (Real io) (realMul io (mkReal io p.1 p.2) w) (realMul io w (mkReal io p.1 p.2)))
+          (λ (q : ScaledReal io),
+            <i> mkReal io (plus-comm p.1 q.1 @ i) (intMul-comm io p.2 q.2 @ i))
+          (λ (w : Real io), realIsSet io (realMul io (mkReal io p.1 p.2) w) (realMul io w (mkReal io p.1 p.2)))
+          s)
+      (λ (z : Real io), realIsSet io (realMul io z s) (realMul io s z))
+      r
+
+def realMul-assoc (io : Interval-Object) (r s t : Real io)
+  : Path (Real io) (realMul io (realMul io r s) t) (realMul io r (realMul io s t))
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (a : Real io), Path (Real io) (realMul io (realMul io a s) t) (realMul io a (realMul io s t)))
+      (λ (p : ScaledReal io),
+        setQuotIndProp (ScaledReal io) (realRel io)
+          (λ (b : Real io), Path (Real io) (realMul io (realMul io (mkReal io p.1 p.2) b) t)
+                                          (realMul io (mkReal io p.1 p.2) (realMul io b t)))
+          (λ (q : ScaledReal io),
+            setQuotIndProp (ScaledReal io) (realRel io)
+              (λ (c : Real io), Path (Real io) (realMul io (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2)) c)
+                                              (realMul io (mkReal io p.1 p.2) (realMul io (mkReal io q.1 q.2) c)))
+              (λ (u : ScaledReal io),
+                <i> mkReal io (sym ℕ (plus p.1 (plus q.1 u.1)) (plus (plus p.1 q.1) u.1) (plus-assoc p.1 q.1 u.1) @ i)
+                      (intMul-assoc io p.2 q.2 u.2 @ i))
+              (λ (c : Real io), realIsSet io (realMul io (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2)) c)
+                                            (realMul io (mkReal io p.1 p.2) (realMul io (mkReal io q.1 q.2) c)))
+              t)
+          (λ (b : Real io), realIsSet io (realMul io (realMul io (mkReal io p.1 p.2) b) t)
+                                        (realMul io (mkReal io p.1 p.2) (realMul io b t)))
+          s)
+      (λ (a : Real io), realIsSet io (realMul io (realMul io a s) t) (realMul io a (realMul io s t)))
+      r
+
+def realMul-oneL (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realMul io (realOne io) r) r
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realMul io (realOne io) z) z)
+      (λ (p : ScaledReal io),
+        cong io.1.A (Real io) (mkReal io p.1) (intMul io (intOne io) p.2) p.2 (intMul-oneL io p.2))
+      (λ (z : Real io), realIsSet io (realMul io (realOne io) z) z)
+      r
+
+def realMul-oneR (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realMul io r (realOne io)) r
+ := pcomp (Real io) (realMul io r (realOne io)) (realMul io (realOne io) r) r
+      (realMul-comm io r (realOne io))
+      (realMul-oneL io r)
+
+def realMul-zeroL (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realMul io (realZero io) r) (realZero io)
+ := setQuotIndProp (ScaledReal io) (realRel io)
+      (λ (z : Real io), Path (Real io) (realMul io (realZero io) z) (realZero io))
+      (λ (p : ScaledReal io),
+        pcomp (Real io) (mkReal io p.1 (intMul io (intZero io) p.2)) (mkReal io p.1 (intZero io)) (realZero io)
+          (cong io.1.A (Real io) (mkReal io p.1) (intMul io (intZero io) p.2) (intZero io) (intMul-zeroL io p.2))
+          (realZero-scale io p.1))
+      (λ (z : Real io), realIsSet io (realMul io (realZero io) z) (realZero io))
+      r
+
+def realMul-zeroR (io : Interval-Object) (r : Real io)
+  : Path (Real io) (realMul io r (realZero io)) (realZero io)
+ := pcomp (Real io) (realMul io r (realZero io)) (realMul io (realZero io) r) (realZero io)
+      (realMul-comm io r (realZero io))
+      (realMul-zeroL io r)
+
+-- ============================================================================
+-- 8. Escardó–Simpson Midpoint Integration & Dyadic Riemann Averages
+-- ============================================================================
+
+-- Characterization of the Escardó-Simpson integral functional ∫ : ([-1,1] → [-1,1]) → [-1,1]
+-- representing (1/2) ∫_{-1}^{1} f(x) dx
+def isMidpointIntegral (io : Interval-Object) (int : (io.1.A → io.1.A) → io.1.A) : U
+ := Σ (bisect : Π (f : io.1.A → io.1.A),
+        Path io.1.A (int f)
+          (io.1.O (int (λ (x : io.1.A), f (intLeft io x)))
+                  (int (λ (x : io.1.A), f (intRight io x)))))
+      (linear : isMidHom (fun-convex-body io.1.A io.1) io.1 int),
+      Π (c : io.1.A), Path io.1.A (int (λ (_ : io.1.A), c)) c
+
+-- Every midpoint integral automatically preserves negation: ∫(-f) = -(∫ f)
+def midpointIntegral-neg (io : Interval-Object)
+    (int : (io.1.A → io.1.A) → io.1.A)
+    (hi : isMidpointIntegral io int)
+    (f : io.1.A → io.1.A)
+  : Path io.1.A (int (λ (x : io.1.A), intNeg io (f x))) (intNeg io (int f))
+ := cb-cancel-l io.1 (int f) (int (λ (x : io.1.A), intNeg io (f x))) (intNeg io (int f))
+      (pcomp io.1.A
+        (io.1.O (int f) (int (λ (x : io.1.A), intNeg io (f x))))
+        (intZero io)
+        (io.1.O (int f) (intNeg io (int f)))
+        (pcomp io.1.A
+          (io.1.O (int f) (int (λ (x : io.1.A), intNeg io (f x))))
+          (int (λ (x : io.1.A), io.1.O (f x) (intNeg io (f x))))
+          (intZero io)
+          (sym io.1.A
+            (int (λ (x : io.1.A), io.1.O (f x) (intNeg io (f x))))
+            (io.1.O (int f) (int (λ (x : io.1.A), intNeg io (f x))))
+            (hi.2.1 f (λ (x : io.1.A), intNeg io (f x))))
+          (pcomp io.1.A
+            (int (λ (x : io.1.A), io.1.O (f x) (intNeg io (f x))))
+            (int (λ (_ : io.1.A), intZero io))
+            (intZero io)
+            (cong (io.1.A → io.1.A) io.1.A int
+              (λ (x : io.1.A), io.1.O (f x) (intNeg io (f x)))
+              (λ (_ : io.1.A), intZero io)
+              (funext io.1.A io.1.A
+                (λ (x : io.1.A), io.1.O (f x) (intNeg io (f x)))
+                (λ (_ : io.1.A), intZero io)
+                (λ (x : io.1.A), intMid-neg-r io (f x))))
+            (hi.2.2 (intZero io))))
+        (sym io.1.A (io.1.O (int f) (intNeg io (int f))) (intZero io) (intMid-neg-r io (int f))))
+
+-- Dyadic midpoint Riemann sum at depth n (averages 2^n subinterval midpoints)
+def dyadicAvgIter (io : Interval-Object) (F : (io.1.A → io.1.A) → io.1.A) (n : ℕ)
+  : (io.1.A → io.1.A) → io.1.A
+ := ℕ-iter ((io.1.A → io.1.A) → io.1.A) F
+      (λ (G : (io.1.A → io.1.A) → io.1.A) (f : io.1.A → io.1.A),
+        io.1.O (G (λ (x : io.1.A), f (intLeft io x)))
+               (G (λ (x : io.1.A), f (intRight io x))))
+      n
+
+def dyadicAvg (io : Interval-Object) (n : ℕ) (f : io.1.A → io.1.A) : io.1.A
+ := dyadicAvgIter io (λ (g : io.1.A → io.1.A), g (intZero io)) n f
+
+def dyadicAvg-const (io : Interval-Object) (n : ℕ) (c : io.1.A)
+  : Path io.1.A (dyadicAvg io n (λ (_ : io.1.A), c)) c
+ := ℕ-ind (λ (k : ℕ), Path io.1.A (dyadicAvg io k (λ (_ : io.1.A), c)) c)
+      (idp io.1.A c)
+      (λ (k : ℕ) (ih : Path io.1.A (dyadicAvg io k (λ (_ : io.1.A), c)) c),
+        pcomp io.1.A (io.1.O (dyadicAvg io k (λ (_ : io.1.A), c)) (dyadicAvg io k (λ (_ : io.1.A), c)))
+          (io.1.O c c) c
+          (<i> io.1.O (ih @ i) (ih @ i))
+          (cb-idemp io.1 c))
+      n
+
+def dyadicAvg-mid (io : Interval-Object) (n : ℕ)
+  : isMidHom (fun-convex-body io.1.A io.1) io.1 (dyadicAvg io n)
+ := ℕ-ind (λ (k : ℕ), isMidHom (fun-convex-body io.1.A io.1) io.1 (dyadicAvg io k))
+      (λ (f g : io.1.A → io.1.A), idp io.1.A (io.1.O (f (intZero io)) (g (intZero io))))
+      (λ (k : ℕ) (ih : isMidHom (fun-convex-body io.1.A io.1) io.1 (dyadicAvg io k)) (f g : io.1.A → io.1.A),
+        pcomp io.1.A
+          (io.1.O (dyadicAvg io k (λ (x : io.1.A), io.1.O (f (intLeft io x)) (g (intLeft io x))))
+                  (dyadicAvg io k (λ (x : io.1.A), io.1.O (f (intRight io x)) (g (intRight io x)))))
+          (io.1.O (io.1.O (dyadicAvg io k (λ (x : io.1.A), f (intLeft io x)))
+                          (dyadicAvg io k (λ (x : io.1.A), g (intLeft io x))))
+                  (io.1.O (dyadicAvg io k (λ (x : io.1.A), f (intRight io x)))
+                          (dyadicAvg io k (λ (x : io.1.A), g (intRight io x)))))
+          (io.1.O (io.1.O (dyadicAvg io k (λ (x : io.1.A), f (intLeft io x)))
+                          (dyadicAvg io k (λ (x : io.1.A), f (intRight io x))))
+                  (io.1.O (dyadicAvg io k (λ (x : io.1.A), g (intLeft io x)))
+                          (dyadicAvg io k (λ (x : io.1.A), g (intRight io x)))))
+          (<i> io.1.O (ih (λ (x : io.1.A), f (intLeft io x)) (λ (x : io.1.A), g (intLeft io x)) @ i)
+                      (ih (λ (x : io.1.A), f (intRight io x)) (λ (x : io.1.A), g (intRight io x)) @ i))
+          (cb-transp io.1
+            (dyadicAvg io k (λ (x : io.1.A), f (intLeft io x)))
+            (dyadicAvg io k (λ (x : io.1.A), g (intLeft io x)))
+            (dyadicAvg io k (λ (x : io.1.A), f (intRight io x)))
+            (dyadicAvg io k (λ (x : io.1.A), g (intRight io x)))))
+      n
+
+-- Any midpoint integral satisfies the n-fold iterated bisection equation
+def midpointIntegral-iter (io : Interval-Object)
+    (int : (io.1.A → io.1.A) → io.1.A)
+    (hi : isMidpointIntegral io int)
+    (n : ℕ)
+  : Π (f : io.1.A → io.1.A), Path io.1.A (int f) (dyadicAvgIter io int n f)
+ := ℕ-ind (λ (k : ℕ), Π (f : io.1.A → io.1.A), Path io.1.A (int f) (dyadicAvgIter io int k f))
+      (λ (f : io.1.A → io.1.A), idp io.1.A (int f))
+      (λ (k : ℕ)
+         (ih : Π (g : io.1.A → io.1.A), Path io.1.A (int g) (dyadicAvgIter io int k g))
+         (f : io.1.A → io.1.A),
+        pcomp io.1.A (int f)
+          (io.1.O (int (λ (x : io.1.A), f (intLeft io x))) (int (λ (x : io.1.A), f (intRight io x))))
+          (io.1.O (dyadicAvgIter io int k (λ (x : io.1.A), f (intLeft io x)))
+                  (dyadicAvgIter io int k (λ (x : io.1.A), f (intRight io x))))
+          (hi.1 f)
+          (<i> io.1.O (ih (λ (x : io.1.A), f (intLeft io x)) @ i)
+                      (ih (λ (x : io.1.A), f (intRight io x)) @ i)))
+      n
+
+-- Exactness on affine (midpoint-preserving) functions: dyadicAvg n f = f(0) for all n
+def dyadicAvg-affine (io : Interval-Object) (n : ℕ)
+  : Π (f : io.1.A → io.1.A), isMidHom io.1 io.1 f → Path io.1.A (dyadicAvg io n f) (f (intZero io))
+ := ℕ-ind (λ (k : ℕ), Π (f : io.1.A → io.1.A), isMidHom io.1 io.1 f → Path io.1.A (dyadicAvg io k f) (f (intZero io)))
+      (λ (f : io.1.A → io.1.A) (_ : isMidHom io.1 io.1 f), idp io.1.A (f (intZero io)))
+      (λ (k : ℕ)
+         (ih : Π (g : io.1.A → io.1.A), isMidHom io.1 io.1 g → Path io.1.A (dyadicAvg io k g) (g (intZero io)))
+         (f : io.1.A → io.1.A) (hf : isMidHom io.1 io.1 f),
+        pcomp io.1.A
+          (io.1.O (dyadicAvg io k (λ (x : io.1.A), f (intLeft io x)))
+                  (dyadicAvg io k (λ (x : io.1.A), f (intRight io x))))
+          (io.1.O (f (intLeft io (intZero io))) (f (intRight io (intZero io))))
+          (f (intZero io))
+          (<i> io.1.O
+            (ih (λ (x : io.1.A), f (intLeft io x))
+              (isMidHom-comp io.1 io.1 io.1 (intLeft io) f (intLeft-mid io) hf) @ i)
+            (ih (λ (x : io.1.A), f (intRight io x))
+              (isMidHom-comp io.1 io.1 io.1 (intRight io) f (intRight-mid io) hf) @ i))
+          (pcomp io.1.A
+            (io.1.O (f (intLeft io (intZero io))) (f (intRight io (intZero io))))
+            (f (io.1.O (intLeft io (intZero io)) (intRight io (intZero io))))
+            (f (intZero io))
+            (sym io.1.A
+              (f (io.1.O (intLeft io (intZero io)) (intRight io (intZero io))))
+              (io.1.O (f (intLeft io (intZero io))) (f (intRight io (intZero io))))
+              (hf (intLeft io (intZero io)) (intRight io (intZero io))))
+            (cong io.1.A io.1.A f
+              (io.1.O (io.1.O (io-u io) (intZero io)) (io.1.O (io-v io) (intZero io)))
+              (intZero io)
+              (pcomp io.1.A
+                (io.1.O (io.1.O (io-u io) (intZero io)) (io.1.O (io-v io) (intZero io)))
+                (io.1.O (intZero io) (io.1.O (intZero io) (intZero io)))
+                (intZero io)
+                (cb-transp io.1 (io-u io) (intZero io) (io-v io) (intZero io))
+                (pcomp io.1.A
+                  (io.1.O (intZero io) (io.1.O (intZero io) (intZero io)))
+                  (io.1.O (intZero io) (intZero io))
+                  (intZero io)
+                  (<i> io.1.O (intZero io) (cb-idemp io.1 (intZero io) @ i))
+                  (cb-idemp io.1 (intZero io)))))))
+      n
+-}

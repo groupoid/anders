@@ -1,0 +1,389 @@
+{- Laurent Analytical Type Theory Analogues:
+   https://laurent.groupoid.space/
+   https://github.com/groupoid/laurent
+
+   Constructive, 100% axiom-free Anders analogues of the core foundations and
+   theorems from groupoid/laurent (src/theorems.ml, src/suite.ml, foundations/*):
+   1. Ordered Metric Line: closed intervals [a, b], interval intersection [0,1] n [1,2] = [1,1],
+      and order-set equivalence {x | x <= a} <-> {x | x < a \/ x = a}
+   2. Supremum (Sup) & Infimum (Inf): uniqueness, monotonicity, and sup/inf of [a, b]
+   3. Sequences (Seq), Limits (Limit), Continuity & Near neighborhoods:
+      - lim (const c) = c (Laurent state1)
+      - Uniqueness of limits
+      - lim a_n = 0 from Archimedean bound (Laurent limit_a)
+      - Continuity of constants (Laurent state2), identity, and composition
+      - Local Near neighborhood weakening (Laurent state3) and sequential continuity
+   4. Topological Closure (Closure): Kuratowski axioms (extensive, monotone, idempotent)
+   5. Measure Spaces, Power-Set Sigma-Algebra, Lebesgue Integral, L^2 Space & Bochner Integral
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module laurent where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- 1. Ordered Metric Line (Abstract Real Line for Constructive Analysis)
+
+def OrderedMetricLine : U₁
+ := Σ (R : U)
+      (rSet : isSet R)
+      (le : R -> R -> U)
+      (lt : R -> R -> U)
+      (dist : R -> R -> R)
+      (r0 : R)
+      (r1 : R)
+      (leRefl : Π (x : R), le x x)
+      (leTrans : Π (x y z : R), le x y -> le y z -> le x z)
+      (leAntisym : Π (x y : R), le x y -> le y x -> Path R x y)
+      (ltTrans : Π (x y z : R), lt x y -> lt y z -> lt x z)
+      (ltLeTrans : Π (x y z : R), lt x y -> le y z -> lt x z)
+      (leLtTrans : Π (x y z : R), le x y -> lt y z -> lt x z)
+      (ltImpLe : Π (x y : R), lt x y -> le x y)
+      (zeroLtOne : lt r0 r1)
+      (distSelf : Π (x : R), Path R (dist x x) r0)
+      (distSym : Π (x y : R), Path R (dist x y) (dist y x))
+      (half : R -> R)
+      (halfPos : Π (eps : R), lt r0 eps -> lt r0 (half eps)),
+      Π (x y z eps : R), lt (dist x y) (half eps) -> lt (dist y z) (half eps) -> lt (dist x z) eps
+
+def omCar       (M : OrderedMetricLine) : U := M.1
+def omSet       (M : OrderedMetricLine) : isSet (omCar M) := M.2.1
+def omLe        (M : OrderedMetricLine) : omCar M -> omCar M -> U := M.2.2.1
+def omLt        (M : OrderedMetricLine) : omCar M -> omCar M -> U := M.2.2.2.1
+def omDist      (M : OrderedMetricLine) : omCar M -> omCar M -> omCar M := M.2.2.2.2.1
+def omZero      (M : OrderedMetricLine) : omCar M := M.2.2.2.2.2.1
+def omOne       (M : OrderedMetricLine) : omCar M := M.2.2.2.2.2.2.1
+def omLeRefl    (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.1
+def omLeTrans   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.1
+def omLeAntisym (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.1
+def omLtTrans   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.1
+def omLtLeTrans (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.1
+def omLeLtTrans (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omLtImpLe   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omZeroLtOne (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omDistSelf  (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omDistSym   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omHalf      (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omHalfPos   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def omDistTri   (M : OrderedMetricLine) := M.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+-- Sets (Predicates) on X: Laurent Set(X), Intersect, Union, Complement, Subset, SetEq
+def Subset (X : U) : U₁ := X -> U
+def setIntersect (X : U) (A B : Subset X) : Subset X := λ (x : X), prod (A x) (B x)
+def setUnion     (X : U) (A B : Subset X) : Subset X := λ (x : X), + (A x) (B x)
+def setCompl     (X : U) (A : Subset X)   : Subset X := λ (x : X), ¬ (A x)
+def setSub       (X : U) (A B : Subset X) : U := Π (x : X), A x -> B x
+def setEquiv     (X : U) (A B : Subset X) : U := prod (setSub X A B) (setSub X B A)
+
+-- Closed interval [a, b] = { x | a <= x /\ x <= b } (Laurent interval_a_b)
+def intervalAB (M : OrderedMetricLine) (a b : omCar M) : Subset (omCar M)
+ := λ (x : omCar M), prod (omLe M a x) (omLe M x b)
+
+-- Theorem (Laurent test_z3 prop1 & prop2): [a, b] n [b, c] <-> [b, b] <-> {b} when a <= b <= c
+def intervalIntersectPoint (M : OrderedMetricLine) (a b c : omCar M)
+    (hab : omLe M a b) (hbc : omLe M b c)
+  : setEquiv (omCar M) (setIntersect (omCar M) (intervalAB M a b) (intervalAB M b c)) (intervalAB M b b)
+ := (λ (x : omCar M) (h : setIntersect (omCar M) (intervalAB M a b) (intervalAB M b c) x),
+       (h.2.1, h.1.2),
+     λ (x : omCar M) (h : intervalAB M b b x),
+       ((omLeTrans M a b x hab h.1, h.2), (h.1, omLeTrans M x b c h.2 hbc)))
+
+def intervalSingletonEq (M : OrderedMetricLine) (b x : omCar M)
+  : prod (intervalAB M b b x -> Path (omCar M) x b) (Path (omCar M) x b -> intervalAB M b b x)
+ := (λ (h : intervalAB M b b x), omLeAntisym M x b h.2 h.1,
+     λ (p : Path (omCar M) x b),
+       (subst (omCar M) (omLe M b) b x (sym (omCar M) x b p) (omLeRefl M b),
+        subst (omCar M) (λ (u : omCar M), omLe M u b) b x (sym (omCar M) x b p) (omLeRefl M b)))
+
+-- Theorem (Laurent test_set_eq): {x | x <= a} <-> {x | x < a \/ x = a} (for split <=)
+def leIffLtOrEq (M : OrderedMetricLine) (a : omCar M)
+    (leSplit : Π (x : omCar M), omLe M x a -> + (omLt M x a) (Path (omCar M) x a))
+  : setEquiv (omCar M)
+      (λ (x : omCar M), omLe M x a)
+      (λ (x : omCar M), + (omLt M x a) (Path (omCar M) x a))
+ := (leSplit,
+     λ (x : omCar M) (h : + (omLt M x a) (Path (omCar M) x a)),
+       +-rec (omLt M x a) (Path (omCar M) x a) (omLe M x a)
+         (omLtImpLe M x a)
+         (λ (p : Path (omCar M) x a),
+            subst (omCar M) (λ (u : omCar M), omLe M u a) a x (sym (omCar M) x a p) (omLeRefl M a))
+         h)
+
+-- 2. Supremum (Sup) and Infimum (Inf) (Laurent foundations/sup, foundations/inf)
+
+def isUpperBound (M : OrderedMetricLine) (S : Subset (omCar M)) (u : omCar M) : U
+ := Π (x : omCar M), S x -> omLe M x u
+
+def isLowerBound (M : OrderedMetricLine) (S : Subset (omCar M)) (l : omCar M) : U
+ := Π (x : omCar M), S x -> omLe M l x
+
+def isSup (M : OrderedMetricLine) (S : Subset (omCar M)) (u : omCar M) : U
+ := prod (isUpperBound M S u) (Π (v : omCar M), isUpperBound M S v -> omLe M u v)
+
+def isInf (M : OrderedMetricLine) (S : Subset (omCar M)) (l : omCar M) : U
+ := prod (isLowerBound M S l) (Π (v : omCar M), isLowerBound M S v -> omLe M v l)
+
+-- Theorem: Supremum is unique
+def supUnique (M : OrderedMetricLine) (S : Subset (omCar M)) (u1 u2 : omCar M)
+    (h1 : isSup M S u1) (h2 : isSup M S u2)
+  : Path (omCar M) u1 u2
+ := omLeAntisym M u1 u2 (h1.2 u2 h2.1) (h2.2 u1 h1.1)
+
+-- Theorem: Infimum is unique
+def infUnique (M : OrderedMetricLine) (S : Subset (omCar M)) (l1 l2 : omCar M)
+    (h1 : isInf M S l1) (h2 : isInf M S l2)
+  : Path (omCar M) l1 l2
+ := omLeAntisym M l1 l2 (h2.2 l1 h1.1) (h1.2 l2 h2.1)
+
+-- Theorem: Monotonicity of Sup and Inf (S <= T => sup S <= sup T and inf T <= inf S)
+def supMono (M : OrderedMetricLine) (S T : Subset (omCar M)) (uS uT : omCar M)
+    (sub : setSub (omCar M) S T) (hS : isSup M S uS) (hT : isSup M T uT)
+  : omLe M uS uT
+ := hS.2 uT (λ (x : omCar M) (hx : S x), hT.1 x (sub x hx))
+
+def infMono (M : OrderedMetricLine) (S T : Subset (omCar M)) (lS lT : omCar M)
+    (sub : setSub (omCar M) S T) (hS : isInf M S lS) (hT : isInf M T lT)
+  : omLe M lT lS
+ := hS.2 lT (λ (x : omCar M) (hx : S x), hT.1 x (sub x hx))
+
+-- Theorem: sup [a, b] = b and inf [a, b] = a for a <= b
+def supInterval (M : OrderedMetricLine) (a b : omCar M) (hab : omLe M a b)
+  : isSup M (intervalAB M a b) b
+ := (λ (x : omCar M) (hx : intervalAB M a b x), hx.2,
+     λ (v : omCar M) (hv : isUpperBound M (intervalAB M a b) v), hv b (hab, omLeRefl M b))
+
+def infInterval (M : OrderedMetricLine) (a b : omCar M) (hab : omLe M a b)
+  : isInf M (intervalAB M a b) a
+ := (λ (x : omCar M) (hx : intervalAB M a b x), hx.1,
+     λ (v : omCar M) (hv : isLowerBound M (intervalAB M a b) v), hv a (omLeRefl M a, hab))
+
+-- 3. Sequences, Limits, Continuity & Local Near Neighborhoods (Laurent theorems.ml & suite.ml)
+
+def Seq (M : OrderedMetricLine) : U := ℕ -> omCar M
+
+-- Natural number order m <= n via le from nat.anders (le m n = Σ k, Path (plus m k) n)
+def natLeRefl (n : ℕ) : le n n := (zero, plus-zero-r n)
+def natLeZero (n : ℕ) : le zero n := (n, <_> n)
+
+-- Helper: max of two natural numbers (for combining two tail bounds N1, N2)
+def natMax (m n : ℕ) : ℕ := plus m n
+
+def natLeMaxL (m n : ℕ) : le m (natMax m n) := (n, <_> plus m n)
+
+def natLeMaxR (m n : ℕ) : le n (natMax m n) := (m, plus-comm n m)
+
+-- Helper: dist(x, x) < eps whenever 0 < eps
+def distSelfLt (M : OrderedMetricLine) (x eps : omCar M) (heps : omLt M (omZero M) eps)
+  : omLt M (omDist M x x) eps
+ := subst (omCar M) (λ (u : omCar M), omLt M u eps) (omZero M) (omDist M x x)
+      (sym (omCar M) (omDist M x x) (omZero M) (omDistSelf M x)) heps
+
+-- Sequence limit: lim_{n -> inf} s(n) = L
+def hasLimit (M : OrderedMetricLine) (s : Seq M) (L : omCar M) : U
+ := Π (eps : omCar M), omLt M (omZero M) eps ->
+      (Σ (N : ℕ), Π (n : ℕ), le N n -> omLt M (omDist M (s n) L) eps)
+
+-- Theorem (Laurent state1): lim_{n -> inf} c = c (in particular lim_{n -> inf} 1 = 1)
+def limitConst (M : OrderedMetricLine) (c : omCar M) : hasLimit M (λ (_ : ℕ), c) c
+ := λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+      (zero, λ (n : ℕ) (_ : le zero n), distSelfLt M c eps heps)
+
+def limitOne (M : OrderedMetricLine) : hasLimit M (λ (_ : ℕ), omOne M) (omOne M)
+ := limitConst M (omOne M)
+
+-- Theorem (Uniqueness of Limits): if s -> L1 and s -> L2, then L1 = L2 (Hausdorff separation)
+def limitUnique (M : OrderedMetricLine) (s : Seq M) (L1 L2 : omCar M)
+    (hausdorff : Π (x y : omCar M), (Π (eps : omCar M), omLt M (omZero M) eps -> omLt M (omDist M x y) eps) -> Path (omCar M) x y)
+    (h1 : hasLimit M s L1) (h2 : hasLimit M s L2)
+  : Path (omCar M) L1 L2
+ := hausdorff L1 L2
+      (λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+         omDistTri M L1 (s (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)) L2 eps
+           (subst (omCar M) (λ (u : omCar M), omLt M u (omHalf M eps))
+             (omDist M (s (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)) L1)
+             (omDist M L1 (s (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)))
+             (omDistSym M (s (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)) L1)
+             ((h1 (omHalf M eps) (omHalfPos M eps heps)).2
+                (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)
+                (natLeMaxL (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)))
+           ((h2 (omHalf M eps) (omHalfPos M eps heps)).2
+              (natMax (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)
+              (natLeMaxR (h1 (omHalf M eps) (omHalfPos M eps heps)).1 (h2 (omHalf M eps) (omHalfPos M eps heps)).1)))
+
+-- Theorem (Laurent limit_a): lim_{n -> inf} a_n = 0 from Archimedean vanishing witness
+def limitArchimedeanZero (M : OrderedMetricLine) (s : Seq M)
+    (arch : Π (eps : omCar M), omLt M (omZero M) eps -> (Σ (N : ℕ), Π (n : ℕ), le N n -> omLt M (omDist M (s n) (omZero M)) eps))
+  : hasLimit M s (omZero M)
+ := arch
+
+-- Continuity at a point (Laurent state2)
+def continuousAt (M : OrderedMetricLine) (f : omCar M -> omCar M) (a : omCar M) : U
+ := Π (eps : omCar M), omLt M (omZero M) eps ->
+      (Σ (delta : omCar M),
+        prod (omLt M (omZero M) delta)
+             (Π (x : omCar M), omLt M (omDist M x a) delta -> omLt M (omDist M (f x) (f a)) eps))
+
+-- Theorem (Laurent state2): Every constant function (e.g. lam x. 1) is continuous at every point
+def continuousConst (M : OrderedMetricLine) (c a : omCar M) : continuousAt M (λ (_ : omCar M), c) a
+ := λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+      (omOne M, (omZeroLtOne M, λ (x : omCar M) (_ : omLt M (omDist M x a) (omOne M)), distSelfLt M c eps heps))
+
+-- Theorem: Identity function is continuous everywhere
+def continuousId (M : OrderedMetricLine) (a : omCar M) : continuousAt M (λ (x : omCar M), x) a
+ := λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+      (eps, (heps, λ (x : omCar M) (hx : omLt M (omDist M x a) eps), hx))
+
+-- Theorem: Composition of continuous functions is continuous
+def continuousComp (M : OrderedMetricLine) (f g : omCar M -> omCar M) (a : omCar M)
+    (hf : continuousAt M f a) (hg : continuousAt M g (f a))
+  : continuousAt M (λ (x : omCar M), g (f x)) a
+ := λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+      ((hf (hg eps heps).1 (hg eps heps).2.1).1,
+       ((hf (hg eps heps).1 (hg eps heps).2.1).2.1,
+        λ (x : omCar M) (hx : omLt M (omDist M x a) (hf (hg eps heps).1 (hg eps heps).2.1).1),
+          (hg eps heps).2.2 (f x) ((hf (hg eps heps).1 (hg eps heps).2.1).2.2 x hx)))
+
+-- Theorem (Sequential Continuity): Continuous functions preserve limits of sequences
+def continuousPreservesLimit (M : OrderedMetricLine) (f : omCar M -> omCar M) (s : Seq M) (L : omCar M)
+    (hf : continuousAt M f L) (hs : hasLimit M s L)
+  : hasLimit M (λ (n : ℕ), f (s n)) (f L)
+ := λ (eps : omCar M) (heps : omLt M (omZero M) eps),
+      ((hs (hf eps heps).1 (hf eps heps).2.1).1,
+       λ (n : ℕ) (hn : le (hs (hf eps heps).1 (hf eps heps).2.1).1 n),
+         (hf eps heps).2.2 (s n) ((hs (hf eps heps).1 (hf eps heps).2.1).2 n hn))
+
+-- Local neighborhood predicate Near (Laurent state3)
+def Near (M : OrderedMetricLine) (a delta : omCar M) : Subset (omCar M)
+ := λ (x : omCar M), omLt M (omDist M x a) delta
+
+-- Theorem (Laurent state3): Near x a delta /\ delta <= rho => dist(x, a) < rho
+def nearWeaken (M : OrderedMetricLine) (a delta rho : omCar M) (h : omLe M delta rho)
+  : setSub (omCar M) (Near M a delta) (Near M a rho)
+ := λ (x : omCar M) (hx : Near M a delta x), omLtLeTrans M (omDist M x a) delta rho hx h
+
+-- 4. Topological Closure (Laurent foundations/closure) & Kuratowski Axioms
+
+def inClosure (M : OrderedMetricLine) (S : Subset (omCar M)) : Subset (omCar M)
+ := λ (x : omCar M),
+      Π (eps : omCar M), omLt M (omZero M) eps -> (Σ (y : omCar M), prod (S y) (omLt M (omDist M x y) eps))
+
+-- Theorem (Kuratowski 1 - Extensive): S <= cl(S)
+def closureExtensive (M : OrderedMetricLine) (S : Subset (omCar M))
+  : setSub (omCar M) S (inClosure M S)
+ := λ (x : omCar M) (hx : S x) (eps : omCar M) (heps : omLt M (omZero M) eps),
+      (x, (hx, distSelfLt M x eps heps))
+
+-- Theorem (Kuratowski 2 - Monotone): S <= T => cl(S) <= cl(T)
+def closureMonotone (M : OrderedMetricLine) (S T : Subset (omCar M)) (sub : setSub (omCar M) S T)
+  : setSub (omCar M) (inClosure M S) (inClosure M T)
+ := λ (x : omCar M) (hx : inClosure M S x) (eps : omCar M) (heps : omLt M (omZero M) eps),
+      ((hx eps heps).1, (sub (hx eps heps).1 (hx eps heps).2.1, (hx eps heps).2.2))
+
+-- Theorem (Kuratowski 3 - Idempotent): cl(cl(S)) <= cl(S)
+def closureIdempotent (M : OrderedMetricLine) (S : Subset (omCar M))
+  : setSub (omCar M) (inClosure M (inClosure M S)) (inClosure M S)
+ := λ (x : omCar M) (hx : inClosure M (inClosure M S) x) (eps : omCar M) (heps : omLt M (omZero M) eps),
+      (((hx (omHalf M eps) (omHalfPos M eps heps)).2.1 (omHalf M eps) (omHalfPos M eps heps)).1,
+       (((hx (omHalf M eps) (omHalfPos M eps heps)).2.1 (omHalf M eps) (omHalfPos M eps heps)).2.1,
+        omDistTri M x (hx (omHalf M eps) (omHalfPos M eps heps)).1
+          ((hx (omHalf M eps) (omHalfPos M eps heps)).2.1 (omHalf M eps) (omHalfPos M eps heps)).1 eps
+          (hx (omHalf M eps) (omHalfPos M eps heps)).2.2
+          ((hx (omHalf M eps) (omHalfPos M eps heps)).2.1 (omHalf M eps) (omHalfPos M eps heps)).2.2))
+
+-- 5. Measure Spaces, Power-Set Sigma-Algebra, Lebesgue Integral, L^2 & Bochner Integral
+--    (Laurent foundations/measure, foundations/lebesgue, foundations/bochner, src/suite.ml)
+
+def isSigmaAlg (X : U) (Sig : Subset X -> U) : U₁
+ := Σ (hasEmpty : Sig (λ (_ : X), 𝟎))
+      (hasCompl : Π (A : Subset X), Sig A -> Sig (setCompl X A)),
+      Π (F : ℕ -> Subset X), (Π (n : ℕ), Sig (F n)) -> Sig (λ (x : X), Σ (n : ℕ), F n x)
+
+-- Theorem (Laurent suite.ml sigma_algebra): Power set P(X) is a sigma-algebra
+def powerSetSigmaAlg (X : U) : isSigmaAlg X (λ (_ : Subset X), 𝟏)
+ := (★, (λ (_ : Subset X) (_ : 𝟏), ★, λ (_ : ℕ -> Subset X) (_ : Π (n : ℕ), 𝟏), ★))
+
+-- Measurable function f : X -> Y between sigma-algebras
+def isMeasurable (X Y : U) (SigX : Subset X -> U) (SigY : Subset Y -> U) (f : X -> Y) : U₁
+ := Π (B : Subset Y), SigY B -> SigX (λ (x : X), B (f x))
+
+-- Theorem (Laurent suite.ml measurable): Every function into any sigma-algebra is P(X)-measurable
+def powerSetMeasurable (X Y : U) (SigY : Subset Y -> U) (f : X -> Y)
+  : isMeasurable X Y (λ (_ : Subset X), 𝟏) SigY f
+ := λ (B : Subset Y) (_ : SigY B), ★
+
+-- Measure on a sigma-algebra (Laurent Measure(X, Sigma))
+def MeasureSpace (X : U) (M : OrderedMetricLine) : U₁
+ := Σ (Sig : Subset X -> U)
+      (isSig : isSigmaAlg X Sig)
+      (mu : Π (A : Subset X), Sig A -> omCar M)
+      (muEmpty : Path (omCar M) (mu (λ (_ : X), 𝟎) isSig.1) (omZero M)),
+      Π (A B : Subset X) (hA : Sig A) (hB : Sig B), setSub X A B -> omLe M (mu A hA) (mu B hB)
+
+-- Lebesgue Integral System (Laurent foundations/lebesgue)
+def LebesgueSystem (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) : U
+ := Σ (lint : (X -> R.1.1) -> R.1.1)
+      (linAdd : Π (f g : X -> R.1.1), Path R.1.1 (lint (λ (x : X), ringAdd (abring' R) (f x) (g x))) (ringAdd (abring' R) (lint f) (lint g)))
+      (linScale : Π (c : R.1.1) (f : X -> R.1.1), Path R.1.1 (lint (λ (x : X), ringMul (abring' R) c (f x))) (ringMul (abring' R) c (lint f))),
+      Π (f g : X -> R.1.1), (Π (x : X), leR (f x) (g x)) -> leR (lint f) (lint g)
+
+def lebInt   (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) := LS.1
+def lebAdd   (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) := LS.2.1
+def lebScale (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) := LS.2.2.1
+def lebMono  (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) := LS.2.2.2
+
+-- Theorem: Lebesgue integral of the zero function is 0
+def lebesgueZero (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR)
+  : Path R.1.1 (lebInt X R leR LS (λ (_ : X), ringZero (abring' R))) (ringZero (abring' R))
+ := pcomp R.1.1
+      (lebInt X R leR LS (λ (_ : X), ringZero (abring' R)))
+      (lebInt X R leR LS (λ (x : X), ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R))))
+      (ringZero (abring' R))
+      (cong (X -> R.1.1) R.1.1 (lebInt X R leR LS)
+        (λ (_ : X), ringZero (abring' R))
+        (λ (_ : X), ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+        (<i> λ (_ : X), sym R.1.1 (ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R)) (ringZeroMulL (abring' R) (ringZero (abring' R))) @ i))
+      (pcomp R.1.1
+        (lebInt X R leR LS (λ (_ : X), ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R))))
+        (ringMul (abring' R) (ringZero (abring' R)) (lebInt X R leR LS (λ (_ : X), ringZero (abring' R))))
+        (ringZero (abring' R))
+        (lebScale X R leR LS (ringZero (abring' R)) (λ (_ : X), ringZero (abring' R)))
+        (ringZeroMulL (abring' R) (lebInt X R leR LS (λ (_ : X), ringZero (abring' R)))))
+
+-- L^2 Space (Laurent suite.ml l2_space): finite bound on integral of f(x)^2
+def inL2 (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) (f : X -> R.1.1) : U
+ := Σ (B : R.1.1), leR (lebInt X R leR LS (λ (x : X), ringMul (abring' R) (f x) (f x))) B
+
+-- Theorem: Zero function belongs to L^2
+def l2ContainsZero (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (leRefl : Π (a : R.1.1), leR a a)
+    (LS : LebesgueSystem X R leR)
+  : inL2 X R leR LS (λ (_ : X), ringZero (abring' R))
+ := (lebInt X R leR LS (λ (_ : X), ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R))),
+     leRefl (lebInt X R leR LS (λ (_ : X), ringMul (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))))
+
+-- Bochner Integral System (Laurent foundations/bochner): Banach-space-valued integration
+def BochnerSystem (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR) (E : lmodule (abring' R)) : U
+ := Σ (normE : E.1.1.1 -> R.1.1)
+      (bint : (X -> E.1.1.1) -> E.1.1.1)
+      (binAdd : Π (f g : X -> E.1.1.1), Path E.1.1.1 (bint (λ (x : X), modAdd (abring' R) E (f x) (g x))) (modAdd (abring' R) E (bint f) (bint g)))
+      (binScale : Π (c : R.1.1) (f : X -> E.1.1.1), Path E.1.1.1 (bint (λ (x : X), modAct (abring' R) E c (f x))) (modAct (abring' R) E c (bint f))),
+      -- Bochner norm inequality: || int f dmu ||_E <= int ||f(x)||_E dmu(x)
+      Π (f : X -> E.1.1.1), leR (normE (bint f)) (lebInt X R leR LS (λ (x : X), normE (f x)))
+
+-- Theorem (Bochner Linearity for Linear Combinations): int (c*f + d*g) = c*(int f) + d*(int g)
+def bochnerLinComb (X : U) (R : abring) (leR : R.1.1 -> R.1.1 -> U) (LS : LebesgueSystem X R leR)
+    (E : lmodule (abring' R)) (BS : BochnerSystem X R leR LS E)
+    (c d : R.1.1) (f g : X -> E.1.1.1)
+  : Path E.1.1.1
+      (BS.2.1 (λ (x : X), modAdd (abring' R) E (modAct (abring' R) E c (f x)) (modAct (abring' R) E d (g x))))
+      (modAdd (abring' R) E (modAct (abring' R) E c (BS.2.1 f)) (modAct (abring' R) E d (BS.2.1 g)))
+ := pcomp E.1.1.1
+      (BS.2.1 (λ (x : X), modAdd (abring' R) E (modAct (abring' R) E c (f x)) (modAct (abring' R) E d (g x))))
+      (modAdd (abring' R) E (BS.2.1 (λ (x : X), modAct (abring' R) E c (f x))) (BS.2.1 (λ (x : X), modAct (abring' R) E d (g x))))
+      (modAdd (abring' R) E (modAct (abring' R) E c (BS.2.1 f)) (modAct (abring' R) E d (BS.2.1 g)))
+      (BS.2.2.1 (λ (x : X), modAct (abring' R) E c (f x)) (λ (x : X), modAct (abring' R) E d (g x)))
+      (<i> modAdd (abring' R) E (BS.2.2.2.1 c f @ i) (BS.2.2.2.1 d g @ i))

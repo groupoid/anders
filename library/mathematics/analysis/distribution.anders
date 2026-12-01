@@ -1,0 +1,532 @@
+{- Theory of Distributions (Laurent Schwartz):
+   https://anders.groupoid.space/mathematics/analysis/distribution/
+
+   - Test function spaces D(Omega) and linear functionals D'(Omega)
+   - Distributional differentiation: linearity and iterated derivatives D^n T
+   - Dirac delta distribution delta_a and n-th derivative (-1)^n phi^(n)(a)
+   - Smooth multipliers: Schwartz Leibniz rule D(f * T) = (Df) * T + f * (DT)
+   - Dirac sifting property: f * delta_a = f(a) * delta_a
+   - Regular distributions T_f and compatibility D(T_f) = T_{Df}
+   - Heaviside step distribution: D(H_a) = delta_a
+   - Translation invariance: tau_a(delta_0) = delta_a and D(tau_a T) = tau_a(DT)
+   - Holomorphic distributions (Cauchy-Riemann / Weyl's lemma setting): dbar T = 0
+
+   References:
+   [1] L. Schwartz. Analyse Mathematique (1967)
+   [2] E. Bishop. Foundations of Constructive Analysis (1967)
+   [3] D. Bridges. Constructive math: a foundation for computable analysis (1999)
+   [4] W. Ziemer, M. Torres. Modern Real Analysis (2017)
+   [5] A. Booij. Analysis in Univalent Type Theory (2020)
+   [6] Z. Murray. Constructive Real Numbers in Agda (2023)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module distribution where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- Local ring accessors (kept lightweight to avoid unfolding complexRing)
+def dCar (R : abring) : U := R.1.1
+def dRing (R : abring) : ring := abring' R
+def dAb (R : abring) : abgroup := ringAbGroup (dRing R)
+def dAdd (R : abring) (x y : dCar R) : dCar R := ringAdd (dRing R) x y
+def dZero (R : abring) : dCar R := ringZero (dRing R)
+def dNeg (R : abring) (x : dCar R) : dCar R := ringNeg (dRing R) x
+def dMul (R : abring) (x y : dCar R) : dCar R := ringMul (dRing R) x y
+def dOne (R : abring) : dCar R := ringOne (dRing R)
+
+def dAddComm (R : abring) : isComm (dCar R) (dAdd R) := isCommCGroup (dAb R)
+def dAddAssoc (R : abring) : isAssoc (dCar R) (dAdd R) := isAssocCGroup (dAb R)
+def dAddZeroL (R : abring) (x : dCar R) : Path (dCar R) (dAdd R (dZero R) x) x := (hasIdCGroup (dAb R)).1 x
+def dAddZeroR (R : abring) (x : dCar R) : Path (dCar R) (dAdd R x (dZero R)) x := (hasIdCGroup (dAb R)).2 x
+def dAddInvR (R : abring) (x : dCar R) : Path (dCar R) (dAdd R x (dNeg R x)) (dZero R) := (hasInvCGroup (dAb R)).2 x
+def dMulComm (R : abring) : isComm (dCar R) (dMul R) := abringMulComm R
+def dMulAssoc (R : abring) : isAssoc (dCar R) (dMul R) := ringMulAssoc (dRing R)
+def dMulOneL (R : abring) (x : dCar R) : Path (dCar R) (dMul R (dOne R) x) x := (ringMulId (dRing R)).1 x
+def dLDistr (R : abring) : isLDistr (dCar R) (dAdd R) (dMul R) := ringLDistr (dRing R)
+def dZeroMulL (R : abring) (x : dCar R) : Path (dCar R) (dMul R (dZero R) x) (dZero R) := ringZeroMulL (dRing R) x
+def dZeroMulR (R : abring) (x : dCar R) : Path (dCar R) (dMul R x (dZero R)) (dZero R) := ringZeroMulR (dRing R) x
+
+def dNegNeg (R : abring) (x : dCar R) : Path (dCar R) (dNeg R (dNeg R x)) x
+ := groupInvInv (abgroup' (dAb R)) x
+
+def dNegZero (R : abring) : Path (dCar R) (dNeg R (dZero R)) (dZero R)
+ := groupInvId (abgroup' (dAb R))
+
+def dNegAdd (R : abring) (x y : dCar R) : Path (dCar R) (dNeg R (dAdd R x y)) (dAdd R (dNeg R x) (dNeg R y))
+ := pcomp (dCar R) (dNeg R (dAdd R x y)) (dAdd R (dNeg R y) (dNeg R x)) (dAdd R (dNeg R x) (dNeg R y))
+      (groupInvOp (abgroup' (dAb R)) x y)
+      (dAddComm R (dNeg R y) (dNeg R x))
+
+def dNegMulR (R : abring) (a b : dCar R) : Path (dCar R) (dMul R a (dNeg R b)) (dNeg R (dMul R a b))
+ := groupInvUnique (abgroup' (dAb R)) (dMul R a b) (dMul R a (dNeg R b))
+      (pcomp (dCar R) (dAdd R (dMul R a b) (dMul R a (dNeg R b))) (dMul R a (dAdd R b (dNeg R b))) (dZero R)
+        (sym (dCar R) (dMul R a (dAdd R b (dNeg R b))) (dAdd R (dMul R a b) (dMul R a (dNeg R b))) (dLDistr R a b (dNeg R b)))
+        (pcomp (dCar R) (dMul R a (dAdd R b (dNeg R b))) (dMul R a (dZero R)) (dZero R)
+          (cong (dCar R) (dCar R) (dMul R a) (dAdd R b (dNeg R b)) (dZero R) (dAddInvR R b))
+          (dZeroMulR R a)))
+
+def dNegMulL (R : abring) (a b : dCar R) : Path (dCar R) (dMul R (dNeg R a) b) (dNeg R (dMul R a b))
+ := pcomp (dCar R) (dMul R (dNeg R a) b) (dMul R b (dNeg R a)) (dNeg R (dMul R a b))
+      (dMulComm R (dNeg R a) b)
+      (pcomp (dCar R) (dMul R b (dNeg R a)) (dNeg R (dMul R b a)) (dNeg R (dMul R a b))
+        (dNegMulR R b a)
+        (cong (dCar R) (dCar R) (dNeg R) (dMul R b a) (dMul R a b) (dMulComm R b a)))
+
+-- Alternating sign (-1)^n in R
+def signPow (R : abring) (n : ℕ) : dCar R
+ := ℕ-rec (dCar R) (dOne R) (λ (_ : ℕ) (acc : dCar R), dNeg R acc) n
+
+-- 1. Test Function Space D(Omega) with Differential Operator D
+
+def TestSpace (R : abring) : U₁
+ := Σ (Phi : U)
+      (add : Phi -> Phi -> Phi)
+      (scale : dCar R -> Phi -> Phi)
+      (D : Phi -> Phi)
+      (Dadd : Π (f g : Phi), Path Phi (D (add f g)) (add (D f) (D g))),
+      Π (c : dCar R) (f : Phi), Path Phi (D (scale c f)) (scale c (D f))
+
+def tsCar   (R : abring) (TS : TestSpace R) : U := TS.1
+def tsAdd   (R : abring) (TS : TestSpace R) : tsCar R TS -> tsCar R TS -> tsCar R TS := TS.2.1
+def tsScale (R : abring) (TS : TestSpace R) : dCar R -> tsCar R TS -> tsCar R TS := TS.2.2.1
+def tsD     (R : abring) (TS : TestSpace R) : tsCar R TS -> tsCar R TS := TS.2.2.2.1
+def tsDAdd  (R : abring) (TS : TestSpace R) : Π (f g : tsCar R TS), Path (tsCar R TS) (tsD R TS (tsAdd R TS f g)) (tsAdd R TS (tsD R TS f) (tsD R TS g)) := TS.2.2.2.2.1
+def tsDScale (R : abring) (TS : TestSpace R) : Π (c : dCar R) (f : tsCar R TS), Path (tsCar R TS) (tsD R TS (tsScale R TS c f)) (tsScale R TS c (tsD R TS f)) := TS.2.2.2.2.2
+
+-- Iterated test-function derivative D^n(phi)
+def tsDIter (R : abring) (TS : TestSpace R) (n : ℕ) (phi : tsCar R TS) : tsCar R TS
+ := ℕ-iter (tsCar R TS) phi (tsD R TS) n
+
+-- 2. Distributions D'(Omega) and Linear Structure
+
+def isLinearFunc (R : abring) (TS : TestSpace R) (T : tsCar R TS -> dCar R) : U
+ := Σ (presAdd : Π (f g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g))),
+      Π (c : dCar R) (f : tsCar R TS), Path (dCar R) (T (tsScale R TS c f)) (dMul R c (T f))
+
+def Dist (R : abring) (TS : TestSpace R) : U
+ := Σ (eval : tsCar R TS -> dCar R), isLinearFunc R TS eval
+
+def distEval (R : abring) (TS : TestSpace R) (T : Dist R TS) (phi : tsCar R TS) : dCar R := T.1 phi
+def distPresAdd (R : abring) (TS : TestSpace R) (T : Dist R TS) : Π (f g : tsCar R TS), Path (dCar R) (T.1 (tsAdd R TS f g)) (dAdd R (T.1 f) (T.1 g)) := T.2.1
+def distPresScale (R : abring) (TS : TestSpace R) (T : Dist R TS) : Π (c : dCar R) (f : tsCar R TS), Path (dCar R) (T.1 (tsScale R TS c f)) (dMul R c (T.1 f)) := T.2.2
+
+-- Linearity is a proposition (since R is a set)
+def isPropLinearFunc (R : abring) (TS : TestSpace R) (T : tsCar R TS -> dCar R)
+  : isProp (isLinearFunc R TS T)
+ := propSig
+      (Π (f g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g)))
+      (λ (_ : Π (f g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g))),
+         Π (c : dCar R) (f : tsCar R TS), Path (dCar R) (T (tsScale R TS c f)) (dMul R c (T f)))
+      (propPi (tsCar R TS) (λ (f : tsCar R TS), Π (g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g)))
+        (λ (f : tsCar R TS), propPi (tsCar R TS) (λ (g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g)))
+          (λ (g : tsCar R TS), R.1.2 (T (tsAdd R TS f g)) (dAdd R (T f) (T g)))))
+      (λ (_ : Π (f g : tsCar R TS), Path (dCar R) (T (tsAdd R TS f g)) (dAdd R (T f) (T g))),
+        propPi (dCar R) (λ (c : dCar R), Π (f : tsCar R TS), Path (dCar R) (T (tsScale R TS c f)) (dMul R c (T f)))
+          (λ (c : dCar R), propPi (tsCar R TS) (λ (f : tsCar R TS), Path (dCar R) (T (tsScale R TS c f)) (dMul R c (T f)))
+            (λ (f : tsCar R TS), R.1.2 (T (tsScale R TS c f)) (dMul R c (T f)))))
+
+-- Extensionality for distributions: pointwise equality implies equality in D'(Omega)
+def distExt (R : abring) (TS : TestSpace R) (T S : Dist R TS)
+    (h : Π (phi : tsCar R TS), Path (dCar R) (T.1 phi) (S.1 phi))
+  : Path (Dist R TS) T S
+ := lemSig (tsCar R TS -> dCar R) (isLinearFunc R TS) (isPropLinearFunc R TS) T S
+      (<i> λ (phi : tsCar R TS), h phi @ i)
+
+-- Zero, Sum, Negation, and Scalar Multiplication of Distributions
+
+def distZero (R : abring) (TS : TestSpace R) : Dist R TS
+ := (λ (_ : tsCar R TS), dZero R,
+     (λ (_ _ : tsCar R TS), sym (dCar R) (dAdd R (dZero R) (dZero R)) (dZero R) (dAddZeroL R (dZero R)),
+      λ (c : dCar R) (_ : tsCar R TS), sym (dCar R) (dMul R c (dZero R)) (dZero R) (dZeroMulR R c)))
+
+def distAdd (R : abring) (TS : TestSpace R) (T S : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), dAdd R (T.1 phi) (S.1 phi),
+     (λ (f g : tsCar R TS),
+        pcomp (dCar R) (dAdd R (T.1 (tsAdd R TS f g)) (S.1 (tsAdd R TS f g)))
+                       (dAdd R (dAdd R (T.1 f) (T.1 g)) (dAdd R (S.1 f) (S.1 g)))
+                       (dAdd R (dAdd R (T.1 f) (S.1 f)) (dAdd R (T.1 g) (S.1 g)))
+          (<i> dAdd R (T.2.1 f g @ i) (S.2.1 f g @ i))
+          (pcomp (dCar R) (dAdd R (dAdd R (T.1 f) (T.1 g)) (dAdd R (S.1 f) (S.1 g)))
+                          (dAdd R (T.1 f) (dAdd R (T.1 g) (dAdd R (S.1 f) (S.1 g))))
+                          (dAdd R (dAdd R (T.1 f) (S.1 f)) (dAdd R (T.1 g) (S.1 g)))
+            (sym (dCar R) (dAdd R (T.1 f) (dAdd R (T.1 g) (dAdd R (S.1 f) (S.1 g))))
+                          (dAdd R (dAdd R (T.1 f) (T.1 g)) (dAdd R (S.1 f) (S.1 g)))
+              (dAddAssoc R (T.1 f) (T.1 g) (dAdd R (S.1 f) (S.1 g))))
+            (pcomp (dCar R) (dAdd R (T.1 f) (dAdd R (T.1 g) (dAdd R (S.1 f) (S.1 g))))
+                            (dAdd R (T.1 f) (dAdd R (S.1 f) (dAdd R (T.1 g) (S.1 g))))
+                            (dAdd R (dAdd R (T.1 f) (S.1 f)) (dAdd R (T.1 g) (S.1 g)))
+              (cong (dCar R) (dCar R) (dAdd R (T.1 f))
+                (dAdd R (T.1 g) (dAdd R (S.1 f) (S.1 g)))
+                (dAdd R (S.1 f) (dAdd R (T.1 g) (S.1 g)))
+                (pcomp (dCar R) (dAdd R (T.1 g) (dAdd R (S.1 f) (S.1 g)))
+                                (dAdd R (dAdd R (T.1 g) (S.1 f)) (S.1 g))
+                                (dAdd R (S.1 f) (dAdd R (T.1 g) (S.1 g)))
+                  (dAddAssoc R (T.1 g) (S.1 f) (S.1 g))
+                  (pcomp (dCar R) (dAdd R (dAdd R (T.1 g) (S.1 f)) (S.1 g))
+                                  (dAdd R (dAdd R (S.1 f) (T.1 g)) (S.1 g))
+                                  (dAdd R (S.1 f) (dAdd R (T.1 g) (S.1 g)))
+                    (cong (dCar R) (dCar R) (λ (z : dCar R), dAdd R z (S.1 g)) (dAdd R (T.1 g) (S.1 f)) (dAdd R (S.1 f) (T.1 g)) (dAddComm R (T.1 g) (S.1 f)))
+                    (sym (dCar R) (dAdd R (S.1 f) (dAdd R (T.1 g) (S.1 g))) (dAdd R (dAdd R (S.1 f) (T.1 g)) (S.1 g)) (dAddAssoc R (S.1 f) (T.1 g) (S.1 g))))))
+              (dAddAssoc R (T.1 f) (S.1 f) (dAdd R (T.1 g) (S.1 g))))),
+      λ (c : dCar R) (f : tsCar R TS),
+        pcomp (dCar R) (dAdd R (T.1 (tsScale R TS c f)) (S.1 (tsScale R TS c f)))
+                       (dAdd R (dMul R c (T.1 f)) (dMul R c (S.1 f)))
+                       (dMul R c (dAdd R (T.1 f) (S.1 f)))
+          (<i> dAdd R (T.2.2 c f @ i) (S.2.2 c f @ i))
+          (sym (dCar R) (dMul R c (dAdd R (T.1 f) (S.1 f))) (dAdd R (dMul R c (T.1 f)) (dMul R c (S.1 f))) (dLDistr R c (T.1 f) (S.1 f)))))
+
+def distNeg (R : abring) (TS : TestSpace R) (T : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), dNeg R (T.1 phi),
+     (λ (f g : tsCar R TS),
+        pcomp (dCar R) (dNeg R (T.1 (tsAdd R TS f g))) (dNeg R (dAdd R (T.1 f) (T.1 g))) (dAdd R (dNeg R (T.1 f)) (dNeg R (T.1 g)))
+          (cong (dCar R) (dCar R) (dNeg R) (T.1 (tsAdd R TS f g)) (dAdd R (T.1 f) (T.1 g)) (T.2.1 f g))
+          (dNegAdd R (T.1 f) (T.1 g)),
+      λ (c : dCar R) (f : tsCar R TS),
+        pcomp (dCar R) (dNeg R (T.1 (tsScale R TS c f))) (dNeg R (dMul R c (T.1 f))) (dMul R c (dNeg R (T.1 f)))
+          (cong (dCar R) (dCar R) (dNeg R) (T.1 (tsScale R TS c f)) (dMul R c (T.1 f)) (T.2.2 c f))
+          (sym (dCar R) (dMul R c (dNeg R (T.1 f))) (dNeg R (dMul R c (T.1 f))) (dNegMulR R c (T.1 f)))))
+
+def distScale (R : abring) (TS : TestSpace R) (a : dCar R) (T : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), dMul R a (T.1 phi),
+     (λ (f g : tsCar R TS),
+        pcomp (dCar R) (dMul R a (T.1 (tsAdd R TS f g))) (dMul R a (dAdd R (T.1 f) (T.1 g))) (dAdd R (dMul R a (T.1 f)) (dMul R a (T.1 g)))
+          (cong (dCar R) (dCar R) (dMul R a) (T.1 (tsAdd R TS f g)) (dAdd R (T.1 f) (T.1 g)) (T.2.1 f g))
+          (dLDistr R a (T.1 f) (T.1 g)),
+      λ (c : dCar R) (f : tsCar R TS),
+        pcomp (dCar R) (dMul R a (T.1 (tsScale R TS c f))) (dMul R a (dMul R c (T.1 f))) (dMul R c (dMul R a (T.1 f)))
+          (cong (dCar R) (dCar R) (dMul R a) (T.1 (tsScale R TS c f)) (dMul R c (T.1 f)) (T.2.2 c f))
+          (pcomp (dCar R) (dMul R a (dMul R c (T.1 f))) (dMul R (dMul R a c) (T.1 f)) (dMul R c (dMul R a (T.1 f)))
+            (dMulAssoc R a c (T.1 f))
+            (pcomp (dCar R) (dMul R (dMul R a c) (T.1 f)) (dMul R (dMul R c a) (T.1 f)) (dMul R c (dMul R a (T.1 f)))
+              (cong (dCar R) (dCar R) (λ (z : dCar R), dMul R z (T.1 f)) (dMul R a c) (dMul R c a) (dMulComm R a c))
+              (sym (dCar R) (dMul R c (dMul R a (T.1 f))) (dMul R (dMul R c a) (T.1 f)) (dMulAssoc R c a (T.1 f)))))))
+
+-- 3. Distributional Differentiation (Schwartz): <DT, phi> = -<T, D phi>
+
+def distDiff (R : abring) (TS : TestSpace R) (T : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), dNeg R (T.1 (tsD R TS phi)),
+     (λ (f g : tsCar R TS),
+        pcomp (dCar R) (dNeg R (T.1 (tsD R TS (tsAdd R TS f g))))
+                       (dNeg R (T.1 (tsAdd R TS (tsD R TS f) (tsD R TS g))))
+                       (dAdd R (dNeg R (T.1 (tsD R TS f))) (dNeg R (T.1 (tsD R TS g))))
+          (cong (tsCar R TS) (dCar R) (λ (u : tsCar R TS), dNeg R (T.1 u))
+            (tsD R TS (tsAdd R TS f g)) (tsAdd R TS (tsD R TS f) (tsD R TS g)) (tsDAdd R TS f g))
+          (pcomp (dCar R) (dNeg R (T.1 (tsAdd R TS (tsD R TS f) (tsD R TS g))))
+                         (dNeg R (dAdd R (T.1 (tsD R TS f)) (T.1 (tsD R TS g))))
+                         (dAdd R (dNeg R (T.1 (tsD R TS f))) (dNeg R (T.1 (tsD R TS g))))
+            (cong (dCar R) (dCar R) (dNeg R) (T.1 (tsAdd R TS (tsD R TS f) (tsD R TS g)))
+              (dAdd R (T.1 (tsD R TS f)) (T.1 (tsD R TS g))) (T.2.1 (tsD R TS f) (tsD R TS g)))
+            (dNegAdd R (T.1 (tsD R TS f)) (T.1 (tsD R TS g)))),
+      λ (c : dCar R) (f : tsCar R TS),
+        pcomp (dCar R) (dNeg R (T.1 (tsD R TS (tsScale R TS c f))))
+                       (dNeg R (T.1 (tsScale R TS c (tsD R TS f))))
+                       (dMul R c (dNeg R (T.1 (tsD R TS f))))
+          (cong (tsCar R TS) (dCar R) (λ (u : tsCar R TS), dNeg R (T.1 u))
+            (tsD R TS (tsScale R TS c f)) (tsScale R TS c (tsD R TS f)) (tsDScale R TS c f))
+          (pcomp (dCar R) (dNeg R (T.1 (tsScale R TS c (tsD R TS f))))
+                         (dNeg R (dMul R c (T.1 (tsD R TS f))))
+                         (dMul R c (dNeg R (T.1 (tsD R TS f))))
+            (cong (dCar R) (dCar R) (dNeg R) (T.1 (tsScale R TS c (tsD R TS f)))
+              (dMul R c (T.1 (tsD R TS f))) (T.2.2 c (tsD R TS f)))
+            (sym (dCar R) (dMul R c (dNeg R (T.1 (tsD R TS f)))) (dNeg R (dMul R c (T.1 (tsD R TS f)))) (dNegMulR R c (T.1 (tsD R TS f)))))))
+
+-- Iterated distributional derivative D^n T
+def distDiffIter (R : abring) (TS : TestSpace R) (n : ℕ) (T : Dist R TS) : Dist R TS
+ := ℕ-iter (Dist R TS) T (distDiff R TS) n
+
+-- Theorem: D(T + S) = DT + DS
+def distDiffAdd (R : abring) (TS : TestSpace R) (T S : Dist R TS)
+  : Path (Dist R TS) (distDiff R TS (distAdd R TS T S)) (distAdd R TS (distDiff R TS T) (distDiff R TS S))
+ := distExt R TS (distDiff R TS (distAdd R TS T S)) (distAdd R TS (distDiff R TS T) (distDiff R TS S))
+      (λ (phi : tsCar R TS), dNegAdd R (T.1 (tsD R TS phi)) (S.1 (tsD R TS phi)))
+
+-- Theorem: D(a * T) = a * DT
+def distDiffScale (R : abring) (TS : TestSpace R) (a : dCar R) (T : Dist R TS)
+  : Path (Dist R TS) (distDiff R TS (distScale R TS a T)) (distScale R TS a (distDiff R TS T))
+ := distExt R TS (distDiff R TS (distScale R TS a T)) (distScale R TS a (distDiff R TS T))
+      (λ (phi : tsCar R TS),
+        sym (dCar R) (dMul R a (dNeg R (T.1 (tsD R TS phi)))) (dNeg R (dMul R a (T.1 (tsD R TS phi))))
+          (dNegMulR R a (T.1 (tsD R TS phi))))
+
+-- Theorem: D(0) = 0
+def distDiffZero (R : abring) (TS : TestSpace R)
+  : Path (Dist R TS) (distDiff R TS (distZero R TS)) (distZero R TS)
+ := distExt R TS (distDiff R TS (distZero R TS)) (distZero R TS)
+      (λ (_ : tsCar R TS), dNegZero R)
+
+-- Theorem: <D^n T, phi> = (-1)^n * <T, D^n phi>
+def distDiffIterFormula (R : abring) (TS : TestSpace R) (n : ℕ) (T : Dist R TS)
+  : Π (phi : tsCar R TS), Path (dCar R) ((distDiffIter R TS n T).1 phi) (dMul R (signPow R n) (T.1 (tsDIter R TS n phi)))
+ := ℕ-ind
+      (λ (k : ℕ), Π (phi : tsCar R TS), Path (dCar R) ((distDiffIter R TS k T).1 phi) (dMul R (signPow R k) (T.1 (tsDIter R TS k phi))))
+      (λ (phi : tsCar R TS), sym (dCar R) (dMul R (dOne R) (T.1 phi)) (T.1 phi) (dMulOneL R (T.1 phi)))
+      (λ (k : ℕ)
+         (ih : Π (phi : tsCar R TS), Path (dCar R) ((distDiffIter R TS k T).1 phi) (dMul R (signPow R k) (T.1 (tsDIter R TS k phi))))
+         (phi : tsCar R TS),
+         pcomp (dCar R)
+           (dNeg R ((distDiffIter R TS k T).1 (tsD R TS phi)))
+           (dNeg R (dMul R (signPow R k) (T.1 (tsDIter R TS k (tsD R TS phi)))))
+           (dMul R (dNeg R (signPow R k)) (T.1 (tsD R TS (tsDIter R TS k phi))))
+           (cong (dCar R) (dCar R) (dNeg R)
+             ((distDiffIter R TS k T).1 (tsD R TS phi))
+             (dMul R (signPow R k) (T.1 (tsDIter R TS k (tsD R TS phi))))
+             (ih (tsD R TS phi)))
+           (pcomp (dCar R)
+             (dNeg R (dMul R (signPow R k) (T.1 (tsDIter R TS k (tsD R TS phi)))))
+             (dMul R (dNeg R (signPow R k)) (T.1 (tsDIter R TS k (tsD R TS phi))))
+             (dMul R (dNeg R (signPow R k)) (T.1 (tsD R TS (tsDIter R TS k phi))))
+             (sym (dCar R) (dMul R (dNeg R (signPow R k)) (T.1 (tsDIter R TS k (tsD R TS phi))))
+                           (dNeg R (dMul R (signPow R k) (T.1 (tsDIter R TS k (tsD R TS phi)))))
+               (dNegMulL R (signPow R k) (T.1 (tsDIter R TS k (tsD R TS phi)))))
+             (cong (tsCar R TS) (dCar R) (λ (u : tsCar R TS), dMul R (dNeg R (signPow R k)) (T.1 u))
+               (tsDIter R TS k (tsD R TS phi))
+               (tsD R TS (tsDIter R TS k phi))
+               (ℕ-ind
+                 (λ (m : ℕ), Path (tsCar R TS) (tsDIter R TS m (tsD R TS phi)) (tsD R TS (tsDIter R TS m phi)))
+                 (<_> tsD R TS phi)
+                 (λ (m : ℕ) (ihm : Path (tsCar R TS) (tsDIter R TS m (tsD R TS phi)) (tsD R TS (tsDIter R TS m phi))),
+                    cong (tsCar R TS) (tsCar R TS) (tsD R TS) (tsDIter R TS m (tsD R TS phi)) (tsD R TS (tsDIter R TS m phi)) ihm)
+                 k))))
+      n
+
+-- 4. Dirac Delta Distribution delta_a and Higher Derivatives
+
+def diracDelta (R : abring) (TS : TestSpace R) (evalA : tsCar R TS -> dCar R) (linA : isLinearFunc R TS evalA)
+  : Dist R TS
+ := (evalA, linA)
+
+-- Theorem: <delta_a^(n), phi> = (-1)^n * (D^n phi)(a)
+def diracDiffNth (R : abring) (TS : TestSpace R) (evalA : tsCar R TS -> dCar R) (linA : isLinearFunc R TS evalA)
+    (n : ℕ) (phi : tsCar R TS)
+  : Path (dCar R) ((distDiffIter R TS n (diracDelta R TS evalA linA)).1 phi)
+                  (dMul R (signPow R n) (evalA (tsDIter R TS n phi)))
+ := distDiffIterFormula R TS n (diracDelta R TS evalA linA) phi
+
+-- Theorem: <delta_a'', phi> = phi''(a)
+def diracDiff2 (R : abring) (TS : TestSpace R) (evalA : tsCar R TS -> dCar R) (linA : isLinearFunc R TS evalA)
+    (phi : tsCar R TS)
+  : Path (dCar R) ((distDiff R TS (distDiff R TS (diracDelta R TS evalA linA))).1 phi)
+                  (evalA (tsD R TS (tsD R TS phi)))
+ := dNegNeg R (evalA (tsD R TS (tsD R TS phi)))
+
+-- 5. Smooth Multipliers & Schwartz Leibniz Rule: D(f * T) = (Df) * T + f * (DT)
+
+def SmoothMultiplier (R : abring) (TS : TestSpace R) : U₁
+ := Σ (S : U)
+      (smul : S -> tsCar R TS -> tsCar R TS)
+      (dS : S -> S)
+      (smulAdd : Π (f : S) (u v : tsCar R TS), Path (tsCar R TS) (smul f (tsAdd R TS u v)) (tsAdd R TS (smul f u) (smul f v)))
+      (smulScale : Π (f : S) (c : dCar R) (u : tsCar R TS), Path (tsCar R TS) (smul f (tsScale R TS c u)) (tsScale R TS c (smul f u))),
+      Π (f : S) (u : tsCar R TS),
+        Path (tsCar R TS) (tsD R TS (smul f u)) (tsAdd R TS (smul (dS f) u) (smul f (tsD R TS u)))
+
+def smCar   (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) : U := SM.1
+def smMul   (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) : smCar R TS SM -> tsCar R TS -> tsCar R TS := SM.2.1
+def smDiff  (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) : smCar R TS SM -> smCar R TS SM := SM.2.2.1
+def smAdd   (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) := SM.2.2.2.1
+def smScale (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) := SM.2.2.2.2.1
+def smLeib  (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS) := SM.2.2.2.2.2
+
+-- Product of a distribution T by a smooth function f: <f * T, phi> = <T, f * phi>
+def distMulSmooth (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS)
+    (f : smCar R TS SM) (T : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), T.1 (smMul R TS SM f phi),
+     (λ (u v : tsCar R TS),
+        pcomp (dCar R) (T.1 (smMul R TS SM f (tsAdd R TS u v)))
+                       (T.1 (tsAdd R TS (smMul R TS SM f u) (smMul R TS SM f v)))
+                       (dAdd R (T.1 (smMul R TS SM f u)) (T.1 (smMul R TS SM f v)))
+          (cong (tsCar R TS) (dCar R) T.1 (smMul R TS SM f (tsAdd R TS u v)) (tsAdd R TS (smMul R TS SM f u) (smMul R TS SM f v)) (smAdd R TS SM f u v))
+          (T.2.1 (smMul R TS SM f u) (smMul R TS SM f v)),
+      λ (c : dCar R) (u : tsCar R TS),
+        pcomp (dCar R) (T.1 (smMul R TS SM f (tsScale R TS c u)))
+                       (T.1 (tsScale R TS c (smMul R TS SM f u)))
+                       (dMul R c (T.1 (smMul R TS SM f u)))
+          (cong (tsCar R TS) (dCar R) T.1 (smMul R TS SM f (tsScale R TS c u)) (tsScale R TS c (smMul R TS SM f u)) (smScale R TS SM f c u))
+          (T.2.2 c (smMul R TS SM f u))))
+
+-- Theorem (Schwartz Leibniz Rule for Distributions): D(f * T) = (Df) * T + f * (DT)
+def distLeibnizRule (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS)
+    (f : smCar R TS SM) (T : Dist R TS)
+  : Path (Dist R TS)
+      (distDiff R TS (distMulSmooth R TS SM f T))
+      (distAdd R TS (distMulSmooth R TS SM (smDiff R TS SM f) T) (distMulSmooth R TS SM f (distDiff R TS T)))
+ := distExt R TS
+      (distDiff R TS (distMulSmooth R TS SM f T))
+      (distAdd R TS (distMulSmooth R TS SM (smDiff R TS SM f) T) (distMulSmooth R TS SM f (distDiff R TS T)))
+      (λ (phi : tsCar R TS),
+        -- We show: -T(f * D phi) = T((Df) * phi) + (-T(D(f * phi)))
+        -- Actually note: D(f*T)(phi) = -T(f * D phi).
+        -- From Leibniz on test functions: D(f*phi) = (Df)*phi + f*(D phi)
+        -- Applying T: T(D(f*phi)) = T((Df)*phi) + T(f*(D phi))
+        -- Therefore: -T(f*(D phi)) = T((Df)*phi) - T(D(f*phi)) = ((Df)*T)(phi) + (f*(DT))(phi)!
+        groupCancelL (abgroup' (dAb R))
+          (T.1 (smMul R TS SM f (tsD R TS phi)))
+          (dNeg R (T.1 (smMul R TS SM f (tsD R TS phi))))
+          (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+          (pcomp (dCar R)
+            (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi))) (dNeg R (T.1 (smMul R TS SM f (tsD R TS phi)))))
+            (dZero R)
+            (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi)))
+                    (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))))
+            (dAddInvR R (T.1 (smMul R TS SM f (tsD R TS phi))))
+            (pcomp (dCar R)
+              (dZero R)
+              (dAdd R (T.1 (tsD R TS (smMul R TS SM f phi))) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+              (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi)))
+                      (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))))
+              (sym (dCar R) (dAdd R (T.1 (tsD R TS (smMul R TS SM f phi))) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))) (dZero R)
+                (dAddInvR R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+              (pcomp (dCar R)
+                (dAdd R (T.1 (tsD R TS (smMul R TS SM f phi))) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+                (dAdd R (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi))) (T.1 (smMul R TS SM (smDiff R TS SM f) phi)))
+                        (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+                (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi)))
+                        (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))))
+                (cong (dCar R) (dCar R) (λ (z : dCar R), dAdd R z (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+                  (T.1 (tsD R TS (smMul R TS SM f phi)))
+                  (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi))) (T.1 (smMul R TS SM (smDiff R TS SM f) phi)))
+                  (pcomp (dCar R)
+                    (T.1 (tsD R TS (smMul R TS SM f phi)))
+                    (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (T.1 (smMul R TS SM f (tsD R TS phi))))
+                    (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi))) (T.1 (smMul R TS SM (smDiff R TS SM f) phi)))
+                    (pcomp (dCar R)
+                      (T.1 (tsD R TS (smMul R TS SM f phi)))
+                      (T.1 (tsAdd R TS (smMul R TS SM (smDiff R TS SM f) phi) (smMul R TS SM f (tsD R TS phi))))
+                      (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (T.1 (smMul R TS SM f (tsD R TS phi))))
+                      (cong (tsCar R TS) (dCar R) T.1
+                        (tsD R TS (smMul R TS SM f phi))
+                        (tsAdd R TS (smMul R TS SM (smDiff R TS SM f) phi) (smMul R TS SM f (tsD R TS phi)))
+                        (smLeib R TS SM f phi))
+                      (T.2.1 (smMul R TS SM (smDiff R TS SM f) phi) (smMul R TS SM f (tsD R TS phi))))
+                    (dAddComm R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (T.1 (smMul R TS SM f (tsD R TS phi))))))
+                (sym (dCar R)
+                  (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi)))
+                          (dAdd R (T.1 (smMul R TS SM (smDiff R TS SM f) phi)) (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))))
+                  (dAdd R (dAdd R (T.1 (smMul R TS SM f (tsD R TS phi))) (T.1 (smMul R TS SM (smDiff R TS SM f) phi)))
+                          (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi)))))
+                  (dAddAssoc R (T.1 (smMul R TS SM f (tsD R TS phi)))
+                               (T.1 (smMul R TS SM (smDiff R TS SM f) phi))
+                               (dNeg R (T.1 (tsD R TS (smMul R TS SM f phi))))))))))
+
+-- Theorem (Dirac Sifting / Localization Property): f * delta_a = f(a) * delta_a
+def diracSiftingMul (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS)
+    (evalA : tsCar R TS -> dCar R) (linA : isLinearFunc R TS evalA)
+    (f : smCar R TS SM) (fa : dCar R)
+    (hEval : Π (phi : tsCar R TS), Path (dCar R) (evalA (smMul R TS SM f phi)) (dMul R fa (evalA phi)))
+  : Path (Dist R TS)
+      (distMulSmooth R TS SM f (diracDelta R TS evalA linA))
+      (distScale R TS fa (diracDelta R TS evalA linA))
+ := distExt R TS
+      (distMulSmooth R TS SM f (diracDelta R TS evalA linA))
+      (distScale R TS fa (diracDelta R TS evalA linA))
+      hEval
+
+-- 6. Regular Distributions, Integration by Parts & Heaviside Step Distribution
+
+-- Regular distribution T_f(phi) = integral(f * phi)
+def regularDist (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS)
+    (integ : Dist R TS) (f : smCar R TS SM) : Dist R TS
+ := distMulSmooth R TS SM f integ
+
+-- Theorem (Compatibility of Distributional and Classical Derivative): D(T_f) = T_{Df}
+def regularDistDiff (R : abring) (TS : TestSpace R) (SM : SmoothMultiplier R TS)
+    (integ : Dist R TS) (f : smCar R TS SM)
+    (ibp : Π (phi : tsCar R TS), Path (dCar R) (integ.1 (smMul R TS SM f (tsD R TS phi)))
+                                              (dNeg R (integ.1 (smMul R TS SM (smDiff R TS SM f) phi))))
+  : Path (Dist R TS) (distDiff R TS (regularDist R TS SM integ f)) (regularDist R TS SM integ (smDiff R TS SM f))
+ := distExt R TS (distDiff R TS (regularDist R TS SM integ f)) (regularDist R TS SM integ (smDiff R TS SM f))
+      (λ (phi : tsCar R TS),
+        pcomp (dCar R) (dNeg R (integ.1 (smMul R TS SM f (tsD R TS phi))))
+                       (dNeg R (dNeg R (integ.1 (smMul R TS SM (smDiff R TS SM f) phi))))
+                       (integ.1 (smMul R TS SM (smDiff R TS SM f) phi))
+          (cong (dCar R) (dCar R) (dNeg R) (integ.1 (smMul R TS SM f (tsD R TS phi)))
+            (dNeg R (integ.1 (smMul R TS SM (smDiff R TS SM f) phi))) (ibp phi))
+          (dNegNeg R (integ.1 (smMul R TS SM (smDiff R TS SM f) phi))))
+
+-- Theorem (Heaviside Step Distribution): D(H_a) = delta_a
+def heavisideDiffEqDirac (R : abring) (TS : TestSpace R)
+    (H : Dist R TS) (evalA : tsCar R TS -> dCar R) (linA : isLinearFunc R TS evalA)
+    (ftcHalfLine : Π (phi : tsCar R TS), Path (dCar R) (H.1 (tsD R TS phi)) (dNeg R (evalA phi)))
+  : Path (Dist R TS) (distDiff R TS H) (diracDelta R TS evalA linA)
+ := distExt R TS (distDiff R TS H) (diracDelta R TS evalA linA)
+      (λ (phi : tsCar R TS),
+        pcomp (dCar R) (dNeg R (H.1 (tsD R TS phi))) (dNeg R (dNeg R (evalA phi))) (evalA phi)
+          (cong (dCar R) (dCar R) (dNeg R) (H.1 (tsD R TS phi)) (dNeg R (evalA phi)) (ftcHalfLine phi))
+          (dNegNeg R (evalA phi)))
+
+-- 7. Translation of Distributions & Translation Invariance of D
+
+def distTranslate (R : abring) (TS : TestSpace R)
+    (tauNeg : tsCar R TS -> tsCar R TS)
+    (tauAdd : Π (u v : tsCar R TS), Path (tsCar R TS) (tauNeg (tsAdd R TS u v)) (tsAdd R TS (tauNeg u) (tauNeg v)))
+    (tauScale : Π (c : dCar R) (u : tsCar R TS), Path (tsCar R TS) (tauNeg (tsScale R TS c u)) (tsScale R TS c (tauNeg u)))
+    (T : Dist R TS) : Dist R TS
+ := (λ (phi : tsCar R TS), T.1 (tauNeg phi),
+     (λ (u v : tsCar R TS),
+        pcomp (dCar R) (T.1 (tauNeg (tsAdd R TS u v))) (T.1 (tsAdd R TS (tauNeg u) (tauNeg v))) (dAdd R (T.1 (tauNeg u)) (T.1 (tauNeg v)))
+          (cong (tsCar R TS) (dCar R) T.1 (tauNeg (tsAdd R TS u v)) (tsAdd R TS (tauNeg u) (tauNeg v)) (tauAdd u v))
+          (T.2.1 (tauNeg u) (tauNeg v)),
+      λ (c : dCar R) (u : tsCar R TS),
+        pcomp (dCar R) (T.1 (tauNeg (tsScale R TS c u))) (T.1 (tsScale R TS c (tauNeg u))) (dMul R c (T.1 (tauNeg u)))
+          (cong (tsCar R TS) (dCar R) T.1 (tauNeg (tsScale R TS c u)) (tsScale R TS c (tauNeg u)) (tauScale c u))
+          (T.2.2 c (tauNeg u))))
+
+-- Theorem: D commutes with translation when D commutes with tauNeg on test functions
+def distDiffCommTranslate (R : abring) (TS : TestSpace R)
+    (tauNeg : tsCar R TS -> tsCar R TS)
+    (tauAdd : Π (u v : tsCar R TS), Path (tsCar R TS) (tauNeg (tsAdd R TS u v)) (tsAdd R TS (tauNeg u) (tauNeg v)))
+    (tauScale : Π (c : dCar R) (u : tsCar R TS), Path (tsCar R TS) (tauNeg (tsScale R TS c u)) (tsScale R TS c (tauNeg u)))
+    (tauCommD : Π (phi : tsCar R TS), Path (tsCar R TS) (tauNeg (tsD R TS phi)) (tsD R TS (tauNeg phi)))
+    (T : Dist R TS)
+  : Path (Dist R TS)
+      (distDiff R TS (distTranslate R TS tauNeg tauAdd tauScale T))
+      (distTranslate R TS tauNeg tauAdd tauScale (distDiff R TS T))
+ := distExt R TS
+      (distDiff R TS (distTranslate R TS tauNeg tauAdd tauScale T))
+      (distTranslate R TS tauNeg tauAdd tauScale (distDiff R TS T))
+      (λ (phi : tsCar R TS),
+        cong (tsCar R TS) (dCar R) (λ (u : tsCar R TS), dNeg R (T.1 u))
+          (tauNeg (tsD R TS phi)) (tsD R TS (tauNeg phi)) (tauCommD phi))
+
+-- 8. Holomorphic (Cauchy-Riemann) Distributions: dbar T = 0 (Weyl's Lemma setting)
+
+def isHoloDist (R : abring) (TS : TestSpace R) (dbar : tsCar R TS -> tsCar R TS) (T : Dist R TS) : U
+ := Π (phi : tsCar R TS), Path (dCar R) (T.1 (dbar phi)) (dZero R)
+
+def holoDistZero (R : abring) (TS : TestSpace R) (dbar : tsCar R TS -> tsCar R TS)
+  : isHoloDist R TS dbar (distZero R TS)
+ := λ (_ : tsCar R TS), <_> dZero R
+
+def holoDistAdd (R : abring) (TS : TestSpace R) (dbar : tsCar R TS -> tsCar R TS)
+    (T S : Dist R TS) (hT : isHoloDist R TS dbar T) (hS : isHoloDist R TS dbar S)
+  : isHoloDist R TS dbar (distAdd R TS T S)
+ := λ (phi : tsCar R TS),
+      pcomp (dCar R) (dAdd R (T.1 (dbar phi)) (S.1 (dbar phi))) (dAdd R (dZero R) (dZero R)) (dZero R)
+        (<i> dAdd R (hT phi @ i) (hS phi @ i))
+        (dAddZeroL R (dZero R))
+
+def holoDistScale (R : abring) (TS : TestSpace R) (dbar : tsCar R TS -> tsCar R TS)
+    (a : dCar R) (T : Dist R TS) (hT : isHoloDist R TS dbar T)
+  : isHoloDist R TS dbar (distScale R TS a T)
+ := λ (phi : tsCar R TS),
+      pcomp (dCar R) (dMul R a (T.1 (dbar phi))) (dMul R a (dZero R)) (dZero R)
+        (cong (dCar R) (dCar R) (dMul R a) (T.1 (dbar phi)) (dZero R) (hT phi))
+        (dZeroMulR R a)
+
+-- Theorem: Holomorphic distributions are closed under D-differentiation (when D commutes with dbar)
+def holoDistDiff (R : abring) (TS : TestSpace R) (dbar : tsCar R TS -> tsCar R TS)
+    (commD : Π (phi : tsCar R TS), Path (tsCar R TS) (tsD R TS (dbar phi)) (dbar (tsD R TS phi)))
+    (T : Dist R TS) (hT : isHoloDist R TS dbar T)
+  : isHoloDist R TS dbar (distDiff R TS T)
+ := λ (phi : tsCar R TS),
+      pcomp (dCar R) (dNeg R (T.1 (tsD R TS (dbar phi)))) (dNeg R (dZero R)) (dZero R)
+        (cong (dCar R) (dCar R) (dNeg R) (T.1 (tsD R TS (dbar phi))) (dZero R)
+          (pcomp (dCar R) (T.1 (tsD R TS (dbar phi))) (T.1 (dbar (tsD R TS phi))) (dZero R)
+            (cong (tsCar R TS) (dCar R) T.1 (tsD R TS (dbar phi)) (dbar (tsD R TS phi)) (commD phi))
+            (hT (tsD R TS phi))))
+        (dNegZero R)

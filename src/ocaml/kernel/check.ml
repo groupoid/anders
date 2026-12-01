@@ -758,7 +758,7 @@ and homcom t r i u u0 =
 
   (* hcompⁱ A [φ ↦ u₀] u₀ = u₀ *)
 
-  | _, _, VSystem u, _ when System.for_all (fun mu v -> conv (upd mu u0) v) u -> u0
+  | _, _, VSystem u, _ when System.for_all (fun _ v -> not (mem i v)) u && System.for_all (fun mu v -> conv (upd mu u0) v) u -> u0
 
   (* hcompⁱ 𝟎 [φ ↦ u] u₀ = u₀ *)
 

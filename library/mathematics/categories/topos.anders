@@ -111,6 +111,12 @@ def prop-ext-aux (p q : PROP) (eqv : equiv p.1 q.1) : PathP (<_> PROP) p q
 def prop-ext (p q : PROP) (f : p.1 → q.1) (g : q.1 → p.1) : PathP (<_> PROP) p q
  := prop-ext-aux p q (prop-ext-eqv p q f g)
 
+def prop-ext-fun (A : U) (P Q : A → PROP)
+    (f : Π (a : A), (P a).1 → (Q a).1)
+    (g : Π (a : A), (Q a).1 → (P a).1)
+  : PathP (<_> A → PROP) P Q
+ := <i> λ (a : A), prop-ext (P a) (Q a) (f a) (g a) @ i
+
 def SetOmega : U₁ := PROP
 
 def propTrunc2 (A : U) : U := disc 𝟐 A
@@ -213,10 +219,9 @@ def mono-to-prop (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j) (x: X.1) : isPr
 
 def SetSquare-comm (Y X: SET) (j: Y.1 -> X.1)
   : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), SetXi Y X j (j y))
- := <i> λ (y: Y.1),
-      prop-ext (SetTrue ★) (SetXi Y X j (j y))
-        (λ (_ : 𝟏), base 𝟐 (fiber Y.1 X.1 j (j y)) (y, <_> j y))
-        (λ (_ : propTrunc2 (fiber Y.1 X.1 j (j y))), ★) @ i
+ := prop-ext-fun Y.1 (λ (_: Y.1), SetTrue ★) (λ (y: Y.1), SetXi Y X j (j y))
+      (λ (y: Y.1) (_ : 𝟏), base 𝟐 (fiber Y.1 X.1 j (j y)) (y, <_> j y))
+      (λ (y: Y.1) (_ : propTrunc2 (fiber Y.1 X.1 j (j y))), ★)
 
 def SetSquare-fib (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j)
     (W0 : SET) (g : W0.1 -> X.1)
@@ -259,25 +264,32 @@ def SetUniq-fib (Y X: SET) (j: Y.1 -> X.1) (x : X.1)
   : fiber Y.1 X.1 j x
  := (c.1 ★, <i> (c.2.2 @ i) ★)
 
+def SetUniq-fwd (Y X: SET) (j: Y.1 -> X.1) (k: X.1 -> PROP)
+    (sq : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), k (j y)))
+    (x : X.1) (hx : propTrunc2 (fiber Y.1 X.1 j x)) : (k x).1
+ := propTrunc2-rec (fiber Y.1 X.1 j x) (k x).1 (k x).2
+      (λ (u : fiber Y.1 X.1 j x),
+        subst1 PROP (λ (q : PROP), q.1) (k (j u.1)) (k x) (<i> k (u.2 @ i))
+          (subst1 PROP (λ (q : PROP), q.1) (SetTrue ★) (k (j u.1)) (<i> (sq @ i) u.1) ★))
+      hx
+
+def SetUniq-bwd (Y X: SET) (j: Y.1 -> X.1) (k: X.1 -> PROP)
+    (p : Π (W0 : SET) (f : W0.1 -> 𝟏) (g : W0.1 -> X.1)
+           (hsq : PathP (<_> W0.1 -> PROP) (λ (w: W0.1), SetTrue (f w)) (λ (w: W0.1), k (g w))),
+           isContr (Σ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g)))
+    (x : X.1) (hk : (k x).1) : propTrunc2 (fiber Y.1 X.1 j x)
+ := base 𝟐 (fiber Y.1 X.1 j x)
+      (SetUniq-fib Y X j x
+        (p (𝟏, SetIsSet1) (λ (_ : 𝟏), ★) (λ (_ : 𝟏), x)
+          (prop-ext-fun 𝟏 (λ (_ : 𝟏), SetTrue ★) (λ (_ : 𝟏), k x) (λ (_ : 𝟏) (_ : 𝟏), hk) (λ (_ : 𝟏) (_ : (k x).1), ★))).1)
+
 def SetUniq (Y X: SET) (j: Y.1 -> X.1) (k: X.1 -> PROP) (m: mono1 Set Y X j)
     (sq : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), k (j y)))
     (p : Π (W0 : SET) (f : W0.1 -> 𝟏) (g : W0.1 -> X.1)
            (hsq : PathP (<_> W0.1 -> PROP) (λ (w: W0.1), SetTrue (f w)) (λ (w: W0.1), k (g w))),
            isContr (Σ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g)))
   : PathP (<_> X.1 -> PROP) (SetXi Y X j) k
- := <i> λ (x : X.1),
-      prop-ext (SetXi Y X j x) (k x)
-        (λ (hx : propTrunc2 (fiber Y.1 X.1 j x)),
-          propTrunc2-rec (fiber Y.1 X.1 j x) (k x).1 (k x).2
-            (λ (u : fiber Y.1 X.1 j x),
-              subst1 PROP (λ (q : PROP), q.1) (k (j u.1)) (k x) (<i> k (u.2 @ i))
-                (subst1 PROP (λ (q : PROP), q.1) (SetTrue ★) (k (j u.1)) (<i> (sq @ i) u.1) ★))
-            hx)
-        (λ (hk : (k x).1),
-          base 𝟐 (fiber Y.1 X.1 j x)
-            (SetUniq-fib Y X j x
-              (p (𝟏, SetIsSet1) (λ (_ : 𝟏), ★) (λ (_ : 𝟏), x)
-                (<i> λ (_ : 𝟏), prop-ext (SetTrue ★) (k x) (λ (_ : 𝟏), hk) (λ (_ : (k x).1), ★) @ i)).1)) @ i
+ := prop-ext-fun X.1 (SetXi Y X j) k (SetUniq-fwd Y X j k sq) (SetUniq-bwd Y X j k p)
 
 def SetSubobject : subobjectClassifier1 Set
  := (λ (X : SET), X.1 -> PROP,

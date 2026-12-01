@@ -1,0 +1,459 @@
+{- James Construction Theory: J_n(A) and J_∞(A)
+
+   Guillaume Brunerie (2016), "On the homotopy groups of spheres in homotopy type theory", Ch. 5
+   Guillaume Brunerie (2017), "The James Construction and π₄(S³) in Homotopy Type Theory"
+
+   Constructed 100% axiom-free from homotopy pushouts and sequential colimits.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module james where
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/colim
+import library/mathematics/homotopy/loop
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/truncation
+
+------------------------------------------------------------------------
+-- 1. Pushout-Product Wedge & Recursive James Stages J_n(A)
+------------------------------------------------------------------------
+
+-- Inductive stage package for (A, a₀):
+-- (J_n, J_{n+1}, i_n : J_n → J_{n+1}, c_n : A × J_n → J_{n+1},
+--  h_n : Π (x : J_n), Path J_{n+1} (c_n (a₀, x)) (i_n x))
+def JamesStage (A : U) (a₀ : A) : U₁ :=
+  Σ (X : U),
+  Σ (Y : U),
+  Σ (jInc : X → Y),
+  Σ (cons : A × X → Y),
+    Π (x : X), Path Y (cons (a₀, x)) (jInc x)
+
+def jsCurr (A : U) (a₀ : A) (S : JamesStage A a₀) : U := S.1
+def jsNext (A : U) (a₀ : A) (S : JamesStage A a₀) : U := S.2.1
+def jsInc  (A : U) (a₀ : A) (S : JamesStage A a₀) : jsCurr A a₀ S → jsNext A a₀ S := S.2.2.1
+def jsCons (A : U) (a₀ : A) (S : JamesStage A a₀) : A × (jsCurr A a₀ S) → jsNext A a₀ S := S.2.2.2.1
+def jsCoh  (A : U) (a₀ : A) (S : JamesStage A a₀)
+  : Π (x : jsCurr A a₀ S), Path (jsNext A a₀ S) (jsCons A a₀ S (a₀, x)) (jsInc A a₀ S x)
+ := S.2.2.2.2
+
+-- Base stage (n = 0): J_0(A) = 1, J_1(A) = A, i_0(★) = a₀, c_0(a, ★) = a
+def jamesStage0 (A : U) (a₀ : A) : JamesStage A a₀ :=
+  ( 𝟏
+  , ( A
+    , ( λ (_ : 𝟏), a₀
+      , ( λ (p : A × 𝟏), p.1
+        , λ (_ : 𝟏), idp A a₀
+        )
+      )
+    )
+  )
+
+-- Pushout-product wedge W(S) = J_{n+1} ∪_{J_n} (A × J_n)
+def JamesWedge (A : U) (a₀ : A) (S : JamesStage A a₀) : U :=
+  pushout (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S)
+    (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x))
+
+def jwLeft (A : U) (a₀ : A) (S : JamesStage A a₀) (y : jsNext A a₀ S) : JamesWedge A a₀ S :=
+  po₁ (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S)
+    (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x)) y
+
+def jwRight (A : U) (a₀ : A) (S : JamesStage A a₀) (p : A × (jsCurr A a₀ S)) : JamesWedge A a₀ S :=
+  po₂ (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S)
+    (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x)) p
+
+def jwGlue (A : U) (a₀ : A) (S : JamesStage A a₀) (x : jsCurr A a₀ S)
+  : Path (JamesWedge A a₀ S) (jwLeft A a₀ S (jsInc A a₀ S x)) (jwRight A a₀ S (a₀, x)) :=
+  po₃ (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S)
+    (jsInc A a₀ S) (λ (z : jsCurr A a₀ S), (a₀, z)) x
+
+-- Left vertical map of the James pushout square: W(S) → J_{n+1}
+def jwToCurr (A : U) (a₀ : A) (S : JamesStage A a₀) : JamesWedge A a₀ S → jsNext A a₀ S :=
+  pushout-rec (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S) (jsNext A a₀ S)
+    (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x))
+    (id (jsNext A a₀ S))
+    (jsCons A a₀ S)
+    (λ (x : jsCurr A a₀ S),
+      sym (jsNext A a₀ S) (jsCons A a₀ S (a₀, x)) (jsInc A a₀ S x) (jsCoh A a₀ S x))
+
+-- Top horizontal map of the James pushout square: W(S) → A × J_{n+1}
+def jwToProd (A : U) (a₀ : A) (S : JamesStage A a₀) : JamesWedge A a₀ S → A × (jsNext A a₀ S) :=
+  pushout-rec (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S) (A × (jsNext A a₀ S))
+    (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x))
+    (λ (y : jsNext A a₀ S), (a₀, y))
+    (λ (p : A × (jsCurr A a₀ S)), (p.1, jsInc A a₀ S p.2))
+    (λ (x : jsCurr A a₀ S), idp (A × (jsNext A a₀ S)) (a₀, jsInc A a₀ S x))
+
+-- Next stage J_{n+2}(A) = pushout (J_{n+1} ← W(S) → A × J_{n+1})
+def JamesNextSpace (A : U) (a₀ : A) (S : JamesStage A a₀) : U :=
+  pushout (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S)
+    (jwToCurr A a₀ S) (jwToProd A a₀ S)
+
+def jamesStep (A : U) (a₀ : A) (S : JamesStage A a₀) : JamesStage A a₀ :=
+  ( jsNext A a₀ S
+  , ( JamesNextSpace A a₀ S
+    , ( po₁ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S)
+      , ( po₂ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S)
+        , λ (y : jsNext A a₀ S),
+            sym (JamesNextSpace A a₀ S)
+              (po₁ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S) y)
+              (po₂ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S) (a₀, y))
+              (po₃ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S)
+                (jwLeft A a₀ S y))
+        )
+      )
+    )
+  )
+
+-- Naturality of cons across stages: i_{n+1}(c_n(a, x)) = c_{n+1}(a, i_n(x))
+def jamesStepConsNat (A : U) (a₀ : A) (S : JamesStage A a₀) (a : A) (x : jsCurr A a₀ S)
+  : Path (JamesNextSpace A a₀ S)
+      (jsInc A a₀ (jamesStep A a₀ S) (jsCons A a₀ S (a, x)))
+      (jsCons A a₀ (jamesStep A a₀ S) (a, jsInc A a₀ S x)) :=
+  po₃ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S)
+    (jwRight A a₀ S (a, x))
+
+-- Stage n package via natural-number recursion
+def jamesStageN (A : U) (a₀ : A) (n : ℕ) : JamesStage A a₀ :=
+  __ind_nat (λ (_ : ℕ), JamesStage A a₀) (jamesStage0 A a₀) (λ (_ : ℕ), jamesStep A a₀) n
+
+-- The n-th James stage J_n(A) and its structure maps
+def JamesN (A : U) (a₀ : A) (n : ℕ) : U := jsCurr A a₀ (jamesStageN A a₀ n)
+
+def jamesIncN (A : U) (a₀ : A) (n : ℕ) : JamesN A a₀ n → JamesN A a₀ (succ n) :=
+  jsInc A a₀ (jamesStageN A a₀ n)
+
+def jamesConsN (A : U) (a₀ : A) (n : ℕ) : A × (JamesN A a₀ n) → JamesN A a₀ (succ n) :=
+  jsCons A a₀ (jamesStageN A a₀ n)
+
+def jamesCohN (A : U) (a₀ : A) (n : ℕ) (x : JamesN A a₀ n)
+  : Path (JamesN A a₀ (succ n)) (jamesConsN A a₀ n (a₀, x)) (jamesIncN A a₀ n x) :=
+  jsCoh A a₀ (jamesStageN A a₀ n) x
+
+def jamesConsNatN (A : U) (a₀ : A) (n : ℕ) (a : A) (x : JamesN A a₀ n)
+  : Path (JamesN A a₀ (succ (succ n)))
+      (jamesIncN A a₀ (succ n) (jamesConsN A a₀ n (a, x)))
+      (jamesConsN A a₀ (succ n) (a, jamesIncN A a₀ n x)) :=
+  jamesStepConsNat A a₀ (jamesStageN A a₀ n) a x
+
+-- Basepoint of each finite stage J_n(A)
+def jamesPtN (A : U) (a₀ : A) : Π (n : ℕ), JamesN A a₀ n :=
+  ind-nat (JamesN A a₀) ★ (λ (k : ℕ) (pt : JamesN A a₀ k), jamesIncN A a₀ k pt)
+
+------------------------------------------------------------------------
+-- 2. Infinite James Construction J_∞(A) = colim_n J_n(A)
+------------------------------------------------------------------------
+
+def James (A : U) (a₀ : A) : U := Colim (JamesN A a₀) (jamesIncN A a₀)
+
+def jamesIn (A : U) (a₀ : A) (n : ℕ) (x : JamesN A a₀ n) : James A a₀ :=
+  colim-inc (JamesN A a₀) (jamesIncN A a₀) n x
+
+def jamesGlue (A : U) (a₀ : A) (n : ℕ) (x : JamesN A a₀ n)
+  : Path (James A a₀) (jamesIn A a₀ n x) (jamesIn A a₀ (succ n) (jamesIncN A a₀ n x)) :=
+  colim-glue (JamesN A a₀) (jamesIncN A a₀) n x
+
+-- Basepoint (empty word) and singleton inclusion A → J_∞(A)
+def jamesBase (A : U) (a₀ : A) : James A a₀ := jamesIn A a₀ zero ★
+def jamesSingl (A : U) (a₀ : A) (a : A) : James A a₀ := jamesIn A a₀ one a
+
+def jamesSinglBase (A : U) (a₀ : A) : Path (James A a₀) (jamesSingl A a₀ a₀) (jamesBase A a₀) :=
+  sym (James A a₀) (jamesBase A a₀) (jamesSingl A a₀ a₀) (jamesGlue A a₀ zero ★)
+
+def James-pointed (A : U) (a₀ : A) : Pointed := (James A a₀, jamesBase A a₀)
+
+-- Left action (cons / prepend) A → J_∞(A) → J_∞(A)
+def jamesCons (A : U) (a₀ : A) (a : A) : James A a₀ → James A a₀ :=
+  Colim-rec (JamesN A a₀) (jamesIncN A a₀) (James A a₀)
+    (λ (n : ℕ) (x : JamesN A a₀ n), jamesIn A a₀ (succ n) (jamesConsN A a₀ n (a, x)))
+    (λ (n : ℕ) (x : JamesN A a₀ n),
+      pcomp (James A a₀)
+        (jamesIn A a₀ (succ n) (jamesConsN A a₀ n (a, x)))
+        (jamesIn A a₀ (succ (succ n)) (jamesIncN A a₀ (succ n) (jamesConsN A a₀ n (a, x))))
+        (jamesIn A a₀ (succ (succ n)) (jamesConsN A a₀ (succ n) (a, jamesIncN A a₀ n x)))
+        (jamesGlue A a₀ (succ n) (jamesConsN A a₀ n (a, x)))
+        (cong (JamesN A a₀ (succ (succ n))) (James A a₀) (jamesIn A a₀ (succ (succ n)))
+          (jamesIncN A a₀ (succ n) (jamesConsN A a₀ n (a, x)))
+          (jamesConsN A a₀ (succ n) (a, jamesIncN A a₀ n x))
+          (jamesConsNatN A a₀ n a x)))
+
+-- Pointwise left-unit witness on every finite stage: a₀ :: in_n(x) = in_n(x)
+def jamesConsBaseN (A : U) (a₀ : A) (n : ℕ) (x : JamesN A a₀ n)
+  : Path (James A a₀) (jamesCons A a₀ a₀ (jamesIn A a₀ n x)) (jamesIn A a₀ n x) :=
+  pcomp (James A a₀)
+    (jamesIn A a₀ (succ n) (jamesConsN A a₀ n (a₀, x)))
+    (jamesIn A a₀ (succ n) (jamesIncN A a₀ n x))
+    (jamesIn A a₀ n x)
+    (cong (JamesN A a₀ (succ n)) (James A a₀) (jamesIn A a₀ (succ n))
+      (jamesConsN A a₀ n (a₀, x)) (jamesIncN A a₀ n x) (jamesCohN A a₀ n x))
+    (sym (James A a₀) (jamesIn A a₀ n x) (jamesIn A a₀ (succ n) (jamesIncN A a₀ n x))
+      (jamesGlue A a₀ n x))
+
+-- Cons onto the empty word is the singleton word: a :: [] = [a]
+def jamesConsEmpty (A : U) (a₀ : A) (a : A)
+  : Path (James A a₀) (jamesCons A a₀ a (jamesBase A a₀)) (jamesSingl A a₀ a) :=
+  idp (James A a₀) (jamesSingl A a₀ a)
+
+------------------------------------------------------------------------
+-- 3. Universal Property into Set-Monoids (Free Reduced Monoid)
+------------------------------------------------------------------------
+
+def JMonoid : U₁ :=
+  Σ (M : U),
+  Σ (isSetM : isSet M),
+  Σ (e : M),
+  Σ (mul : M → M → M),
+  Σ (unitL : Π (x : M), Path M (mul e x) x),
+    Π (x : M), Path M (mul x e) x
+
+def jmCar   (M : JMonoid) : U := M.1
+def jmSet   (M : JMonoid) : isSet (jmCar M) := M.2.1
+def jmUnit  (M : JMonoid) : jmCar M := M.2.2.1
+def jmMul   (M : JMonoid) : jmCar M → jmCar M → jmCar M := M.2.2.2.1
+def jmUnitL (M : JMonoid) : Π (x : jmCar M), Path (jmCar M) (jmMul M (jmUnit M) x) x := M.2.2.2.2.1
+def jmUnitR (M : JMonoid) : Π (x : jmCar M), Path (jmCar M) (jmMul M x (jmUnit M)) x := M.2.2.2.2.2
+
+-- Stage-level homomorphism data for f : A → M with f(a₀) = e
+def JamesRecStage (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (S : JamesStage A a₀) : U :=
+  Σ (g0 : jsCurr A a₀ S → jmCar M),
+  Σ (g1 : jsNext A a₀ S → jmCar M),
+  Σ (gInc : Π (x : jsCurr A a₀ S), Path (jmCar M) (g1 (jsInc A a₀ S x)) (g0 x)),
+    Π (a : A) (x : jsCurr A a₀ S), Path (jmCar M) (g1 (jsCons A a₀ S (a, x))) (jmMul M (f a) (g0 x))
+
+def jamesRecStage0 (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+  : JamesRecStage A a₀ M f (jamesStage0 A a₀) :=
+  ( λ (_ : 𝟏), jmUnit M
+  , ( f
+    , ( λ (_ : 𝟏), hf
+      , λ (a : A) (_ : 𝟏), sym (jmCar M) (jmMul M (f a) (jmUnit M)) (f a) (jmUnitR M (f a))
+      )
+    )
+  )
+
+def jamesRecStepMap (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+    (S : JamesStage A a₀) (R : JamesRecStage A a₀ M f S)
+  : JamesNextSpace A a₀ S → jmCar M :=
+  pushout-rec (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jmCar M)
+    (jwToCurr A a₀ S) (jwToProd A a₀ S)
+    R.2.1
+    (λ (p : A × (jsNext A a₀ S)), jmMul M (f p.1) (R.2.1 p.2))
+    (pushout-ind (jsNext A a₀ S) (A × (jsCurr A a₀ S)) (jsCurr A a₀ S)
+      (jsInc A a₀ S) (λ (x : jsCurr A a₀ S), (a₀, x))
+      (λ (w : JamesWedge A a₀ S),
+        Path (jmCar M) (R.2.1 (jwToCurr A a₀ S w))
+          (jmMul M (f (jwToProd A a₀ S w).1) (R.2.1 (jwToProd A a₀ S w).2)))
+      (λ (y : jsNext A a₀ S),
+        sym (jmCar M) (jmMul M (f a₀) (R.2.1 y)) (R.2.1 y)
+          (pcomp (jmCar M) (jmMul M (f a₀) (R.2.1 y)) (jmMul M (jmUnit M) (R.2.1 y)) (R.2.1 y)
+            (cong (jmCar M) (jmCar M) (λ (m : jmCar M), jmMul M m (R.2.1 y)) (f a₀) (jmUnit M) hf)
+            (jmUnitL M (R.2.1 y))))
+      (λ (p : A × (jsCurr A a₀ S)),
+        pcomp (jmCar M) (R.2.1 (jsCons A a₀ S p)) (jmMul M (f p.1) (R.1 p.2)) (jmMul M (f p.1) (R.2.1 (jsInc A a₀ S p.2)))
+          (R.2.2.2 p.1 p.2)
+          (cong (jmCar M) (jmCar M) (jmMul M (f p.1)) (R.1 p.2) (R.2.1 (jsInc A a₀ S p.2))
+            (sym (jmCar M) (R.2.1 (jsInc A a₀ S p.2)) (R.1 p.2) (R.2.2.1 p.2))))
+      (λ (x : jsCurr A a₀ S),
+        lemPropPathP
+          (λ (i : I),
+            Path (jmCar M) (R.2.1 (jwToCurr A a₀ S (jwGlue A a₀ S x @ i)))
+              (jmMul M (f (jwToProd A a₀ S (jwGlue A a₀ S x @ i)).1)
+                       (R.2.1 (jwToProd A a₀ S (jwGlue A a₀ S x @ i)).2)))
+          (λ (i : I),
+            jmSet M (R.2.1 (jwToCurr A a₀ S (jwGlue A a₀ S x @ i)))
+              (jmMul M (f (jwToProd A a₀ S (jwGlue A a₀ S x @ i)).1)
+                       (R.2.1 (jwToProd A a₀ S (jwGlue A a₀ S x @ i)).2)))
+          (sym (jmCar M) (jmMul M (f a₀) (R.2.1 (jsInc A a₀ S x))) (R.2.1 (jsInc A a₀ S x))
+            (pcomp (jmCar M) (jmMul M (f a₀) (R.2.1 (jsInc A a₀ S x))) (jmMul M (jmUnit M) (R.2.1 (jsInc A a₀ S x))) (R.2.1 (jsInc A a₀ S x))
+              (cong (jmCar M) (jmCar M) (λ (m : jmCar M), jmMul M m (R.2.1 (jsInc A a₀ S x))) (f a₀) (jmUnit M) hf)
+              (jmUnitL M (R.2.1 (jsInc A a₀ S x)))))
+          (pcomp (jmCar M) (R.2.1 (jsCons A a₀ S (a₀, x))) (jmMul M (f a₀) (R.1 x)) (jmMul M (f a₀) (R.2.1 (jsInc A a₀ S x)))
+            (R.2.2.2 a₀ x)
+            (cong (jmCar M) (jmCar M) (jmMul M (f a₀)) (R.1 x) (R.2.1 (jsInc A a₀ S x))
+              (sym (jmCar M) (R.2.1 (jsInc A a₀ S x)) (R.1 x) (R.2.2.1 x))))))
+
+def jamesRecStep (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+    (S : JamesStage A a₀) (R : JamesRecStage A a₀ M f S)
+  : JamesRecStage A a₀ M f (jamesStep A a₀ S) :=
+  ( R.2.1
+  , ( jamesRecStepMap A a₀ M f hf S R
+    , ( λ (y : jsNext A a₀ S), idp (jmCar M) (R.2.1 y)
+      , λ (a : A) (y : jsNext A a₀ S), idp (jmCar M) (jmMul M (f a) (R.2.1 y))
+      )
+    )
+  )
+
+def jamesRecStageN (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+  : Π (n : ℕ), JamesRecStage A a₀ M f (jamesStageN A a₀ n) :=
+  ind-nat (λ (n : ℕ), JamesRecStage A a₀ M f (jamesStageN A a₀ n))
+    (jamesRecStage0 A a₀ M f hf)
+    (λ (k : ℕ) (ih : JamesRecStage A a₀ M f (jamesStageN A a₀ k)),
+      jamesRecStep A a₀ M f hf (jamesStageN A a₀ k) ih)
+
+-- Universal extension J_∞(A) → M for any pointed map f : (A, a₀) → (M, e)
+def jamesExtend (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+  : James A a₀ → jmCar M :=
+  Colim-rec (JamesN A a₀) (jamesIncN A a₀) (jmCar M)
+    (λ (n : ℕ), (jamesRecStageN A a₀ M f hf n).1)
+    (λ (n : ℕ) (x : JamesN A a₀ n),
+      sym (jmCar M)
+        ((jamesRecStageN A a₀ M f hf n).2.1 (jamesIncN A a₀ n x))
+        ((jamesRecStageN A a₀ M f hf n).1 x)
+        ((jamesRecStageN A a₀ M f hf n).2.2.1 x))
+
+-- Computation laws of the universal extension
+def jamesExtendBase (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M))
+  : Path (jmCar M) (jamesExtend A a₀ M f hf (jamesBase A a₀)) (jmUnit M) :=
+  idp (jmCar M) (jmUnit M)
+
+def jamesExtendSingl (A : U) (a₀ : A) (M : JMonoid) (f : A → jmCar M) (hf : Path (jmCar M) (f a₀) (jmUnit M)) (a : A)
+  : Path (jmCar M) (jamesExtend A a₀ M f hf (jamesSingl A a₀ a)) (f a) :=
+  idp (jmCar M) (f a)
+
+------------------------------------------------------------------------
+-- 4. Path-Connectedness of J_n(A) and J_∞(A) for Connected A
+------------------------------------------------------------------------
+
+def isConnected-JamesNext (A : U) (a₀ : A) (hA : Π (a : A), ‖_‖₋₁ (Path A a₀ a))
+    (S : JamesStage A a₀) (pt : jsNext A a₀ S)
+    (hY : Π (y : jsNext A a₀ S), ‖_‖₋₁ (Path (jsNext A a₀ S) pt y))
+  : Π (z : JamesNextSpace A a₀ S), ‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) z) :=
+  pushout-ind (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S)
+    (jwToCurr A a₀ S) (jwToProd A a₀ S)
+    (λ (z : JamesNextSpace A a₀ S),
+      ‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) z))
+    (λ (y : jsNext A a₀ S),
+      truncProp-rec (Path (jsNext A a₀ S) pt y)
+        (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) y)))
+        (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) y)))
+        (λ (p : Path (jsNext A a₀ S) pt y),
+          trunc₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) y)) zero
+            (cong (jsNext A a₀ S) (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S)) pt y p))
+        (hY y))
+    (λ (p : A × (jsNext A a₀ S)),
+      truncProp-rec (Path A a₀ p.1)
+        (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) p)))
+        (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) p)))
+        (λ (pa : Path A a₀ p.1),
+          truncProp-rec (Path (jsNext A a₀ S) pt p.2)
+            (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) p)))
+            (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) p)))
+            (λ (py : Path (jsNext A a₀ S) pt p.2),
+              trunc₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) p)) zero
+                (pcomp (JamesNextSpace A a₀ S)
+                  (jsInc A a₀ (jamesStep A a₀ S) pt)
+                  (jsCons A a₀ (jamesStep A a₀ S) (a₀, pt))
+                  (jsCons A a₀ (jamesStep A a₀ S) p)
+                  (sym (JamesNextSpace A a₀ S)
+                    (jsCons A a₀ (jamesStep A a₀ S) (a₀, pt))
+                    (jsInc A a₀ (jamesStep A a₀ S) pt)
+                    (jsCoh A a₀ (jamesStep A a₀ S) pt))
+                  (<i> jsCons A a₀ (jamesStep A a₀ S) (pa @ i, py @ i))))
+            (hY p.2))
+        (hA p.1))
+    (λ (w : JamesWedge A a₀ S),
+      lemPropPathP
+        (λ (i : I),
+          ‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt)
+            (po₃ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S) w @ i)))
+        (λ (i : I),
+          isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt)
+            (po₃ (jsNext A a₀ S) (A × (jsNext A a₀ S)) (JamesWedge A a₀ S) (jwToCurr A a₀ S) (jwToProd A a₀ S) w @ i)))
+        (truncProp-rec (Path (jsNext A a₀ S) pt (jwToCurr A a₀ S w))
+          (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) (jwToCurr A a₀ S w))))
+          (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) (jwToCurr A a₀ S w))))
+          (λ (p : Path (jsNext A a₀ S) pt (jwToCurr A a₀ S w)),
+            trunc₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsInc A a₀ (jamesStep A a₀ S) (jwToCurr A a₀ S w))) zero
+              (cong (jsNext A a₀ S) (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S)) pt (jwToCurr A a₀ S w) p))
+          (hY (jwToCurr A a₀ S w)))
+        (truncProp-rec (Path A a₀ (jwToProd A a₀ S w).1)
+          (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))))
+          (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))))
+          (λ (pa : Path A a₀ (jwToProd A a₀ S w).1),
+            truncProp-rec (Path (jsNext A a₀ S) pt (jwToProd A a₀ S w).2)
+              (‖_‖₋₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))))
+              (isProp-trunc-neg1 (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))))
+              (λ (py : Path (jsNext A a₀ S) pt (jwToProd A a₀ S w).2),
+                trunc₁ (Path (JamesNextSpace A a₀ S) (jsInc A a₀ (jamesStep A a₀ S) pt) (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))) zero
+                  (pcomp (JamesNextSpace A a₀ S)
+                    (jsInc A a₀ (jamesStep A a₀ S) pt)
+                    (jsCons A a₀ (jamesStep A a₀ S) (a₀, pt))
+                    (jsCons A a₀ (jamesStep A a₀ S) (jwToProd A a₀ S w))
+                    (sym (JamesNextSpace A a₀ S)
+                      (jsCons A a₀ (jamesStep A a₀ S) (a₀, pt))
+                      (jsInc A a₀ (jamesStep A a₀ S) pt)
+                      (jsCoh A a₀ (jamesStep A a₀ S) pt))
+                    (<i> jsCons A a₀ (jamesStep A a₀ S) (pa @ i, py @ i))))
+              (hY (jwToProd A a₀ S w).2))
+          (hA (jwToProd A a₀ S w).1)))
+
+def isConnected-JamesN-pair (A : U) (a₀ : A) (hA : Π (a : A), ‖_‖₋₁ (Path A a₀ a))
+  : Π (n : ℕ),
+      (Π (x : JamesN A a₀ n), ‖_‖₋₁ (Path (JamesN A a₀ n) (jamesPtN A a₀ n) x)) ×
+      (Π (y : JamesN A a₀ (succ n)), ‖_‖₋₁ (Path (JamesN A a₀ (succ n)) (jamesPtN A a₀ (succ n)) y)) :=
+  ind-nat
+    (λ (n : ℕ),
+      (Π (x : JamesN A a₀ n), ‖_‖₋₁ (Path (JamesN A a₀ n) (jamesPtN A a₀ n) x)) ×
+      (Π (y : JamesN A a₀ (succ n)), ‖_‖₋₁ (Path (JamesN A a₀ (succ n)) (jamesPtN A a₀ (succ n)) y)))
+    ( λ (u : 𝟏), trunc₁ (Path 𝟏 ★ u) zero (sym 𝟏 u ★ (𝟏-contr u))
+    , hA
+    )
+    (λ (k : ℕ)
+       (ih : (Π (x : JamesN A a₀ k), ‖_‖₋₁ (Path (JamesN A a₀ k) (jamesPtN A a₀ k) x)) ×
+             (Π (y : JamesN A a₀ (succ k)), ‖_‖₋₁ (Path (JamesN A a₀ (succ k)) (jamesPtN A a₀ (succ k)) y))),
+      ( ih.2
+      , isConnected-JamesNext A a₀ hA (jamesStageN A a₀ k) (jamesPtN A a₀ (succ k)) ih.2
+      ))
+
+def isConnected-JamesN (A : U) (a₀ : A) (hA : Π (a : A), ‖_‖₋₁ (Path A a₀ a)) (n : ℕ)
+  : Π (x : JamesN A a₀ n), ‖_‖₋₁ (Path (JamesN A a₀ n) (jamesPtN A a₀ n) x) :=
+  (isConnected-JamesN-pair A a₀ hA n).1
+
+def jamesPtPath (A : U) (a₀ : A) : Π (n : ℕ), Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n (jamesPtN A a₀ n)) :=
+  ind-nat (λ (n : ℕ), Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n (jamesPtN A a₀ n)))
+    (idp (James A a₀) (jamesBase A a₀))
+    (λ (k : ℕ) (ih : Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ k (jamesPtN A a₀ k))),
+      pcomp (James A a₀)
+        (jamesBase A a₀)
+        (jamesIn A a₀ k (jamesPtN A a₀ k))
+        (jamesIn A a₀ (succ k) (jamesPtN A a₀ (succ k)))
+        ih (jamesGlue A a₀ k (jamesPtN A a₀ k)))
+
+def isConnected-James-inc (A : U) (a₀ : A) (hA : Π (a : A), ‖_‖₋₁ (Path A a₀ a))
+    (n : ℕ) (x : JamesN A a₀ n)
+  : ‖_‖₋₁ (Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n x)) :=
+  truncProp-rec (Path (JamesN A a₀ n) (jamesPtN A a₀ n) x)
+    (‖_‖₋₁ (Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n x)))
+    (isProp-trunc-neg1 (Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n x)))
+    (λ (p : Path (JamesN A a₀ n) (jamesPtN A a₀ n) x),
+      trunc₁ (Path (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n x)) zero
+        (pcomp (James A a₀) (jamesBase A a₀) (jamesIn A a₀ n (jamesPtN A a₀ n)) (jamesIn A a₀ n x)
+          (jamesPtPath A a₀ n)
+          (cong (JamesN A a₀ n) (James A a₀) (jamesIn A a₀ n) (jamesPtN A a₀ n) x p)))
+    (isConnected-JamesN A a₀ hA n x)
+
+def isConnected-James (A : U) (a₀ : A) (hA : Π (a : A), ‖_‖₋₁ (Path A a₀ a))
+  : Π (z : James A a₀), ‖_‖₋₁ (Path (James A a₀) (jamesBase A a₀) z) :=
+  Colim-ind (JamesN A a₀) (jamesIncN A a₀)
+    (λ (z : James A a₀), ‖_‖₋₁ (Path (James A a₀) (jamesBase A a₀) z))
+    (isConnected-James-inc A a₀ hA)
+    (λ (n : ℕ) (x : JamesN A a₀ n),
+      lemPropPathP
+        (λ (i : I), ‖_‖₋₁ (Path (James A a₀) (jamesBase A a₀) (jamesGlue A a₀ n x @ i)))
+        (λ (i : I), isProp-trunc-neg1 (Path (James A a₀) (jamesBase A a₀) (jamesGlue A a₀ n x @ i)))
+        (isConnected-James-inc A a₀ hA n x)
+        (isConnected-James-inc A a₀ hA (succ n) (jamesIncN A a₀ n x)))
+
+------------------------------------------------------------------------
+-- 5. Suspension-Loop Unit on J_1(A)
+------------------------------------------------------------------------
+
+def james1ToLoopSusp (A : U) (a₀ : A) : JamesN A a₀ one → Ω (𝚺 A) (𝜎₁ A) :=
+  toSusp A a₀
+
+def james1ToLoopSuspBase (A : U) (a₀ : A)
+  : Path (Ω (𝚺 A) (𝜎₁ A)) (james1ToLoopSusp A a₀ a₀) (idp (𝚺 A) (𝜎₁ A)) :=
+  comp-inv-Path⁻¹ (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₃ A a₀)

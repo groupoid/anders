@@ -1622,7 +1622,9 @@ and infer ctx e : value = traceInfer e; match e with
     let ef = eval ctx f in let eg = eval ctx g in
     let t = VCoequ (ta, tb, ef, eg) in
     let tx = eval ctx x in
-    check ctx x (implv t (VKan Z.zero));
+    let (t1, (_, gx)) = extPiG (infer ctx x) in
+    eqNf t1 t;
+    ignore (extSet (gx (Var (freshName "z", t))));
     check ctx i (VPi (tb, (freshName "b", fun c -> app (tx, VIota2 (ta, tb, ef, eg, c)))));
     let ti = eval ctx i in
     check ctx rho (VPi (ta, (freshName "a", fun c ->

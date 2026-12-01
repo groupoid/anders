@@ -1,15 +1,293 @@
+{- Irrationality of √p (Pythagoras' Theorem via Euclid's Axioms & Noetherian Induction)
+   https://anders.groupoid.space/mathematics/algebra/pythagor/
+
+   References:
+   - Euclid (~300 BCE), Elements, Book VII, Prop. 30 (Euclid's Lemma: p | ab => p | a \/ p | b)
+     and Book X, Appendix 27 (incommensurability of the diagonal and side of a square, √2 ∉ ℚ).
+   - Aristotle (~350 BCE), Prior Analytics, I.23, 41a26-27 (earliest surviving parity proof of √2 ∉ ℚ).
+   - Pierre de Fermat (~1659), Method of Infinite Descent (descente infinie).
+   - Emmy Noether (1921), "Idealtheorie in Ringbereichen", Mathematische Annalen 83, pp. 24-66
+     (Noetherian / well-founded induction).
+   - Gérard Huet (1980), "Confluent Reductions: Abstract Properties and Applications to Term
+     Rewriting Systems", JACM 27(4), pp. 797-821 (abstract Noetherian induction).
+   - Per Martin-Löf (1984), Intuitionistic Type Theory, Bibliopolis, Naples.
+   - Freek Wiedijk, ed. (2006), The Seventeen Provers of the World, LNCS 3600, Springer
+     (benchmark formalizations of the irrationality of √2 in MLTT / Coq / Agda / Nuprl).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
 module pythagor where
+import library/foundations/mltt/proto
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/univalent/path
 
-def pred (A: U) := A -> U
-def relx (A: U) (R : A -> A -> U) (P : pred A) (x: A) : U := Π (y : A), R y x -> P y
-def domain (A : U) (R : A -> A -> U) (P : pred A) : U := Π (x: A), (relx A R P x) -> P x
+-- 1. Noetherian Induction (Well-Founded Induction)
+
+def pred (A : U) : U₁ := A → U
+def relx (A : U) (R : A → A → U) (P : pred A) (x : A) : U := Π (y : A), R y x → P y
+def domain (A : U) (R : A → A → U) (P : pred A) : U := Π (x : A), relx A R P x → P x
 def codom (A : U) (P : pred A) : U := Π (x : A), P x
-def noether (A : U) (R : A -> A -> U) : U₁ := Π (P: pred A), domain A R P -> codom A P
-def not (A: U) : U := A -> 𝟎
-def prime (A: U) := ? -- \ (x: A), ...
-def multiple (A: U) (R : A -> A -> U) (P : pred A) (x: A) : A -> A -> U := ? -- \ (x y: A), A
-def isNotSquare (A: U) (R : A -> A -> U) (P : pred A) (x: A) : pred A := ? -- \ (x: A), A
+def noether (A : U) (R : A → A → U) : U₁ := Π (P : pred A), domain A R P → codom A P
 
-theorem Sq2 (A: U) (R : A -> A -> U) (P : A -> U) (x : A)
-  : prime A -> noether A (multiple A R P x) -> isNotSquare A R P x
- := ?
+-- 2. Formal MLTT Model of Euclid's Arithmetic Axioms (Elements, Book VII)
+--    A commutative, associative, left-cancellative multiplicative semigroup
+--    (modeling positive magnitudes / positive integers).
+
+def Euclid (A : U) : U
+ := Σ (mul : A → A → A)
+      (comm : Π (x y : A), Path A (mul x y) (mul y x))
+      (assoc : Π (x y z : A), Path A (mul x (mul y z)) (mul (mul x y) z)),
+      Π (p x y : A), Path A (mul p x) (mul p y) → Path A x y
+
+def div (A : U) (E : Euclid A) (p x : A) : U := Σ (k : A), Path A (E.mul p k) x
+def multiple (A : U) (E : Euclid A) (p : A) : A → A → U := λ (y x : A), Path A (E.mul p y) x
+
+-- Euclid's Lemma (Elements VII.30): p is prime iff p | (x * y) → (p | x) + (p | y)
+def prime (A : U) (E : Euclid A) (p : A) : U
+ := Π (x y : A), div A E p (E.mul x y) → + (div A E p x) (div A E p y)
+
+-- Irrationality of √p: there are no a, b ∈ A with a² = p · b²
+def isNotSquare (A : U) (E : Euclid A) (p : A) : U
+ := Π (a b : A), Path A (E.mul a a) (E.mul p (E.mul b b)) → 𝟎
+
+-- Helper: (p * k) * (p * k) = p * (p * (k * k))
+def mul-sq-factor (A : U) (E : Euclid A) (p k : A)
+  : Path A (E.mul (E.mul p k) (E.mul p k)) (E.mul p (E.mul p (E.mul k k)))
+ := pcomp A
+      (E.mul (E.mul p k) (E.mul p k))
+      (E.mul p (E.mul k (E.mul p k)))
+      (E.mul p (E.mul p (E.mul k k)))
+      (sym A (E.mul p (E.mul k (E.mul p k))) (E.mul (E.mul p k) (E.mul p k)) (E.assoc p k (E.mul p k)))
+      (cong A A (E.mul p) (E.mul k (E.mul p k)) (E.mul p (E.mul k k))
+        (pcomp A (E.mul k (E.mul p k)) (E.mul (E.mul k p) k) (E.mul p (E.mul k k))
+          (E.assoc k p k)
+          (pcomp A (E.mul (E.mul k p) k) (E.mul (E.mul p k) k) (E.mul p (E.mul k k))
+            (cong A A (λ (z : A), E.mul z k) (E.mul k p) (E.mul p k) (E.comm k p))
+            (sym A (E.mul p (E.mul k k)) (E.mul (E.mul p k) k) (E.assoc p k k)))))
+
+def sq-descent-aux (A : U) (E : Euclid A) (p a b : A)
+    (eq : Path A (E.mul a a) (E.mul p (E.mul b b))) (da : div A E p a)
+  : Σ (k : A), (Path A (E.mul p k) a) × (Path A (E.mul b b) (E.mul p (E.mul k k)))
+ := (da.1,
+     (da.2,
+      sym A (E.mul p (E.mul da.1 da.1)) (E.mul b b)
+        (E.2.2.2 p (E.mul p (E.mul da.1 da.1)) (E.mul b b)
+          (pcomp A
+            (E.mul p (E.mul p (E.mul da.1 da.1)))
+            (E.mul (E.mul p da.1) (E.mul p da.1))
+            (E.mul p (E.mul b b))
+            (sym A (E.mul (E.mul p da.1) (E.mul p da.1)) (E.mul p (E.mul p (E.mul da.1 da.1))) (mul-sq-factor A E p da.1))
+            (pcomp A
+              (E.mul (E.mul p da.1) (E.mul p da.1))
+              (E.mul a a)
+              (E.mul p (E.mul b b))
+              (<i> E.mul (da.2 @ i) (da.2 @ i))
+              eq)))))
+
+-- Single descent step: from a² = p · b² and prime p, obtain k with p · k = a and b² = p · k²
+def sq-descent (A : U) (E : Euclid A) (p a b : A) (hp : prime A E p)
+    (eq : Path A (E.mul a a) (E.mul p (E.mul b b)))
+  : Σ (k : A), (Path A (E.mul p k) a) × (Path A (E.mul b b) (E.mul p (E.mul k k)))
+ := sq-descent-aux A E p a b eq
+      (+-rec (div A E p a) (div A E p a) (div A E p a) (id (div A E p a)) (id (div A E p a))
+        (hp a a (E.mul b b, sym A (E.mul a a) (E.mul p (E.mul b b)) eq)))
+
+-- Main Abstract Theorem: Irrationality of √p in any Noetherian Euclid Model
+def Sq2 (A : U) (E : Euclid A) (p : A)
+  : prime A E p → noether A (multiple A E p) → isNotSquare A E p
+ := λ (hp : prime A E p) (hn : noether A (multiple A E p)),
+      hn (λ (a : A), Π (b : A), Path A (E.mul a a) (E.mul p (E.mul b b)) → 𝟎)
+         (λ (a : A)
+            (ih : relx A (multiple A E p) (λ (x : A), Π (b : A), Path A (E.mul x x) (E.mul p (E.mul b b)) → 𝟎) a)
+            (b : A)
+            (eq : Path A (E.mul a a) (E.mul p (E.mul b b))),
+            (λ (d1 : Σ (k : A), (Path A (E.mul p k) a) × (Path A (E.mul b b) (E.mul p (E.mul k k)))),
+              (λ (d2 : Σ (m : A), (Path A (E.mul p m) b) × (Path A (E.mul d1.1 d1.1) (E.mul p (E.mul m m)))),
+                ih d1.1 d1.2.1 d2.1 d2.2.2)
+              (sq-descent A E p b d1.1 hp d1.2.2))
+            (sq-descent A E p a b hp eq))
+
+-- 3. Concrete MLTT Model on Positive Natural Numbers (n : ℕ represents n + 1)
+
+-- Positive multiplication: succ (mulPos a b) ≡ mult (succ a) (succ b) definitionally!
+def mulPos (a b : ℕ) : ℕ := plus b (mult a (succ b))
+
+def EuclidPos : Euclid ℕ
+ := (mulPos,
+     λ (a b : ℕ), prednat (mulPos a b) (mulPos b a) (mult-comm (succ a) (succ b)),
+     λ (a b c : ℕ), prednat (mulPos a (mulPos b c)) (mulPos (mulPos a b) c) (mult-assoc (succ a) (succ b) (succ c)),
+     λ (p x y : ℕ) (eq : Path ℕ (mulPos p x) (mulPos p y)),
+       prednat x y (mult-cancel-pos p (succ x) (succ y) (<i> succ (eq @ i))))
+
+-- Parity & Euclid's Lemma for p = 2 (represented by one : ℕ, since succ one = two)
+
+def isEven (n : ℕ) : U := Σ (k : ℕ), Path ℕ (mult two k) n
+def isOdd  (n : ℕ) : U := Σ (k : ℕ), Path ℕ (succ (mult two k)) n
+
+def mult-two (k : ℕ) : Path ℕ (mult two k) (plus k k)
+ := cong ℕ ℕ (plus k) (plus k zero) k (plus-zero-r k)
+
+def even-or-odd (n : ℕ) : + (isEven n) (isOdd n)
+ := ℕ-ind (λ (k : ℕ), + (isEven k) (isOdd k))
+      (inl (isEven zero) (isOdd zero) (zero, <_> zero))
+      (λ (k : ℕ) (ih : + (isEven k) (isOdd k)),
+        +-rec (isEven k) (isOdd k) (+ (isEven (succ k)) (isOdd (succ k)))
+          (λ (ev : isEven k), inr (isEven (succ k)) (isOdd (succ k)) (ev.1, <i> succ (ev.2 @ i)))
+          (λ (od : isOdd k),
+            inl (isEven (succ k)) (isOdd (succ k))
+              (succ od.1,
+               pcomp ℕ (mult two (succ od.1)) (succ (succ (mult two od.1))) (succ k)
+                 (pcomp ℕ (plus (succ od.1) (plus (succ od.1) zero)) (succ (plus od.1 (succ (plus od.1 zero)))) (succ (succ (mult two od.1)))
+                   (<_> succ (plus od.1 (succ (plus od.1 zero))))
+                   (<i> succ (plus-succ-r od.1 (plus od.1 zero) @ i)))
+                 (<i> succ (od.2 @ i))))
+          ih) n
+
+def even-not-odd (j k : ℕ) : Path ℕ (mult two j) (succ (mult two k)) → 𝟎
+ := ℕ-ind (λ (a : ℕ), Π (b : ℕ), Path ℕ (mult two a) (succ (mult two b)) → 𝟎)
+      (λ (b : ℕ) (eq : Path ℕ zero (succ (mult two b))), znots (mult two b) eq)
+      (λ (a : ℕ) (ih : Π (b : ℕ), Path ℕ (mult two a) (succ (mult two b)) → 𝟎),
+        ℕ-ind (λ (b : ℕ), Path ℕ (mult two (succ a)) (succ (mult two b)) → 𝟎)
+          (λ (eq : Path ℕ (succ (plus a (succ (plus a zero)))) (succ zero)),
+            snotz (plus a (plus a zero))
+              (pcomp ℕ (succ (plus a (plus a zero))) (plus a (succ (plus a zero))) zero
+                (sym ℕ (plus a (succ (plus a zero))) (succ (plus a (plus a zero))) (plus-succ-r a (plus a zero)))
+                (prednat (plus a (succ (plus a zero))) zero eq)))
+          (λ (b : ℕ) (_ : Path ℕ (mult two (succ a)) (succ (mult two b)) → 𝟎)
+             (eq : Path ℕ (mult two (succ a)) (succ (mult two (succ b)))),
+            ih b (prednat (mult two a) (succ (mult two b))
+              (pcomp ℕ (succ (mult two a)) (plus a (succ (plus a zero))) (succ (succ (mult two b)))
+                (sym ℕ (plus a (succ (plus a zero))) (succ (mult two a)) (plus-succ-r a (plus a zero)))
+                (pcomp ℕ (plus a (succ (plus a zero))) (succ (plus b (succ (plus b zero)))) (succ (succ (mult two b)))
+                  (prednat (plus a (succ (plus a zero))) (succ (plus b (succ (plus b zero)))) eq)
+                  (<i> succ (plus-succ-r b (plus b zero) @ i))))))) j k
+
+def odd-mult-odd (j k : ℕ) : isOdd (mult (succ (mult two j)) (succ (mult two k)))
+ := (plus k (plus j (mult two (mult j k))),
+     <i> succ
+       (pcomp ℕ
+         (mult two (plus k (plus j (mult two (mult j k)))))
+         (plus (mult two k) (mult (mult two j) (succ (mult two k))))
+         (plus (mult two k) (mult (mult two j) (succ (mult two k))))
+         (pcomp ℕ
+           (mult two (plus k (plus j (mult two (mult j k)))))
+           (plus (mult two k) (mult two (plus j (mult two (mult j k)))))
+           (plus (mult two k) (mult (mult two j) (succ (mult two k))))
+           (pcomp ℕ
+             (mult two (plus k (plus j (mult two (mult j k)))))
+             (mult (plus k (plus j (mult two (mult j k)))) two)
+             (plus (mult two k) (mult two (plus j (mult two (mult j k)))))
+             (mult-comm two (plus k (plus j (mult two (mult j k)))))
+             (pcomp ℕ
+               (mult (plus k (plus j (mult two (mult j k)))) two)
+               (plus (mult k two) (mult (plus j (mult two (mult j k))) two))
+               (plus (mult two k) (mult two (plus j (mult two (mult j k)))))
+               (mult-distr-r k (plus j (mult two (mult j k))) two)
+               (<i> plus (mult-comm k two @ i) (mult-comm (plus j (mult two (mult j k))) two @ i))))
+           (cong ℕ ℕ (plus (mult two k))
+             (mult two (plus j (mult two (mult j k))))
+             (mult (mult two j) (succ (mult two k)))
+             (pcomp ℕ
+               (mult two (plus j (mult two (mult j k))))
+               (plus (mult two j) (mult (mult two j) (mult two k)))
+               (mult (mult two j) (succ (mult two k)))
+               (pcomp ℕ
+                 (mult two (plus j (mult two (mult j k))))
+                 (plus (mult two j) (mult two (mult two (mult j k))))
+                 (plus (mult two j) (mult (mult two j) (mult two k)))
+                 (pcomp ℕ
+                   (mult two (plus j (mult two (mult j k))))
+                   (mult (plus j (mult two (mult j k))) two)
+                   (plus (mult two j) (mult two (mult two (mult j k))))
+                   (mult-comm two (plus j (mult two (mult j k))))
+                   (pcomp ℕ
+                     (mult (plus j (mult two (mult j k))) two)
+                     (plus (mult j two) (mult (mult two (mult j k)) two))
+                     (plus (mult two j) (mult two (mult two (mult j k))))
+                     (mult-distr-r j (mult two (mult j k)) two)
+                     (<i> plus (mult-comm j two @ i) (mult-comm (mult two (mult j k)) two @ i))))
+                 (cong ℕ ℕ (plus (mult two j))
+                   (mult two (mult two (mult j k)))
+                   (mult (mult two j) (mult two k))
+                   (pcomp ℕ
+                     (mult two (mult two (mult j k)))
+                     (mult two (mult (mult two j) k))
+                     (mult (mult two j) (mult two k))
+                     (cong ℕ ℕ (mult two) (mult two (mult j k)) (mult (mult two j) k) (mult-assoc two j k))
+                     (pcomp ℕ
+                       (mult two (mult (mult two j) k))
+                       (mult (mult (mult two j) k) two)
+                       (mult (mult two j) (mult two k))
+                       (mult-comm two (mult (mult two j) k))
+                       (pcomp ℕ
+                         (mult (mult (mult two j) k) two)
+                         (mult (mult two j) (mult k two))
+                         (mult (mult two j) (mult two k))
+                         (sym ℕ (mult (mult two j) (mult k two)) (mult (mult (mult two j) k) two) (mult-assoc (mult two j) k two))
+                         (cong ℕ ℕ (mult (mult two j)) (mult k two) (mult two k) (mult-comm k two)))))))
+               (sym ℕ (mult (mult two j) (succ (mult two k))) (plus (mult two j) (mult (mult two j) (mult two k)))
+                 (mult-succ-r (mult two j) (mult two k))))))
+         (<_> plus (mult two k) (mult (mult two j) (succ (mult two k)))) @ i))
+
+def even-to-divPos (a : ℕ) (ev : isEven (succ a)) : div ℕ EuclidPos one a
+ := ℕ-ind (λ (k : ℕ), Path ℕ (mult two k) (succ a) → div ℕ EuclidPos one a)
+      (λ (eq : Path ℕ zero (succ a)), ind₀ (div ℕ EuclidPos one a) (znots a eq))
+      (λ (k : ℕ) (_ : Path ℕ (mult two k) (succ a) → div ℕ EuclidPos one a) (eq : Path ℕ (mult two (succ k)) (succ a)),
+        (k, prednat (mulPos one k) a eq)) ev.1 ev.2
+
+def prime-two-Pos : prime ℕ EuclidPos one
+ := λ (a b : ℕ) (d : div ℕ EuclidPos one (mulPos a b)),
+      +-rec (isEven (succ a)) (isOdd (succ a)) (+ (div ℕ EuclidPos one a) (div ℕ EuclidPos one b))
+        (λ (eva : isEven (succ a)), inl (div ℕ EuclidPos one a) (div ℕ EuclidPos one b) (even-to-divPos a eva))
+        (λ (oda : isOdd (succ a)),
+          +-rec (isEven (succ b)) (isOdd (succ b)) (+ (div ℕ EuclidPos one a) (div ℕ EuclidPos one b))
+            (λ (evb : isEven (succ b)), inr (div ℕ EuclidPos one a) (div ℕ EuclidPos one b) (even-to-divPos b evb))
+            (λ (odb : isOdd (succ b)),
+              ind₀ (+ (div ℕ EuclidPos one a) (div ℕ EuclidPos one b))
+                (even-not-odd (succ d.1) (odd-mult-odd oda.1 odb.1).1
+                  (pcomp ℕ (mult two (succ d.1)) (mult (succ a) (succ b)) (succ (mult two (odd-mult-odd oda.1 odb.1).1))
+                    (<i> succ (d.2 @ i))
+                    (pcomp ℕ (mult (succ a) (succ b)) (mult (succ (mult two oda.1)) (succ (mult two odb.1))) (succ (mult two (odd-mult-odd oda.1 odb.1).1))
+                      (<i> mult (oda.2 @ -i) (odb.2 @ -i))
+                      (sym ℕ (succ (mult two (odd-mult-odd oda.1 odb.1).1)) (mult (succ (mult two oda.1)) (succ (mult two odb.1)))
+                        (odd-mult-odd oda.1 odb.1).2)))))
+            (even-or-odd (succ b)))
+        (even-or-odd (succ a))
+
+-- Well-foundedness (Noetherianity) of y ↦ mulPos one y on ℕ (since mulPos one y = 2y + 1 > y)
+
+def le-double-step (n y x : ℕ) (h : le x (succ n)) (eq : Path ℕ (mulPos one y) x) : le y n
+ := (plus y h.1,
+     prednat (plus y (plus y h.1)) n
+       (pcomp ℕ (succ (plus y (plus y h.1))) (plus (mulPos one y) h.1) (succ n)
+         (pcomp ℕ (succ (plus y (plus y h.1))) (succ (plus (plus y y) h.1)) (plus (mulPos one y) h.1)
+           (<i> succ (plus-assoc y y h.1 @ i))
+           (<i> plus (pcomp ℕ (succ (plus y y)) (plus y (succ y)) (mulPos one y)
+                        (sym ℕ (plus y (succ y)) (succ (plus y y)) (plus-succ-r y y))
+                        (<i> plus y (succ (sym ℕ (plus y zero) y (plus-zero-r y) @ i))) @ i) h.1))
+         (pcomp ℕ (plus (mulPos one y) h.1) (plus x h.1) (succ n)
+           (<i> plus (eq @ i) h.1) h.2)))
+
+def noether-two-Pos : noether ℕ (multiple ℕ EuclidPos one)
+ := λ (P : pred ℕ) (step : domain ℕ (multiple ℕ EuclidPos one) P) (x : ℕ),
+      ℕ-ind (λ (n : ℕ), Π (z : ℕ), le z n → P z)
+        (λ (z : ℕ) (hz : le z zero),
+          step z (λ (y : ℕ) (eq : Path ℕ (mulPos one y) z),
+            ind₀ (P y)
+              (snotz (plus y (plus y zero))
+                (pcomp ℕ (succ (plus y (plus y zero))) (mulPos one y) zero
+                  (sym ℕ (mulPos one y) (succ (plus y (plus y zero))) (plus-succ-r y (plus y zero)))
+                  (pcomp ℕ (mulPos one y) z zero eq (le-zero z hz))))))
+        (λ (n : ℕ) (ih : Π (z : ℕ), le z n → P z) (z : ℕ) (hz : le z (succ n)),
+          step z (λ (y : ℕ) (eq : Path ℕ (mulPos one y) z), ih y (le-double-step n y z hz eq)))
+        x x (zero, plus-zero-r x)
+
+-- 4. Concrete Corollary: Irrationality of √2 on Positive Natural Numbers
+--    ∀ a b : ℕ, (a + 1)² ≠ 2 · (b + 1)²
+
+def irrational-sqrt2 (a b : ℕ)
+  : ¬ (Path ℕ (mult (succ a) (succ a)) (mult two (mult (succ b) (succ b))))
+ := λ (eq : Path ℕ (mult (succ a) (succ a)) (mult two (mult (succ b) (succ b)))),
+      Sq2 ℕ EuclidPos one prime-two-Pos noether-two-Pos a b
+        (prednat (mulPos a a) (mulPos one (mulPos b b)) eq)

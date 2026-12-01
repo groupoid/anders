@@ -1,9 +1,10 @@
 module topology where
 import library/foundations/univalent/path
 import library/foundations/mltt/bool
+import library/foundations/mltt/nat
 
 --- Kang Rongji, 2022-2023
---- Classical Topology
+--- Classical Topology & Bourbaki General Topology (Topologie Générale, Ch. I–II)
 
 def Path₁ (A : U₁) (x y : A) := PathP (<_> A) x y
 def isProp₁ (A : U₁) := Π (a b : A), Path₁ A a b
@@ -37,3 +38,1106 @@ def isSet-ℙ (X: U₁)
   : isSet₁ (ℙ X)
  := isSetPi₁ X (λ (x: X), Prop) (λ (x: X), isSetPi₁' U (λ (_: U), 𝟐) (λ (_: U), boolset))
 
+------------------------------------------------------------------------
+-- 0. Predicative Subset Algebra (Sub X = X → U)
+------------------------------------------------------------------------
+
+def Sub (X : U) : U₁ := X → U
+
+def subEmpty (X : U) : Sub X := λ (_ : X), 𝟎
+def subTotal (X : U) : Sub X := λ (_ : X), 𝟏
+def subLe (X : U) (A B : Sub X) : U := Π (x : X), A x → B x
+def subEq (X : U) (A B : Sub X) : U := (subLe X A B) × (subLe X B A)
+def subInter (X : U) (A B : Sub X) : Sub X := λ (x : X), (A x) × (B x)
+def subUnion (X : U) (A B : Sub X) : Sub X := λ (x : X), + (A x) (B x)
+def subCompl (X : U) (A : Sub X) : Sub X := λ (x : X), A x → 𝟎
+def subBigUnion (X J : U) (F : J → Sub X) : Sub X := λ (x : X), Σ (j : J), F j x
+def subBigInter (X J : U) (F : J → Sub X) : Sub X := λ (x : X), Π (j : J), F j x
+def subImage (X Y : U) (f : X → Y) (A : Sub X) : Sub Y := λ (y : Y), Σ (x : X), (A x) × (Path Y (f x) y)
+def subPreimage (X Y : U) (f : X → Y) (B : Sub Y) : Sub X := λ (x : X), B (f x)
+def subDiag (X : U) : Sub (X × X) := λ (p : X × X), Path X p.1 p.2
+def subProd (X Y : U) (A : Sub X) (B : Sub Y) : Sub (X × Y) := λ (p : X × Y), (A p.1) × (B p.2)
+
+def subLeRefl (X : U) (A : Sub X) : subLe X A A := λ (x : X) (a : A x), a
+def subLeTrans (X : U) (A B C : Sub X) (h1 : subLe X A B) (h2 : subLe X B C) : subLe X A C :=
+  λ (x : X) (a : A x), h2 x (h1 x a)
+
+def subEqRefl (X : U) (A : Sub X) : subEq X A A := (subLeRefl X A, subLeRefl X A)
+def subEqSym (X : U) (A B : Sub X) (h : subEq X A B) : subEq X B A := (h.2, h.1)
+def subEqTrans (X : U) (A B C : Sub X) (h1 : subEq X A B) (h2 : subEq X B C) : subEq X A C :=
+  (subLeTrans X A B C h1.1 h2.1, subLeTrans X C B A h2.2 h1.2)
+
+def subPreimageMono (X Y : U) (f : X → Y) (B₁ B₂ : Sub Y) (h : subLe Y B₁ B₂)
+  : subLe X (subPreimage X Y f B₁) (subPreimage X Y f B₂) :=
+  λ (x : X) (p : B₁ (f x)), h (f x) p
+
+def subPreimageEq (X Y : U) (f : X → Y) (B₁ B₂ : Sub Y) (h : subEq Y B₁ B₂)
+  : subEq X (subPreimage X Y f B₁) (subPreimage X Y f B₂) :=
+  (subPreimageMono X Y f B₁ B₂ h.1, subPreimageMono X Y f B₂ B₁ h.2)
+
+def subImageMono (X Y : U) (f : X → Y) (A₁ A₂ : Sub X) (h : subLe X A₁ A₂)
+  : subLe Y (subImage X Y f A₁) (subImage X Y f A₂) :=
+  λ (y : Y) (p : subImage X Y f A₁ y), (p.1, (h p.1 p.2.1, p.2.2))
+
+def subImagePreimageAdjL (X Y : U) (f : X → Y) (A : Sub X) (B : Sub Y)
+    (h : subLe Y (subImage X Y f A) B)
+  : subLe X A (subPreimage X Y f B) :=
+  λ (x : X) (ax : A x), h (f x) (x, (ax, idp Y (f x)))
+
+def subImagePreimageAdjR (X Y : U) (f : X → Y) (A : Sub X) (B : Sub Y)
+    (h : subLe X A (subPreimage X Y f B))
+  : subLe Y (subImage X Y f A) B :=
+  λ (y : Y) (p : subImage X Y f A y), subst Y B (f p.1) y p.2.2 (h p.1 p.2.1)
+
+------------------------------------------------------------------------
+-- 1. Bourbaki Ch. I, §1: Topological Spaces, Open & Closed Sets,
+--    Neighbourhoods, Interior, Closure, Frontier, Density
+------------------------------------------------------------------------
+
+def TopSpace : U₁ :=
+  Σ (X : U),
+  Σ (topOpen : Sub X → U),
+  Σ (openTotal : topOpen (subTotal X)),
+  Σ (openEmpty : topOpen (subEmpty X)),
+  Σ (openInter : Π (O₁ O₂ : Sub X), topOpen O₁ → topOpen O₂ → topOpen (subInter X O₁ O₂)),
+  Σ (openUnion : Π (J : U) (F : J → Sub X), (Π (j : J), topOpen (F j)) → topOpen (subBigUnion X J F)),
+    (Π (A B : Sub X), subEq X A B → topOpen A → topOpen B)
+
+def topCar (T : TopSpace) : U := T.1
+def topOpen (T : TopSpace) : Sub (topCar T) → U := T.2.1
+def openTotal (T : TopSpace) : topOpen T (subTotal (topCar T)) := T.2.2.1
+def openEmpty (T : TopSpace) : topOpen T (subEmpty (topCar T)) := T.2.2.2.1
+def openInter (T : TopSpace) : Π (O₁ O₂ : Sub (topCar T)), topOpen T O₁ → topOpen T O₂ → topOpen T (subInter (topCar T) O₁ O₂) :=
+  T.2.2.2.2.1
+def openUnion (T : TopSpace) : Π (J : U) (F : J → Sub (topCar T)), (Π (j : J), topOpen T (F j)) → topOpen T (subBigUnion (topCar T) J F) :=
+  T.2.2.2.2.2.1
+def openExt (T : TopSpace) : Π (A B : Sub (topCar T)), subEq (topCar T) A B → topOpen T A → topOpen T B :=
+  T.2.2.2.2.2.2
+
+-- Binary union of open sets (derived from openUnion over 2)
+def openBinUnion (T : TopSpace) (O₁ O₂ : Sub (topCar T)) (h1 : topOpen T O₁) (h2 : topOpen T O₂)
+  : topOpen T (subUnion (topCar T) O₁ O₂) :=
+  openExt T (subBigUnion (topCar T) 𝟐 (ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂)) (subUnion (topCar T) O₁ O₂)
+    ( λ (x : topCar T) (p : Σ (b : 𝟐), ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂ b x),
+        ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂ b x → + (O₁ x) (O₂ x))
+          (λ (u : O₁ x), inl (O₁ x) (O₂ x) u)
+          (λ (v : O₂ x), inr (O₁ x) (O₂ x) v) p.1 p.2
+    , λ (x : topCar T) (p : + (O₁ x) (O₂ x)),
+        +-rec (O₁ x) (O₂ x) (Σ (b : 𝟐), ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂ b x)
+          (λ (u : O₁ x), (0₂, u))
+          (λ (v : O₂ x), (1₂, v)) p
+    )
+    (openUnion T 𝟐 (ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂)
+      (ind₂ (λ (b : 𝟐), topOpen T (ind₂ (λ (_ : 𝟐), Sub (topCar T)) O₁ O₂ b)) h1 h2))
+
+-- Standard topologies: Discrete and Indiscrete (Bourbaki Ch. I, §1.1)
+def discreteTop (X : U) : TopSpace :=
+  ( X
+  , λ (_ : Sub X), 𝟏
+  , ★
+  , ★
+  , λ (_ _ : Sub X) (_ _ : 𝟏), ★
+  , λ (J : U) (_ : J → Sub X) (_ : Π (j : J), 𝟏), ★
+  , λ (A B : Sub X) (_ : subEq X A B) (_ : 𝟏), ★
+  )
+
+def indiscreteOpen (X : U) (A : Sub X) : U := Π (x y : X), A x → A y
+
+def indiscreteTop (X : U) : TopSpace :=
+  ( X
+  , indiscreteOpen X
+  , λ (_ _ : X) (_ : 𝟏), ★
+  , λ (_ _ : X) (e : 𝟎), e
+  , λ (O₁ O₂ : Sub X) (h1 : indiscreteOpen X O₁) (h2 : indiscreteOpen X O₂)
+      (x y : X) (p : (O₁ x) × (O₂ x)), (h1 x y p.1, h2 x y p.2)
+  , λ (J : U) (F : J → Sub X) (h : Π (j : J), indiscreteOpen X (F j))
+      (x y : X) (p : Σ (j : J), F j x), (p.1, h p.1 x y p.2)
+  , λ (A B : Sub X) (eq : subEq X A B) (h : indiscreteOpen X A)
+      (x y : X) (bx : B x), eq.1 y (h x y (eq.2 x bx))
+  )
+
+-- Comparison of topologies: T₁ is finer than T₂ (Bourbaki Ch. I, §2.2)
+def isFiner (X : U) (O₁ O₂ : Sub X → U) : U₁ := Π (A : Sub X), O₂ A → O₁ A
+
+def finerRefl (X : U) (O : Sub X → U) : isFiner X O O := λ (A : Sub X) (h : O A), h
+def finerTrans (X : U) (O₁ O₂ O₃ : Sub X → U) (h1 : isFiner X O₁ O₂) (h2 : isFiner X O₂ O₃) : isFiner X O₁ O₃ :=
+  λ (A : Sub X) (p : O₃ A), h1 A (h2 A p)
+
+def discreteIsFinest (T : TopSpace) : isFiner (topCar T) (topOpen (discreteTop (topCar T))) (topOpen T) :=
+  λ (A : Sub (topCar T)) (_ : topOpen T A), ★
+
+-- Closed sets (Bourbaki Ch. I, §1.4)
+def isClosed (T : TopSpace) (F : Sub (topCar T)) : U := topOpen T (subCompl (topCar T) F)
+
+def closedEmpty (T : TopSpace) : isClosed T (subEmpty (topCar T)) :=
+  openExt T (subTotal (topCar T)) (subCompl (topCar T) (subEmpty (topCar T)))
+    (λ (_ : topCar T) (_ : 𝟏) (e : 𝟎), e, λ (_ : topCar T) (_ : 𝟎 → 𝟎), ★)
+    (openTotal T)
+
+def closedTotal (T : TopSpace) : isClosed T (subTotal (topCar T)) :=
+  openExt T (subEmpty (topCar T)) (subCompl (topCar T) (subTotal (topCar T)))
+    (λ (_ : topCar T) (e : 𝟎) (_ : 𝟏), e, λ (_ : topCar T) (f : 𝟏 → 𝟎), f ★)
+    (openEmpty T)
+
+def closedBinUnion (T : TopSpace) (F₁ F₂ : Sub (topCar T)) (h1 : isClosed T F₁) (h2 : isClosed T F₂)
+  : isClosed T (subUnion (topCar T) F₁ F₂) :=
+  openExt T (subInter (topCar T) (subCompl (topCar T) F₁) (subCompl (topCar T) F₂))
+            (subCompl (topCar T) (subUnion (topCar T) F₁ F₂))
+    ( λ (x : topCar T) (p : (F₁ x → 𝟎) × (F₂ x → 𝟎)) (u : + (F₁ x) (F₂ x)),
+        +-rec (F₁ x) (F₂ x) 𝟎 p.1 p.2 u
+    , λ (x : topCar T) (n : (+ (F₁ x) (F₂ x)) → 𝟎),
+        (λ (a : F₁ x), n (inl (F₁ x) (F₂ x) a), λ (b : F₂ x), n (inr (F₁ x) (F₂ x) b))
+    )
+    (openInter T (subCompl (topCar T) F₁) (subCompl (topCar T) F₂) h1 h2)
+
+def closedExt (T : TopSpace) (A B : Sub (topCar T)) (eq : subEq (topCar T) A B) (h : isClosed T A) : isClosed T B :=
+  openExt T (subCompl (topCar T) A) (subCompl (topCar T) B)
+    (λ (x : topCar T) (na : A x → 𝟎) (bx : B x), na (eq.2 x bx)
+    , λ (x : topCar T) (nb : B x → 𝟎) (ax : A x), nb (eq.1 x ax)) h
+
+-- Neighbourhoods (Bourbaki Ch. I, §1.2, Axioms V_I – V_IV)
+def isNhbd (T : TopSpace) (x : topCar T) (N : Sub (topCar T)) : U₁ :=
+  Σ (O : Sub (topCar T)), (topOpen T O) × ((O x) × (subLe (topCar T) O N))
+
+def nhbdUpward (T : TopSpace) (x : topCar T) (N M : Sub (topCar T))
+    (hv : isNhbd T x N) (hvw : subLe (topCar T) N M) : isNhbd T x M :=
+  (hv.1, (hv.2.1, (hv.2.2.1, subLeTrans (topCar T) hv.1 N M hv.2.2.2 hvw)))
+
+def nhbdInter (T : TopSpace) (x : topCar T) (N M : Sub (topCar T))
+    (hv : isNhbd T x N) (hw : isNhbd T x M) : isNhbd T x (subInter (topCar T) N M) :=
+  ( subInter (topCar T) hv.1 hw.1
+  , ( openInter T hv.1 hw.1 hv.2.1 hw.2.1
+    , ( (hv.2.2.1, hw.2.2.1)
+      , λ (y : topCar T) (p : (hv.1 y) × (hw.1 y)), (hv.2.2.2 y p.1, hw.2.2.2 y p.2)
+      )
+    )
+  )
+
+def nhbdContains (T : TopSpace) (x : topCar T) (N : Sub (topCar T)) (hv : isNhbd T x N) : N x :=
+  hv.2.2.2 x hv.2.2.1
+
+def nhbdInteriorAxiom (T : TopSpace) (x : topCar T) (N : Sub (topCar T)) (hv : isNhbd T x N)
+  : Σ (M : Sub (topCar T)), (isNhbd T x M) × (Π (y : topCar T), M y → isNhbd T y N) :=
+  ( hv.1
+  , ( (hv.1, (hv.2.1, (hv.2.2.1, subLeRefl (topCar T) hv.1)))
+    , λ (y : topCar T) (hy : hv.1 y), (hv.1, (hv.2.1, (hy, hv.2.2.2)))
+    )
+  )
+
+def openIsNhbd (T : TopSpace) (O : Sub (topCar T)) (ho : topOpen T O) (x : topCar T) (hx : O x) : isNhbd T x O :=
+  (O, (ho, (hx, subLeRefl (topCar T) O)))
+
+-- Bourbaki Ch. I, §1.2 Prop. 1: A set is open iff it is a neighbourhood of each of its points
+def nhbdAllIsOpen (T : TopSpace) (A : Sub (topCar T)) (h : Π (x : topCar T), A x → isNhbd T x A) : topOpen T A :=
+  openExt T (subBigUnion (topCar T) (Σ (x : topCar T), A x) (λ (p : Σ (x : topCar T), A x), (h p.1 p.2).1)) A
+    ( λ (y : topCar T) (q : Σ (p : Σ (x : topCar T), A x), (h p.1 p.2).1 y),
+        (h q.1.1 q.1.2).2.2.2 y q.2
+    , λ (x : topCar T) (ax : A x), ((x, ax), (h x ax).2.2.1)
+    )
+    (openUnion T (Σ (x : topCar T), A x)
+      (λ (p : Σ (x : topCar T), A x), (h p.1 p.2).1)
+      (λ (p : Σ (x : topCar T), A x), (h p.1 p.2).2.1))
+
+-- Interior, Closure, Frontier, Density (Bourbaki Ch. I, §1.6)
+-- Universe-polymorphic/small interior via open cover indexed by points:
+-- Here we characterize interior via open subsets directly when needed, or at U₁:
+def isInteriorPt (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) : U₁ := isNhbd T x A
+
+def interiorPtSub (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) (h : isInteriorPt T A x) : A x :=
+  nhbdContains T x A h
+
+def interiorPtMono (T : TopSpace) (A B : Sub (topCar T)) (hab : subLe (topCar T) A B)
+    (x : topCar T) (h : isInteriorPt T A x) : isInteriorPt T B x :=
+  nhbdUpward T x A B h hab
+
+def interiorPtIdem (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) (h : isInteriorPt T A x)
+  : Σ (O : Sub (topCar T)), (topOpen T O) × ((O x) × (Π (y : topCar T), O y → isInteriorPt T A y)) :=
+  (h.1, (h.2.1, (h.2.2.1, λ (y : topCar T) (hy : h.1 y), (h.1, (h.2.1, (hy, h.2.2.2))))))
+
+-- Closure / Adherence (Bourbaki Ch. I, §1.6: x ∈ cl(A) iff every neighbourhood of x meets A)
+def isClosurePt (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) : U₁ :=
+  Π (N : Sub (topCar T)), isNhbd T x N → (Σ (y : topCar T), (N y) × (A y))
+
+def closurePtExt (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) (ax : A x) : isClosurePt T A x :=
+  λ (N : Sub (topCar T)) (hv : isNhbd T x N), (x, (nhbdContains T x N hv, ax))
+
+def closurePtMono (T : TopSpace) (A B : Sub (topCar T)) (hab : subLe (topCar T) A B)
+    (x : topCar T) (h : isClosurePt T A x) : isClosurePt T B x :=
+  λ (N : Sub (topCar T)) (hv : isNhbd T x N),
+    ((h N hv).1, ((h N hv).2.1, hab (h N hv).1 (h N hv).2.2))
+
+def closurePtEmpty (T : TopSpace) (x : topCar T) (h : isClosurePt T (subEmpty (topCar T)) x) : 𝟎 :=
+  (h (subTotal (topCar T)) (openIsNhbd T (subTotal (topCar T)) (openTotal T) x ★)).2.2
+
+-- Kuratowski idempotence: cl(cl(A)) ⊆ cl(A)
+def closurePtIdem (T : TopSpace) (A : Sub (topCar T)) (x : topCar T)
+    (h : Π (N : Sub (topCar T)), isNhbd T x N → (Σ (y : topCar T), (N y) × (isClosurePt T A y)))
+  : isClosurePt T A x :=
+  λ (N : Sub (topCar T)) (hv : isNhbd T x N),
+    (h hv.1 (openIsNhbd T hv.1 hv.2.1 x hv.2.2.1)).2.2 N
+      (hv.1, (hv.2.1, ((h hv.1 (openIsNhbd T hv.1 hv.2.1 x hv.2.2.1)).2.1, hv.2.2.2)))
+
+-- Frontier (Boundary) and Dense Sets (Bourbaki Ch. I, §1.6)
+def isFrontierPt (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) : U₁ :=
+  (isClosurePt T A x) × (isClosurePt T (subCompl (topCar T) A) x)
+
+def frontierToCompl (T : TopSpace) (A : Sub (topCar T)) (x : topCar T) (h : isFrontierPt T A x)
+  : isFrontierPt T (subCompl (topCar T) A) x :=
+  ( h.2
+  , closurePtMono T A (subCompl (topCar T) (subCompl (topCar T) A))
+      (λ (y : topCar T) (ay : A y) (na : A y → 𝟎), na ay) x h.1
+  )
+
+def isDense (T : TopSpace) (A : Sub (topCar T)) : U₁ := Π (x : topCar T), isClosurePt T A x
+
+------------------------------------------------------------------------
+-- 2. Bourbaki Ch. I, §2: Continuous Maps, Homeomorphisms,
+--    Initial (Subspace) & Final (Quotient) Topologies
+------------------------------------------------------------------------
+
+def isContinuous (S T : TopSpace) (f : topCar S → topCar T) : U₁ :=
+  Π (N : Sub (topCar T)), topOpen T N → topOpen S (subPreimage (topCar S) (topCar T) f N)
+
+def isContinuousAt (S T : TopSpace) (f : topCar S → topCar T) (x : topCar S) : U₁ :=
+  Π (N : Sub (topCar T)), isNhbd T (f x) N → isNhbd S x (subPreimage (topCar S) (topCar T) f N)
+
+def contId (T : TopSpace) : isContinuous T T (λ (x : topCar T), x) :=
+  λ (N : Sub (topCar T)) (hv : topOpen T N), hv
+
+def contComp (R S T : TopSpace) (f : topCar R → topCar S) (g : topCar S → topCar T)
+    (hf : isContinuous R S f) (hg : isContinuous S T g)
+  : isContinuous R T (λ (x : topCar R), g (f x)) :=
+  λ (N : Sub (topCar T)) (hv : topOpen T N), hf (subPreimage (topCar S) (topCar T) g N) (hg N hv)
+
+-- Bourbaki Ch. I, §2.1 Prop. 1: Continuity iff pointwise continuity everywhere
+def contToContAt (S T : TopSpace) (f : topCar S → topCar T) (hf : isContinuous S T f) (x : topCar S)
+  : isContinuousAt S T f x :=
+  λ (N : Sub (topCar T)) (hv : isNhbd T (f x) N),
+    ( subPreimage (topCar S) (topCar T) f hv.1
+    , ( hf hv.1 hv.2.1
+      , ( hv.2.2.1
+        , subPreimageMono (topCar S) (topCar T) f hv.1 N hv.2.2.2
+        )
+      )
+    )
+
+def contAtToCont (S T : TopSpace) (f : topCar S → topCar T) (hf : Π (x : topCar S), isContinuousAt S T f x)
+  : isContinuous S T f :=
+  λ (N : Sub (topCar T)) (hv : topOpen T N),
+    nhbdAllIsOpen S (subPreimage (topCar S) (topCar T) f N)
+      (λ (x : topCar S) (hx : N (f x)), hf x N (openIsNhbd T N hv (f x) hx))
+
+-- Bourbaki Ch. I, §2.1 Thm. 1: Continuous maps preserve adherence f(cl(A)) ⊆ cl(f(A))
+def contPreservesClosure (S T : TopSpace) (f : topCar S → topCar T) (hf : isContinuous S T f)
+    (A : Sub (topCar S)) (x : topCar S) (hx : isClosurePt S A x)
+  : isClosurePt T (subImage (topCar S) (topCar T) f A) (f x) :=
+  λ (N : Sub (topCar T)) (hv : isNhbd T (f x) N),
+    ( f (hx (subPreimage (topCar S) (topCar T) f N) (contToContAt S T f hf x N hv)).1
+    , ( (hx (subPreimage (topCar S) (topCar T) f N) (contToContAt S T f hf x N hv)).2.1
+      , ( (hx (subPreimage (topCar S) (topCar T) f N) (contToContAt S T f hf x N hv)).1
+        , ( (hx (subPreimage (topCar S) (topCar T) f N) (contToContAt S T f hf x N hv)).2.2
+          , idp (topCar T) (f (hx (subPreimage (topCar S) (topCar T) f N) (contToContAt S T f hf x N hv)).1)
+          )
+        )
+      )
+    )
+
+def contDiscreteDom (X : U) (T : TopSpace) (f : X → topCar T) : isContinuous (discreteTop X) T f :=
+  λ (N : Sub (topCar T)) (_ : topOpen T N), ★
+
+def contIndiscreteCod (S : TopSpace) (Y : U) (f : topCar S → Y) : isContinuous S (indiscreteTop Y) f :=
+  λ (N : Sub Y) (hv : indiscreteOpen Y N),
+    nhbdAllIsOpen S (subPreimage (topCar S) Y f N)
+      (λ (x : topCar S) (hx : N (f x)),
+        ( subTotal (topCar S)
+        , (openTotal S, (★, λ (z : topCar S) (_ : 𝟏), hv (f x) (f z) hx))
+        ))
+
+def contConst (S T : TopSpace) (y₀ : topCar T) : isContinuous S T (λ (_ : topCar S), y₀) :=
+  λ (N : Sub (topCar T)) (_ : topOpen T N),
+    nhbdAllIsOpen S (subPreimage (topCar S) (topCar T) (λ (_ : topCar S), y₀) N)
+      (λ (x : topCar S) (hx : N y₀),
+        (subTotal (topCar S), (openTotal S, (★, λ (_ : topCar S) (_ : 𝟏), hx))))
+
+-- Homeomorphisms (Bourbaki Ch. I, §2.1)
+def Homeo (S T : TopSpace) : U₁ :=
+  Σ (f : topCar S → topCar T),
+  Σ (g : topCar T → topCar S),
+  Σ (gf : Π (x : topCar S), Path (topCar S) (g (f x)) x),
+  Σ (fg : Π (y : topCar T), Path (topCar T) (f (g y)) y),
+    (isContinuous S T f) × (isContinuous T S g)
+
+def homeoRefl (T : TopSpace) : Homeo T T :=
+  (λ (x : topCar T), x, (λ (x : topCar T), x, (λ (x : topCar T), idp (topCar T) x, (λ (x : topCar T), idp (topCar T) x, (contId T, contId T)))))
+
+def homeoSym (S T : TopSpace) (h : Homeo S T) : Homeo T S :=
+  (h.2.1, (h.1, (h.2.2.2.1, (h.2.2.1, (h.2.2.2.2.2, h.2.2.2.2.1)))))
+
+def homeoTrans (R S T : TopSpace) (h1 : Homeo R S) (h2 : Homeo S T) : Homeo R T :=
+  ( λ (x : topCar R), h2.1 (h1.1 x)
+  , ( λ (z : topCar T), h1.2.1 (h2.2.1 z)
+    , ( λ (x : topCar R), pcomp (topCar R) (h1.2.1 (h2.2.1 (h2.1 (h1.1 x)))) (h1.2.1 (h1.1 x)) x
+                            (cong (topCar S) (topCar R) h1.2.1 (h2.2.1 (h2.1 (h1.1 x))) (h1.1 x) (h2.2.2.1 (h1.1 x)))
+                            (h1.2.2.1 x)
+      , ( λ (z : topCar T), pcomp (topCar T) (h2.1 (h1.1 (h1.2.1 (h2.2.1 z)))) (h2.1 (h2.2.1 z)) z
+                              (cong (topCar S) (topCar T) h2.1 (h1.1 (h1.2.1 (h2.2.1 z))) (h2.2.1 z) (h1.2.2.2.1 (h2.2.1 z)))
+                              (h2.2.2.2.1 z)
+        , ( contComp R S T h1.1 h2.1 h1.2.2.2.2.1 h2.2.2.2.2.1
+          , contComp T S R h2.2.1 h1.2.1 h2.2.2.2.2.2 h1.2.2.2.2.2
+          )
+        )
+      )
+    )
+  )
+
+-- U₁-valued Topological Spaces (supporting initial, subspace, product, and uniform topologies)
+
+def TopSpace₁ : U₂ :=
+  Σ (X : U),
+  Σ (topOpen : Sub X → U₁),
+  Σ (openTotal : topOpen (subTotal X)),
+  Σ (openEmpty : topOpen (subEmpty X)),
+  Σ (openInter : Π (O₁ O₂ : Sub X), topOpen O₁ → topOpen O₂ → topOpen (subInter X O₁ O₂)),
+  Σ (openUnion : Π (J : U) (F : J → Sub X), (Π (j : J), topOpen (F j)) → topOpen (subBigUnion X J F)),
+    (Π (A B : Sub X), subEq X A B → topOpen A → topOpen B)
+
+def top1Car (T : TopSpace₁) : U := T.1
+def topOpen₁ (T : TopSpace₁) : Sub (top1Car T) → U₁ := T.2.1
+def openTotal₁ (T : TopSpace₁) : topOpen₁ T (subTotal (top1Car T)) := T.2.2.1
+def openEmpty₁ (T : TopSpace₁) : topOpen₁ T (subEmpty (top1Car T)) := T.2.2.2.1
+def openInter₁ (T : TopSpace₁) : Π (O₁ O₂ : Sub (top1Car T)), topOpen₁ T O₁ → topOpen₁ T O₂ → topOpen₁ T (subInter (top1Car T) O₁ O₂) :=
+  T.2.2.2.2.1
+def openUnion₁ (T : TopSpace₁) : Π (J : U) (F : J → Sub (top1Car T)), (Π (j : J), topOpen₁ T (F j)) → topOpen₁ T (subBigUnion (top1Car T) J F) :=
+  T.2.2.2.2.2.1
+def openExt₁ (T : TopSpace₁) : Π (A B : Sub (top1Car T)), subEq (top1Car T) A B → topOpen₁ T A → topOpen₁ T B :=
+  T.2.2.2.2.2.2
+
+-- Explicit universe lifting U → U₁ (since Anders universes are non-cumulative)
+def Lift (A : U) : U₁ := U → A
+def lift (A : U) (a : A) : Lift A := λ (_ : U), a
+def lower (A : U) (x : Lift A) : A := x 𝟏
+
+def Sum₁ (A B : U₁) : U₁ := Σ (b : 𝟐), ind₂ (λ (_ : 𝟐), U₁) A B b
+def inl₁ (A B : U₁) (a : A) : Sum₁ A B := (0₂, a)
+def inr₁ (A B : U₁) (b : B) : Sum₁ A B := (1₂, b)
+
+-- Embed any U-small TopSpace into TopSpace₁
+def liftTop (T : TopSpace) : TopSpace₁ :=
+  ( topCar T
+  , ( λ (A : Sub (topCar T)), Lift (topOpen T A)
+    , ( lift (topOpen T (subTotal (topCar T))) (openTotal T)
+      , ( lift (topOpen T (subEmpty (topCar T))) (openEmpty T)
+        , ( λ (O₁ O₂ : Sub (topCar T)) (h1 : Lift (topOpen T O₁)) (h2 : Lift (topOpen T O₂)),
+              lift (topOpen T (subInter (topCar T) O₁ O₂))
+                (openInter T O₁ O₂ (lower (topOpen T O₁) h1) (lower (topOpen T O₂) h2))
+          , ( λ (J : U) (F : J → Sub (topCar T)) (h : Π (j : J), Lift (topOpen T (F j))),
+                lift (topOpen T (subBigUnion (topCar T) J F))
+                  (openUnion T J F (λ (j : J), lower (topOpen T (F j)) (h j)))
+            , λ (A B : Sub (topCar T)) (eq : subEq (topCar T) A B) (h : Lift (topOpen T A)),
+                lift (topOpen T B) (openExt T A B eq (lower (topOpen T A) h))
+            )
+          )
+        )
+      )
+    )
+  )
+
+-- Neighbourhoods, Continuity, Homeomorphisms for TopSpace₁
+def isNhbd₁ (T : TopSpace₁) (x : top1Car T) (N : Sub (top1Car T)) : U₁ :=
+  Σ (O : Sub (top1Car T)), (topOpen₁ T O) × ((O x) × (subLe (top1Car T) O N))
+
+def nhbdUpward₁ (T : TopSpace₁) (x : top1Car T) (N M : Sub (top1Car T))
+    (hv : isNhbd₁ T x N) (hvw : subLe (top1Car T) N M) : isNhbd₁ T x M :=
+  (hv.1, (hv.2.1, (hv.2.2.1, subLeTrans (top1Car T) hv.1 N M hv.2.2.2 hvw)))
+
+def nhbdInter₁ (T : TopSpace₁) (x : top1Car T) (N M : Sub (top1Car T))
+    (hv : isNhbd₁ T x N) (hw : isNhbd₁ T x M) : isNhbd₁ T x (subInter (top1Car T) N M) :=
+  ( subInter (top1Car T) hv.1 hw.1
+  , ( openInter₁ T hv.1 hw.1 hv.2.1 hw.2.1
+    , ( (hv.2.2.1, hw.2.2.1)
+      , λ (y : top1Car T) (p : (hv.1 y) × (hw.1 y)), (hv.2.2.2 y p.1, hw.2.2.2 y p.2)
+      )
+    )
+  )
+
+def nhbdContains₁ (T : TopSpace₁) (x : top1Car T) (N : Sub (top1Car T)) (hv : isNhbd₁ T x N) : N x :=
+  hv.2.2.2 x hv.2.2.1
+
+def openIsNhbd₁ (T : TopSpace₁) (O : Sub (top1Car T)) (ho : topOpen₁ T O) (x : top1Car T) (hx : O x) : isNhbd₁ T x O :=
+  (O, (ho, (hx, subLeRefl (top1Car T) O)))
+
+def nhbdAllIsOpen₁ (T : TopSpace₁) (A : Sub (top1Car T)) (h : Π (x : top1Car T), A x → isNhbd₁ T x A) : topOpen₁ T A :=
+  openExt₁ T (subBigUnion (top1Car T) (Σ (x : top1Car T), A x) (λ (p : Σ (x : top1Car T), A x), (h p.1 p.2).1)) A
+    ( λ (y : top1Car T) (q : Σ (p : Σ (x : top1Car T), A x), (h p.1 p.2).1 y),
+        (h q.1.1 q.1.2).2.2.2 y q.2
+    , λ (x : top1Car T) (ax : A x), ((x, ax), (h x ax).2.2.1)
+    )
+    (openUnion₁ T (Σ (x : top1Car T), A x)
+      (λ (p : Σ (x : top1Car T), A x), (h p.1 p.2).1)
+      (λ (p : Σ (x : top1Car T), A x), (h p.1 p.2).2.1))
+
+def isContinuous₁ (S T : TopSpace₁) (f : top1Car S → top1Car T) : U₁ :=
+  Π (N : Sub (top1Car T)), topOpen₁ T N → topOpen₁ S (subPreimage (top1Car S) (top1Car T) f N)
+
+def isContinuousAt₁ (S T : TopSpace₁) (f : top1Car S → top1Car T) (x : top1Car S) : U₁ :=
+  Π (N : Sub (top1Car T)), isNhbd₁ T (f x) N → isNhbd₁ S x (subPreimage (top1Car S) (top1Car T) f N)
+
+def contToContAt₁ (S T : TopSpace₁) (f : top1Car S → top1Car T) (hf : isContinuous₁ S T f) (x : top1Car S)
+  : isContinuousAt₁ S T f x :=
+  λ (N : Sub (top1Car T)) (hv : isNhbd₁ T (f x) N),
+    ( subPreimage (top1Car S) (top1Car T) f hv.1
+    , ( hf hv.1 hv.2.1
+      , ( hv.2.2.1
+        , subPreimageMono (top1Car S) (top1Car T) f hv.1 N hv.2.2.2
+        )
+      )
+    )
+
+def contAtToCont₁ (S T : TopSpace₁) (f : top1Car S → top1Car T) (hf : Π (x : top1Car S), isContinuousAt₁ S T f x)
+  : isContinuous₁ S T f :=
+  λ (N : Sub (top1Car T)) (hv : topOpen₁ T N),
+    nhbdAllIsOpen₁ S (subPreimage (top1Car S) (top1Car T) f N)
+      (λ (x : top1Car S) (hx : N (f x)), hf x N (openIsNhbd₁ T N hv (f x) hx))
+
+-- Initial (Induced) Topology (Bourbaki Ch. I, §2.3)
+def inducedOpen (X : U) (T : TopSpace₁) (f : X → top1Car T) (A : Sub X) : U₁ :=
+  Σ (N : Sub (top1Car T)), (topOpen₁ T N) × (subEq X A (subPreimage X (top1Car T) f N))
+
+def inducedTop (X : U) (T : TopSpace₁) (f : X → top1Car T) : TopSpace₁ :=
+  ( X
+  , inducedOpen X T f
+  , (subTotal (top1Car T), (openTotal₁ T, subEqRefl X (subTotal X)))
+  , (subEmpty (top1Car T), (openEmpty₁ T, subEqRefl X (subEmpty X)))
+  , λ (O₁ O₂ : Sub X) (h1 : inducedOpen X T f O₁) (h2 : inducedOpen X T f O₂),
+      ( subInter (top1Car T) h1.1 h2.1
+      , ( openInter₁ T h1.1 h2.1 h1.2.1 h2.2.1
+        , ( λ (x : X) (p : (O₁ x) × (O₂ x)), (h1.2.2.1 x p.1, h2.2.2.1 x p.2)
+          , λ (x : X) (p : (h1.1 (f x)) × (h2.1 (f x))), (h1.2.2.2 x p.1, h2.2.2.2 x p.2)
+          )
+        )
+      )
+  , λ (J : U) (F : J → Sub X) (h : Π (j : J), inducedOpen X T f (F j)),
+      ( subBigUnion (top1Car T) J (λ (j : J), (h j).1)
+      , ( openUnion₁ T J (λ (j : J), (h j).1) (λ (j : J), (h j).2.1)
+        , ( λ (x : X) (p : Σ (j : J), F j x), (p.1, (h p.1).2.2.1 x p.2)
+          , λ (x : X) (p : Σ (j : J), (h j).1 (f x)), (p.1, (h p.1).2.2.2 x p.2)
+          )
+        )
+      )
+  , λ (A B : Sub X) (eq : subEq X A B) (h : inducedOpen X T f A),
+      (h.1, (h.2.1, subEqTrans X B A (subPreimage X (top1Car T) f h.1) (subEqSym X A B eq) h.2.2))
+  )
+
+def inducedTopCont (X : U) (T : TopSpace₁) (f : X → top1Car T) : isContinuous₁ (inducedTop X T f) T f :=
+  λ (N : Sub (top1Car T)) (hv : topOpen₁ T N), (N, (hv, subEqRefl X (subPreimage X (top1Car T) f N)))
+
+-- Universal property of the Initial Topology (Bourbaki Ch. I, §2.3 Prop. 4)
+def inducedTopUniversal (S T : TopSpace₁) (X : U) (f : X → top1Car T) (g : top1Car S → X)
+    (hfg : isContinuous₁ S T (λ (s : top1Car S), f (g s)))
+  : isContinuous₁ S (inducedTop X T f) g :=
+  λ (A : Sub X) (ha : inducedOpen X T f A),
+    openExt₁ S (subPreimage (top1Car S) (top1Car T) (λ (s : top1Car S), f (g s)) ha.1)
+               (subPreimage (top1Car S) X g A)
+      (subEqSym (top1Car S) (subPreimage (top1Car S) X g A)
+                            (subPreimage (top1Car S) (top1Car T) (λ (s : top1Car S), f (g s)) ha.1)
+                            (subPreimageEq (top1Car S) X g A (subPreimage X (top1Car T) f ha.1) ha.2.2))
+      (hfg ha.1 ha.2.1)
+
+-- Subspace Topology (Bourbaki Ch. I, §3.1)
+def subspaceTop (T : TopSpace₁) (A : Sub (top1Car T)) : TopSpace₁ :=
+  inducedTop (Σ (x : top1Car T), A x) T (λ (p : Σ (x : top1Car T), A x), p.1)
+
+-- Final (Coinduced / Quotient) Topology (Bourbaki Ch. I, §2.4)
+def coinducedTop (S : TopSpace₁) (Y : U) (f : top1Car S → Y) : TopSpace₁ :=
+  ( Y
+  , λ (N : Sub Y), topOpen₁ S (subPreimage (top1Car S) Y f N)
+  , openTotal₁ S
+  , openEmpty₁ S
+  , λ (N₁ N₂ : Sub Y) (h1 : topOpen₁ S (subPreimage (top1Car S) Y f N₁))
+                      (h2 : topOpen₁ S (subPreimage (top1Car S) Y f N₂)),
+      openInter₁ S (subPreimage (top1Car S) Y f N₁) (subPreimage (top1Car S) Y f N₂) h1 h2
+  , λ (J : U) (F : J → Sub Y) (h : Π (j : J), topOpen₁ S (subPreimage (top1Car S) Y f (F j))),
+      openUnion₁ S J (λ (j : J), subPreimage (top1Car S) Y f (F j)) h
+  , λ (A B : Sub Y) (eq : subEq Y A B) (h : topOpen₁ S (subPreimage (top1Car S) Y f A)),
+      openExt₁ S (subPreimage (top1Car S) Y f A) (subPreimage (top1Car S) Y f B)
+        (subPreimageEq (top1Car S) Y f A B eq) h
+  )
+
+def coinducedTopCont (S : TopSpace₁) (Y : U) (f : top1Car S → Y) : isContinuous₁ S (coinducedTop S Y f) f :=
+  λ (N : Sub Y) (hv : topOpen₁ S (subPreimage (top1Car S) Y f N)), hv
+
+-- Universal property of the Final Topology (Bourbaki Ch. I, §2.4 Prop. 6)
+def coinducedTopUniversal (S T : TopSpace₁) (Y : U) (f : top1Car S → Y) (g : Y → top1Car T)
+    (hgf : isContinuous₁ S T (λ (s : top1Car S), g (f s)))
+  : isContinuous₁ (coinducedTop S Y f) T g :=
+  λ (M : Sub (top1Car T)) (hw : topOpen₁ T M), hgf M hw
+
+------------------------------------------------------------------------
+-- 3. Bourbaki Ch. I, §4: Product Spaces
+------------------------------------------------------------------------
+
+def prodOpen (S T : TopSpace₁) (M : Sub ((top1Car S) × (top1Car T))) : U₁ :=
+  Π (p : (top1Car S) × (top1Car T)), M p →
+    (Σ (O₁ : Sub (top1Car S)), Σ (O₂ : Sub (top1Car T)),
+      (topOpen₁ S O₁) × ((topOpen₁ T O₂) × ((O₁ p.1) × ((O₂ p.2) ×
+        (subLe ((top1Car S) × (top1Car T)) (subProd (top1Car S) (top1Car T) O₁ O₂) M)))))
+
+def prodTop (S T : TopSpace₁) : TopSpace₁ :=
+  ( (top1Car S) × (top1Car T)
+  , prodOpen S T
+  , λ (_ : (top1Car S) × (top1Car T)) (_ : 𝟏),
+      (subTotal (top1Car S), (subTotal (top1Car T), (openTotal₁ S, (openTotal₁ T, (★, (★, λ (_ : (top1Car S) × (top1Car T)) (_ : 𝟏 × 𝟏), ★))))))
+  , λ (_ : (top1Car S) × (top1Car T)) (e : 𝟎),
+      (subEmpty (top1Car S), (subEmpty (top1Car T), (openEmpty₁ S, (openEmpty₁ T, (e, (e, λ (_ : (top1Car S) × (top1Car T)) (q : 𝟎 × 𝟎), q.1))))))
+  , λ (M₁ M₂ : Sub ((top1Car S) × (top1Car T))) (h1 : prodOpen S T M₁) (h2 : prodOpen S T M₂)
+      (p : (top1Car S) × (top1Car T)) (hp : (M₁ p) × (M₂ p)),
+      ( subInter (top1Car S) (h1 p hp.1).1 (h2 p hp.2).1
+      , ( subInter (top1Car T) (h1 p hp.1).2.1 (h2 p hp.2).2.1
+        , ( openInter₁ S (h1 p hp.1).1 (h2 p hp.2).1 (h1 p hp.1).2.2.1 (h2 p hp.2).2.2.1
+          , ( openInter₁ T (h1 p hp.1).2.1 (h2 p hp.2).2.1 (h1 p hp.1).2.2.2.1 (h2 p hp.2).2.2.2.1
+            , ( ((h1 p hp.1).2.2.2.2.1, (h2 p hp.2).2.2.2.2.1)
+              , ( ((h1 p hp.1).2.2.2.2.2.1, (h2 p hp.2).2.2.2.2.2.1)
+                , λ (q : (top1Car S) × (top1Car T)) (hq : ((h1 p hp.1).1 q.1 × (h2 p hp.2).1 q.1) × ((h1 p hp.1).2.1 q.2 × (h2 p hp.2).2.1 q.2)),
+                    ((h1 p hp.1).2.2.2.2.2.2 q (hq.1.1, hq.2.1), (h2 p hp.2).2.2.2.2.2.2 q (hq.1.2, hq.2.2))
+                )
+              )
+            )
+          )
+        )
+      )
+  , λ (J : U) (F : J → Sub ((top1Car S) × (top1Car T))) (h : Π (j : J), prodOpen S T (F j))
+      (p : (top1Car S) × (top1Car T)) (hp : Σ (j : J), F j p),
+      ( (h hp.1 p hp.2).1
+      , ( (h hp.1 p hp.2).2.1
+        , ( (h hp.1 p hp.2).2.2.1
+          , ( (h hp.1 p hp.2).2.2.2.1
+            , ( (h hp.1 p hp.2).2.2.2.2.1
+              , ( (h hp.1 p hp.2).2.2.2.2.2.1
+                , λ (q : (top1Car S) × (top1Car T)) (hq : subProd (top1Car S) (top1Car T) (h hp.1 p hp.2).1 (h hp.1 p hp.2).2.1 q),
+                    (hp.1, (h hp.1 p hp.2).2.2.2.2.2.2 q hq)
+                )
+              )
+            )
+          )
+        )
+      )
+  , λ (A B : Sub ((top1Car S) × (top1Car T))) (eq : subEq ((top1Car S) × (top1Car T)) A B)
+      (h : prodOpen S T A) (p : (top1Car S) × (top1Car T)) (bp : B p),
+      ( (h p (eq.2 p bp)).1
+      , ( (h p (eq.2 p bp)).2.1
+        , ( (h p (eq.2 p bp)).2.2.1
+          , ( (h p (eq.2 p bp)).2.2.2.1
+            , ( (h p (eq.2 p bp)).2.2.2.2.1
+              , ( (h p (eq.2 p bp)).2.2.2.2.2.1
+                , subLeTrans ((top1Car S) × (top1Car T))
+                    (subProd (top1Car S) (top1Car T) (h p (eq.2 p bp)).1 (h p (eq.2 p bp)).2.1) A B
+                    (h p (eq.2 p bp)).2.2.2.2.2.2 eq.1
+                )
+              )
+            )
+          )
+        )
+      )
+  )
+
+def prodProj1Cont (S T : TopSpace₁) : isContinuous₁ (prodTop S T) S (λ (p : (top1Car S) × (top1Car T)), p.1) :=
+  λ (O : Sub (top1Car S)) (ho : topOpen₁ S O) (p : (top1Car S) × (top1Car T)) (hp : O p.1),
+    (O, (subTotal (top1Car T), (ho, (openTotal₁ T, (hp, (★, λ (q : (top1Car S) × (top1Car T)) (hq : (O q.1) × 𝟏), hq.1))))))
+
+def prodProj2Cont (S T : TopSpace₁) : isContinuous₁ (prodTop S T) T (λ (p : (top1Car S) × (top1Car T)), p.2) :=
+  λ (O : Sub (top1Car T)) (ho : topOpen₁ T O) (p : (top1Car S) × (top1Car T)) (hp : O p.2),
+    (subTotal (top1Car S), (O, (openTotal₁ S, (ho, (★, (hp, λ (q : (top1Car S) × (top1Car T)) (hq : 𝟏 × (O q.2)), hq.2))))))
+
+-- Universal property of Product Topology (Bourbaki Ch. I, §4.1 Prop. 1)
+def prodPairCont (R S T : TopSpace₁) (f : top1Car R → top1Car S) (g : top1Car R → top1Car T)
+    (hf : isContinuous₁ R S f) (hg : isContinuous₁ R T g)
+  : isContinuous₁ R (prodTop S T) (λ (r : top1Car R), (f r, g r)) :=
+  λ (M : Sub ((top1Car S) × (top1Car T))) (hw : prodOpen S T M),
+    nhbdAllIsOpen₁ R (subPreimage (top1Car R) ((top1Car S) × (top1Car T)) (λ (r : top1Car R), (f r, g r)) M)
+      (λ (r : top1Car R) (hr : M (f r, g r)),
+        ( subInter (top1Car R)
+            (subPreimage (top1Car R) (top1Car S) f (hw (f r, g r) hr).1)
+            (subPreimage (top1Car R) (top1Car T) g (hw (f r, g r) hr).2.1)
+        , ( openInter₁ R
+              (subPreimage (top1Car R) (top1Car S) f (hw (f r, g r) hr).1)
+              (subPreimage (top1Car R) (top1Car T) g (hw (f r, g r) hr).2.1)
+              (hf (hw (f r, g r) hr).1 (hw (f r, g r) hr).2.2.1)
+              (hg (hw (f r, g r) hr).2.1 (hw (f r, g r) hr).2.2.2.1)
+          , ( ((hw (f r, g r) hr).2.2.2.2.1, (hw (f r, g r) hr).2.2.2.2.2.1)
+            , λ (z : top1Car R) (hz : ((hw (f r, g r) hr).1 (f z)) × ((hw (f r, g r) hr).2.1 (g z))),
+                (hw (f r, g r) hr).2.2.2.2.2.2 (f z, g z) hz
+            )
+          )
+        ))
+
+------------------------------------------------------------------------
+-- 4. Bourbaki Ch. I, §6 & §7: Filters, Ultrafilters & Convergence
+------------------------------------------------------------------------
+
+def Filter (X : U) : U₂ :=
+  Σ (inF : Sub X → U₁),
+  Σ (fUpward : Π (A B : Sub X), inF A → subLe X A B → inF B),
+  Σ (fInter : Π (A B : Sub X), inF A → inF B → inF (subInter X A B)),
+  Σ (fTotal : inF (subTotal X)),
+    (inF (subEmpty X) → 𝟎)
+
+def inFilter (X : U) (F : Filter X) : Sub X → U₁ := F.1
+def filterUpward (X : U) (F : Filter X) : Π (A B : Sub X), inFilter X F A → subLe X A B → inFilter X F B := F.2.1
+def filterInter (X : U) (F : Filter X) : Π (A B : Sub X), inFilter X F A → inFilter X F B → inFilter X F (subInter X A B) := F.2.2.1
+def filterTotal (X : U) (F : Filter X) : inFilter X F (subTotal X) := F.2.2.2.1
+def filterNonEmpty (X : U) (F : Filter X) : inFilter X F (subEmpty X) → 𝟎 := F.2.2.2.2
+
+-- Principal filter, Point filter, and Neighbourhood filter
+def principalFilter (X : U) (A : Sub X) (ne : Σ (x : X), A x) : Filter X :=
+  ( λ (B : Sub X), Lift (subLe X A B)
+  , λ (B C : Sub X) (hab : Lift (subLe X A B)) (hbc : subLe X B C),
+      lift (subLe X A C) (subLeTrans X A B C (lower (subLe X A B) hab) hbc)
+  , λ (B C : Sub X) (hab : Lift (subLe X A B)) (hac : Lift (subLe X A C)),
+      lift (subLe X A (subInter X B C))
+        (λ (x : X) (ax : A x), (lower (subLe X A B) hab x ax, lower (subLe X A C) hac x ax))
+  , lift (subLe X A (subTotal X)) (λ (x : X) (_ : A x), ★)
+  , λ (he : Lift (subLe X A (subEmpty X))), lower (subLe X A (subEmpty X)) he ne.1 ne.2
+  )
+
+def pointFilter (X : U) (x : X) : Filter X :=
+  ( λ (A : Sub X), Lift (A x)
+  , λ (A B : Sub X) (ax : Lift (A x)) (hab : subLe X A B), lift (B x) (hab x (lower (A x) ax))
+  , λ (A B : Sub X) (ax : Lift (A x)) (bx : Lift (B x)), lift ((A x) × (B x)) (lower (A x) ax, lower (B x) bx)
+  , lift 𝟏 ★
+  , λ (e : Lift 𝟎), lower 𝟎 e
+  )
+
+def nhbdFilter (T : TopSpace₁) (x : top1Car T) : Filter (top1Car T) :=
+  ( isNhbd₁ T x
+  , nhbdUpward₁ T x
+  , nhbdInter₁ T x
+  , openIsNhbd₁ T (subTotal (top1Car T)) (openTotal₁ T) x ★
+  , λ (he : isNhbd₁ T x (subEmpty (top1Car T))), nhbdContains₁ T x (subEmpty (top1Car T)) he
+  )
+
+-- Filter comparison (F is finer than G, i.e., G ⊆ F)
+def filterFiner (X : U) (F G : Filter X) : U₁ := Π (A : Sub X), inFilter X G A → inFilter X F A
+
+def filterFinerRefl (X : U) (F : Filter X) : filterFiner X F F := λ (A : Sub X) (h : inFilter X F A), h
+def filterFinerTrans (X : U) (F G H : Filter X) (h1 : filterFiner X F G) (h2 : filterFiner X G H) : filterFiner X F H :=
+  λ (A : Sub X) (ha : inFilter X H A), h1 A (h2 A ha)
+
+-- Image of a filter under a map (Bourbaki Ch. I, §6.2)
+def imageFilter (X Y : U) (f : X → Y) (F : Filter X) : Filter Y :=
+  ( λ (B : Sub Y), inFilter X F (subPreimage X Y f B)
+  , λ (B C : Sub Y) (hb : inFilter X F (subPreimage X Y f B)) (hbc : subLe Y B C),
+      filterUpward X F (subPreimage X Y f B) (subPreimage X Y f C) hb (subPreimageMono X Y f B C hbc)
+  , λ (B C : Sub Y) (hb : inFilter X F (subPreimage X Y f B)) (hc : inFilter X F (subPreimage X Y f C)),
+      filterInter X F (subPreimage X Y f B) (subPreimage X Y f C) hb hc
+  , filterTotal X F
+  , λ (he : inFilter X F (subEmpty X)), filterNonEmpty X F he
+  )
+
+-- Ultrafilters & Prime Filters (Bourbaki Ch. I, §6.4)
+def isUltrafilter (X : U) (F : Filter X) : U₂ :=
+  Π (G : Filter X) (_ : filterFiner X G F) (A : Sub X), inFilter X G A → (inFilter X F A → 𝟎) → 𝟎
+
+def isPrimeFilter (X : U) (F : Filter X) : U₁ :=
+  Π (A B : Sub X), inFilter X F (subUnion X A B) → Sum₁ (inFilter X F A) (inFilter X F B)
+
+def pointFilterIsUltrafilter (X : U) (x : X) : isUltrafilter X (pointFilter X x) :=
+  λ (G : Filter X) (hGF : filterFiner X G (pointFilter X x)) (A : Sub X) (ga : inFilter X G A) (na : Lift (A x) → 𝟎),
+    filterNonEmpty X G
+      (filterUpward X G (subInter X A (subCompl X A)) (subEmpty X)
+        (filterInter X G A (subCompl X A) ga (hGF (subCompl X A) (lift (A x → 𝟎) (λ (ax : A x), na (lift (A x) ax)))))
+        (λ (y : X) (p : (A y) × (A y → 𝟎)), p.2 p.1))
+
+def pointFilterIsPrime (X : U) (x : X) : isPrimeFilter X (pointFilter X x) :=
+  λ (A B : Sub X) (u : Lift (+ (A x) (B x))),
+    ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) (A x) (B x) b → Sum₁ (Lift (A x)) (Lift (B x)))
+      (λ (a : A x), inl₁ (Lift (A x)) (Lift (B x)) (lift (A x) a))
+      (λ (b : B x), inr₁ (Lift (A x)) (Lift (B x)) (lift (B x) b))
+      (lower (+ (A x) (B x)) u).1 (lower (+ (A x) (B x)) u).2
+
+-- Filter convergence & cluster points (Bourbaki Ch. I, §7.1–7.4)
+def filterConverges (T : TopSpace₁) (F : Filter (top1Car T)) (x : top1Car T) : U₁ :=
+  filterFiner (top1Car T) F (nhbdFilter T x)
+
+def isClusterPoint (T : TopSpace₁) (F : Filter (top1Car T)) (x : top1Car T) : U₁ :=
+  Π (A N : Sub (top1Car T)), inFilter (top1Car T) F A → isNhbd₁ T x N →
+    (Π (y : top1Car T), A y → N y → 𝟎) → 𝟎
+
+def nhbdFilterConverges (T : TopSpace₁) (x : top1Car T) : filterConverges T (nhbdFilter T x) x :=
+  filterFinerRefl (top1Car T) (nhbdFilter T x)
+
+def pointFilterConverges (T : TopSpace₁) (x : top1Car T) : filterConverges T (pointFilter (top1Car T) x) x :=
+  λ (N : Sub (top1Car T)) (hv : isNhbd₁ T x N), lift (N x) (nhbdContains₁ T x N hv)
+
+def convergesFiner (T : TopSpace₁) (F G : Filter (top1Car T)) (x : top1Car T)
+    (hGF : filterFiner (top1Car T) G F) (hFx : filterConverges T F x)
+  : filterConverges T G x :=
+  filterFinerTrans (top1Car T) G F (nhbdFilter T x) hGF hFx
+
+def limitIsClusterPoint (T : TopSpace₁) (F : Filter (top1Car T)) (x : top1Car T)
+    (hFx : filterConverges T F x)
+  : isClusterPoint T F x :=
+  λ (A N : Sub (top1Car T)) (ha : inFilter (top1Car T) F A) (hv : isNhbd₁ T x N)
+    (disj : Π (y : top1Car T), A y → N y → 𝟎),
+    filterNonEmpty (top1Car T) F
+      (filterUpward (top1Car T) F (subInter (top1Car T) A N) (subEmpty (top1Car T))
+        (filterInter (top1Car T) F A N ha (hFx N hv))
+        (λ (y : top1Car T) (p : (A y) × (N y)), disj y p.1 p.2))
+
+-- Bourbaki Ch. I, §7.4 Prop. 9: Continuity at x iff preservation of filter convergence
+def contAtPreservesLimit (S T : TopSpace₁) (f : top1Car S → top1Car T) (x : top1Car S)
+    (hf : isContinuousAt₁ S T f x) (F : Filter (top1Car S)) (hFx : filterConverges S F x)
+  : filterConverges T (imageFilter (top1Car S) (top1Car T) f F) (f x) :=
+  λ (N : Sub (top1Car T)) (hv : isNhbd₁ T (f x) N),
+    hFx (subPreimage (top1Car S) (top1Car T) f N) (hf N hv)
+
+def preservesLimitIsContAt (S T : TopSpace₁) (f : top1Car S → top1Car T) (x : top1Car S)
+    (h : Π (F : Filter (top1Car S)), filterConverges S F x → filterConverges T (imageFilter (top1Car S) (top1Car T) f F) (f x))
+  : isContinuousAt₁ S T f x :=
+  h (nhbdFilter S x) (nhbdFilterConverges S x)
+
+------------------------------------------------------------------------
+-- 5. Bourbaki Ch. I, §8: Separation Axioms (T₀, T₁, Hausdorff / T₂, Regular / T₃)
+------------------------------------------------------------------------
+
+def isT0 (T : TopSpace₁) : U₁ :=
+  Π (x y : top1Car T), (Π (O : Sub (top1Car T)), topOpen₁ T O → (O x → O y) × (O y → O x)) → Path (top1Car T) x y
+
+def isT1 (T : TopSpace₁) : U₁ :=
+  Π (x y : top1Car T), (Π (O : Sub (top1Car T)), topOpen₁ T O → O x → O y) → Path (top1Car T) x y
+
+def isHausdorff (T : TopSpace₁) : U₁ :=
+  Π (x y : top1Car T), (Path (top1Car T) x y → 𝟎) →
+    (Σ (O₁ : Sub (top1Car T)), Σ (O₂ : Sub (top1Car T)),
+      (topOpen₁ T O₁) × ((topOpen₁ T O₂) × ((O₁ x) × ((O₂ y) ×
+        (Π (z : top1Car T), O₁ z → O₂ z → 𝟎)))))
+
+-- Bourbaki Ch. I, §8.1 Prop. 1: Uniqueness of filter limits in a Hausdorff space
+def hausdorffLimitNotDistinct (T : TopSpace₁) (hT : isHausdorff T)
+    (F : Filter (top1Car T)) (x y : top1Car T)
+    (hFx : filterConverges T F x) (hFy : filterConverges T F y)
+    (neq : Path (top1Car T) x y → 𝟎) : 𝟎 :=
+  filterNonEmpty (top1Car T) F
+    (filterUpward (top1Car T) F
+      (subInter (top1Car T) (hT x y neq).1 (hT x y neq).2.1) (subEmpty (top1Car T))
+      (filterInter (top1Car T) F (hT x y neq).1 (hT x y neq).2.1
+        (hFx (hT x y neq).1 (openIsNhbd₁ T (hT x y neq).1 (hT x y neq).2.2.1 x (hT x y neq).2.2.2.2.1))
+        (hFy (hT x y neq).2.1 (openIsNhbd₁ T (hT x y neq).2.1 (hT x y neq).2.2.2.1 y (hT x y neq).2.2.2.2.2.1)))
+      (λ (z : top1Car T) (p : ((hT x y neq).1 z) × ((hT x y neq).2.1 z)),
+        (hT x y neq).2.2.2.2.2.2 z p.1 p.2))
+
+-- Bourbaki Ch. I, §8.1 Prop. 2: T is Hausdorff iff the diagonal Δ_X is closed in X × X
+def hausdorffDiagClosed (T : TopSpace₁) (hT : isHausdorff T)
+  : topOpen₁ (prodTop T T) (subCompl ((top1Car T) × (top1Car T)) (subDiag (top1Car T))) :=
+  λ (p : (top1Car T) × (top1Car T)) (neq : Path (top1Car T) p.1 p.2 → 𝟎),
+    ( (hT p.1 p.2 neq).1
+    , ( (hT p.1 p.2 neq).2.1
+      , ( (hT p.1 p.2 neq).2.2.1
+        , ( (hT p.1 p.2 neq).2.2.2.1
+          , ( (hT p.1 p.2 neq).2.2.2.2.1
+            , ( (hT p.1 p.2 neq).2.2.2.2.2.1
+              , λ (q : (top1Car T) × (top1Car T))
+                  (hq : ((hT p.1 p.2 neq).1 q.1) × ((hT p.1 p.2 neq).2.1 q.2))
+                  (eq : Path (top1Car T) q.1 q.2),
+                  (hT p.1 p.2 neq).2.2.2.2.2.2 q.2
+                    (subst (top1Car T) (hT p.1 p.2 neq).1 q.1 q.2 eq hq.1) hq.2
+              )
+            )
+          )
+        )
+      )
+    )
+
+def diagClosedHausdorff (T : TopSpace₁)
+    (hD : topOpen₁ (prodTop T T) (subCompl ((top1Car T) × (top1Car T)) (subDiag (top1Car T))))
+  : isHausdorff T :=
+  λ (x y : top1Car T) (neq : Path (top1Car T) x y → 𝟎),
+    ( (hD (x, y) neq).1
+    , ( (hD (x, y) neq).2.1
+      , ( (hD (x, y) neq).2.2.1
+        , ( (hD (x, y) neq).2.2.2.1
+          , ( (hD (x, y) neq).2.2.2.2.1
+            , ( (hD (x, y) neq).2.2.2.2.2.1
+              , λ (z : top1Car T) (hz1 : (hD (x, y) neq).1 z) (hz2 : (hD (x, y) neq).2.1 z),
+                  (hD (x, y) neq).2.2.2.2.2.2 (z, z) (hz1, hz2) (idp (top1Car T) z)
+              )
+            )
+          )
+        )
+      )
+    )
+
+-- Subspace of a Hausdorff space is Hausdorff
+def hausdorffSubspace (T : TopSpace₁) (hT : isHausdorff T) (A : Sub (top1Car T))
+    (hA : Π (x : top1Car T), isProp (A x))
+  : isHausdorff (subspaceTop T A) :=
+  λ (p q : Σ (x : top1Car T), A x) (neq : Path (Σ (x : top1Car T), A x) p q → 𝟎),
+    ( subPreimage (Σ (x : top1Car T), A x) (top1Car T) (λ (r : Σ (x : top1Car T), A x), r.1)
+        (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).1
+    , ( subPreimage (Σ (x : top1Car T), A x) (top1Car T) (λ (r : Σ (x : top1Car T), A x), r.1)
+          (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.1
+      , ( ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).1
+          , ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.2.1
+            , subEqRefl (Σ (x : top1Car T), A x)
+                (subPreimage (Σ (x : top1Car T), A x) (top1Car T) (λ (r : Σ (x : top1Car T), A x), r.1)
+                  (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).1)
+            )
+          )
+        , ( ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.1
+            , ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.2.2.1
+              , subEqRefl (Σ (x : top1Car T), A x)
+                  (subPreimage (Σ (x : top1Car T), A x) (top1Car T) (λ (r : Σ (x : top1Car T), A x), r.1)
+                    (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.1)
+              )
+            )
+          , ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.2.2.2.1
+            , ( (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.2.2.2.2.1
+              , λ (r : Σ (x : top1Car T), A x)
+                  (h1 : (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).1 r.1)
+                  (h2 : (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.1 r.1),
+                  (hT p.1 q.1 (λ (e : Path (top1Car T) p.1 q.1), neq (lemSig (top1Car T) A hA p q e))).2.2.2.2.2.2 r.1 h1 h2
+              )
+            )
+          )
+        )
+      )
+    )
+
+-- Regular (T₃) space (Bourbaki Ch. I, §8.4)
+def isRegular (T : TopSpace₁) : U₁ :=
+  Π (x : top1Car T) (N : Sub (top1Car T)), isNhbd₁ T x N →
+    (Σ (M : Sub (top1Car T)), (isNhbd₁ T x M) × ((topOpen₁ T (subCompl (top1Car T) M)) × (subLe (top1Car T) M N)))
+
+------------------------------------------------------------------------
+-- 6. Bourbaki Ch. I, §9: Compactness (Quasi-Compact Spaces & Subsets)
+------------------------------------------------------------------------
+
+def isCompactSub (T : TopSpace₁) (K : Sub (top1Car T)) : U₁ :=
+  Π (J : U) (F : J → Sub (top1Car T)),
+    (Π (j : J), topOpen₁ T (F j)) →
+    (Π (x : top1Car T), K x → (Σ (j : J), F j x)) →
+    (Σ (n : ℕ), Σ (idx : Π (k : ℕ), le k n → J),
+      Π (x : top1Car T), K x → (Σ (k : ℕ), Σ (hk : le k n), F (idx k hk) x))
+
+def isCompact (T : TopSpace₁) : U₁ := isCompactSub T (subTotal (top1Car T))
+
+-- Bourbaki Ch. I, §9.4 Thm. 2: Continuous image of a compact subset is compact
+def contImageCompact (S T : TopSpace₁) (f : top1Car S → top1Car T) (hf : isContinuous₁ S T f)
+    (K : Sub (top1Car S)) (hK : isCompactSub S K)
+  : isCompactSub T (subImage (top1Car S) (top1Car T) f K) :=
+  λ (J : U) (F : J → Sub (top1Car T))
+    (hF : Π (j : J), topOpen₁ T (F j))
+    (cov : Π (y : top1Car T), subImage (top1Car S) (top1Car T) f K y → (Σ (j : J), F j y)),
+    ( (hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+         (λ (j : J), hf (F j) (hF j))
+         (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).1
+    , ( (hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+           (λ (j : J), hf (F j) (hF j))
+           (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.1
+      , λ (y : top1Car T) (hy : subImage (top1Car S) (top1Car T) f K y),
+          ( ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                (λ (j : J), hf (F j) (hF j))
+                (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.2 hy.1 hy.2.1).1
+          , ( ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                  (λ (j : J), hf (F j) (hF j))
+                  (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.2 hy.1 hy.2.1).2.1
+            , subst (top1Car T)
+                (F ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                      (λ (j : J), hf (F j) (hF j))
+                      (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.1
+                    ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                      (λ (j : J), hf (F j) (hF j))
+                      (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.2 hy.1 hy.2.1).1
+                    ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                      (λ (j : J), hf (F j) (hF j))
+                      (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.2 hy.1 hy.2.1).2.1))
+                (f hy.1) y hy.2.2
+                ((hK J (λ (j : J), subPreimage (top1Car S) (top1Car T) f (F j))
+                  (λ (j : J), hf (F j) (hF j))
+                  (λ (x : top1Car S) (kx : K x), cov (f x) (x, (kx, idp (top1Car T) (f x))))).2.2 hy.1 hy.2.1).2.2
+            )
+          )
+      )
+    )
+
+------------------------------------------------------------------------
+-- 7. Bourbaki Ch. I, §11: Connected Spaces
+------------------------------------------------------------------------
+
+-- Bourbaki Ch. I, §11.1: Connectedness (no non-trivial clopen partition)
+def isConnected (T : TopSpace₁) : U₁ :=
+  Π (O₁ O₂ : Sub (top1Car T)),
+    topOpen₁ T O₁ → topOpen₁ T O₂ →
+    (Π (x : top1Car T), + (O₁ x) (O₂ x)) →
+    (Π (x : top1Car T), O₁ x → O₂ x → 𝟎) →
+    + (Π (x : top1Car T), O₁ x → 𝟎) (Π (x : top1Car T), O₂ x → 𝟎)
+
+-- Bourbaki Ch. I, §11.2 Prop. 4: Surjective continuous image of a connected space is connected
+def contImageConnected (S T : TopSpace₁) (f : top1Car S → top1Car T)
+    (hf : isContinuous₁ S T f)
+    (surj : Π (y : top1Car T), Σ (x : top1Car S), Path (top1Car T) (f x) y)
+    (hS : isConnected S)
+  : isConnected T :=
+  λ (O₁ O₂ : Sub (top1Car T)) (ho1 : topOpen₁ T O₁) (ho2 : topOpen₁ T O₂)
+    (cov : Π (y : top1Car T), + (O₁ y) (O₂ y))
+    (disj : Π (y : top1Car T), O₁ y → O₂ y → 𝟎),
+    +-rec (Π (x : top1Car S), O₁ (f x) → 𝟎) (Π (x : top1Car S), O₂ (f x) → 𝟎)
+          (+ (Π (y : top1Car T), O₁ y → 𝟎) (Π (y : top1Car T), O₂ y → 𝟎))
+      (λ (e1 : Π (x : top1Car S), O₁ (f x) → 𝟎),
+        inl (Π (y : top1Car T), O₁ y → 𝟎) (Π (y : top1Car T), O₂ y → 𝟎)
+          (λ (y : top1Car T) (hy : O₁ y),
+            e1 (surj y).1 (subst (top1Car T) O₁ y (f (surj y).1) (sym (top1Car T) (f (surj y).1) y (surj y).2) hy)))
+      (λ (e2 : Π (x : top1Car S), O₂ (f x) → 𝟎),
+        inr (Π (y : top1Car T), O₁ y → 𝟎) (Π (y : top1Car T), O₂ y → 𝟎)
+          (λ (y : top1Car T) (hy : O₂ y),
+            e2 (surj y).1 (subst (top1Car T) O₂ y (f (surj y).1) (sym (top1Car T) (f (surj y).1) y (surj y).2) hy)))
+      (hS (subPreimage (top1Car S) (top1Car T) f O₁) (subPreimage (top1Car S) (top1Car T) f O₂)
+          (hf O₁ ho1) (hf O₂ ho2)
+          (λ (x : top1Car S), cov (f x))
+          (λ (x : top1Car S), disj (f x)))
+
+-- Indiscrete space is connected (every continuous map to discrete 2 is constant)
+def indiscreteConstToBool (X : U) (f : X → 𝟐)
+    (hf : isContinuous (indiscreteTop X) (discreteTop 𝟐) f) (x y : X)
+  : Path 𝟐 (f x) (f y) :=
+  hf (λ (b : 𝟐), Path 𝟐 (f x) b) ★ x y (idp 𝟐 (f x))
+
+------------------------------------------------------------------------
+-- 8. Bourbaki Ch. II, §1–§3: Uniform Spaces, Uniform Continuity,
+--    Cauchy Filters & Completeness
+------------------------------------------------------------------------
+
+def Entourage (X : U) : U₁ := Sub (X × X)
+
+def entInv (X : U) (N : Entourage X) : Entourage X := λ (p : X × X), N (p.2, p.1)
+def entComp (X : U) (N M : Entourage X) : Entourage X :=
+  λ (p : X × X), Σ (y : X), (N (p.1, y)) × (M (y, p.2))
+def entSlice (X : U) (N : Entourage X) (x : X) : Sub X := λ (y : X), N (x, y)
+
+-- Bourbaki Ch. II, §1.1: Uniform Structure (Axioms U_I, U_II, U_III)
+def UniformSpace : U₂ :=
+  Σ (X : U),
+  Σ (uFilter : Filter (X × X)),
+  Σ (uRefl : Π (N : Entourage X) (_ : inFilter (X × X) uFilter N) (x : X), N (x, x)),
+  Σ (uSym : Π (N : Entourage X), inFilter (X × X) uFilter N → inFilter (X × X) uFilter (entInv X N)),
+    (Π (N : Entourage X), inFilter (X × X) uFilter N →
+      (Σ (M : Entourage X), (inFilter (X × X) uFilter M) × (subLe (X × X) (entComp X M M) N)))
+
+def unifCar (E : UniformSpace) : U := E.1
+def unifFilter (E : UniformSpace) : Filter ((unifCar E) × (unifCar E)) := E.2.1
+def unifRefl (E : UniformSpace) : Π (N : Entourage (unifCar E)) (_ : inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N) (x : unifCar E), N (x, x) :=
+  E.2.2.1
+def unifSym (E : UniformSpace) : Π (N : Entourage (unifCar E)), inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N → inFilter ((unifCar E) × (unifCar E)) (unifFilter E) (entInv (unifCar E) N) :=
+  E.2.2.2.1
+def unifTriangle (E : UniformSpace) : Π (N : Entourage (unifCar E)), inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N →
+    (Σ (M : Entourage (unifCar E)), (inFilter ((unifCar E) × (unifCar E)) (unifFilter E) M) × (subLe ((unifCar E) × (unifCar E)) (entComp (unifCar E) M M) N)) :=
+  E.2.2.2.2
+
+-- Bourbaki Ch. II, §1.2: Topology induced by a Uniform Structure
+def uniformOpen (E : UniformSpace) (A : Sub (unifCar E)) : U₁ :=
+  Π (x : unifCar E), A x →
+    (Σ (N : Entourage (unifCar E)),
+      (inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N) × (subLe (unifCar E) (entSlice (unifCar E) N x) A))
+
+def uniformTop (E : UniformSpace) : TopSpace₁ :=
+  ( unifCar E
+  , uniformOpen E
+  , λ (_ : unifCar E) (_ : 𝟏),
+      (subTotal ((unifCar E) × (unifCar E)), (filterTotal ((unifCar E) × (unifCar E)) (unifFilter E), λ (_ : unifCar E) (_ : 𝟏), ★))
+  , λ (_ : unifCar E) (e : 𝟎),
+      (subTotal ((unifCar E) × (unifCar E)), (filterTotal ((unifCar E) × (unifCar E)) (unifFilter E), λ (_ : unifCar E) (_ : 𝟏), e))
+  , λ (A B : Sub (unifCar E)) (ha : uniformOpen E A) (hb : uniformOpen E B) (x : unifCar E) (hx : (A x) × (B x)),
+      ( subInter ((unifCar E) × (unifCar E)) (ha x hx.1).1 (hb x hx.2).1
+      , ( filterInter ((unifCar E) × (unifCar E)) (unifFilter E) (ha x hx.1).1 (hb x hx.2).1 (ha x hx.1).2.1 (hb x hx.2).2.1
+        , λ (y : unifCar E) (hy : ((ha x hx.1).1 (x, y)) × ((hb x hx.2).1 (x, y))),
+            ((ha x hx.1).2.2 y hy.1, (hb x hx.2).2.2 y hy.2)
+        )
+      )
+  , λ (J : U) (F : J → Sub (unifCar E)) (h : Π (j : J), uniformOpen E (F j)) (x : unifCar E) (hx : Σ (j : J), F j x),
+      ( (h hx.1 x hx.2).1
+      , ( (h hx.1 x hx.2).2.1
+        , λ (y : unifCar E) (hy : (h hx.1 x hx.2).1 (x, y)), (hx.1, (h hx.1 x hx.2).2.2 y hy)
+        )
+      )
+  , λ (A B : Sub (unifCar E)) (eq : subEq (unifCar E) A B) (ha : uniformOpen E A) (x : unifCar E) (bx : B x),
+      ( (ha x (eq.2 x bx)).1
+      , ( (ha x (eq.2 x bx)).2.1
+        , subLeTrans (unifCar E) (entSlice (unifCar E) (ha x (eq.2 x bx)).1 x) A B (ha x (eq.2 x bx)).2.2 eq.1
+        )
+      )
+  )
+
+-- Bourbaki Ch. II, §2.1: Uniform Continuity
+def isUniformlyCont (E₁ E₂ : UniformSpace) (f : unifCar E₁ → unifCar E₂) : U₁ :=
+  Π (N : Entourage (unifCar E₂)),
+    inFilter ((unifCar E₂) × (unifCar E₂)) (unifFilter E₂) N →
+    inFilter ((unifCar E₁) × (unifCar E₁)) (unifFilter E₁)
+      (subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+        (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) N)
+
+def unifContId (E : UniformSpace) : isUniformlyCont E E (λ (x : unifCar E), x) :=
+  λ (N : Entourage (unifCar E)) (hv : inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N), hv
+
+def unifContComp (E₁ E₂ E₃ : UniformSpace) (f : unifCar E₁ → unifCar E₂) (g : unifCar E₂ → unifCar E₃)
+    (hf : isUniformlyCont E₁ E₂ f) (hg : isUniformlyCont E₂ E₃ g)
+  : isUniformlyCont E₁ E₃ (λ (x : unifCar E₁), g (f x)) :=
+  λ (N : Entourage (unifCar E₃)) (hv : inFilter ((unifCar E₃) × (unifCar E₃)) (unifFilter E₃) N),
+    hf (subPreimage ((unifCar E₂) × (unifCar E₂)) ((unifCar E₃) × (unifCar E₃))
+          (λ (p : (unifCar E₂) × (unifCar E₂)), (g p.1, g p.2)) N)
+       (hg N hv)
+
+-- Bourbaki Ch. II, §2.1: Every uniformly continuous map is continuous
+def unifContImpliesCont (E₁ E₂ : UniformSpace) (f : unifCar E₁ → unifCar E₂)
+    (hf : isUniformlyCont E₁ E₂ f)
+  : isContinuous₁ (uniformTop E₁) (uniformTop E₂) f :=
+  λ (B : Sub (unifCar E₂)) (hb : uniformOpen E₂ B) (x : unifCar E₁) (hx : B (f x)),
+    ( subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+        (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) (hb (f x) hx).1
+    , ( hf (hb (f x) hx).1 (hb (f x) hx).2.1
+      , λ (y : unifCar E₁) (hy : (hb (f x) hx).1 (f x, f y)), (hb (f x) hx).2.2 (f y) hy
+      )
+    )
+
+-- Bourbaki Ch. II, §3.1: V-small sets, Cauchy Filters & Completeness
+def isSmall (X : U) (N : Entourage X) (A : Sub X) : U :=
+  Π (x y : X), A x → A y → N (x, y)
+
+def isCauchyFilter (E : UniformSpace) (F : Filter (unifCar E)) : U₁ :=
+  Π (N : Entourage (unifCar E)),
+    inFilter ((unifCar E) × (unifCar E)) (unifFilter E) N →
+    (Σ (A : Sub (unifCar E)), (inFilter (unifCar E) F A) × (isSmall (unifCar E) N A))
+
+-- Bourbaki Ch. II, §3.1 Prop. 2: Uniformly continuous maps preserve Cauchy filters
+def unifContPreservesCauchyAux (E₁ E₂ : UniformSpace) (f : unifCar E₁ → unifCar E₂)
+    (F : Filter (unifCar E₁)) (N : Entourage (unifCar E₂))
+    (A : Sub (unifCar E₁)) (hA : inFilter (unifCar E₁) F A)
+    (hSmall : isSmall (unifCar E₁)
+                (subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+                  (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) N) A)
+  : Σ (B : Sub (unifCar E₂)), (inFilter (unifCar E₂) (imageFilter (unifCar E₁) (unifCar E₂) f F) B) × (isSmall (unifCar E₂) N B) :=
+  ( subImage (unifCar E₁) (unifCar E₂) f A
+  , ( filterUpward (unifCar E₁) F A (subPreimage (unifCar E₁) (unifCar E₂) f (subImage (unifCar E₁) (unifCar E₂) f A)) hA
+        (λ (x : unifCar E₁) (ax : A x), (x, (ax, idp (unifCar E₂) (f x))))
+    , λ (y₁ y₂ : unifCar E₂) (hy1 : subImage (unifCar E₁) (unifCar E₂) f A y₁)
+                             (hy2 : subImage (unifCar E₁) (unifCar E₂) f A y₂),
+        subst (unifCar E₂) (λ (z : unifCar E₂), N (y₁, z)) (f hy2.1) y₂ hy2.2.2
+          (subst (unifCar E₂) (λ (z : unifCar E₂), N (z, f hy2.1)) (f hy1.1) y₁ hy1.2.2
+            (hSmall hy1.1 hy2.1 hy1.2.1 hy2.2.1))
+    )
+  )
+
+def unifContPreservesCauchy (E₁ E₂ : UniformSpace) (f : unifCar E₁ → unifCar E₂)
+    (hf : isUniformlyCont E₁ E₂ f) (F : Filter (unifCar E₁)) (hF : isCauchyFilter E₁ F)
+  : isCauchyFilter E₂ (imageFilter (unifCar E₁) (unifCar E₂) f F) :=
+  λ (N : Entourage (unifCar E₂)) (hv : inFilter ((unifCar E₂) × (unifCar E₂)) (unifFilter E₂) N),
+    unifContPreservesCauchyAux E₁ E₂ f F N
+      (hF (subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+            (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) N) (hf N hv)).1
+      (hF (subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+            (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) N) (hf N hv)).2.1
+      (hF (subPreimage ((unifCar E₁) × (unifCar E₁)) ((unifCar E₂) × (unifCar E₂))
+            (λ (p : (unifCar E₁) × (unifCar E₁)), (f p.1, f p.2)) N) (hf N hv)).2.2
+
+-- Bourbaki Ch. II, §3.3: Complete Uniform Space
+def isCompleteUniform (E : UniformSpace) : U₂ :=
+  Π (F : Filter (unifCar E)), isCauchyFilter E F →
+    (Σ (x : unifCar E), filterConverges (uniformTop E) F x)

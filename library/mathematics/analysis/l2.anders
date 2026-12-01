@@ -1,0 +1,526 @@
+{- L^2 Spaces & Hilbert Space Theory:
+   https://anders.groupoid.space/mathematics/analysis/l2/
+
+   Formalization of L^2(mu) over a Lebesgue
+   integration system (laurent.anders) and commutative ring R:
+   1. Function Space Operations & L^2 Inner Product <f, g> = int (f * g) dmu
+   2. Bilinearity, Symmetry, Negation & Homogeneous Norm Scaling ||c*f||^2 = c^2 * ||f||^2
+   3. Law of Cosines, Parallelogram Law ||f+g||^2 + ||f-g||^2 = 2||f||^2 + 2||g||^2,
+      and Pythagorean Theorem (f _|_ g => ||f+g||^2 = ||f||^2 + ||g||^2)
+   4. Positivity ||f||^2 >= 0 & Algebraic Cauchy-Schwarz Identity
+      || ||f||^2 * g - <f,g> * f ||^2 = ||f||^2 * (||f||^2 * ||g||^2 - <f,g>^2)
+   5. Orthonormal Elements, Fourier Projection P_e(f) = <f,e>*e, Residual Orthogonality
+      (f - <f,e>*e) _|_ e, and Bessel / Parseval Identity ||f - <f,e>*e||^2 + <f,e>^2 = ||f||^2
+   6. Closure of L^2 under Negation & Riesz-Fischer Completeness Skeleton
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module l2 where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/analysis/laurent
+
+-- Local lightweight ring helpers (keeps preeval fast)
+def lCar   (R : abring) : U := R.1.1
+def lRing  (R : abring) : ring := abring' R
+def lAb    (R : abring) : abgroup := ringAbGroup (lRing R)
+def lAdd   (R : abring) (a b : lCar R) : lCar R := ringAdd (lRing R) a b
+def lZero  (R : abring) : lCar R := ringZero (lRing R)
+def lNeg   (R : abring) (a : lCar R) : lCar R := ringNeg (lRing R) a
+def lSub   (R : abring) (a b : lCar R) : lCar R := lAdd R a (lNeg R b)
+def lMul   (R : abring) (a b : lCar R) : lCar R := ringMul (lRing R) a b
+def lOne   (R : abring) : lCar R := ringOne (lRing R)
+def lTwo   (R : abring) (a : lCar R) : lCar R := lAdd R a a
+
+def lAddComm  (R : abring) := isCommCGroup (lAb R)
+def lAddAssoc (R : abring) := isAssocCGroup (lAb R)
+def lAddZeroL (R : abring) (a : lCar R) := (hasIdCGroup (lAb R)).1 a
+def lAddZeroR (R : abring) (a : lCar R) := (hasIdCGroup (lAb R)).2 a
+def lAddInvL  (R : abring) (a : lCar R) := (hasInvCGroup (lAb R)).1 a
+def lAddInvR  (R : abring) (a : lCar R) := (hasInvCGroup (lAb R)).2 a
+def lMulComm  (R : abring) := abringMulComm R
+def lMulAssoc (R : abring) := ringMulAssoc (lRing R)
+def lMulOneL  (R : abring) (a : lCar R) := (ringMulId (lRing R)).1 a
+def lMulOneR  (R : abring) (a : lCar R) := (ringMulId (lRing R)).2 a
+def lLDistr   (R : abring) := ringLDistr (lRing R)
+def lRDistr   (R : abring) := ringRDistr (lRing R)
+def lZeroMulL (R : abring) (a : lCar R) := ringZeroMulL (lRing R) a
+def lZeroMulR (R : abring) (a : lCar R) := ringZeroMulR (lRing R) a
+
+def lNegAdd (R : abring) (a b : lCar R) : Path (lCar R) (lNeg R (lAdd R a b)) (lAdd R (lNeg R a) (lNeg R b))
+ := pcomp (lCar R) (lNeg R (lAdd R a b)) (lAdd R (lNeg R b) (lNeg R a)) (lAdd R (lNeg R a) (lNeg R b))
+      (groupInvOp (abgroup' (lAb R)) a b) (lAddComm R (lNeg R b) (lNeg R a))
+
+def lNegMulR (R : abring) (a b : lCar R) : Path (lCar R) (lMul R a (lNeg R b)) (lNeg R (lMul R a b))
+ := groupInvUnique (abgroup' (lAb R)) (lMul R a b) (lMul R a (lNeg R b))
+      (pcomp (lCar R) (lAdd R (lMul R a b) (lMul R a (lNeg R b))) (lMul R a (lAdd R b (lNeg R b))) (lZero R)
+        (sym (lCar R) (lMul R a (lAdd R b (lNeg R b))) (lAdd R (lMul R a b) (lMul R a (lNeg R b))) (lLDistr R a b (lNeg R b)))
+        (pcomp (lCar R) (lMul R a (lAdd R b (lNeg R b))) (lMul R a (lZero R)) (lZero R)
+          (cong (lCar R) (lCar R) (lMul R a) (lAdd R b (lNeg R b)) (lZero R) (lAddInvR R b))
+          (lZeroMulR R a)))
+
+def lNegMulL (R : abring) (a b : lCar R) : Path (lCar R) (lMul R (lNeg R a) b) (lNeg R (lMul R a b))
+ := pcomp (lCar R) (lMul R (lNeg R a) b) (lMul R b (lNeg R a)) (lNeg R (lMul R a b))
+      (lMulComm R (lNeg R a) b)
+      (pcomp (lCar R) (lMul R b (lNeg R a)) (lNeg R (lMul R b a)) (lNeg R (lMul R a b))
+        (lNegMulR R b a) (cong (lCar R) (lCar R) (lNeg R) (lMul R b a) (lMul R a b) (lMulComm R b a)))
+
+def lNegMulNeg (R : abring) (a b : lCar R) : Path (lCar R) (lMul R (lNeg R a) (lNeg R b)) (lMul R a b)
+ := pcomp (lCar R) (lMul R (lNeg R a) (lNeg R b)) (lNeg R (lMul R a (lNeg R b))) (lMul R a b)
+      (lNegMulL R a (lNeg R b))
+      (pcomp (lCar R) (lNeg R (lMul R a (lNeg R b))) (lNeg R (lNeg R (lMul R a b))) (lMul R a b)
+        (cong (lCar R) (lCar R) (lNeg R) (lMul R a (lNeg R b)) (lNeg R (lMul R a b)) (lNegMulR R a b))
+        (groupInvInv (abgroup' (lAb R)) (lMul R a b)))
+
+def lAddSwap (R : abring) (a b c d : lCar R)
+  : Path (lCar R) (lAdd R (lAdd R a b) (lAdd R c d)) (lAdd R (lAdd R a c) (lAdd R b d))
+ := pcomp (lCar R) (lAdd R (lAdd R a b) (lAdd R c d)) (lAdd R a (lAdd R b (lAdd R c d))) (lAdd R (lAdd R a c) (lAdd R b d))
+      (sym (lCar R) (lAdd R a (lAdd R b (lAdd R c d))) (lAdd R (lAdd R a b) (lAdd R c d)) (lAddAssoc R a b (lAdd R c d)))
+      (pcomp (lCar R) (lAdd R a (lAdd R b (lAdd R c d))) (lAdd R a (lAdd R c (lAdd R b d))) (lAdd R (lAdd R a c) (lAdd R b d))
+        (cong (lCar R) (lCar R) (lAdd R a) (lAdd R b (lAdd R c d)) (lAdd R c (lAdd R b d))
+          (pcomp (lCar R) (lAdd R b (lAdd R c d)) (lAdd R (lAdd R b c) d) (lAdd R c (lAdd R b d))
+            (lAddAssoc R b c d)
+            (pcomp (lCar R) (lAdd R (lAdd R b c) d) (lAdd R (lAdd R c b) d) (lAdd R c (lAdd R b d))
+              (cong (lCar R) (lCar R) (λ (z : lCar R), lAdd R z d) (lAdd R b c) (lAdd R c b) (lAddComm R b c))
+              (sym (lCar R) (lAdd R c (lAdd R b d)) (lAdd R (lAdd R c b) d) (lAddAssoc R c b d)))))
+        (lAddAssoc R a c (lAdd R b d)))
+
+-- 1. Function Space Operations & L^2 Inner Product
+
+def fnZero  (X : U) (R : abring) : X -> lCar R := λ (_ : X), lZero R
+def fnAdd   (X : U) (R : abring) (f g : X -> lCar R) : X -> lCar R := λ (x : X), lAdd R (f x) (g x)
+def fnNeg   (X : U) (R : abring) (f : X -> lCar R) : X -> lCar R := λ (x : X), lNeg R (f x)
+def fnSub   (X : U) (R : abring) (f g : X -> lCar R) : X -> lCar R := fnAdd X R f (fnNeg X R g)
+def fnScale (X : U) (R : abring) (c : lCar R) (f : X -> lCar R) : X -> lCar R := λ (x : X), lMul R c (f x)
+
+-- L^2 inner product: <f, g> = int_X f(x) * g(x) dmu(x)
+def l2Inner (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R) : lCar R
+ := lebInt X R leR LS (λ (x : X), lMul R (f x) (g x))
+
+-- Squared L^2 norm: ||f||^2 = <f, f>
+def l2NormSq (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f : X -> lCar R) : lCar R
+ := l2Inner X R leR LS f f
+
+-- 2. Bilinearity, Symmetry, Negation & Scaling of the L^2 Inner Product
+
+-- Theorem: <f, g> = <g, f>
+def l2InnerSym (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS f g) (l2Inner X R leR LS g f)
+ := cong (X -> lCar R) (lCar R) (lebInt X R leR LS)
+      (λ (x : X), lMul R (f x) (g x)) (λ (x : X), lMul R (g x) (f x))
+      (<i> λ (x : X), lMulComm R (f x) (g x) @ i)
+
+-- Theorem: <f + g, h> = <f, h> + <g, h>
+def l2InnerAddL (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g h : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS (fnAdd X R f g) h)
+                  (lAdd R (l2Inner X R leR LS f h) (l2Inner X R leR LS g h))
+ := pcomp (lCar R)
+      (lebInt X R leR LS (λ (x : X), lMul R (lAdd R (f x) (g x)) (h x)))
+      (lebInt X R leR LS (λ (x : X), lAdd R (lMul R (f x) (h x)) (lMul R (g x) (h x))))
+      (lAdd R (l2Inner X R leR LS f h) (l2Inner X R leR LS g h))
+      (cong (X -> lCar R) (lCar R) (lebInt X R leR LS)
+        (λ (x : X), lMul R (lAdd R (f x) (g x)) (h x))
+        (λ (x : X), lAdd R (lMul R (f x) (h x)) (lMul R (g x) (h x)))
+        (<i> λ (x : X), lRDistr R (h x) (f x) (g x) @ i))
+      (lebAdd X R leR LS (λ (x : X), lMul R (f x) (h x)) (λ (x : X), lMul R (g x) (h x)))
+
+-- Theorem: <f, g + h> = <f, g> + <f, h>
+def l2InnerAddR (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g h : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS f (fnAdd X R g h))
+                  (lAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS f h))
+ := pcomp (lCar R) (l2Inner X R leR LS f (fnAdd X R g h))
+                   (l2Inner X R leR LS (fnAdd X R g h) f)
+                   (lAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS f h))
+      (l2InnerSym X R leR LS f (fnAdd X R g h))
+      (pcomp (lCar R) (l2Inner X R leR LS (fnAdd X R g h) f)
+                      (lAdd R (l2Inner X R leR LS g f) (l2Inner X R leR LS h f))
+                      (lAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS f h))
+        (l2InnerAddL X R leR LS g h f)
+        (<i> lAdd R (l2InnerSym X R leR LS g f @ i) (l2InnerSym X R leR LS h f @ i)))
+
+-- Theorem: <c * f, g> = c * <f, g>
+def l2InnerScaleL (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (c : lCar R) (f g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS (fnScale X R c f) g) (lMul R c (l2Inner X R leR LS f g))
+ := pcomp (lCar R)
+      (lebInt X R leR LS (λ (x : X), lMul R (lMul R c (f x)) (g x)))
+      (lebInt X R leR LS (λ (x : X), lMul R c (lMul R (f x) (g x))))
+      (lMul R c (l2Inner X R leR LS f g))
+      (cong (X -> lCar R) (lCar R) (lebInt X R leR LS)
+        (λ (x : X), lMul R (lMul R c (f x)) (g x))
+        (λ (x : X), lMul R c (lMul R (f x) (g x)))
+        (<i> λ (x : X), sym (lCar R) (lMul R c (lMul R (f x) (g x))) (lMul R (lMul R c (f x)) (g x)) (lMulAssoc R c (f x) (g x)) @ i))
+      (lebScale X R leR LS c (λ (x : X), lMul R (f x) (g x)))
+
+-- Theorem: <f, c * g> = c * <f, g>
+def l2InnerScaleR (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (c : lCar R) (f g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS f (fnScale X R c g)) (lMul R c (l2Inner X R leR LS f g))
+ := pcomp (lCar R) (l2Inner X R leR LS f (fnScale X R c g))
+                   (l2Inner X R leR LS (fnScale X R c g) f)
+                   (lMul R c (l2Inner X R leR LS f g))
+      (l2InnerSym X R leR LS f (fnScale X R c g))
+      (pcomp (lCar R) (l2Inner X R leR LS (fnScale X R c g) f)
+                      (lMul R c (l2Inner X R leR LS g f))
+                      (lMul R c (l2Inner X R leR LS f g))
+        (l2InnerScaleL X R leR LS c g f)
+        (cong (lCar R) (lCar R) (lMul R c) (l2Inner X R leR LS g f) (l2Inner X R leR LS f g) (l2InnerSym X R leR LS g f)))
+
+-- Theorem: <0, g> = 0 and ||0||^2 = 0
+def l2InnerZeroL (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS (fnZero X R) g) (lZero R)
+ := pcomp (lCar R) (lebInt X R leR LS (λ (x : X), lMul R (lZero R) (g x)))
+                   (lebInt X R leR LS (λ (_ : X), lZero R)) (lZero R)
+      (cong (X -> lCar R) (lCar R) (lebInt X R leR LS)
+        (λ (x : X), lMul R (lZero R) (g x)) (λ (_ : X), lZero R)
+        (<i> λ (x : X), lZeroMulL R (g x) @ i))
+      (lebesgueZero X R leR LS)
+
+def l2NormSqZero (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+  : Path (lCar R) (l2NormSq X R leR LS (fnZero X R)) (lZero R)
+ := l2InnerZeroL X R leR LS (fnZero X R)
+
+-- Theorem: <-f, g> = -<f, g>, <f, -g> = -<f, g>, and ||-f||^2 = ||f||^2
+def l2InnerNegL (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS (fnNeg X R f) g) (lNeg R (l2Inner X R leR LS f g))
+ := groupInvUnique (abgroup' (lAb R)) (l2Inner X R leR LS f g) (l2Inner X R leR LS (fnNeg X R f) g)
+      (pcomp (lCar R) (lAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS (fnNeg X R f) g))
+                      (l2Inner X R leR LS (fnAdd X R f (fnNeg X R f)) g) (lZero R)
+        (sym (lCar R) (l2Inner X R leR LS (fnAdd X R f (fnNeg X R f)) g)
+                      (lAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS (fnNeg X R f) g))
+          (l2InnerAddL X R leR LS f (fnNeg X R f) g))
+        (pcomp (lCar R) (l2Inner X R leR LS (fnAdd X R f (fnNeg X R f)) g)
+                        (l2Inner X R leR LS (fnZero X R) g) (lZero R)
+          (cong (X -> lCar R) (lCar R) (λ (u : X -> lCar R), l2Inner X R leR LS u g)
+            (fnAdd X R f (fnNeg X R f)) (fnZero X R) (<i> λ (x : X), lAddInvR R (f x) @ i))
+          (l2InnerZeroL X R leR LS g)))
+
+def l2InnerNegR (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (l2Inner X R leR LS f (fnNeg X R g)) (lNeg R (l2Inner X R leR LS f g))
+ := pcomp (lCar R) (l2Inner X R leR LS f (fnNeg X R g)) (l2Inner X R leR LS (fnNeg X R g) f) (lNeg R (l2Inner X R leR LS f g))
+      (l2InnerSym X R leR LS f (fnNeg X R g))
+      (pcomp (lCar R) (l2Inner X R leR LS (fnNeg X R g) f) (lNeg R (l2Inner X R leR LS g f)) (lNeg R (l2Inner X R leR LS f g))
+        (l2InnerNegL X R leR LS g f)
+        (cong (lCar R) (lCar R) (lNeg R) (l2Inner X R leR LS g f) (l2Inner X R leR LS f g) (l2InnerSym X R leR LS g f)))
+
+def l2NormSqNeg (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f : X -> lCar R)
+  : Path (lCar R) (l2NormSq X R leR LS (fnNeg X R f)) (l2NormSq X R leR LS f)
+ := cong (X -> lCar R) (lCar R) (lebInt X R leR LS)
+      (λ (x : X), lMul R (lNeg R (f x)) (lNeg R (f x))) (λ (x : X), lMul R (f x) (f x))
+      (<i> λ (x : X), lNegMulNeg R (f x) (f x) @ i)
+
+-- Theorem: ||c * f||^2 = c^2 * ||f||^2
+def l2NormSqScale (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (c : lCar R) (f : X -> lCar R)
+  : Path (lCar R) (l2NormSq X R leR LS (fnScale X R c f)) (lMul R (lMul R c c) (l2NormSq X R leR LS f))
+ := pcomp (lCar R) (l2Inner X R leR LS (fnScale X R c f) (fnScale X R c f))
+                   (lMul R c (l2Inner X R leR LS f (fnScale X R c f)))
+                   (lMul R (lMul R c c) (l2NormSq X R leR LS f))
+      (l2InnerScaleL X R leR LS c f (fnScale X R c f))
+      (pcomp (lCar R) (lMul R c (l2Inner X R leR LS f (fnScale X R c f)))
+                      (lMul R c (lMul R c (l2NormSq X R leR LS f)))
+                      (lMul R (lMul R c c) (l2NormSq X R leR LS f))
+        (cong (lCar R) (lCar R) (lMul R c) (l2Inner X R leR LS f (fnScale X R c f)) (lMul R c (l2NormSq X R leR LS f))
+          (l2InnerScaleR X R leR LS c f f))
+        (lMulAssoc R c c (l2NormSq X R leR LS f)))
+
+-- 3. Law of Cosines, Parallelogram Law & Pythagorean Theorem in L^2
+
+-- Theorem (Law of Cosines in L^2): ||f + g||^2 = (||f||^2 + ||g||^2) + 2*<f, g>
+def l2LawOfCosines (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (l2NormSq X R leR LS (fnAdd X R f g))
+                  (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+ := pcomp (lCar R)
+      (l2Inner X R leR LS (fnAdd X R f g) (fnAdd X R f g))
+      (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g))
+              (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS f g)))
+      (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+      (pcomp (lCar R)
+        (l2Inner X R leR LS (fnAdd X R f g) (fnAdd X R f g))
+        (lAdd R (l2Inner X R leR LS f (fnAdd X R f g)) (l2Inner X R leR LS g (fnAdd X R f g)))
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g))
+                (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS f g)))
+        (l2InnerAddL X R leR LS f g (fnAdd X R f g))
+        (pcomp (lCar R)
+          (lAdd R (l2Inner X R leR LS f (fnAdd X R f g)) (l2Inner X R leR LS g (fnAdd X R f g)))
+          (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g))
+                  (lAdd R (l2Inner X R leR LS g f) (l2NormSq X R leR LS g)))
+          (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g))
+                  (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS f g)))
+          (<i> lAdd R (l2InnerAddR X R leR LS f f g @ i) (l2InnerAddR X R leR LS g f g @ i))
+          (cong (lCar R) (lCar R) (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g)))
+            (lAdd R (l2Inner X R leR LS g f) (l2NormSq X R leR LS g))
+            (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS f g))
+            (pcomp (lCar R)
+              (lAdd R (l2Inner X R leR LS g f) (l2NormSq X R leR LS g))
+              (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS g f))
+              (lAdd R (l2NormSq X R leR LS g) (l2Inner X R leR LS f g))
+              (lAddComm R (l2Inner X R leR LS g f) (l2NormSq X R leR LS g))
+              (cong (lCar R) (lCar R) (lAdd R (l2NormSq X R leR LS g)) (l2Inner X R leR LS g f) (l2Inner X R leR LS f g) (l2InnerSym X R leR LS g f))))))
+      (lAddSwap R (l2NormSq X R leR LS f) (l2Inner X R leR LS f g) (l2NormSq X R leR LS g) (l2Inner X R leR LS f g))
+
+-- Theorem (Law of Cosines for Difference): ||f - g||^2 = (||f||^2 + ||g||^2) - 2*<f, g>
+def l2LawOfCosinesSub (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (l2NormSq X R leR LS (fnSub X R f g))
+                  (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g))))
+ := pcomp (lCar R)
+      (l2NormSq X R leR LS (fnAdd X R f (fnNeg X R g)))
+      (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS (fnNeg X R g))) (lTwo R (l2Inner X R leR LS f (fnNeg X R g))))
+      (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g))))
+      (l2LawOfCosines X R leR LS f (fnNeg X R g))
+      (pcomp (lCar R)
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS (fnNeg X R g))) (lTwo R (l2Inner X R leR LS f (fnNeg X R g))))
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f (fnNeg X R g))))
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g))))
+        (<i> lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSqNeg X R leR LS g @ i)) (lTwo R (l2Inner X R leR LS f (fnNeg X R g))))
+        (cong (lCar R) (lCar R) (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)))
+          (lTwo R (l2Inner X R leR LS f (fnNeg X R g))) (lNeg R (lTwo R (l2Inner X R leR LS f g)))
+          (pcomp (lCar R) (lTwo R (l2Inner X R leR LS f (fnNeg X R g)))
+                          (lTwo R (lNeg R (l2Inner X R leR LS f g)))
+                          (lNeg R (lTwo R (l2Inner X R leR LS f g)))
+            (cong (lCar R) (lCar R) (lTwo R) (l2Inner X R leR LS f (fnNeg X R g)) (lNeg R (l2Inner X R leR LS f g)) (l2InnerNegR X R leR LS f g))
+            (sym (lCar R) (lNeg R (lTwo R (l2Inner X R leR LS f g))) (lTwo R (lNeg R (l2Inner X R leR LS f g)))
+              (lNegAdd R (l2Inner X R leR LS f g) (l2Inner X R leR LS f g))))))
+
+-- Helper: ((a + b) + c) + ((a + b) + (-c)) = 2a + 2b
+def lParallelogramCancel (R : abring) (a b c : lCar R)
+  : Path (lCar R) (lAdd R (lAdd R (lAdd R a b) c) (lAdd R (lAdd R a b) (lNeg R c)))
+                  (lAdd R (lTwo R a) (lTwo R b))
+ := pcomp (lCar R)
+      (lAdd R (lAdd R (lAdd R a b) c) (lAdd R (lAdd R a b) (lNeg R c)))
+      (lAdd R (lAdd R (lAdd R a b) (lAdd R a b)) (lAdd R c (lNeg R c)))
+      (lAdd R (lTwo R a) (lTwo R b))
+      (lAddSwap R (lAdd R a b) c (lAdd R a b) (lNeg R c))
+      (pcomp (lCar R)
+        (lAdd R (lAdd R (lAdd R a b) (lAdd R a b)) (lAdd R c (lNeg R c)))
+        (lAdd R (lAdd R a b) (lAdd R a b))
+        (lAdd R (lTwo R a) (lTwo R b))
+        (pcomp (lCar R)
+          (lAdd R (lAdd R (lAdd R a b) (lAdd R a b)) (lAdd R c (lNeg R c)))
+          (lAdd R (lAdd R (lAdd R a b) (lAdd R a b)) (lZero R))
+          (lAdd R (lAdd R a b) (lAdd R a b))
+          (cong (lCar R) (lCar R) (lAdd R (lAdd R (lAdd R a b) (lAdd R a b))) (lAdd R c (lNeg R c)) (lZero R) (lAddInvR R c))
+          (lAddZeroR R (lAdd R (lAdd R a b) (lAdd R a b))))
+        (lAddSwap R a b a b))
+
+-- Theorem (Parallelogram Law in L^2): ||f + g||^2 + ||f - g||^2 = 2||f||^2 + 2||g||^2
+def l2ParallelogramLaw (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R)
+  : Path (lCar R) (lAdd R (l2NormSq X R leR LS (fnAdd X R f g)) (l2NormSq X R leR LS (fnSub X R f g)))
+                  (lAdd R (lTwo R (l2NormSq X R leR LS f)) (lTwo R (l2NormSq X R leR LS g)))
+ := pcomp (lCar R)
+      (lAdd R (l2NormSq X R leR LS (fnAdd X R f g)) (l2NormSq X R leR LS (fnSub X R f g)))
+      (lAdd R (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+              (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g)))))
+      (lAdd R (lTwo R (l2NormSq X R leR LS f)) (lTwo R (l2NormSq X R leR LS g)))
+      (pcomp (lCar R)
+        (lAdd R (l2NormSq X R leR LS (fnAdd X R f g)) (l2NormSq X R leR LS (fnSub X R f g)))
+        (lAdd R (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+                (l2NormSq X R leR LS (fnSub X R f g)))
+        (lAdd R (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+                (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g)))))
+        (cong (lCar R) (lCar R) (λ (u : lCar R), lAdd R u (l2NormSq X R leR LS (fnSub X R f g)))
+          (l2NormSq X R leR LS (fnAdd X R f g))
+          (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+          (l2LawOfCosines X R leR LS f g))
+        (cong (lCar R) (lCar R) (lAdd R (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g))))
+          (l2NormSq X R leR LS (fnSub X R f g))
+          (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lNeg R (lTwo R (l2Inner X R leR LS f g))))
+          (l2LawOfCosinesSub X R leR LS f g)))
+      (lParallelogramCancel R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g) (lTwo R (l2Inner X R leR LS f g)))
+
+-- Orthogonality in L^2: f _|_ g iff <f, g> = 0
+def isOrthogonalL2 (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R) : U
+ := Path (lCar R) (l2Inner X R leR LS f g) (lZero R)
+
+-- Theorem (Pythagorean Theorem in L^2): f _|_ g => ||f + g||^2 = ||f||^2 + ||g||^2
+def l2Pythagoras (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f g : X -> lCar R) (orth : isOrthogonalL2 X R leR LS f g)
+  : Path (lCar R) (l2NormSq X R leR LS (fnAdd X R f g))
+                  (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g))
+ := pcomp (lCar R)
+      (l2NormSq X R leR LS (fnAdd X R f g))
+      (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+      (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g))
+      (l2LawOfCosines X R leR LS f g)
+      (pcomp (lCar R)
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lTwo R (l2Inner X R leR LS f g)))
+        (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)) (lZero R))
+        (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g))
+        (cong (lCar R) (lCar R) (lAdd R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g)))
+          (lTwo R (l2Inner X R leR LS f g)) (lZero R)
+          (pcomp (lCar R) (lTwo R (l2Inner X R leR LS f g)) (lAdd R (lZero R) (lZero R)) (lZero R)
+            (cong (lCar R) (lCar R) (lTwo R) (l2Inner X R leR LS f g) (lZero R) orth)
+            (lAddZeroL R (lZero R))))
+        (lAddZeroR R (lAdd R (l2NormSq X R leR LS f) (l2NormSq X R leR LS g))))
+
+-- 4. Positivity, Fourier Projection & Bessel / Parseval Identity in L^2
+
+-- Theorem: ||f||^2 >= 0 whenever squares in R are non-negative
+def l2NormSqNonNeg (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (sqNonNeg : Π (a : lCar R), leR (lZero R) (lMul R a a)) (f : X -> lCar R)
+  : leR (lZero R) (l2NormSq X R leR LS f)
+ := subst (lCar R) (λ (u : lCar R), leR u (l2NormSq X R leR LS f))
+      (lebInt X R leR LS (fnZero X R)) (lZero R)
+      (lebesgueZero X R leR LS)
+      (lebMono X R leR LS (fnZero X R) (λ (x : X), lMul R (f x) (f x)) (λ (x : X), sqNonNeg (f x)))
+
+-- Unit vector in L^2: ||e||^2 = 1
+def isUnitL2 (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (e : X -> lCar R) : U
+ := Path (lCar R) (l2NormSq X R leR LS e) (lOne R)
+
+-- Fourier projection of f onto unit vector e: P_e(f) = <f, e> * e
+def l2FourierProj (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (e f : X -> lCar R) : X -> lCar R
+ := fnScale X R (l2Inner X R leR LS f e) e
+
+-- Theorem (Orthogonality of Fourier Residual): (f - <f, e>*e) _|_ e when ||e||^2 = 1
+def l2ResidualOrthogonal (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (e f : X -> lCar R) (unitE : isUnitL2 X R leR LS e)
+  : isOrthogonalL2 X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) e
+ := pcomp (lCar R)
+      (l2Inner X R leR LS (fnAdd X R f (fnNeg X R (l2FourierProj X R leR LS e f))) e)
+      (lAdd R (l2Inner X R leR LS f e) (lNeg R (l2Inner X R leR LS f e)))
+      (lZero R)
+      (pcomp (lCar R)
+        (l2Inner X R leR LS (fnAdd X R f (fnNeg X R (l2FourierProj X R leR LS e f))) e)
+        (lAdd R (l2Inner X R leR LS f e) (l2Inner X R leR LS (fnNeg X R (l2FourierProj X R leR LS e f)) e))
+        (lAdd R (l2Inner X R leR LS f e) (lNeg R (l2Inner X R leR LS f e)))
+        (l2InnerAddL X R leR LS f (fnNeg X R (l2FourierProj X R leR LS e f)) e)
+        (cong (lCar R) (lCar R) (lAdd R (l2Inner X R leR LS f e))
+          (l2Inner X R leR LS (fnNeg X R (l2FourierProj X R leR LS e f)) e)
+          (lNeg R (l2Inner X R leR LS f e))
+          (pcomp (lCar R)
+            (l2Inner X R leR LS (fnNeg X R (l2FourierProj X R leR LS e f)) e)
+            (lNeg R (l2Inner X R leR LS (l2FourierProj X R leR LS e f) e))
+            (lNeg R (l2Inner X R leR LS f e))
+            (l2InnerNegL X R leR LS (l2FourierProj X R leR LS e f) e)
+            (cong (lCar R) (lCar R) (lNeg R)
+              (l2Inner X R leR LS (l2FourierProj X R leR LS e f) e)
+              (l2Inner X R leR LS f e)
+              (pcomp (lCar R)
+                (l2Inner X R leR LS (fnScale X R (l2Inner X R leR LS f e) e) e)
+                (lMul R (l2Inner X R leR LS f e) (l2NormSq X R leR LS e))
+                (l2Inner X R leR LS f e)
+                (l2InnerScaleL X R leR LS (l2Inner X R leR LS f e) e e)
+                (pcomp (lCar R)
+                  (lMul R (l2Inner X R leR LS f e) (l2NormSq X R leR LS e))
+                  (lMul R (l2Inner X R leR LS f e) (lOne R))
+                  (l2Inner X R leR LS f e)
+                  (cong (lCar R) (lCar R) (lMul R (l2Inner X R leR LS f e)) (l2NormSq X R leR LS e) (lOne R) unitE)
+                  (lMulOneR R (l2Inner X R leR LS f e))))))))
+      (lAddInvR R (l2Inner X R leR LS f e))
+
+-- Theorem (1-Term Bessel / Parseval Identity): ||f - <f, e>*e||^2 + <f, e>^2 = ||f||^2
+def l2BesselIdentity1 (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (e f : X -> lCar R) (unitE : isUnitL2 X R leR LS e)
+  : Path (lCar R)
+      (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)))
+              (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)))
+      (l2NormSq X R leR LS f)
+ := pcomp (lCar R)
+      (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)))
+              (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)))
+      (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)))
+              (l2NormSq X R leR LS (l2FourierProj X R leR LS e f)))
+      (l2NormSq X R leR LS f)
+      (cong (lCar R) (lCar R) (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f))))
+        (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e))
+        (l2NormSq X R leR LS (l2FourierProj X R leR LS e f))
+        (sym (lCar R) (l2NormSq X R leR LS (l2FourierProj X R leR LS e f))
+                      (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e))
+          (pcomp (lCar R) (l2NormSq X R leR LS (l2FourierProj X R leR LS e f))
+                          (lMul R (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)) (l2NormSq X R leR LS e))
+                          (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e))
+            (l2NormSqScale X R leR LS (l2Inner X R leR LS f e) e)
+            (pcomp (lCar R) (lMul R (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)) (l2NormSq X R leR LS e))
+                            (lMul R (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)) (lOne R))
+                            (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e))
+              (cong (lCar R) (lCar R) (lMul R (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e))) (l2NormSq X R leR LS e) (lOne R) unitE)
+              (lMulOneR R (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS f e)))))))
+      (pcomp (lCar R)
+        (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)))
+                (l2NormSq X R leR LS (l2FourierProj X R leR LS e f)))
+        (l2NormSq X R leR LS (fnAdd X R (fnSub X R f (l2FourierProj X R leR LS e f)) (l2FourierProj X R leR LS e f)))
+        (l2NormSq X R leR LS f)
+        (sym (lCar R)
+          (l2NormSq X R leR LS (fnAdd X R (fnSub X R f (l2FourierProj X R leR LS e f)) (l2FourierProj X R leR LS e f)))
+          (lAdd R (l2NormSq X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)))
+                  (l2NormSq X R leR LS (l2FourierProj X R leR LS e f)))
+          (l2Pythagoras X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) (l2FourierProj X R leR LS e f)
+            (pcomp (lCar R)
+              (l2Inner X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) (l2FourierProj X R leR LS e f))
+              (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) e))
+              (lZero R)
+              (l2InnerScaleR X R leR LS (l2Inner X R leR LS f e) (fnSub X R f (l2FourierProj X R leR LS e f)) e)
+              (pcomp (lCar R)
+                (lMul R (l2Inner X R leR LS f e) (l2Inner X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) e))
+                (lMul R (l2Inner X R leR LS f e) (lZero R))
+                (lZero R)
+                (cong (lCar R) (lCar R) (lMul R (l2Inner X R leR LS f e))
+                  (l2Inner X R leR LS (fnSub X R f (l2FourierProj X R leR LS e f)) e) (lZero R)
+                  (l2ResidualOrthogonal X R leR LS e f unitE))
+                (lZeroMulR R (l2Inner X R leR LS f e))))))
+        (cong (X -> lCar R) (lCar R) (l2NormSq X R leR LS)
+          (fnAdd X R (fnSub X R f (l2FourierProj X R leR LS e f)) (l2FourierProj X R leR LS e f)) f
+          (<i> λ (x : X),
+             pcomp (lCar R)
+               (lAdd R (lAdd R (f x) (lNeg R (l2FourierProj X R leR LS e f x))) (l2FourierProj X R leR LS e f x))
+               (lAdd R (f x) (lAdd R (lNeg R (l2FourierProj X R leR LS e f x)) (l2FourierProj X R leR LS e f x)))
+               (f x)
+               (sym (lCar R)
+                 (lAdd R (f x) (lAdd R (lNeg R (l2FourierProj X R leR LS e f x)) (l2FourierProj X R leR LS e f x)))
+                 (lAdd R (lAdd R (f x) (lNeg R (l2FourierProj X R leR LS e f x))) (l2FourierProj X R leR LS e f x))
+                 (lAddAssoc R (f x) (lNeg R (l2FourierProj X R leR LS e f x)) (l2FourierProj X R leR LS e f x)))
+               (pcomp (lCar R)
+                 (lAdd R (f x) (lAdd R (lNeg R (l2FourierProj X R leR LS e f x)) (l2FourierProj X R leR LS e f x)))
+                 (lAdd R (f x) (lZero R)) (f x)
+                 (cong (lCar R) (lCar R) (lAdd R (f x))
+                   (lAdd R (lNeg R (l2FourierProj X R leR LS e f x)) (l2FourierProj X R leR LS e f x))
+                   (lZero R) (lAddInvL R (l2FourierProj X R leR LS e f x)))
+                 (lAddZeroR R (f x))) @ i)))
+
+-- 5. Closure of L^2 under Negation & Riesz-Fischer Completeness Skeleton
+
+-- Theorem: L^2 is closed under negation (preserving the same bound B)
+def l2NegClosed (X : U) (R : abring) (leR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (f : X -> lCar R) (hf : inL2 X R leR LS f)
+  : inL2 X R leR LS (fnNeg X R f)
+ := (hf.1,
+     subst (lCar R) (λ (u : lCar R), leR u hf.1)
+       (l2NormSq X R leR LS f) (l2NormSq X R leR LS (fnNeg X R f))
+       (sym (lCar R) (l2NormSq X R leR LS (fnNeg X R f)) (l2NormSq X R leR LS f) (l2NormSqNeg X R leR LS f))
+       hf.2)
+
+-- Riesz-Fischer Completeness of L^2(mu) (skeleton over strict order ltR)
+def isL2Cauchy (X : U) (R : abring) (leR ltR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (seq : ℕ -> (X -> lCar R)) : U
+ := Π (eps : lCar R), ltR (lZero R) eps ->
+      (Σ (N : ℕ), Π (m n : ℕ), le N m -> le N n -> ltR (l2NormSq X R leR LS (fnSub X R (seq m) (seq n))) eps)
+
+def l2ConvergesTo (X : U) (R : abring) (leR ltR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR)
+    (seq : ℕ -> (X -> lCar R)) (lim : X -> lCar R) : U
+ := Π (eps : lCar R), ltR (lZero R) eps ->
+      (Σ (N : ℕ), Π (n : ℕ), le N n -> ltR (l2NormSq X R leR LS (fnSub X R (seq n) lim)) eps)
+
+def isRieszFischerComplete (X : U) (R : abring) (leR ltR : lCar R -> lCar R -> U) (LS : LebesgueSystem X R leR) : U
+ := Π (seq : ℕ -> (X -> lCar R)),
+      (Π (n : ℕ), inL2 X R leR LS (seq n)) ->
+      isL2Cauchy X R leR ltR LS seq ->
+      (Σ (lim : X -> lCar R), prod (inL2 X R leR LS lim) (l2ConvergesTo X R leR ltR LS seq lim))

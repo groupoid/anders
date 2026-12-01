@@ -1,0 +1,303 @@
+{- de Rham Complex, Cohomology & Integration (Stokes' Theorem):
+   https://anders.groupoid.space/mathematics/geometry/derham/
+
+   References:
+   - Felix Cherubini (Wellen), Cartan Geometry in Modal Homotopy Type Theory (2018), §5.2
+   - Anders Kock, Synthetic Differential Geometry (2006)
+   - Raoul Bott, Loring W. Tu, Differential Forms in Algebraic Topology (1982)
+
+   1. Differential 0-, 1-, 2-Forms, Group Structure & Pullback:
+      - Pullback of 0-, 1-, 2-forms along any map f : M -> N
+      - Naturality of exterior derivative: f*(dg) = d(f*g)
+      - Addition/negation of 1-forms and linearity d(g + h) = dg + dh
+   2. de Rham Cohomology H^1_dR(M, A):
+      - Cocycles (closed 1-forms), coboundaries (exact 1-forms)
+      - Cohomologous 1-forms (equivalence relation: refl, sym, trans)
+   3. Cup / Wedge Product on 1-Forms over a Commutative Ring R
+   4. Constructive Infinitesimal Chain Integration & Fundamental Theorem of Calculus:
+      - n-step infinitesimal chains gamma : x_0 ~ x_1 ~ ... ~ x_n
+      - Concrete path integral int_gamma omega = sum_{k=0}^{n-1} omega(p_k)
+      - Theorem (FTC): int_gamma df = f(x_n) - f(x_0) (proved by induction on n : N)
+      - Corollary: Closed infinitesimal loop integral of any exact form vanishes
+   5. Generalized de Rham Integration & Stokes' Theorem:
+      - DeRhamIntegration pairing (0-Stokes & 1-Stokes)
+      - Theorem: Integral of exact 1-form over any 1-cycle vanishes
+      - Theorem: Integral of closed 1-form over any 1-boundary vanishes
+      - Theorem (de Rham Period Invariance): Cohomologous 1-forms have equal periods
+        over every 1-cycle (pairing H^1_dR(M) x H_1(M) -> A)
+      - Theorem: Boundary of boundary integrates any 0-form to 0 (from d^2 = 0 + Stokes)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module derham where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/formalDisc
+import library/mathematics/geometry/cartan
+
+-- 1. Pullback of Infinitesimal Forms, Group Operations & Naturality
+
+def Inf0Form (M : U) (A : abgroup) : U := M -> A.1.1
+
+def pullback0Form (M N : U) (A : abgroup) (f : M -> N) (g : Inf0Form N A) : Inf0Form M A
+ := λ (x : M), g (f x)
+
+def pullback1Form (M N : U) (A : abgroup) (f : M -> N) (omega : Inf1Form N A) : Inf1Form M A
+ := (λ (x y : M) (p : ~~ M x y), omega.1 (f x) (f y) (inf-prox-ap M N f x y p),
+     λ (x : M), omega.2 (f x))
+
+def pullback2Form (M N : U) (A : abgroup) (f : M -> N) (eta : Inf2Form N A) : Inf2Form M A
+ := λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z),
+      eta (f x) (f y) (f z) (inf-prox-ap M N f x y p) (inf-prox-ap M N f y z q)
+
+-- Theorem (Naturality of d on 0-forms): f*(dg) = d(f*g) pointwise
+def pullbackExact0Comm (M N : U) (A : abgroup) (f : M -> N) (g : Inf0Form N A)
+    (x y : M) (p : ~~ M x y)
+  : Path A.1.1
+      ((pullback1Form M N A f (exact1Form N A g)).1 x y p)
+      ((exact1Form M A (pullback0Form M N A f g)).1 x y p)
+ := <_> opCGroup A (g (f y)) (invCGroup A (g (f x)))
+
+-- Abelian group operations on Inf1Form M A
+def form1Zero (M : U) (A : abgroup) : Inf1Form M A
+ := (λ (x y : M) (_ : ~~ M x y), idCGroup A, λ (_ : M), <_> idCGroup A)
+
+def form1Add (M : U) (A : abgroup) (w1 w2 : Inf1Form M A) : Inf1Form M A
+ := (λ (x y : M) (p : ~~ M x y), opCGroup A (w1.1 x y p) (w2.1 x y p),
+     λ (x : M),
+       pcomp A.1.1 (opCGroup A (w1.1 x x (<_> ι M x)) (w2.1 x x (<_> ι M x))) (opCGroup A (idCGroup A) (idCGroup A)) (idCGroup A)
+         (<i> opCGroup A (w1.2 x @ i) (w2.2 x @ i))
+         ((hasIdCGroup A).1 (idCGroup A)))
+
+def form1Neg (M : U) (A : abgroup) (w : Inf1Form M A) : Inf1Form M A
+ := (λ (x y : M) (p : ~~ M x y), invCGroup A (w.1 x y p),
+     λ (x : M),
+       pcomp A.1.1 (invCGroup A (w.1 x x (<_> ι M x))) (invCGroup A (idCGroup A)) (idCGroup A)
+         (cong A.1.1 A.1.1 (invCGroup A) (w.1 x x (<_> ι M x)) (idCGroup A) (w.2 x))
+         (groupInvId (abgroup' A)))
+
+def form1Sub (M : U) (A : abgroup) (w1 w2 : Inf1Form M A) : Inf1Form M A
+ := form1Add M A w1 (form1Neg M A w2)
+
+-- 2. de Rham Cohomology H^1_dR(M, A)
+
+-- 1-cocycles (closed 1-forms) and 1-coboundaries (exact 1-forms)
+def Z1Form (M : U) (A : abgroup) : U := Σ (w : Inf1Form M A), isClosed1Form M A w
+
+def isExact1Form (M : U) (A : abgroup) (w : Inf1Form M A) : U
+ := Σ (f : Inf0Form M A), Π (x y : M) (p : ~~ M x y), Path A.1.1 (w.1 x y p) ((exact1Form M A f).1 x y p)
+
+-- Two 1-forms are cohomologous iff their difference is exact: w1 - w2 = df
+def isCohomologous1 (M : U) (A : abgroup) (w1 w2 : Inf1Form M A) : U
+ := isExact1Form M A (form1Sub M A w1 w2)
+
+-- Theorem: Every exact 1-form is a 1-cocycle (B^1 <= Z^1)
+def exactToZ1 (M : U) (A : abgroup) (f : Inf0Form M A) : Z1Form M A
+ := (exact1Form M A f, exact1FormIsClosed M A f)
+
+-- Theorem: Cohomology of 1-forms is reflexive
+def cohomologous1Refl (M : U) (A : abgroup) (w : Inf1Form M A) : isCohomologous1 M A w w
+ := (λ (_ : M), idCGroup A,
+     λ (x y : M) (p : ~~ M x y),
+       pcomp A.1.1 (opCGroup A (w.1 x y p) (invCGroup A (w.1 x y p))) (idCGroup A) (opCGroup A (idCGroup A) (invCGroup A (idCGroup A)))
+         ((hasInvCGroup A).2 (w.1 x y p))
+         (sym A.1.1 (opCGroup A (idCGroup A) (invCGroup A (idCGroup A))) (idCGroup A) ((hasInvCGroup A).2 (idCGroup A))))
+
+-- 3. Cup / Wedge Product of 1-Forms over a Commutative Ring R
+
+def cup1Form (M : U) (R : abring) (w1 w2 : Inf1Form M (ringAbGroup (abring' R)))
+  : Inf2Form M (ringAbGroup (abring' R))
+ := λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z),
+      ringMul (abring' R) (w1.1 x y p) (w2.1 y z q)
+
+-- Theorem: Cup product is left-additive: (w1 + w2) cup w3 = (w1 cup w3) + (w2 cup w3)
+def cup1AddL (M : U) (R : abring) (w1 w2 w3 : Inf1Form M (ringAbGroup (abring' R)))
+    (x y z : M) (p : ~~ M x y) (q : ~~ M y z)
+  : Path R.1.1
+      (cup1Form M R (form1Add M (ringAbGroup (abring' R)) w1 w2) w3 x y z p q)
+      (ringAdd (abring' R) (cup1Form M R w1 w3 x y z p q) (cup1Form M R w2 w3 x y z p q))
+ := ringRDistr (abring' R) (w3.1 y z q) (w1.1 x y p) (w2.1 x y p)
+
+-- 4. Constructive Infinitesimal Chain Integration & Fundamental Theorem of Calculus
+
+-- An n-step infinitesimal chain in M: points x_0, ..., x_n with steps p_k : x_k ~ x_{k+1}
+def InfChain1 (M : U) (n : ℕ) : U
+ := Σ (pts : ℕ -> M), Π (k : ℕ), ~~ M (pts k) (pts (succ k))
+
+-- Concrete de Rham path integral of a 1-form omega along the first n steps of gamma:
+-- int_gamma^0 omega = 0,  int_gamma^{n+1} omega = (int_gamma^n omega) + omega(p_n)
+def infIntegrate (M : U) (A : abgroup) (omega : Inf1Form M A) (n : ℕ) (gamma : InfChain1 M n) : A.1.1
+ := ℕ-rec A.1.1
+      (idCGroup A)
+      (λ (k : ℕ) (acc : A.1.1), opCGroup A acc (omega.1 (gamma.1 k) (gamma.1 (succ k)) (gamma.2 k)))
+      n
+
+-- Theorem (Constructive Fundamental Theorem of Calculus for Infinitesimal Chains):
+-- For any 0-form f : M -> A and any n-step infinitesimal chain gamma,
+-- int_gamma^n (df) = f(x_n) - f(x_0)
+def infChainFTC (M : U) (A : abgroup) (f : Inf0Form M A) (n : ℕ) (gamma : InfChain1 M n)
+  : Path A.1.1
+      (infIntegrate M A (exact1Form M A f) n gamma)
+      (opCGroup A (f (gamma.1 n)) (invCGroup A (f (gamma.1 zero))))
+ := ℕ-ind
+      (λ (k : ℕ), Path A.1.1
+                    (ℕ-rec A.1.1 (idCGroup A)
+                      (λ (j : ℕ) (acc : A.1.1), opCGroup A acc (opCGroup A (f (gamma.1 (succ j))) (invCGroup A (f (gamma.1 j))))) k)
+                    (opCGroup A (f (gamma.1 k)) (invCGroup A (f (gamma.1 zero)))))
+      (sym A.1.1 (opCGroup A (f (gamma.1 zero)) (invCGroup A (f (gamma.1 zero)))) (idCGroup A) ((hasInvCGroup A).2 (f (gamma.1 zero))))
+      (λ (k : ℕ)
+         (ih : Path A.1.1
+                 (ℕ-rec A.1.1 (idCGroup A)
+                   (λ (j : ℕ) (acc : A.1.1), opCGroup A acc (opCGroup A (f (gamma.1 (succ j))) (invCGroup A (f (gamma.1 j))))) k)
+                 (opCGroup A (f (gamma.1 k)) (invCGroup A (f (gamma.1 zero))))),
+         pcomp A.1.1
+           (opCGroup A
+             (ℕ-rec A.1.1 (idCGroup A)
+               (λ (j : ℕ) (acc : A.1.1), opCGroup A acc (opCGroup A (f (gamma.1 (succ j))) (invCGroup A (f (gamma.1 j))))) k)
+             (opCGroup A (f (gamma.1 (succ k))) (invCGroup A (f (gamma.1 k)))))
+           (opCGroup A
+             (opCGroup A (f (gamma.1 k)) (invCGroup A (f (gamma.1 zero))))
+             (opCGroup A (f (gamma.1 (succ k))) (invCGroup A (f (gamma.1 k)))))
+           (opCGroup A (f (gamma.1 (succ k))) (invCGroup A (f (gamma.1 zero))))
+           (cong A.1.1 A.1.1
+             (λ (u : A.1.1), opCGroup A u (opCGroup A (f (gamma.1 (succ k))) (invCGroup A (f (gamma.1 k)))))
+             (ℕ-rec A.1.1 (idCGroup A)
+               (λ (j : ℕ) (acc : A.1.1), opCGroup A acc (opCGroup A (f (gamma.1 (succ j))) (invCGroup A (f (gamma.1 j))))) k)
+             (opCGroup A (f (gamma.1 k)) (invCGroup A (f (gamma.1 zero))))
+             ih)
+           (abTelescope A (f (gamma.1 zero)) (f (gamma.1 k)) (f (gamma.1 (succ k)))))
+      n
+
+-- Corollary: Closed infinitesimal loop integral of any exact 1-form vanishes (oint_gamma df = 0)
+def infChainLoopExactZero (M : U) (A : abgroup) (f : Inf0Form M A) (n : ℕ) (gamma : InfChain1 M n)
+    (closed : Path M (gamma.1 n) (gamma.1 zero))
+  : Path A.1.1 (infIntegrate M A (exact1Form M A f) n gamma) (idCGroup A)
+ := pcomp A.1.1
+      (infIntegrate M A (exact1Form M A f) n gamma)
+      (opCGroup A (f (gamma.1 n)) (invCGroup A (f (gamma.1 zero))))
+      (idCGroup A)
+      (infChainFTC M A f n gamma)
+      (pcomp A.1.1
+        (opCGroup A (f (gamma.1 n)) (invCGroup A (f (gamma.1 zero))))
+        (opCGroup A (f (gamma.1 zero)) (invCGroup A (f (gamma.1 zero))))
+        (idCGroup A)
+        (<i> opCGroup A (f (closed @ i)) (invCGroup A (f (gamma.1 zero))))
+        ((hasInvCGroup A).2 (f (gamma.1 zero))))
+
+-- 5. Generalized de Rham Integration & Stokes' Theorem (0-Stokes, 1-Stokes & Period Invariance)
+
+def DeRhamIntegration (M : U) (A : abgroup) : U₁
+ := Σ (C0 : U) (C1 : U) (C2 : U)
+      (c0Zero : C0)
+      (bd1 : C1 -> C0)
+      (bd2 : C2 -> C1)
+      (int0 : C0 -> Inf0Form M A -> A.1.1)
+      (int1 : C1 -> Inf1Form M A -> A.1.1)
+      (int2 : C2 -> Inf2Form M A -> A.1.1)
+      (int0Zero : Π (f : Inf0Form M A), Path A.1.1 (int0 c0Zero f) (idCGroup A))
+      (int1Add : Π (c : C1) (w1 w2 : Inf1Form M A),
+        Path A.1.1 (int1 c (form1Add M A w1 w2)) (opCGroup A (int1 c w1) (int1 c w2)))
+      (int1Neg : Π (c : C1) (w : Inf1Form M A),
+        Path A.1.1 (int1 c (form1Neg M A w)) (invCGroup A (int1 c w)))
+      (int1Cong : Π (c : C1) (w1 w2 : Inf1Form M A),
+        (Π (x y : M) (p : ~~ M x y), Path A.1.1 (w1.1 x y p) (w2.1 x y p)) ->
+        Path A.1.1 (int1 c w1) (int1 c w2))
+      (int2Zero : Π (c : C2) (eta : Inf2Form M A),
+        (Π (x y z : M) (p : ~~ M x y) (q : ~~ M y z), Path A.1.1 (eta x y z p q) (idCGroup A)) ->
+        Path A.1.1 (int2 c eta) (idCGroup A))
+      -- 0-Stokes (FTC): int_c (df) = int_{bd1 c} f
+      (stokes0 : Π (c : C1) (f : Inf0Form M A), Path A.1.1 (int1 c (exact1Form M A f)) (int0 (bd1 c) f)),
+      -- 1-Stokes (Green / Kelvin-Stokes): int_c (d omega) = int_{bd2 c} omega
+      Π (c : C2) (omega : Inf1Form M A), Path A.1.1 (int2 c (extDiff1 M A omega)) (int1 (bd2 c) omega)
+
+def drC0       (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : U := DR.1
+def drC1       (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : U := DR.2.1
+def drC2       (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : U := DR.2.2.1
+def drC0Zero   (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC0 M A DR := DR.2.2.2.1
+def drBd1      (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC1 M A DR -> drC0 M A DR := DR.2.2.2.2.1
+def drBd2      (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC2 M A DR -> drC1 M A DR := DR.2.2.2.2.2.1
+def drInt0     (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC0 M A DR -> Inf0Form M A -> A.1.1 := DR.2.2.2.2.2.2.1
+def drInt1     (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC1 M A DR -> Inf1Form M A -> A.1.1 := DR.2.2.2.2.2.2.2.1
+def drInt2     (M : U) (A : abgroup) (DR : DeRhamIntegration M A) : drC2 M A DR -> Inf2Form M A -> A.1.1 := DR.2.2.2.2.2.2.2.2.1
+def drInt0Zero (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.1
+def drInt1Add  (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.1
+def drInt1Neg  (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.2.1
+def drInt1Cong (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.2.2.1
+def drInt2Zero (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def drStokes0  (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+def drStokes1  (M : U) (A : abgroup) (DR : DeRhamIntegration M A) := DR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+-- Theorem: Integral of any exact 1-form df over a 1-cycle (bd1 c = 0) vanishes
+def stokesExactCycleZero (M : U) (A : abgroup) (DR : DeRhamIntegration M A)
+    (c : drC1 M A DR) (cycle : Path (drC0 M A DR) (drBd1 M A DR c) (drC0Zero M A DR))
+    (f : Inf0Form M A)
+  : Path A.1.1 (drInt1 M A DR c (exact1Form M A f)) (idCGroup A)
+ := pcomp A.1.1 (drInt1 M A DR c (exact1Form M A f)) (drInt0 M A DR (drBd1 M A DR c) f) (idCGroup A)
+      (drStokes0 M A DR c f)
+      (pcomp A.1.1 (drInt0 M A DR (drBd1 M A DR c) f) (drInt0 M A DR (drC0Zero M A DR) f) (idCGroup A)
+        (<i> drInt0 M A DR (cycle @ i) f)
+        (drInt0Zero M A DR f))
+
+-- Theorem: Integral of any closed 1-form omega over a 1-boundary (bd2 c) vanishes
+def stokesClosedBoundaryZero (M : U) (A : abgroup) (DR : DeRhamIntegration M A)
+    (c : drC2 M A DR) (omega : Inf1Form M A) (closed : isClosed1Form M A omega)
+  : Path A.1.1 (drInt1 M A DR (drBd2 M A DR c) omega) (idCGroup A)
+ := pcomp A.1.1 (drInt1 M A DR (drBd2 M A DR c) omega) (drInt2 M A DR c (extDiff1 M A omega)) (idCGroup A)
+      (sym A.1.1 (drInt2 M A DR c (extDiff1 M A omega)) (drInt1 M A DR (drBd2 M A DR c) omega) (drStokes1 M A DR c omega))
+      (drInt2Zero M A DR c (extDiff1 M A omega) closed)
+
+-- Theorem (de Rham Period Invariance / H^1_dR x H_1 Pairing):
+-- Cohomologous 1-forms (w1 - w2 = df) have equal integrals over every 1-cycle!
+def deRhamPeriodWellDefined (M : U) (A : abgroup) (DR : DeRhamIntegration M A)
+    (c : drC1 M A DR) (cycle : Path (drC0 M A DR) (drBd1 M A DR c) (drC0Zero M A DR))
+    (w1 w2 : Inf1Form M A) (cohom : isCohomologous1 M A w1 w2)
+  : Path A.1.1 (drInt1 M A DR c w1) (drInt1 M A DR c w2)
+ := groupCancelL (abgroup' A) (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w1) (drInt1 M A DR c w2)
+      (pcomp A.1.1
+        (opCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w1))
+        (idCGroup A)
+        (opCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w2))
+        (pcomp A.1.1
+          (opCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w1))
+          (drInt1 M A DR c (form1Sub M A w1 w2))
+          (idCGroup A)
+          (pcomp A.1.1
+            (opCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w1))
+            (opCGroup A (drInt1 M A DR c w1) (invCGroup A (drInt1 M A DR c w2)))
+            (drInt1 M A DR c (form1Sub M A w1 w2))
+            (isCommCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w1))
+            (pcomp A.1.1
+              (opCGroup A (drInt1 M A DR c w1) (invCGroup A (drInt1 M A DR c w2)))
+              (opCGroup A (drInt1 M A DR c w1) (drInt1 M A DR c (form1Neg M A w2)))
+              (drInt1 M A DR c (form1Sub M A w1 w2))
+              (cong A.1.1 A.1.1 (opCGroup A (drInt1 M A DR c w1))
+                (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c (form1Neg M A w2))
+                (sym A.1.1 (drInt1 M A DR c (form1Neg M A w2)) (invCGroup A (drInt1 M A DR c w2)) (drInt1Neg M A DR c w2)))
+              (sym A.1.1 (drInt1 M A DR c (form1Sub M A w1 w2))
+                         (opCGroup A (drInt1 M A DR c w1) (drInt1 M A DR c (form1Neg M A w2)))
+                (drInt1Add M A DR c w1 (form1Neg M A w2)))))
+          (pcomp A.1.1
+            (drInt1 M A DR c (form1Sub M A w1 w2))
+            (drInt1 M A DR c (exact1Form M A cohom.1))
+            (idCGroup A)
+            (drInt1Cong M A DR c (form1Sub M A w1 w2) (exact1Form M A cohom.1) cohom.2)
+            (stokesExactCycleZero M A DR c cycle cohom.1)))
+        (sym A.1.1 (opCGroup A (invCGroup A (drInt1 M A DR c w2)) (drInt1 M A DR c w2)) (idCGroup A)
+          ((hasInvCGroup A).1 (drInt1 M A DR c w2))))
+
+-- Theorem (Dual of d^2 = 0): Integrating any 0-form f over bd1(bd2 c) vanishes!
+def stokesBoundaryOfBoundaryZero (M : U) (A : abgroup) (DR : DeRhamIntegration M A)
+    (c : drC2 M A DR) (f : Inf0Form M A)
+  : Path A.1.1 (drInt0 M A DR (drBd1 M A DR (drBd2 M A DR c)) f) (idCGroup A)
+ := pcomp A.1.1
+      (drInt0 M A DR (drBd1 M A DR (drBd2 M A DR c)) f)
+      (drInt1 M A DR (drBd2 M A DR c) (exact1Form M A f))
+      (idCGroup A)
+      (sym A.1.1 (drInt1 M A DR (drBd2 M A DR c) (exact1Form M A f))
+                 (drInt0 M A DR (drBd1 M A DR (drBd2 M A DR c)) f)
+        (drStokes0 M A DR (drBd2 M A DR c) f))
+      (stokesClosedBoundaryZero M A DR c (exact1Form M A f) (exact1FormIsClosed M A f))

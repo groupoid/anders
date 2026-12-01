@@ -1,0 +1,172 @@
+{- Cartan Geometry, Connections & Differential Forms in Modal HoTT:
+   https://anders.groupoid.space/mathematics/geometry/cartan/
+
+   Reference:
+   Felix Cherubini (Wellen), Cartan Geometry in Modal Homotopy Type Theory,
+   PhD Thesis, KIT (2018), Ch. 5-6, https://arxiv.org/pdf/1806.05966
+
+   Builds on formalDisc.anders, etale.anders, bundle.anders, and manifold.anders
+   (100% axiom-free constructive proofs):
+   1. Infinitesimal Connections, Flat Bundles & Curvature (Cherubini Ch. 5):
+      - Infinitesimal connections (parallel transport along x ~ y)
+      - Flat bundles as factorizations through the de Rham stack Im(M)
+      - Flat bundles induce connections; trivial bundles have zero curvature
+   2. Infinitesimal Differential Forms & de Rham Exterior Derivative (Cherubini §5.2):
+      - 1-forms, 2-forms, exact 1-form df, exterior derivative d(omega)
+      - Theorem: d(df) = 0 (exact infinitesimal 1-forms are closed)
+   3. Cartan Geometry & Maurer-Cartan Trivialization (Cherubini Ch. 6):
+      - Cartan connection (fiberwise trivialization D_p(P) ~= D_e(G))
+      - Global Maurer-Cartan equivalence T_inf(P) ~= P x D_e(G)
+      - Every Cartan geometry induces a formal manifold structure
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cartan where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/geometry/formalDisc
+import library/mathematics/geometry/manifold
+
+-- 1. Infinitesimal Connections, Flat Bundles & Curvature (Cherubini Ch. 5)
+
+-- Infinitesimal connection (parallel transport) on a bundle E : M -> U
+def Connection (M : U) (E : M -> U) : U
+ := Σ (pt : Π (x y : M), ~~ M x y -> E x -> E y),
+      Π (x : M) (u : E x), Path (E x) (pt x x (<_> ι M x) u) u
+
+-- Flat bundle / Flat connection on E : M -> U: factorization of E through the de Rham stack Im(M)
+def FlatBundle (M : U) (E : M -> U) : U₁
+ := Σ (EdR : ℑ M -> U), Π (x : M), PathP (<_> U) (E x) (EdR (ι M x))
+
+-- Parallel transport induced by a flat bundle E_dR : Im(M) -> U
+def flatTransport (M : U) (EdR : ℑ M -> U) (x y : M) (p : ~~ M x y) (u : EdR (ι M x)) : EdR (ι M y)
+ := subst (ℑ M) EdR (ι M x) (ι M y) p u
+
+-- Theorem (Cherubini §5.1): Every flat bundle E_dR : Im(M) -> U carries a canonical connection
+def flatToConnection (M : U) (EdR : ℑ M -> U) : Connection M (λ (x : M), EdR (ι M x))
+ := (flatTransport M EdR,
+     λ (x : M) (u : EdR (ι M x)), sym (EdR (ι M x)) u (flatTransport M EdR x x (<_> ι M x) u) (trans_comp (EdR (ι M x)) u))
+
+-- Curvature vanishing on infinitesimal 2-simplices (x ~ y ~ z): pt(q) o pt(p) = pt(p . q)
+def isCurvatureFree (M : U) (E : M -> U) (nabla : Connection M E) : U
+ := Π (x y z : M) (p : ~~ M x y) (q : ~~ M y z) (u : E x),
+      Path (E z) (nabla.1 y z q (nabla.1 x y p u)) (nabla.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q) u)
+
+-- Theorem (Cherubini §5.1): Every trivial bundle E(x) = F has a canonical flat, curvature-free connection
+def trivialConnection (M F : U) : Connection M (λ (_ : M), F)
+ := (λ (x y : M) (_ : ~~ M x y) (u : F), u,
+     λ (_ : M) (u : F), <_> u)
+
+def trivialConnectionFlat (M F : U) : isCurvatureFree M (λ (_ : M), F) (trivialConnection M F)
+ := λ (x y z : M) (_ : ~~ M x y) (_ : ~~ M y z) (u : F), <_> u
+
+-- 2. Infinitesimal Differential Forms & de Rham Exterior Derivative (Cherubini §5.2)
+
+-- Infinitesimal 1-form on M with values in an abelian group A (normalized on reflexive paths)
+def Inf1Form (M : U) (A : abgroup) : U
+ := Σ (val : Π (x y : M), ~~ M x y -> A.1.1),
+      Π (x : M), Path A.1.1 (val x x (<_> ι M x)) (idCGroup A)
+
+-- Infinitesimal 2-form on M with values in A (evaluated on composable infinitesimal pairs x ~ y ~ z)
+def Inf2Form (M : U) (A : abgroup) : U
+ := Π (x y z : M), ~~ M x y -> ~~ M y z -> A.1.1
+
+-- Exact 1-form df of a function f : M -> A: df(x, y, p) = f(y) - f(x)
+def exact1Form (M : U) (A : abgroup) (f : M -> A.1.1) : Inf1Form M A
+ := (λ (x y : M) (_ : ~~ M x y), opCGroup A (f y) (invCGroup A (f x)),
+     λ (x : M), (hasInvCGroup A).2 (f x))
+
+-- Exterior derivative d(omega) of an infinitesimal 1-form:
+-- (d omega)(x, y, z, p, q) = (omega(p) + omega(q)) - omega(p . q)
+def extDiff1 (M : U) (A : abgroup) (omega : Inf1Form M A) : Inf2Form M A
+ := λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z),
+      opCGroup A (opCGroup A (omega.1 x y p) (omega.1 y z q))
+                 (invCGroup A (omega.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q)))
+
+-- Closed 1-form: d(omega) = 0
+def isClosed1Form (M : U) (A : abgroup) (omega : Inf1Form M A) : U
+ := Π (x y z : M) (p : ~~ M x y) (q : ~~ M y z), Path A.1.1 (extDiff1 M A omega x y z p q) (idCGroup A)
+
+-- Helper: (b - a) + (c - b) = c - a in any abelian group A
+def abTelescope (A : abgroup) (a b c : A.1.1)
+  : Path A.1.1 (opCGroup A (opCGroup A b (invCGroup A a)) (opCGroup A c (invCGroup A b)))
+               (opCGroup A c (invCGroup A a))
+ := pcomp A.1.1
+      (opCGroup A (opCGroup A b (invCGroup A a)) (opCGroup A c (invCGroup A b)))
+      (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+      (opCGroup A c (invCGroup A a))
+      (pcomp A.1.1
+        (opCGroup A (opCGroup A b (invCGroup A a)) (opCGroup A c (invCGroup A b)))
+        (opCGroup A (opCGroup A c (invCGroup A b)) (opCGroup A b (invCGroup A a)))
+        (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+        (isCommCGroup A (opCGroup A b (invCGroup A a)) (opCGroup A c (invCGroup A b)))
+        (pcomp A.1.1
+          (opCGroup A (opCGroup A c (invCGroup A b)) (opCGroup A b (invCGroup A a)))
+          (opCGroup A c (opCGroup A (invCGroup A b) (opCGroup A b (invCGroup A a))))
+          (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+          (sym A.1.1 (opCGroup A c (opCGroup A (invCGroup A b) (opCGroup A b (invCGroup A a))))
+                     (opCGroup A (opCGroup A c (invCGroup A b)) (opCGroup A b (invCGroup A a)))
+            (isAssocCGroup A c (invCGroup A b) (opCGroup A b (invCGroup A a))))
+          (pcomp A.1.1
+            (opCGroup A c (opCGroup A (invCGroup A b) (opCGroup A b (invCGroup A a))))
+            (opCGroup A c (invCGroup A a))
+            (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+            (cong A.1.1 A.1.1 (opCGroup A c)
+              (opCGroup A (invCGroup A b) (opCGroup A b (invCGroup A a))) (invCGroup A a)
+              (pcomp A.1.1
+                (opCGroup A (invCGroup A b) (opCGroup A b (invCGroup A a)))
+                (opCGroup A (opCGroup A (invCGroup A b) b) (invCGroup A a))
+                (invCGroup A a)
+                (isAssocCGroup A (invCGroup A b) b (invCGroup A a))
+                (pcomp A.1.1
+                  (opCGroup A (opCGroup A (invCGroup A b) b) (invCGroup A a))
+                  (opCGroup A (idCGroup A) (invCGroup A a))
+                  (invCGroup A a)
+                  (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A a)) (opCGroup A (invCGroup A b) b) (idCGroup A) ((hasInvCGroup A).1 b))
+                  ((hasIdCGroup A).1 (invCGroup A a)))))
+            (pcomp A.1.1
+              (opCGroup A c (invCGroup A a))
+              (opCGroup A (opCGroup A c (invCGroup A a)) (idCGroup A))
+              (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+              (sym A.1.1 (opCGroup A (opCGroup A c (invCGroup A a)) (idCGroup A)) (opCGroup A c (invCGroup A a)) ((hasIdCGroup A).2 (opCGroup A c (invCGroup A a))))
+              (cong A.1.1 A.1.1 (opCGroup A (opCGroup A c (invCGroup A a))) (idCGroup A) (opCGroup A b (invCGroup A b))
+                (sym A.1.1 (opCGroup A b (invCGroup A b)) (idCGroup A) ((hasInvCGroup A).2 b)))))))
+      (pcomp A.1.1
+        (opCGroup A (opCGroup A c (invCGroup A a)) (opCGroup A b (invCGroup A b)))
+        (opCGroup A (opCGroup A c (invCGroup A a)) (idCGroup A))
+        (opCGroup A c (invCGroup A a))
+        (cong A.1.1 A.1.1 (opCGroup A (opCGroup A c (invCGroup A a))) (opCGroup A b (invCGroup A b)) (idCGroup A) ((hasInvCGroup A).2 b))
+        ((hasIdCGroup A).2 (opCGroup A c (invCGroup A a))))
+
+-- Theorem (Cherubini §5.2 - de Rham Complex d^2 = 0): Every exact infinitesimal 1-form df is closed
+def exact1FormIsClosed (M : U) (A : abgroup) (f : M -> A.1.1) : isClosed1Form M A (exact1Form M A f)
+ := λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z),
+      pcomp A.1.1
+        (opCGroup A (opCGroup A (opCGroup A (f y) (invCGroup A (f x))) (opCGroup A (f z) (invCGroup A (f y))))
+                    (invCGroup A (opCGroup A (f z) (invCGroup A (f x)))))
+        (opCGroup A (opCGroup A (f z) (invCGroup A (f x)))
+                    (invCGroup A (opCGroup A (f z) (invCGroup A (f x)))))
+        (idCGroup A)
+        (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A (opCGroup A (f z) (invCGroup A (f x)))))
+          (opCGroup A (opCGroup A (f y) (invCGroup A (f x))) (opCGroup A (f z) (invCGroup A (f y))))
+          (opCGroup A (f z) (invCGroup A (f x)))
+          (abTelescope A (f x) (f y) (f z)))
+        ((hasInvCGroup A).2 (opCGroup A (f z) (invCGroup A (f x))))
+
+-- 3. Cartan Geometry & Maurer-Cartan Trivialization (Cherubini Ch. 6)
+
+-- A Cartan connection on P modeled on (G, e) is a global framing D_p(P) ~= D_e(G)
+def CartanConnection (G : U) (e : G) (P : U) : U
+ := isParallelizable G e P
+
+-- Theorem (Cherubini §6.1): A Cartan connection induces a global equivalence T_inf(P) ~= P x D_e(G)
+def cartanBundleTrivial (G : U) (e : G) (P : U) (omega : CartanConnection G e P)
+  : equiv (T∞ P) (prod P (𝔻 G e))
+ := parallelizableBundleTrivial G e P omega
+
+-- Theorem (Cherubini §6.1): Every Cartan geometry (P, omega) modeled on (G, e) is a formal G-manifold
+def cartanImpliesManifold (G : U) (e : G) (P : U) (omega : CartanConnection G e P) : isManifold G e P
+ := parallelizableIsManifold G e P omega

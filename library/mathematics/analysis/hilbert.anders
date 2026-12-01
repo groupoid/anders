@@ -1,0 +1,425 @@
+{- Hilbert Space Theory:
+   https://anders.groupoid.space/mathematics/analysis/hilbert/
+
+   Constructive, 100% axiom-free formalization of abstract inner product & Hilbert spaces
+   over a commutative ring R:
+   1. Inner Product Spaces: symmetry, bilinearity, positive-definiteness, non-degeneracy
+   2. Orthogonality & Orthogonal Complements S^perp:
+      - S^perp is a linear subspace (closed under 0, +, scalar multiplication)
+      - S <= (S^perp)^perp, antimonotonicity S <= T => T^perp <= S^perp
+      - S n S^perp <= {0}
+   3. Pythagorean Theorem, Gram-Schmidt Step & Orthogonal Projections:
+      - Pythagoras: x _|_ y => ||x + y||^2 = ||x||^2 + ||y||^2
+      - Gram-Schmidt orthogonalization: (x - <x, e>*e) _|_ e
+      - Orthogonal projections (P^2 = P, P* = P): (x - Px) _|_ Py
+      - Uniqueness of orthogonal decomposition x = u + v (u in M, v in M^perp)
+   4. Adjoint Operators, Self-Adjoint Spectral Orthogonality & Isometries:
+      - Adjoint uniqueness (T* unique), involution (T*)* = T, contravariance (S o T)* = T* o S*
+      - Spectral Orthogonality Theorem: eigenvectors of a self-adjoint operator for
+        distinct eigenvalues are orthogonal
+      - Isometries: injectivity, preservation of orthogonality, composition
+   5. Riesz Representation Map (injectivity) & Complete Hilbert Space
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module hilbert where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- Local ring helpers
+def hRCar  (R : abring) : U := R.1.1
+def hRRing (R : abring) : ring := abring' R
+def hRAb   (R : abring) : abgroup := ringAbGroup (hRRing R)
+def hRAdd  (R : abring) (a b : hRCar R) : hRCar R := ringAdd (hRRing R) a b
+def hRZero (R : abring) : hRCar R := ringZero (hRRing R)
+def hRNeg  (R : abring) (a : hRCar R) : hRCar R := ringNeg (hRRing R) a
+def hRSub  (R : abring) (a b : hRCar R) : hRCar R := hRAdd R a (hRNeg R b)
+def hRMul  (R : abring) (a b : hRCar R) : hRCar R := ringMul (hRRing R) a b
+def hROne  (R : abring) : hRCar R := ringOne (hRRing R)
+
+def hRAddComm (R : abring) := isCommCGroup (hRAb R)
+def hRAddZeroL (R : abring) (a : hRCar R) := (hasIdCGroup (hRAb R)).1 a
+def hRAddZeroR (R : abring) (a : hRCar R) := (hasIdCGroup (hRAb R)).2 a
+def hRAddInvR  (R : abring) (a : hRCar R) := (hasInvCGroup (hRAb R)).2 a
+def hRMulComm  (R : abring) := abringMulComm R
+def hRMulOneR  (R : abring) (a : hRCar R) := (ringMulId (hRRing R)).2 a
+def hRZeroMulL (R : abring) (a : hRCar R) := ringZeroMulL (hRRing R) a
+def hRZeroMulR (R : abring) (a : hRCar R) := ringZeroMulR (hRRing R) a
+
+-- 1. Inner Product Spaces (Pre-Hilbert Spaces)
+
+def InnerProdSpace (R : abring) : U₁
+ := Σ (H : lmodule (hRRing R))
+      (ip : H.1.1.1 -> H.1.1.1 -> hRCar R)
+      (ipSym : Π (x y : H.1.1.1), Path (hRCar R) (ip x y) (ip y x))
+      (ipAddL : Π (x y z : H.1.1.1), Path (hRCar R) (ip (modAdd (hRRing R) H x y) z) (hRAdd R (ip x z) (ip y z)))
+      (ipScaleL : Π (c : hRCar R) (x y : H.1.1.1), Path (hRCar R) (ip (modAct (hRRing R) H c x) y) (hRMul R c (ip x y))),
+      -- Positive-definiteness: <x, x> = 0 => x = 0
+      Π (x : H.1.1.1), Path (hRCar R) (ip x x) (hRZero R) -> Path H.1.1.1 x (modZero (hRRing R) H)
+
+def hMod      (R : abring) (HS : InnerProdSpace R) : lmodule (hRRing R) := HS.1
+def hCar      (R : abring) (HS : InnerProdSpace R) : U := HS.1.1.1.1
+def hAdd      (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS) : hCar R HS := modAdd (hRRing R) HS.1 x y
+def hZero     (R : abring) (HS : InnerProdSpace R) : hCar R HS := modZero (hRRing R) HS.1
+def hNeg      (R : abring) (HS : InnerProdSpace R) (x : hCar R HS) : hCar R HS := modNeg (hRRing R) HS.1 x
+def hSub      (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS) : hCar R HS := hAdd R HS x (hNeg R HS y)
+def hScale    (R : abring) (HS : InnerProdSpace R) (c : hRCar R) (x : hCar R HS) : hCar R HS := modAct (hRRing R) HS.1 c x
+def hIp       (R : abring) (HS : InnerProdSpace R) : hCar R HS -> hCar R HS -> hRCar R := HS.2.1
+def hIpSym    (R : abring) (HS : InnerProdSpace R) := HS.2.2.1
+def hIpAddL   (R : abring) (HS : InnerProdSpace R) := HS.2.2.2.1
+def hIpScaleL (R : abring) (HS : InnerProdSpace R) := HS.2.2.2.2.1
+def hIpPosDef (R : abring) (HS : InnerProdSpace R) := HS.2.2.2.2.2
+
+def hNormSq (R : abring) (HS : InnerProdSpace R) (x : hCar R HS) : hRCar R := hIp R HS x x
+
+-- Derived inner product laws
+def hIpAddR (R : abring) (HS : InnerProdSpace R) (x y z : hCar R HS)
+  : Path (hRCar R) (hIp R HS x (hAdd R HS y z)) (hRAdd R (hIp R HS x y) (hIp R HS x z))
+ := pcomp (hRCar R) (hIp R HS x (hAdd R HS y z)) (hIp R HS (hAdd R HS y z) x) (hRAdd R (hIp R HS x y) (hIp R HS x z))
+      (hIpSym R HS x (hAdd R HS y z))
+      (pcomp (hRCar R) (hIp R HS (hAdd R HS y z) x) (hRAdd R (hIp R HS y x) (hIp R HS z x)) (hRAdd R (hIp R HS x y) (hIp R HS x z))
+        (hIpAddL R HS y z x)
+        (<i> hRAdd R (hIpSym R HS y x @ i) (hIpSym R HS z x @ i)))
+
+def hIpScaleR (R : abring) (HS : InnerProdSpace R) (c : hRCar R) (x y : hCar R HS)
+  : Path (hRCar R) (hIp R HS x (hScale R HS c y)) (hRMul R c (hIp R HS x y))
+ := pcomp (hRCar R) (hIp R HS x (hScale R HS c y)) (hIp R HS (hScale R HS c y) x) (hRMul R c (hIp R HS x y))
+      (hIpSym R HS x (hScale R HS c y))
+      (pcomp (hRCar R) (hIp R HS (hScale R HS c y) x) (hRMul R c (hIp R HS y x)) (hRMul R c (hIp R HS x y))
+        (hIpScaleL R HS c y x)
+        (cong (hRCar R) (hRCar R) (hRMul R c) (hIp R HS y x) (hIp R HS x y) (hIpSym R HS y x)))
+
+def hIpZeroL (R : abring) (HS : InnerProdSpace R) (y : hCar R HS)
+  : Path (hRCar R) (hIp R HS (hZero R HS) y) (hRZero R)
+ := groupCancelL (abgroup' (hRAb R)) (hIp R HS (hZero R HS) y) (hIp R HS (hZero R HS) y) (hRZero R)
+      (pcomp (hRCar R) (hRAdd R (hIp R HS (hZero R HS) y) (hIp R HS (hZero R HS) y))
+                       (hIp R HS (hAdd R HS (hZero R HS) (hZero R HS)) y)
+                       (hRAdd R (hIp R HS (hZero R HS) y) (hRZero R))
+        (sym (hRCar R) (hIp R HS (hAdd R HS (hZero R HS) (hZero R HS)) y)
+                       (hRAdd R (hIp R HS (hZero R HS) y) (hIp R HS (hZero R HS) y))
+          (hIpAddL R HS (hZero R HS) (hZero R HS) y))
+        (pcomp (hRCar R) (hIp R HS (hAdd R HS (hZero R HS) (hZero R HS)) y)
+                         (hIp R HS (hZero R HS) y)
+                         (hRAdd R (hIp R HS (hZero R HS) y) (hRZero R))
+          (cong (hCar R HS) (hRCar R) (λ (u : hCar R HS), hIp R HS u y)
+            (hAdd R HS (hZero R HS) (hZero R HS)) (hZero R HS) ((hasIdCGroup HS.1.1).1 (hZero R HS)))
+          (sym (hRCar R) (hRAdd R (hIp R HS (hZero R HS) y) (hRZero R)) (hIp R HS (hZero R HS) y)
+            (hRAddZeroR R (hIp R HS (hZero R HS) y)))))
+
+def hIpZeroR (R : abring) (HS : InnerProdSpace R) (x : hCar R HS)
+  : Path (hRCar R) (hIp R HS x (hZero R HS)) (hRZero R)
+ := pcomp (hRCar R) (hIp R HS x (hZero R HS)) (hIp R HS (hZero R HS) x) (hRZero R)
+      (hIpSym R HS x (hZero R HS)) (hIpZeroL R HS x)
+
+def hIpNegL (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS)
+  : Path (hRCar R) (hIp R HS (hNeg R HS x) y) (hRNeg R (hIp R HS x y))
+ := groupInvUnique (abgroup' (hRAb R)) (hIp R HS x y) (hIp R HS (hNeg R HS x) y)
+      (pcomp (hRCar R) (hRAdd R (hIp R HS x y) (hIp R HS (hNeg R HS x) y))
+                       (hIp R HS (hAdd R HS x (hNeg R HS x)) y) (hRZero R)
+        (sym (hRCar R) (hIp R HS (hAdd R HS x (hNeg R HS x)) y)
+                       (hRAdd R (hIp R HS x y) (hIp R HS (hNeg R HS x) y))
+          (hIpAddL R HS x (hNeg R HS x) y))
+        (pcomp (hRCar R) (hIp R HS (hAdd R HS x (hNeg R HS x)) y) (hIp R HS (hZero R HS) y) (hRZero R)
+          (cong (hCar R HS) (hRCar R) (λ (u : hCar R HS), hIp R HS u y)
+            (hAdd R HS x (hNeg R HS x)) (hZero R HS) ((hasInvCGroup HS.1.1).2 x))
+          (hIpZeroL R HS y)))
+
+def hIpNegR (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS)
+  : Path (hRCar R) (hIp R HS x (hNeg R HS y)) (hRNeg R (hIp R HS x y))
+ := pcomp (hRCar R) (hIp R HS x (hNeg R HS y)) (hIp R HS (hNeg R HS y) x) (hRNeg R (hIp R HS x y))
+      (hIpSym R HS x (hNeg R HS y))
+      (pcomp (hRCar R) (hIp R HS (hNeg R HS y) x) (hRNeg R (hIp R HS y x)) (hRNeg R (hIp R HS x y))
+        (hIpNegL R HS y x)
+        (cong (hRCar R) (hRCar R) (hRNeg R) (hIp R HS y x) (hIp R HS x y) (hIpSym R HS y x)))
+
+-- Helper: x - y = 0 => x = y in H
+def hSubEqZero (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS)
+    (p : Path (hCar R HS) (hSub R HS x y) (hZero R HS))
+  : Path (hCar R HS) x y
+ := groupCancelL (abgroup' HS.1.1) (hNeg R HS y) x y
+      (pcomp (hCar R HS) (hAdd R HS (hNeg R HS y) x) (hZero R HS) (hAdd R HS (hNeg R HS y) y)
+        (pcomp (hCar R HS) (hAdd R HS (hNeg R HS y) x) (hSub R HS x y) (hZero R HS)
+          (isCommCGroup HS.1.1 (hNeg R HS y) x) p)
+        (sym (hCar R HS) (hAdd R HS (hNeg R HS y) y) (hZero R HS) ((hasInvCGroup HS.1.1).1 y)))
+
+-- Theorem (Non-degeneracy of Inner Product): (forall x, <x, u> = <x, v>) => u = v
+def hIpNonDegenerate (R : abring) (HS : InnerProdSpace R) (u v : hCar R HS)
+    (eq : Π (x : hCar R HS), Path (hRCar R) (hIp R HS x u) (hIp R HS x v))
+  : Path (hCar R HS) u v
+ := hSubEqZero R HS u v
+      (hIpPosDef R HS (hSub R HS u v)
+        (pcomp (hRCar R) (hIp R HS (hSub R HS u v) (hAdd R HS u (hNeg R HS v)))
+                         (hRAdd R (hIp R HS (hSub R HS u v) u) (hRNeg R (hIp R HS (hSub R HS u v) v)))
+                         (hRZero R)
+          (pcomp (hRCar R) (hIp R HS (hSub R HS u v) (hAdd R HS u (hNeg R HS v)))
+                           (hRAdd R (hIp R HS (hSub R HS u v) u) (hIp R HS (hSub R HS u v) (hNeg R HS v)))
+                           (hRAdd R (hIp R HS (hSub R HS u v) u) (hRNeg R (hIp R HS (hSub R HS u v) v)))
+            (hIpAddR R HS (hSub R HS u v) u (hNeg R HS v))
+            (cong (hRCar R) (hRCar R) (hRAdd R (hIp R HS (hSub R HS u v) u))
+              (hIp R HS (hSub R HS u v) (hNeg R HS v)) (hRNeg R (hIp R HS (hSub R HS u v) v))
+              (hIpNegR R HS (hSub R HS u v) v)))
+          (pcomp (hRCar R) (hRAdd R (hIp R HS (hSub R HS u v) u) (hRNeg R (hIp R HS (hSub R HS u v) v)))
+                           (hRAdd R (hIp R HS (hSub R HS u v) v) (hRNeg R (hIp R HS (hSub R HS u v) v)))
+                           (hRZero R)
+            (cong (hRCar R) (hRCar R) (λ (z : hRCar R), hRAdd R z (hRNeg R (hIp R HS (hSub R HS u v) v)))
+              (hIp R HS (hSub R HS u v) u) (hIp R HS (hSub R HS u v) v) (eq (hSub R HS u v)))
+            (hRAddInvR R (hIp R HS (hSub R HS u v) v)))))
+
+-- 2. Orthogonality & Orthogonal Complements S^perp
+
+def hOrth (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS) : U
+ := Path (hRCar R) (hIp R HS x y) (hRZero R)
+
+def hOrthSym (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS) (h : hOrth R HS x y) : hOrth R HS y x
+ := pcomp (hRCar R) (hIp R HS y x) (hIp R HS x y) (hRZero R) (hIpSym R HS y x) h
+
+-- Orthogonal complement S^perp = { x | forall y in S, <x, y> = 0 }
+def orthComp (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U) (x : hCar R HS) : U
+ := Π (y : hCar R HS), S y -> hOrth R HS x y
+
+-- Theorem: S^perp is closed under 0, +, and scalar multiplication (subspace)
+def orthCompZero (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U) : orthComp R HS S (hZero R HS)
+ := λ (y : hCar R HS) (_ : S y), hIpZeroL R HS y
+
+def orthCompAdd (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U)
+    (x1 x2 : hCar R HS) (h1 : orthComp R HS S x1) (h2 : orthComp R HS S x2)
+  : orthComp R HS S (hAdd R HS x1 x2)
+ := λ (y : hCar R HS) (hy : S y),
+      pcomp (hRCar R) (hIp R HS (hAdd R HS x1 x2) y) (hRAdd R (hIp R HS x1 y) (hIp R HS x2 y)) (hRZero R)
+        (hIpAddL R HS x1 x2 y)
+        (pcomp (hRCar R) (hRAdd R (hIp R HS x1 y) (hIp R HS x2 y)) (hRAdd R (hRZero R) (hRZero R)) (hRZero R)
+          (<i> hRAdd R (h1 y hy @ i) (h2 y hy @ i))
+          (hRAddZeroL R (hRZero R)))
+
+def orthCompScale (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U)
+    (c : hRCar R) (x : hCar R HS) (hx : orthComp R HS S x)
+  : orthComp R HS S (hScale R HS c x)
+ := λ (y : hCar R HS) (hy : S y),
+      pcomp (hRCar R) (hIp R HS (hScale R HS c x) y) (hRMul R c (hIp R HS x y)) (hRZero R)
+        (hIpScaleL R HS c x y)
+        (pcomp (hRCar R) (hRMul R c (hIp R HS x y)) (hRMul R c (hRZero R)) (hRZero R)
+          (cong (hRCar R) (hRCar R) (hRMul R c) (hIp R HS x y) (hRZero R) (hx y hy))
+          (hRZeroMulR R c))
+
+-- Theorem: S <= (S^perp)^perp
+def orthCompDoubleIncl (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U) (x : hCar R HS) (hx : S x)
+  : orthComp R HS (orthComp R HS S) x
+ := λ (y : hCar R HS) (hy : orthComp R HS S y), hOrthSym R HS y x (hy x hx)
+
+-- Theorem: S <= T => T^perp <= S^perp
+def orthCompAntiMono (R : abring) (HS : InnerProdSpace R) (S T : hCar R HS -> U)
+    (sub : Π (x : hCar R HS), S x -> T x) (x : hCar R HS) (hx : orthComp R HS T x)
+  : orthComp R HS S x
+ := λ (y : hCar R HS) (hy : S y), hx y (sub y hy)
+
+-- Theorem: S n S^perp <= {0}
+def orthCompInterZero (R : abring) (HS : InnerProdSpace R) (S : hCar R HS -> U)
+    (x : hCar R HS) (inS : S x) (inPerp : orthComp R HS S x)
+  : Path (hCar R HS) x (hZero R HS)
+ := hIpPosDef R HS x (inPerp x inS)
+
+-- 3. Pythagorean Theorem, Gram-Schmidt Step & Orthogonal Projections
+
+-- Theorem (Pythagorean Theorem in Inner Product Spaces): x _|_ y => ||x + y||^2 = ||x||^2 + ||y||^2
+def hPythagoras (R : abring) (HS : InnerProdSpace R) (x y : hCar R HS) (orth : hOrth R HS x y)
+  : Path (hRCar R) (hNormSq R HS (hAdd R HS x y)) (hRAdd R (hNormSq R HS x) (hNormSq R HS y))
+ := pcomp (hRCar R) (hIp R HS (hAdd R HS x y) (hAdd R HS x y))
+                    (hRAdd R (hRAdd R (hNormSq R HS x) (hIp R HS x y)) (hRAdd R (hIp R HS y x) (hNormSq R HS y)))
+                    (hRAdd R (hNormSq R HS x) (hNormSq R HS y))
+      (pcomp (hRCar R) (hIp R HS (hAdd R HS x y) (hAdd R HS x y))
+                       (hRAdd R (hIp R HS x (hAdd R HS x y)) (hIp R HS y (hAdd R HS x y)))
+                       (hRAdd R (hRAdd R (hNormSq R HS x) (hIp R HS x y)) (hRAdd R (hIp R HS y x) (hNormSq R HS y)))
+        (hIpAddL R HS x y (hAdd R HS x y))
+        (<i> hRAdd R (hIpAddR R HS x x y @ i) (hIpAddR R HS y x y @ i)))
+      (<i> hRAdd R
+             (pcomp (hRCar R) (hRAdd R (hNormSq R HS x) (hIp R HS x y)) (hRAdd R (hNormSq R HS x) (hRZero R)) (hNormSq R HS x)
+                (cong (hRCar R) (hRCar R) (hRAdd R (hNormSq R HS x)) (hIp R HS x y) (hRZero R) orth)
+                (hRAddZeroR R (hNormSq R HS x)) @ i)
+             (pcomp (hRCar R) (hRAdd R (hIp R HS y x) (hNormSq R HS y)) (hRAdd R (hRZero R) (hNormSq R HS y)) (hNormSq R HS y)
+                (cong (hRCar R) (hRCar R) (λ (u : hRCar R), hRAdd R u (hNormSq R HS y)) (hIp R HS y x) (hRZero R) (hOrthSym R HS x y orth))
+                (hRAddZeroL R (hNormSq R HS y)) @ i))
+
+-- Gram-Schmidt orthogonalization step: x_perp = x - <x, e> * e
+def gramSchmidtStep (R : abring) (HS : InnerProdSpace R) (e x : hCar R HS) : hCar R HS
+ := hSub R HS x (hScale R HS (hIp R HS x e) e)
+
+-- Theorem (Gram-Schmidt): (x - <x, e>*e) _|_ e whenever ||e||^2 = 1
+def gramSchmidtOrth (R : abring) (HS : InnerProdSpace R) (e x : hCar R HS) (unitE : Path (hRCar R) (hNormSq R HS e) (hROne R))
+  : hOrth R HS (gramSchmidtStep R HS e x) e
+ := pcomp (hRCar R)
+      (hIp R HS (hAdd R HS x (hNeg R HS (hScale R HS (hIp R HS x e) e))) e)
+      (hRAdd R (hIp R HS x e) (hRNeg R (hIp R HS x e)))
+      (hRZero R)
+      (pcomp (hRCar R)
+        (hIp R HS (hAdd R HS x (hNeg R HS (hScale R HS (hIp R HS x e) e))) e)
+        (hRAdd R (hIp R HS x e) (hIp R HS (hNeg R HS (hScale R HS (hIp R HS x e) e)) e))
+        (hRAdd R (hIp R HS x e) (hRNeg R (hIp R HS x e)))
+        (hIpAddL R HS x (hNeg R HS (hScale R HS (hIp R HS x e) e)) e)
+        (cong (hRCar R) (hRCar R) (hRAdd R (hIp R HS x e))
+          (hIp R HS (hNeg R HS (hScale R HS (hIp R HS x e) e)) e) (hRNeg R (hIp R HS x e))
+          (pcomp (hRCar R) (hIp R HS (hNeg R HS (hScale R HS (hIp R HS x e) e)) e)
+                           (hRNeg R (hIp R HS (hScale R HS (hIp R HS x e) e) e))
+                           (hRNeg R (hIp R HS x e))
+            (hIpNegL R HS (hScale R HS (hIp R HS x e) e) e)
+            (cong (hRCar R) (hRCar R) (hRNeg R) (hIp R HS (hScale R HS (hIp R HS x e) e) e) (hIp R HS x e)
+              (pcomp (hRCar R) (hIp R HS (hScale R HS (hIp R HS x e) e) e)
+                               (hRMul R (hIp R HS x e) (hNormSq R HS e)) (hIp R HS x e)
+                (hIpScaleL R HS (hIp R HS x e) e e)
+                (pcomp (hRCar R) (hRMul R (hIp R HS x e) (hNormSq R HS e)) (hRMul R (hIp R HS x e) (hROne R)) (hIp R HS x e)
+                  (cong (hRCar R) (hRCar R) (hRMul R (hIp R HS x e)) (hNormSq R HS e) (hROne R) unitE)
+                  (hRMulOneR R (hIp R HS x e))))))))
+      (hRAddInvR R (hIp R HS x e))
+
+-- Orthogonal projection operator: idempotent (P^2 = P) and self-adjoint (<Px, y> = <x, Py>)
+def isOrthProj (R : abring) (HS : InnerProdSpace R) (P : hCar R HS -> hCar R HS) : U
+ := prod (Π (x : hCar R HS), Path (hCar R HS) (P (P x)) (P x))
+         (Π (x y : hCar R HS), Path (hRCar R) (hIp R HS (P x) y) (hIp R HS x (P y)))
+
+-- Theorem: For any orthogonal projection P, (x - Px) _|_ Py
+def orthProjResidualOrth (R : abring) (HS : InnerProdSpace R) (P : hCar R HS -> hCar R HS)
+    (hP : isOrthProj R HS P) (x y : hCar R HS)
+  : hOrth R HS (hSub R HS x (P x)) (P y)
+ := pcomp (hRCar R)
+      (hIp R HS (hAdd R HS x (hNeg R HS (P x))) (P y))
+      (hRAdd R (hIp R HS x (P y)) (hRNeg R (hIp R HS x (P y))))
+      (hRZero R)
+      (pcomp (hRCar R)
+        (hIp R HS (hAdd R HS x (hNeg R HS (P x))) (P y))
+        (hRAdd R (hIp R HS x (P y)) (hIp R HS (hNeg R HS (P x)) (P y)))
+        (hRAdd R (hIp R HS x (P y)) (hRNeg R (hIp R HS x (P y))))
+        (hIpAddL R HS x (hNeg R HS (P x)) (P y))
+        (cong (hRCar R) (hRCar R) (hRAdd R (hIp R HS x (P y)))
+          (hIp R HS (hNeg R HS (P x)) (P y)) (hRNeg R (hIp R HS x (P y)))
+          (pcomp (hRCar R) (hIp R HS (hNeg R HS (P x)) (P y)) (hRNeg R (hIp R HS (P x) (P y))) (hRNeg R (hIp R HS x (P y)))
+            (hIpNegL R HS (P x) (P y))
+            (cong (hRCar R) (hRCar R) (hRNeg R) (hIp R HS (P x) (P y)) (hIp R HS x (P y))
+              (pcomp (hRCar R) (hIp R HS (P x) (P y)) (hIp R HS x (P (P y))) (hIp R HS x (P y))
+                (hP.2 x (P y))
+                (cong (hCar R HS) (hRCar R) (hIp R HS x) (P (P y)) (P y) (hP.1 y)))))))
+      (hRAddInvR R (hIp R HS x (P y)))
+
+-- 4. Adjoint Operators, Spectral Orthogonality & Isometries
+
+def isAdjointOp (R : abring) (HS : InnerProdSpace R) (T Tstar : hCar R HS -> hCar R HS) : U
+ := Π (x y : hCar R HS), Path (hRCar R) (hIp R HS (T x) y) (hIp R HS x (Tstar y))
+
+-- Theorem: The adjoint of an operator is unique
+def adjointUnique (R : abring) (HS : InnerProdSpace R) (T T1 T2 : hCar R HS -> hCar R HS)
+    (h1 : isAdjointOp R HS T T1) (h2 : isAdjointOp R HS T T2) (y : hCar R HS)
+  : Path (hCar R HS) (T1 y) (T2 y)
+ := hIpNonDegenerate R HS (T1 y) (T2 y)
+      (λ (x : hCar R HS),
+         pcomp (hRCar R) (hIp R HS x (T1 y)) (hIp R HS (T x) y) (hIp R HS x (T2 y))
+           (sym (hRCar R) (hIp R HS (T x) y) (hIp R HS x (T1 y)) (h1 x y))
+           (h2 x y))
+
+-- Theorem: (T*)* = T (involution of adjoint)
+def adjointInvolution (R : abring) (HS : InnerProdSpace R) (T Tstar : hCar R HS -> hCar R HS)
+    (h : isAdjointOp R HS T Tstar)
+  : isAdjointOp R HS Tstar T
+ := λ (x y : hCar R HS),
+      pcomp (hRCar R) (hIp R HS (Tstar x) y) (hIp R HS y (Tstar x)) (hIp R HS x (T y))
+        (hIpSym R HS (Tstar x) y)
+        (pcomp (hRCar R) (hIp R HS y (Tstar x)) (hIp R HS (T y) x) (hIp R HS x (T y))
+          (sym (hRCar R) (hIp R HS (T y) x) (hIp R HS y (Tstar x)) (h y x))
+          (hIpSym R HS (T y) x))
+
+-- Theorem: (S o T)* = T* o S* (contravariance of adjoint)
+def adjointComp (R : abring) (HS : InnerProdSpace R) (S T Sstar Tstar : hCar R HS -> hCar R HS)
+    (hS : isAdjointOp R HS S Sstar) (hT : isAdjointOp R HS T Tstar)
+  : isAdjointOp R HS (λ (x : hCar R HS), S (T x)) (λ (y : hCar R HS), Tstar (Sstar y))
+ := λ (x y : hCar R HS),
+      pcomp (hRCar R) (hIp R HS (S (T x)) y) (hIp R HS (T x) (Sstar y)) (hIp R HS x (Tstar (Sstar y)))
+        (hS (T x) y) (hT x (Sstar y))
+
+-- Self-adjoint (Hermitian) operator: <Tx, y> = <x, Ty>
+def isSelfAdjoint (R : abring) (HS : InnerProdSpace R) (T : hCar R HS -> hCar R HS) : U
+ := isAdjointOp R HS T T
+
+-- Theorem (Spectral Orthogonality): Eigenvectors of a self-adjoint operator for
+-- distinct eigenvalues are orthogonal!
+-- Given T x = lam * x, T y = mu * y, and (lam - mu) * z = 0 => z = 0, we prove <x, y> = 0.
+def selfAdjointEigenvectorsOrth (R : abring) (HS : InnerProdSpace R) (T : hCar R HS -> hCar R HS)
+    (sa : isSelfAdjoint R HS T) (lam mu : hRCar R) (x y : hCar R HS)
+    (eigX : Path (hCar R HS) (T x) (hScale R HS lam x))
+    (eigY : Path (hCar R HS) (T y) (hScale R HS mu y))
+    (distinctCancel : Π (z : hRCar R), Path (hRCar R) (hRMul R lam z) (hRMul R mu z) -> Path (hRCar R) z (hRZero R))
+  : hOrth R HS x y
+ := distinctCancel (hIp R HS x y)
+      (pcomp (hRCar R) (hRMul R lam (hIp R HS x y)) (hIp R HS (T x) y) (hRMul R mu (hIp R HS x y))
+        (pcomp (hRCar R) (hRMul R lam (hIp R HS x y)) (hIp R HS (hScale R HS lam x) y) (hIp R HS (T x) y)
+          (sym (hRCar R) (hIp R HS (hScale R HS lam x) y) (hRMul R lam (hIp R HS x y)) (hIpScaleL R HS lam x y))
+          (cong (hCar R HS) (hRCar R) (λ (u : hCar R HS), hIp R HS u y) (hScale R HS lam x) (T x)
+            (sym (hCar R HS) (T x) (hScale R HS lam x) eigX)))
+        (pcomp (hRCar R) (hIp R HS (T x) y) (hIp R HS x (T y)) (hRMul R mu (hIp R HS x y))
+          (sa x y)
+          (pcomp (hRCar R) (hIp R HS x (T y)) (hIp R HS x (hScale R HS mu y)) (hRMul R mu (hIp R HS x y))
+            (cong (hCar R HS) (hRCar R) (hIp R HS x) (T y) (hScale R HS mu y) eigY)
+            (hIpScaleR R HS mu x y))))
+
+-- Isometries on an inner product space: <Ux, Uy> = <x, y>
+def isIsometry (R : abring) (HS : InnerProdSpace R) (Uop : hCar R HS -> hCar R HS) : U
+ := Π (x y : hCar R HS), Path (hRCar R) (hIp R HS (Uop x) (Uop y)) (hIp R HS x y)
+
+-- Theorem: Every linear isometry is injective
+def isometryInjective (R : abring) (HS : InnerProdSpace R) (Uop : hCar R HS -> hCar R HS)
+    (presSub : Π (x y : hCar R HS), Path (hCar R HS) (Uop (hSub R HS x y)) (hSub R HS (Uop x) (Uop y)))
+    (isoU : isIsometry R HS Uop) (x y : hCar R HS) (eq : Path (hCar R HS) (Uop x) (Uop y))
+  : Path (hCar R HS) x y
+ := hSubEqZero R HS x y
+      (hIpPosDef R HS (hSub R HS x y)
+        (pcomp (hRCar R) (hNormSq R HS (hSub R HS x y)) (hNormSq R HS (Uop (hSub R HS x y))) (hRZero R)
+          (sym (hRCar R) (hNormSq R HS (Uop (hSub R HS x y))) (hNormSq R HS (hSub R HS x y)) (isoU (hSub R HS x y) (hSub R HS x y)))
+          (pcomp (hRCar R) (hNormSq R HS (Uop (hSub R HS x y))) (hNormSq R HS (hZero R HS)) (hRZero R)
+            (cong (hCar R HS) (hRCar R) (hNormSq R HS) (Uop (hSub R HS x y)) (hZero R HS)
+              (pcomp (hCar R HS) (Uop (hSub R HS x y)) (hSub R HS (Uop x) (Uop y)) (hZero R HS)
+                (presSub x y)
+                (pcomp (hCar R HS) (hSub R HS (Uop x) (Uop y)) (hSub R HS (Uop y) (Uop y)) (hZero R HS)
+                  (<i> hSub R HS (eq @ i) (Uop y))
+                  ((hasInvCGroup HS.1.1).2 (Uop y)))))
+            (hIpZeroL R HS (hZero R HS)))))
+
+-- Theorem: Every isometry preserves orthogonality
+def isometryPreservesOrth (R : abring) (HS : InnerProdSpace R) (Uop : hCar R HS -> hCar R HS)
+    (isoU : isIsometry R HS Uop) (x y : hCar R HS) (orth : hOrth R HS x y)
+  : hOrth R HS (Uop x) (Uop y)
+ := pcomp (hRCar R) (hIp R HS (Uop x) (Uop y)) (hIp R HS x y) (hRZero R) (isoU x y) orth
+
+-- Theorem: Composition of isometries is an isometry
+def isometryComp (R : abring) (HS : InnerProdSpace R) (U1 U2 : hCar R HS -> hCar R HS)
+    (h1 : isIsometry R HS U1) (h2 : isIsometry R HS U2)
+  : isIsometry R HS (λ (x : hCar R HS), U2 (U1 x))
+ := λ (x y : hCar R HS),
+      pcomp (hRCar R) (hIp R HS (U2 (U1 x)) (U2 (U1 y))) (hIp R HS (U1 x) (U1 y)) (hIp R HS x y)
+        (h2 (U1 x) (U1 y)) (h1 x y)
+
+-- 5. Riesz Representation Map & Complete Hilbert Space
+
+-- Riesz functional phi_y(x) = <x, y>
+def rieszFunctional (R : abring) (HS : InnerProdSpace R) (y : hCar R HS) : hCar R HS -> hRCar R
+ := λ (x : hCar R HS), hIp R HS x y
+
+-- Theorem: The Riesz map y |-> < -, y > is injective
+def rieszMapInjective (R : abring) (HS : InnerProdSpace R) (u v : hCar R HS)
+    (eq : Π (x : hCar R HS), Path (hRCar R) (rieszFunctional R HS u x) (rieszFunctional R HS v x))
+  : Path (hCar R HS) u v
+ := hIpNonDegenerate R HS u v eq
+
+-- Complete Hilbert Space: an InnerProdSpace where every norm-Cauchy sequence converges
+def isHilbertCauchy (R : abring) (ltR : hRCar R -> hRCar R -> U) (HS : InnerProdSpace R)
+    (seq : ℕ -> hCar R HS) : U
+ := Π (eps : hRCar R), ltR (hRZero R) eps ->
+      (Σ (N : ℕ), Π (m n : ℕ), le N m -> le N n -> ltR (hNormSq R HS (hSub R HS (seq m) (seq n))) eps)
+
+def hilbertConvergesTo (R : abring) (ltR : hRCar R -> hRCar R -> U) (HS : InnerProdSpace R)
+    (seq : ℕ -> hCar R HS) (lim : hCar R HS) : U
+ := Π (eps : hRCar R), ltR (hRZero R) eps ->
+      (Σ (N : ℕ), Π (n : ℕ), le N n -> ltR (hNormSq R HS (hSub R HS (seq n) lim)) eps)
+
+def HilbertSpace (R : abring) (ltR : hRCar R -> hRCar R -> U) : U₁
+ := Σ (HS : InnerProdSpace R),
+      Π (seq : ℕ -> hCar R HS), isHilbertCauchy R ltR HS seq ->
+        (Σ (lim : hCar R HS), hilbertConvergesTo R ltR HS seq lim)

@@ -1,0 +1,201 @@
+{- Formal Manifolds & G-Structures in Modal Homotopy Type Theory:
+   https://anders.groupoid.space/mathematics/geometry/manifold/
+
+   Reference:
+   Felix Cherubini (Wellen), Cartan Geometry in Modal Homotopy Type Theory,
+   PhD Thesis, KIT (2018), Ch. 3-4, https://arxiv.org/pdf/1806.05966
+
+   1. Equivalence & Formal Disc Utilities:
+      - Formal disc as fiber of infinitesimal unit: D_x(X) ~= fiber(ι_X, ι_X x)
+      - Coreduced spaces have contractible formal discs (coreducedDiscContr)
+      - Transport along paths of types induces formal disc equivalences
+   2. Formal Manifolds (Cherubini Def. 4.1.1):
+      - isManifold, Manifold
+      - Self-manifold from disc trivialization (selfManifoldFromDiscEqv)
+      - Pullback of manifold structure along formal disc equivalences (pullbackManifold)
+      - Charts, Atlases & Atlas-to-Manifold theorem (atlasImpliesManifold)
+   3. Parallelizable Manifolds & G-Structures (Cherubini §4.2):
+      - Parallelizability (global trivialization of formal disc bundle T_inf M ~= M x D_e M0)
+      - G-Structures as reductions of T_inf M along BG -> BAut(D_e M0)
+      - Proof that every G-structure induces a formal manifold structure
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module manifold where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/infinitesimal
+import library/mathematics/homotopy/pullback
+import library/mathematics/homotopy/truncation
+import library/mathematics/geometry/formalDisc
+import library/mathematics/geometry/etale
+import library/mathematics/geometry/bundle
+
+-- 1. Equivalence & Formal Disc Utilities (Cherubini Ch. 3)
+
+def eqvFun (A B : U) (e : equiv A B) : A -> B := e.1
+def eqvInv (A B : U) (e : equiv A B) : B -> A := λ (b : B), (e.2 b).1.1
+def eqvSec (A B : U) (e : equiv A B) (b : B) : Path B (e.1 (eqvInv A B e b)) b := (e.2 b).1.2
+def eqvRet (A B : U) (e : equiv A B) (a : A) : Path A (eqvInv A B e (e.1 a)) a
+ := <i> (((e.2 (e.1 a)).2 (a, <_> e.1 a)) @ i).1
+
+def compEquivC (A B C : U) (e1 : equiv A B) (e2 : equiv B C) : equiv A C
+ := (λ (a : A), e2.1 (e1.1 a),
+     isoToEquiv A C
+       (λ (a : A), e2.1 (e1.1 a))
+       (λ (c : C), eqvInv A B e1 (eqvInv B C e2 c))
+       (λ (c : C),
+          pcomp C (e2.1 (e1.1 (eqvInv A B e1 (eqvInv B C e2 c)))) (e2.1 (eqvInv B C e2 c)) c
+            (cong B C e2.1 (e1.1 (eqvInv A B e1 (eqvInv B C e2 c))) (eqvInv B C e2 c) (eqvSec A B e1 (eqvInv B C e2 c)))
+            (eqvSec B C e2 c))
+       (λ (a : A),
+          pcomp A (eqvInv A B e1 (eqvInv B C e2 (e2.1 (e1.1 a)))) (eqvInv A B e1 (e1.1 a)) a
+            (cong B A (eqvInv A B e1) (eqvInv B C e2 (e2.1 (e1.1 a))) (e1.1 a) (eqvRet B C e2 (e1.1 a)))
+            (eqvRet A B e1 a)))
+
+def invEquivC (A B : U) (e : equiv A B) : equiv B A
+ := (eqvInv A B e,
+     isoToEquiv B A (eqvInv A B e) e.1 (eqvRet A B e) (eqvSec A B e))
+
+-- D_x(X) ~= fiber(ι_X, ι_X x)
+def discToImFiber (X : U) (x : X) (u : 𝔻 X x) : fiber X (ℑ X) (ι X) (ι X x)
+ := (u.1, sym (ℑ X) (ι X x) (ι X u.1) u.2)
+
+def imFiberToDisc (X : U) (x : X) (u : fiber X (ℑ X) (ι X) (ι X x)) : 𝔻 X x
+ := (u.1, sym (ℑ X) (ι X u.1) (ι X x) u.2)
+
+def discEquivImFiber (X : U) (x : X) : equiv (𝔻 X x) (fiber X (ℑ X) (ι X) (ι X x))
+ := (discToImFiber X x,
+     isoToEquiv (𝔻 X x) (fiber X (ℑ X) (ι X) (ι X x))
+       (discToImFiber X x) (imFiberToDisc X x)
+       (λ (u : fiber X (ℑ X) (ι X) (ι X x)), <_> u)
+       (λ (u : 𝔻 X x), <_> u))
+
+-- Theorem (Cherubini §3.1): Coreduced spaces have contractible formal discs
+def coreducedDiscContr (X : U) (cX : is-coreduced X) (x : X) : isContr (𝔻 X x)
+ := (imFiberToDisc X x (cX (ι X x)).1,
+     λ (u : 𝔻 X x),
+       cong (fiber X (ℑ X) (ι X) (ι X x)) (𝔻 X x) (imFiberToDisc X x)
+         (cX (ι X x)).1 (discToImFiber X x u)
+         ((cX (ι X x)).2 (discToImFiber X x u)))
+
+-- Transport along a path of types induces an equivalence on formal discs
+def pathToDiscEquiv (A B : U) (p : PathP (<_> U) A B) (a : A)
+  : equiv (𝔻 A a) (𝔻 B (transp p 0 a))
+ := transp (<i> equiv (𝔻 A a) (𝔻 (p @ i) (transp (<j> p @ (i ∧ j)) 0 a))) 0 (idEquiv (𝔻 A a))
+
+-- Homogeneous space projections
+def homBase    (G : U) (H : is-homogeneous G) : G := H.1
+def homTrans   (G : U) (H : is-homogeneous G) (x : G) : equiv G G := H.2.1 x
+def homTransPt (G : U) (H : is-homogeneous G) (x : G) : Path G ((H.2.1 x).1 H.1) x := H.2.2 x
+
+-- 2. Formal Manifolds, Charts & Atlases (Cherubini Ch. 4)
+
+-- A formal M0-manifold (modeled on a pointed space (M0, e)):
+-- Every formal disc D_x(M) is merely equivalent to D_e(M0) (Cherubini Def. 4.1.1)
+def isManifold (M0 : U) (e : M0) (M : U) : U
+ := Π (x : M), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e))
+
+def Manifold (M0 : U) (e : M0) : U₁ := Σ (M : U), isManifold M0 e M
+
+-- Theorem (Cherubini §4.1): Any pointed space (M0, e) with disc equivalences D_x(M0) ~= D_e(M0) is a manifold
+def selfManifoldFromDiscEqv (M0 : U) (e : M0) (triv : Π (x : M0), equiv (𝔻 M0 x) (𝔻 M0 e)) : isManifold M0 e M0
+ := λ (x : M0), trunc₁ (equiv (𝔻 M0 x) (𝔻 M0 e)) zero (triv x)
+
+-- Theorem (Cherubini Prop. 4.1.4): Any map f : M -> N inducing formal disc equivalences
+-- pulls back a formal M0-manifold structure from N to M
+def pullbackManifold (M0 : U) (e : M0) (M N : U) (f : M -> N)
+    (hDisc : Π (x : M), equiv (𝔻 M x) (𝔻 N (f x)))
+    (hN : isManifold M0 e N)
+  : isManifold M0 e M
+ := λ (x : M),
+      trunc-ind (equiv (𝔻 N (f x)) (𝔻 M0 e)) zero
+        (λ (_ : ‖_‖₋₁ (equiv (𝔻 N (f x)) (𝔻 M0 e))), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+        (λ (eN : equiv (𝔻 N (f x)) (𝔻 M0 e)),
+           trunc₁ (equiv (𝔻 M x) (𝔻 M0 e)) zero (compEquivC (𝔻 M x) (𝔻 N (f x)) (𝔻 M0 e) (hDisc x) eN))
+        (λ (g : sphere zero -> hs (sphere zero) (equiv (𝔻 N (f x)) (𝔻 M0 e)))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e))),
+           trunc₂ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih)
+        (λ (g : sphere zero -> hs (sphere zero) (equiv (𝔻 N (f x)) (𝔻 M0 e)))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+           (s : sphere zero),
+           trunc₃ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih s)
+        (hN (f x))
+
+-- Formal Atlas on M modeled on (M0, e):
+-- A surjective covering map cov : ChartDom -> M together with formal disc equivalences D_{cov u}(M) ~= D_e(M0)
+def FormalAtlas (M0 : U) (e : M0) (M : U) : U₁
+ := Σ (ChartDom : U)
+      (cov : surjective ChartDom M),
+      Π (u : ChartDom), equiv (𝔻 M (cov.1 u)) (𝔻 M0 e)
+
+-- Theorem: Every space admitting a formal atlas is a formal M0-manifold
+def atlasImpliesManifold (M0 : U) (e : M0) (M : U) (A : FormalAtlas M0 e M) : isManifold M0 e M
+ := λ (x : M),
+      trunc-ind (fiber A.1 M A.2.1.1 x) zero
+        (λ (_ : ‖_‖₋₁ (fiber A.1 M A.2.1.1 x)), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+        (λ (fib : fiber A.1 M A.2.1.1 x),
+           trunc₁ (equiv (𝔻 M x) (𝔻 M0 e)) zero
+             (subst M (λ (y : M), equiv (𝔻 M y) (𝔻 M0 e)) (A.2.1.1 fib.1) x fib.2 (A.2.2 fib.1)))
+        (λ (g : sphere zero -> hs (sphere zero) (fiber A.1 M A.2.1.1 x))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e))),
+           trunc₂ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih)
+        (λ (g : sphere zero -> hs (sphere zero) (fiber A.1 M A.2.1.1 x))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+           (s : sphere zero),
+           trunc₃ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih s)
+        (A.2.1.2 x)
+
+-- 3. Parallelizable Manifolds & G-Structures (Cherubini §4.2)
+
+-- A parallelization (global framing) of M modeled on (M0, e): D_x(M) ~= D_e(M0) for all x : M
+def isParallelizable (M0 : U) (e : M0) (M : U) : U
+ := Π (x : M), equiv (𝔻 M x) (𝔻 M0 e)
+
+-- Theorem: Every parallelizable space is a formal manifold
+def parallelizableIsManifold (M0 : U) (e : M0) (M : U) (fr : isParallelizable M0 e M) : isManifold M0 e M
+ := λ (x : M), trunc₁ (equiv (𝔻 M x) (𝔻 M0 e)) zero (fr x)
+
+-- Theorem: Parallelizability induces a global trivialization of the formal disc bundle T_inf(M) ~= M x D_e(M0)
+def framingTrivFwd (M0 : U) (e : M0) (M : U) (fr : isParallelizable M0 e M) (tau : T∞ M) : prod M (𝔻 M0 e)
+ := (tau.1, (fr tau.1).1 tau.2)
+
+def framingTrivBwd (M0 : U) (e : M0) (M : U) (fr : isParallelizable M0 e M) (q : prod M (𝔻 M0 e)) : T∞ M
+ := (q.1, eqvInv (𝔻 M q.1) (𝔻 M0 e) (fr q.1) q.2)
+
+def parallelizableBundleTrivial (M0 : U) (e : M0) (M : U) (fr : isParallelizable M0 e M)
+  : equiv (T∞ M) (prod M (𝔻 M0 e))
+ := (framingTrivFwd M0 e M fr,
+     isoToEquiv (T∞ M) (prod M (𝔻 M0 e))
+       (framingTrivFwd M0 e M fr)
+       (framingTrivBwd M0 e M fr)
+       (λ (q : prod M (𝔻 M0 e)), <i> (q.1, eqvSec (𝔻 M q.1) (𝔻 M0 e) (fr q.1) q.2 @ i))
+       (λ (tau : T∞ M), <i> (tau.1, eqvRet (𝔻 M tau.1) (𝔻 M0 e) (fr tau.1) tau.2 @ i)))
+
+-- G-Structure on a formal M0-manifold M (Cherubini Def. 4.2.1):
+-- A reduction of the structure group of T_inf(M) along a map BG -> BAut(D_e(M0))
+def GStructure (M0 : U) (e : M0) (BG : U) (rho : BG -> U)
+    (rhoFiber : Π (b : BG), ‖_‖₋₁ (equiv (rho b) (𝔻 M0 e))) (M : U) : U
+ := Σ (chi : M -> BG), Π (x : M), equiv (𝔻 M x) (rho (chi x))
+
+-- Theorem: Every G-structure on M induces a formal M0-manifold structure on M
+def gStructureImpliesManifold (M0 : U) (e : M0) (BG : U) (rho : BG -> U)
+    (rhoFiber : Π (b : BG), ‖_‖₋₁ (equiv (rho b) (𝔻 M0 e))) (M : U)
+    (gs : GStructure M0 e BG rho rhoFiber M)
+  : isManifold M0 e M
+ := λ (x : M),
+      trunc-ind (equiv (rho (gs.1 x)) (𝔻 M0 e)) zero
+        (λ (_ : ‖_‖₋₁ (equiv (rho (gs.1 x)) (𝔻 M0 e))), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+        (λ (eR : equiv (rho (gs.1 x)) (𝔻 M0 e)),
+           trunc₁ (equiv (𝔻 M x) (𝔻 M0 e)) zero (compEquivC (𝔻 M x) (rho (gs.1 x)) (𝔻 M0 e) (gs.2 x) eR))
+        (λ (g : sphere zero -> hs (sphere zero) (equiv (rho (gs.1 x)) (𝔻 M0 e)))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e))),
+           trunc₂ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih)
+        (λ (g : sphere zero -> hs (sphere zero) (equiv (rho (gs.1 x)) (𝔻 M0 e)))
+           (ih : Π (s : sphere zero), ‖_‖₋₁ (equiv (𝔻 M x) (𝔻 M0 e)))
+           (s : sphere zero),
+           trunc₃ (equiv (𝔻 M x) (𝔻 M0 e)) zero ih s)
+        (rhoFiber (gs.1 x))

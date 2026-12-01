@@ -1,0 +1,442 @@
+{- Homotopy Join & Diamonds: https://anders.groupoid.space/mathematics/homotopy/join/
+   References:
+   - HoTT Book §6.8, §8.5.9, §8.5.10
+   - Ulrik Buchholtz, Egbert Rijke (2016/2018),
+     "The Cayley-Dickson Construction in Homotopy Type Theory", arXiv:1610.01134.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module join where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/constcubes
+
+-- 1. Homotopy Join A * B := pushout A B (A × B) fst snd
+
+def join (A B : U) : U
+ := pushout A B (prod A B) (λ (z : prod A B), z.1) (λ (z : prod A B), z.2)
+
+def jinl (A B : U) (a : A) : join A B
+ := po₁ A B (prod A B) (λ (z : prod A B), z.1) (λ (z : prod A B), z.2) a
+
+def jinr (A B : U) (b : B) : join A B
+ := po₂ A B (prod A B) (λ (z : prod A B), z.1) (λ (z : prod A B), z.2) b
+
+def jglue (A B : U) (a : A) (b : B) : Path (join A B) (jinl A B a) (jinr A B b)
+ := po₃ A B (prod A B) (λ (z : prod A B), z.1) (λ (z : prod A B), z.2) (a, b)
+
+def join-ind (A B : U) (X : join A B → U)
+    (i₁ : Π (a : A), X (jinl A B a))
+    (i₂ : Π (b : B), X (jinr A B b))
+    (ρ : Π (a : A) (b : B), PathP (<i> X (jglue A B a b @ i)) (i₁ a) (i₂ b))
+  : Π (z : join A B), X z
+ := pushout-ind A B (prod A B) (λ (z : prod A B), z.1) (λ (z : prod A B), z.2)
+      X i₁ i₂ (λ (p : prod A B), ρ p.1 p.2)
+
+def join-rec (A B X : U) (i₁ : A → X) (i₂ : B → X)
+    (ρ : Π (a : A) (b : B), Path X (i₁ a) (i₂ b))
+  : join A B → X
+ := join-ind A B (λ (_ : join A B), X) i₁ i₂ ρ
+
+def join-β₁ (A B : U) (X : join A B → U)
+    (i₁ : Π (a : A), X (jinl A B a))
+    (i₂ : Π (b : B), X (jinr A B b))
+    (ρ : Π (a : A) (b : B), PathP (<i> X (jglue A B a b @ i)) (i₁ a) (i₂ b))
+    (a : A)
+  : Path (X (jinl A B a)) (join-ind A B X i₁ i₂ ρ (jinl A B a)) (i₁ a)
+ := idp (X (jinl A B a)) (i₁ a)
+
+def join-β₂ (A B : U) (X : join A B → U)
+    (i₁ : Π (a : A), X (jinl A B a))
+    (i₂ : Π (b : B), X (jinr A B b))
+    (ρ : Π (a : A) (b : B), PathP (<i> X (jglue A B a b @ i)) (i₁ a) (i₂ b))
+    (b : B)
+  : Path (X (jinr A B b)) (join-ind A B X i₁ i₂ ρ (jinr A B b)) (i₂ b)
+ := idp (X (jinr A B b)) (i₂ b)
+
+-- Any join of two inhabited types is path-connected
+def isConnected-join (A B : U) (a₀ : A) (b₀ : B) (x : join A B)
+  : ‖_‖₋₁ (Path (join A B) (jinl A B a₀) x)
+ := join-ind A B (λ (z : join A B), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) z))
+      (λ (a : A), trunc₁ (Path (join A B) (jinl A B a₀) (jinl A B a)) zero
+        (pcomp (join A B) (jinl A B a₀) (jinr A B b₀) (jinl A B a)
+          (jglue A B a₀ b₀) (<i> jglue A B a b₀ @ -i)))
+      (λ (b : B), trunc₁ (Path (join A B) (jinl A B a₀) (jinr A B b)) zero (jglue A B a₀ b))
+      (λ (a : A) (b : B),
+        lemPropPathP (λ (i : I), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)))
+          (λ (i : I), λ (u v : ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))),
+            pcomp (‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))) u
+              (hub 𝟐 (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)) (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))) u v)) v
+              (sym (‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)))
+                (hub 𝟐 (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)) (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))) u v))
+                u (spoke 𝟐 (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)) (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))) u v) 0₂))
+              (spoke 𝟐 (Path (join A B) (jinl A B a₀) (jglue A B a b @ i)) (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ (Path (join A B) (jinl A B a₀) (jglue A B a b @ i))) u v) 1₂))
+          (trunc₁ (Path (join A B) (jinl A B a₀) (jinl A B a)) zero
+            (pcomp (join A B) (jinl A B a₀) (jinr A B b₀) (jinl A B a)
+              (jglue A B a₀ b₀) (<i> jglue A B a b₀ @ -i)))
+          (trunc₁ (Path (join A B) (jinl A B a₀) (jinr A B b)) zero (jglue A B a₀ b)))
+      x
+
+-- 2. Equivalence Combinators & Suspension/Join Identities
+
+def compEquiv (A B C : U) (e1 : equiv A B) (e2 : equiv B C) : equiv A C
+ := (λ (a : A), e2.1 (e1.1 a),
+     isoToEquiv A C (λ (a : A), e2.1 (e1.1 a)) (λ (c : C), inv-equiv A B e1 (inv-equiv B C e2 c))
+       (λ (c : C),
+         pcomp C (e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c)))) (e2.1 (inv-equiv B C e2 c)) c
+           (cong B C e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c))) (inv-equiv B C e2 c) (ret-equiv A B e1 (inv-equiv B C e2 c)))
+           (ret-equiv B C e2 c))
+       (λ (a : A),
+         pcomp A (inv-equiv A B e1 (inv-equiv B C e2 (e2.1 (e1.1 a)))) (inv-equiv A B e1 (e1.1 a)) a
+           (cong B A (inv-equiv A B e1) (inv-equiv B C e2 (e2.1 (e1.1 a))) (e1.1 a) (sec-equiv B C e2 (e1.1 a)))
+           (sec-equiv A B e1 a)))
+
+def susp-map (A B : U) (f : A → B) : 𝚺 A → 𝚺 B
+ := 𝚺-rec A (𝚺 B) (𝜎₁ B) (𝜎₂ B) (λ (a : A), 𝜎₃ B (f a))
+
+def susp-equiv (A B : U) (e : equiv A B) : equiv (𝚺 A) (𝚺 B)
+ := (susp-map A B e.1,
+     isoToEquiv (𝚺 A) (𝚺 B) (susp-map A B e.1) (susp-map B A (inv-equiv A B e))
+       (𝚺-ind B (λ (y : 𝚺 B), Path (𝚺 B) (susp-map A B e.1 (susp-map B A (inv-equiv A B e) y)) y)
+         (<_> 𝜎₁ B) (<_> 𝜎₂ B)
+         (λ (b : B), <i j> 𝜎₃ B (ret-equiv A B e b @ j) @ i))
+       (𝚺-ind A (λ (x : 𝚺 A), Path (𝚺 A) (susp-map B A (inv-equiv A B e) (susp-map A B e.1 x)) x)
+         (<_> 𝜎₁ A) (<_> 𝜎₂ A)
+         (λ (a : A), <i j> 𝜎₃ A (sec-equiv A B e a @ j) @ i)))
+
+def join-map (A1 A2 B1 B2 : U) (f : A1 → A2) (g : B1 → B2) : join A1 B1 → join A2 B2
+ := join-rec A1 B1 (join A2 B2)
+      (λ (a : A1), jinl A2 B2 (f a))
+      (λ (b : B1), jinr A2 B2 (g b))
+      (λ (a : A1) (b : B1), jglue A2 B2 (f a) (g b))
+
+def join-equiv (A1 A2 B1 B2 : U) (eA : equiv A1 A2) (eB : equiv B1 B2)
+  : equiv (join A1 B1) (join A2 B2)
+ := (join-map A1 A2 B1 B2 eA.1 eB.1,
+     isoToEquiv (join A1 B1) (join A2 B2)
+       (join-map A1 A2 B1 B2 eA.1 eB.1)
+       (join-map A2 A1 B2 B1 (inv-equiv A1 A2 eA) (inv-equiv B1 B2 eB))
+       (join-ind A2 B2 (λ (y : join A2 B2), Path (join A2 B2) (join-map A1 A2 B1 B2 eA.1 eB.1 (join-map A2 A1 B2 B1 (inv-equiv A1 A2 eA) (inv-equiv B1 B2 eB) y)) y)
+         (λ (a : A2), <i> jinl A2 B2 (ret-equiv A1 A2 eA a @ i))
+         (λ (b : B2), <i> jinr A2 B2 (ret-equiv B1 B2 eB b @ i))
+         (λ (a : A2) (b : B2), <i j> jglue A2 B2 (ret-equiv A1 A2 eA a @ j) (ret-equiv B1 B2 eB b @ j) @ i))
+       (join-ind A1 B1 (λ (x : join A1 B1), Path (join A1 B1) (join-map A2 A1 B2 B1 (inv-equiv A1 A2 eA) (inv-equiv B1 B2 eB) (join-map A1 A2 B1 B2 eA.1 eB.1 x)) x)
+         (λ (a : A1), <i> jinl A1 B1 (sec-equiv A1 A2 eA a @ i))
+         (λ (b : B1), <i> jinr A1 B1 (sec-equiv B1 B2 eB b @ i))
+         (λ (a : A1) (b : B1), <i j> jglue A1 B1 (sec-equiv A1 A2 eA a @ j) (sec-equiv B1 B2 eB b @ j) @ i)))
+
+def join-empty (A : U) : equiv (join 𝟎 A) A
+ := (join-rec 𝟎 A A (ind₀ A) (id A) (λ (z : 𝟎) (a : A), ind₀ (Path A (ind₀ A z) a) z),
+     isoToEquiv (join 𝟎 A) A
+       (join-rec 𝟎 A A (ind₀ A) (id A) (λ (z : 𝟎) (a : A), ind₀ (Path A (ind₀ A z) a) z))
+       (jinr 𝟎 A)
+       (λ (a : A), <_> a)
+       (join-ind 𝟎 A (λ (x : join 𝟎 A), Path (join 𝟎 A) (jinr 𝟎 A (join-rec 𝟎 A A (ind₀ A) (id A) (λ (z : 𝟎) (a : A), ind₀ (Path A (ind₀ A z) a) z) x)) x)
+         (λ (z : 𝟎), ind₀ (Path (join 𝟎 A) (jinr 𝟎 A (ind₀ A z)) (jinl 𝟎 A z)) z)
+         (λ (a : A), <_> jinr 𝟎 A a)
+         (λ (z : 𝟎) (a : A),
+           ind₀ (PathP (<i> Path (join 𝟎 A)
+                               (jinr 𝟎 A (ind₀ (Path A (ind₀ A z) a) z @ i))
+                               (jglue 𝟎 A z a @ i))
+                  (ind₀ (Path (join 𝟎 A) (jinr 𝟎 A (ind₀ A z)) (jinl 𝟎 A z)) z)
+                  (<_> jinr 𝟎 A a)) z)))
+
+def join-swap (A B : U) : join A B → join B A
+ := join-rec A B (join B A) (jinr B A) (jinl B A) (λ (a : A) (b : B), <i> jglue B A b a @ -i)
+
+def join-symm (A B : U) : equiv (join A B) (join B A)
+ := (join-swap A B,
+     isoToEquiv (join A B) (join B A) (join-swap A B) (join-swap B A)
+       (join-ind B A (λ (y : join B A), Path (join B A) (join-swap A B (join-swap B A y)) y)
+         (λ (b : B), <_> jinl B A b)
+         (λ (a : A), <_> jinr B A a)
+         (λ (b : B) (a : A), <i j> jglue B A b a @ i))
+       (join-ind A B (λ (x : join A B), Path (join A B) (join-swap B A (join-swap A B x)) x)
+         (λ (a : A), <_> jinl A B a)
+         (λ (b : B), <_> jinr A B b)
+         (λ (a : A) (b : B), <i j> jglue A B a b @ i)))
+
+def join-bool-fwd (A : U) : join 𝟐 A → 𝚺 A
+ := join-rec 𝟐 A (𝚺 A)
+      (ind₂ (λ (_ : 𝟐), 𝚺 A) (𝜎₂ A) (𝜎₁ A))
+      (λ (_ : A), 𝜎₁ A)
+      (ind₂ (λ (b : 𝟐), Π (a : A), Path (𝚺 A) (ind₂ (λ (_ : 𝟐), 𝚺 A) (𝜎₂ A) (𝜎₁ A) b) (𝜎₁ A))
+        (λ (a : A), <i> 𝜎₃ A a @ -i)
+        (λ (a : A), <_> 𝜎₁ A))
+
+def join-bool-bwd (A : U) : 𝚺 A → join 𝟐 A
+ := 𝚺-rec A (join 𝟐 A) (jinl 𝟐 A 1₂) (jinl 𝟐 A 0₂)
+      (λ (a : A), pcomp (join 𝟐 A) (jinl 𝟐 A 1₂) (jinr 𝟐 A a) (jinl 𝟐 A 0₂) (jglue 𝟐 A 1₂ a) (<i> jglue 𝟐 A 0₂ a @ -i))
+
+def join-bool (A : U) : equiv (join 𝟐 A) (𝚺 A)
+ := (join-bool-fwd A,
+     isoToEquiv (join 𝟐 A) (𝚺 A) (join-bool-fwd A) (join-bool-bwd A)
+       (𝚺-ind A (λ (s : 𝚺 A), Path (𝚺 A) (join-bool-fwd A (join-bool-bwd A s)) s)
+         (<_> 𝜎₁ A)
+         (<_> 𝜎₂ A)
+         (λ (a : A),
+           <i j> hcomp (𝚺 A) (∂ i ∨ ∂ j)
+             (λ (k : I),
+               [(i = 0) → 𝜎₁ A,
+                (i = 1) → 𝜎₃ A a @ (j ∨ k),
+                (j = 0) → hcomp (𝚺 A) (∂ i ∨ -k)
+                            (λ (l : I), [(i = 0) → 𝜎₁ A, (i = 1) → 𝜎₃ A a @ (l ∧ k), (k = 0) → 𝜎₁ A])
+                            (𝜎₁ A),
+                (j = 1) → 𝜎₃ A a @ i])
+             (𝜎₃ A a @ (i ∧ j))))
+       (join-ind 𝟐 A (λ (ba : join 𝟐 A), Path (join 𝟐 A) (join-bool-bwd A (join-bool-fwd A ba)) ba)
+         (ind₂ (λ (b : 𝟐), Path (join 𝟐 A) (join-bool-bwd A (join-bool-fwd A (jinl 𝟐 A b))) (jinl 𝟐 A b))
+           (<_> jinl 𝟐 A 0₂)
+           (<_> jinl 𝟐 A 1₂))
+         (λ (a : A), jglue 𝟐 A 1₂ a)
+         (ind₂ (λ (b : 𝟐), Π (a : A),
+                 PathP (<i> Path (join 𝟐 A) (join-bool-bwd A (join-bool-fwd A (jglue 𝟐 A b a @ i))) (jglue 𝟐 A b a @ i))
+                   (ind₂ (λ (x : 𝟐), Path (join 𝟐 A) (join-bool-bwd A (join-bool-fwd A (jinl 𝟐 A x))) (jinl 𝟐 A x))
+                     (<_> jinl 𝟐 A 0₂) (<_> jinl 𝟐 A 1₂) b)
+                   (jglue 𝟐 A 1₂ a))
+           (λ (a : A), <i j>
+             hcomp (join 𝟐 A) (∂ i ∨ ∂ j)
+               (λ (k : I),
+                 [(i = 0) → jglue 𝟐 A 0₂ a @ (-k ∧ -j),
+                  (i = 1) → jglue 𝟐 A 1₂ a @ j,
+                  (j = 0) → hcomp (join 𝟐 A) (∂ i ∨ -k)
+                              (λ (l : I),
+                                [(i = 0) → jglue 𝟐 A 0₂ a @ -(l ∧ k),
+                                 (i = 1) → jinl 𝟐 A 1₂,
+                                 (k = 0) → jglue 𝟐 A 1₂ a @ -i])
+                              (jglue 𝟐 A 1₂ a @ -i),
+                  (j = 1) → jglue 𝟐 A 0₂ a @ i])
+               (hcomp (join 𝟐 A) (∂ i ∨ ∂ j)
+                 (λ (m : I),
+                   [(i = 0) → jglue 𝟐 A 0₂ a @ (-j ∨ -m),
+                    (j = 1) → jglue 𝟐 A 0₂ a @ (i ∨ -m),
+                    (i = 1) → jglue 𝟐 A 1₂ a @ j,
+                    (j = 0) → jglue 𝟐 A 1₂ a @ -i])
+                 (jglue 𝟐 A 1₂ a @ (-i ∨ j))))
+           (λ (a : A), <i j> jglue 𝟐 A 1₂ a @ (i ∧ j)))))
+
+-- 3. Join Switch & Associativity (Cubical 2D + 3D filling)
+
+def switch-left (A B C : U) : join A B → join (join C B) A
+ := join-rec A B (join (join C B) A)
+      (jinr (join C B) A)
+      (λ (b : B), jinl (join C B) A (jinr C B b))
+      (λ (a : A) (b : B), <i> jglue (join C B) A (jinr C B b) a @ -i)
+
+def switch-coh (A B C : U) (ab : join A B) (c : C)
+  : Path (join (join C B) A) (switch-left A B C ab) (jinl (join C B) A (jinl C B c))
+ := join-ind A B (λ (z : join A B), Path (join (join C B) A) (switch-left A B C z) (jinl (join C B) A (jinl C B c)))
+      (λ (a : A), <j> jglue (join C B) A (jinl C B c) a @ -j)
+      (λ (b : B), <j> jinl (join C B) A (jglue C B c b @ -j))
+      (λ (a : A) (b : B), <i j>
+        hcomp (join (join C B) A) (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → jglue (join C B) A (jinl C B c) a @ (-k ∨ -j),
+             (i = 1) → jinl (join C B) A (jglue C B c b @ -j),
+             (j = 0) → jglue (join C B) A (jinr C B b) a @ -i,
+             (j = 1) → jglue (join C B) A (jinl C B c) a @ (-i ∧ -k)])
+          (jglue (join C B) A (jglue C B c b @ -j) a @ -i))
+      ab
+
+def join-switch (A B C : U) : join (join A B) C → join (join C B) A
+ := join-rec (join A B) C (join (join C B) A)
+      (switch-left A B C)
+      (λ (c : C), jinl (join C B) A (jinl C B c))
+      (switch-coh A B C)
+
+def switch-fill1 (A B C : U) (a : A) (b : B) (c : C) (i j m : I) : join (join C B) A
+ := hcomp (join (join C B) A) (∂ i ∨ ∂ j ∨ -m)
+      (λ (k : I),
+        [(i = 0) → jglue (join C B) A (jinl C B c) a @ (-(k ∧ m) ∨ -j),
+         (i = 1) → jinl (join C B) A (jglue C B c b @ -j),
+         (j = 0) → jglue (join C B) A (jinr C B b) a @ -i,
+         (j = 1) → jglue (join C B) A (jinl C B c) a @ (-i ∧ -(k ∧ m)),
+         (m = 0) → jglue (join C B) A (jglue C B c b @ -j) a @ -i])
+      (jglue (join C B) A (jglue C B c b @ -j) a @ -i)
+
+def join-switch-inv-jglue (A B C : U) (a : A) (b : B) (c : C)
+  : PathP (<i> PathP (<k> Path (join (join A B) C)
+                              (join-switch C B A (switch-coh A B C (jglue A B a b @ i) c @ k))
+                              (jglue (join A B) C (jglue A B a b @ i) c @ k))
+              (<_> jinl (join A B) C (jglue A B a b @ i))
+              (<_> jinr (join A B) C c))
+      (<k m> jglue (join A B) C (jinl A B a) c @ k)
+      (<k m> jglue (join A B) C (jinr A B b) c @ k)
+ := <i k m> hcomp (join (join A B) C) (∂ i ∨ ∂ k ∨ ∂ m)
+      (λ (l : I),
+        [(i = 0) → jglue (join A B) C (jinl A B a) c @ (k ∧ l),
+         (i = 1) → jglue (join A B) C (jinr A B b) c @ k,
+         (k = 0) → jinl (join A B) C (jglue A B a b @ i),
+         (k = 1) → jglue (join A B) C (jinl A B a) c @ (i ∨ l),
+         (m = 0) → join-switch C B A (switch-fill1 A B C a b c i k l),
+         (m = 1) → switch-fill1 C B A c b a (-k) (-i) (-l)])
+      (switch-coh C B A (jglue C B c b @ -k) a @ -i)
+
+def join-switch-inv (A B C : U) (z : join (join A B) C)
+  : Path (join (join A B) C) (join-switch C B A (join-switch A B C z)) z
+ := join-ind (join A B) C
+      (λ (w : join (join A B) C), Path (join (join A B) C) (join-switch C B A (join-switch A B C w)) w)
+      (join-ind A B
+        (λ (ab : join A B), Path (join (join A B) C) (join-switch C B A (switch-left A B C ab)) (jinl (join A B) C ab))
+        (λ (a : A), <_> jinl (join A B) C (jinl A B a))
+        (λ (b : B), <_> jinl (join A B) C (jinr A B b))
+        (λ (a : A) (b : B), <i j> jinl (join A B) C (jglue A B a b @ i)))
+      (λ (c : C), <_> jinr (join A B) C c)
+      (λ (ab : join A B) (c : C),
+        join-ind A B
+          (λ (ab0 : join A B),
+            PathP (<k> Path (join (join A B) C)
+                        (join-switch C B A (switch-coh A B C ab0 c @ k))
+                        (jglue (join A B) C ab0 c @ k))
+              (join-ind A B
+                (λ (ab1 : join A B), Path (join (join A B) C) (join-switch C B A (switch-left A B C ab1)) (jinl (join A B) C ab1))
+                (λ (a : A), <_> jinl (join A B) C (jinl A B a))
+                (λ (b : B), <_> jinl (join A B) C (jinr A B b))
+                (λ (a : A) (b : B), <i j> jinl (join A B) C (jglue A B a b @ i))
+                ab0)
+              (<_> jinr (join A B) C c))
+          (λ (a : A), <k m> jglue (join A B) C (jinl A B a) c @ k)
+          (λ (b : B), <k m> jglue (join A B) C (jinr A B b) c @ k)
+          (λ (a : A) (b : B), join-switch-inv-jglue A B C a b c)
+          ab)
+      z
+
+def join-switch-equiv (A B C : U) : equiv (join (join A B) C) (join (join C B) A)
+ := (join-switch A B C,
+     isoToEquiv (join (join A B) C) (join (join C B) A)
+       (join-switch A B C) (join-switch C B A)
+       (join-switch-inv C B A) (join-switch-inv A B C))
+
+def join-assoc (A B C : U) : equiv (join (join A B) C) (join A (join B C))
+ := compEquiv (join (join A B) C) (join (join C B) A) (join A (join B C))
+      (join-switch-equiv A B C)
+      (compEquiv (join (join C B) A) (join A (join C B)) (join A (join B C))
+        (join-symm (join C B) A)
+        (join-equiv A A (join C B) (join B C) (idEquiv A) (join-symm C B)))
+
+def invEquiv' (A B : U) (e : equiv A B) : equiv B A
+ := (inv-equiv A B e,
+     isoToEquiv B A (inv-equiv A B e) e.1 (sec-equiv A B e) (ret-equiv A B e))
+
+def join-susp (A B : U) : equiv (join (𝚺 A) B) (𝚺 (join A B))
+ := compEquiv (join (𝚺 A) B) (join (join 𝟐 A) B) (𝚺 (join A B))
+      (join-equiv (𝚺 A) (join 𝟐 A) B B (invEquiv' (join 𝟐 A) (𝚺 A) (join-bool A)) (idEquiv B))
+      (compEquiv (join (join 𝟐 A) B) (join 𝟐 (join A B)) (𝚺 (join A B))
+        (join-assoc 𝟐 A B)
+        (join-bool (join A B)))
+
+def equiv-transport-left (A A' B : U) (p : PathP (<_> U) A A') (e : equiv A B) : equiv A' B
+ := subst1 U (λ (X : U), equiv X B) A A' p e
+
+def equiv-transport-right (A B B' : U) (p : PathP (<_> U) B B') (e : equiv A B) : equiv A B'
+ := subst1 U (λ (Y : U), equiv A Y) B B' p e
+
+def join-sphere-swap-lem (n : ℕ) : Π (m : ℕ), equiv (join (sphere m) (sphere n)) (sphere (succ (plus n m)))
+ := ℕ-ind (λ (m : ℕ), equiv (join (sphere m) (sphere n)) (sphere (succ (plus n m))))
+      (equiv-transport-right (join 𝟐 (sphere n)) (𝚺 (sphere n)) (sphere (succ (plus n zero)))
+        (<i> sphere (succ (plus-zero-r n @ -i)))
+        (join-bool (sphere n)))
+      (λ (m : ℕ) (ih : equiv (join (sphere m) (sphere n)) (sphere (succ (plus n m)))),
+        equiv-transport-right (join (sphere (succ m)) (sphere n)) (𝚺 (sphere (succ (plus n m)))) (sphere (succ (plus n (succ m))))
+          (<i> sphere (succ (plus-succ-r n m @ -i)))
+          (compEquiv (join (𝚺 (sphere m)) (sphere n)) (𝚺 (join (sphere m) (sphere n))) (𝚺 (sphere (succ (plus n m))))
+            (join-susp (sphere m) (sphere n))
+            (susp-equiv (join (sphere m) (sphere n)) (sphere (succ (plus n m))) ih)))
+
+def join-sphere (n m : ℕ) : equiv (join (sphere n) (sphere m)) (sphere (succ (plus n m)))
+ := compEquiv (join (sphere n) (sphere m)) (join (sphere m) (sphere n)) (sphere (succ (plus n m)))
+      (join-symm (sphere n) (sphere m))
+      (join-sphere-swap-lem n m)
+
+-- 4. Join Diamonds (Buchholtz-Rijke §4)
+
+def diamond (A B : U) (a a' : A) (b b' : B) : U
+ := Square (join A B) (jinl A B a) (jinr A B b') (jinr A B b) (jinl A B a')
+      (jglue A B a b')
+      (<i> jglue A B a' b @ -i)
+      (jglue A B a b)
+      (<i> jglue A B a' b' @ -i)
+
+def vdiamond0 (A B : U) (a a' : A) (b : B) : diamond A B a a' b b
+ := <i j> hcomp (join A B) (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → jglue A B a b @ j,
+         (j = 0) → jglue A B a b @ i,
+         (i = 1) → jglue A B a' b @ (-k ∨ -j),
+         (j = 1) → jglue A B a' b @ (-k ∨ -i)])
+      (jglue A B a b @ (i ∨ j))
+
+def vdiamond (A B : U) (a a' : A) (b b' : B) (q : Path B b b') : diamond A B a a' b b'
+ := subst B (λ (y : B), diamond A B a a' b y) b b' q (vdiamond0 A B a a' b)
+
+def hdiamond0 (A B : U) (a : A) (b b' : B) : diamond A B a a b b'
+ := <i j> hcomp (join A B) (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → jglue A B a b' @ (k ∧ j),
+         (j = 1) → jglue A B a b' @ (k ∧ -i),
+         (j = 0) → jglue A B a b @ (k ∧ i),
+         (i = 1) → jglue A B a b @ (k ∧ -j)])
+      (jinl A B a)
+
+def hdiamond (A B : U) (a a' : A) (b b' : B) (p : Path A a a') : diamond A B a a' b b'
+ := subst A (λ (x : A), diamond A B a x b b') a a' p (hdiamond0 A B a b b')
+
+def ap-diamond (A1 A2 B1 B2 : U) (f : A1 → A2) (g : B1 → B2)
+    (a a' : A1) (b b' : B1) (s : diamond A1 B1 a a' b b')
+  : diamond A2 B2 (f a) (f a') (g b) (g b')
+ := <i j> join-map A1 A2 B1 B2 f g (s @ i @ j)
+
+def symm-diamond-gen (T : U) (x y : T) (p : Path T x y)
+  : Path (Square T x y y x p (<i> p @ -i) p (<i> p @ -i))
+      (<i j> hcomp T (∂ i ∨ ∂ j)
+        (λ (k : I),
+          [(i = 0) → p @ j,
+           (j = 0) → p @ i,
+           (i = 1) → p @ (-k ∨ -j),
+           (j = 1) → p @ (-k ∨ -i)])
+        (p @ (i ∨ j)))
+      (<i j> hcomp T (∂ i ∨ ∂ j)
+        (λ (k : I),
+          [(i = 0) → p @ (k ∧ j),
+           (j = 1) → p @ (k ∧ -i),
+           (j = 0) → p @ (k ∧ i),
+           (i = 1) → p @ (k ∧ -j)])
+        x)
+ := J T x (λ (u v : T) (q : Path T u v),
+      Path (Square T u v v u q (<i> q @ -i) q (<i> q @ -i))
+        (<i j> hcomp T (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → q @ j,
+             (j = 0) → q @ i,
+             (i = 1) → q @ (-k ∨ -j),
+             (j = 1) → q @ (-k ∨ -i)])
+          (q @ (i ∨ j)))
+        (<i j> hcomp T (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → q @ (k ∧ j),
+             (j = 1) → q @ (k ∧ -i),
+             (j = 0) → q @ (k ∧ i),
+             (i = 1) → q @ (k ∧ -j)])
+          u))
+      (<_> <i j> x) y p
+
+def symm-diamond (A B : U) (a : A) (b : B)
+  : Path (diamond A B a a b b) (vdiamond0 A B a a b) (hdiamond0 A B a b b)
+ := symm-diamond-gen (join A B) (jinl A B a) (jinr A B b) (jglue A B a b)
+
+def twist-diamond (B : U) (a a' : B) (p : Path B a a')
+  : PathP (<i> diamond B B a' (p @ i) a (p @ i))
+      (vdiamond0 B B a' a a)
+      (hdiamond0 B B a' a a')
+ := J B a (λ (u x : B) (q : Path B u x),
+      PathP (<i> diamond B B x (q @ i) u (q @ i))
+        (vdiamond0 B B x u u)
+        (hdiamond0 B B x u x))
+      (symm-diamond B B a a) a' p

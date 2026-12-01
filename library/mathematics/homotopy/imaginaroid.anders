@@ -1,0 +1,415 @@
+{- Cayley-Dickson Construction via Imaginaroids:
+   - Ulrik Buchholtz, Egbert Rijke (2016/2018),
+     "The Cayley-Dickson Construction in Homotopy Type Theory", arXiv:1610.01134.
+   - Lean2 source: hott/homotopy/imaginaroid.hlean
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module imaginaroid where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/join
+
+-- 1. Negation, Conjugation, and Operations on Suspension
+
+def hasNeg (A : U) : U := A → A
+
+def involNeg (A : U) : U
+ := Σ (neg : A → A), Π (a : A), Path A (neg (neg a)) a
+
+def susp-one (A : U) : 𝚺 A := 𝜎₁ A
+
+def susp-neg (A : U) (negA : A → A) : 𝚺 A → 𝚺 A
+ := 𝚺-rec A (𝚺 A) (𝜎₂ A) (𝜎₁ A) (λ (a : A), <i> 𝜎₃ A (negA a) @ -i)
+
+def susp-star (A : U) (negA : A → A) : 𝚺 A → 𝚺 A
+ := 𝚺-rec A (𝚺 A) (𝜎₁ A) (𝜎₂ A) (λ (a : A), 𝜎₃ A (negA a))
+
+def susp-neg-neg (A : U) (negA : A → A) (nn : Π (a : A), Path A (negA (negA a)) a)
+    (x : 𝚺 A)
+  : Path (𝚺 A) (susp-neg A negA (susp-neg A negA x)) x
+ := 𝚺-ind A (λ (z : 𝚺 A), Path (𝚺 A) (susp-neg A negA (susp-neg A negA z)) z)
+      (<_> 𝜎₁ A)
+      (<_> 𝜎₂ A)
+      (λ (a : A), <i j> 𝜎₃ A (nn a @ j) @ i)
+      x
+
+def involNegSusp (A : U) (nA : involNeg A) : involNeg (𝚺 A)
+ := (susp-neg A nA.1, susp-neg-neg A nA.1 nA.2)
+
+def susp-star-star (A : U) (negA : A → A) (nn : Π (a : A), Path A (negA (negA a)) a)
+    (x : 𝚺 A)
+  : Path (𝚺 A) (susp-star A negA (susp-star A negA x)) x
+ := 𝚺-ind A (λ (z : 𝚺 A), Path (𝚺 A) (susp-star A negA (susp-star A negA z)) z)
+      (<_> 𝜎₁ A)
+      (<_> 𝜎₂ A)
+      (λ (a : A), <i j> 𝜎₃ A (nn a @ j) @ i)
+      x
+
+def susp-neg-star (A : U) (negA : A → A) (x : 𝚺 A)
+  : Path (𝚺 A) (susp-star A negA (susp-neg A negA x)) (susp-neg A negA (susp-star A negA x))
+ := 𝚺-ind A (λ (z : 𝚺 A), Path (𝚺 A) (susp-star A negA (susp-neg A negA z)) (susp-neg A negA (susp-star A negA z)))
+      (<_> 𝜎₂ A)
+      (<_> 𝜎₁ A)
+      (λ (a : A), <i j> 𝜎₃ A (negA (negA a)) @ -i)
+      x
+
+-- 2. H-Space Structure & Closure under Equivalence
+
+def HSpace (X : U) : U
+ := Σ (pt : X)
+      (mul : X → X → X)
+      (one-mul : Π (x : X), Path X (mul pt x) x),
+      Π (x : X), Path X (mul x pt) x
+
+def hs-pt (X : U) (H : HSpace X) : X := H.1
+def hs-mul (X : U) (H : HSpace X) : X → X → X := H.2.1
+def hs-one-mul (X : U) (H : HSpace X) : Π (x : X), Path X (hs-mul X H (hs-pt X H) x) x := H.2.2.1
+def hs-mul-one (X : U) (H : HSpace X) : Π (x : X), Path X (hs-mul X H x (hs-pt X H)) x := H.2.2.2
+
+def h-space-equiv-closed (A : U) (H : HSpace A) (B : U) (e : equiv A B) : HSpace B
+ := (e.1 (hs-pt A H),
+     (λ (x y : B), e.1 (hs-mul A H (inv-equiv A B e x) (inv-equiv A B e y)),
+      (λ (x : B),
+        pcomp B (e.1 (hs-mul A H (inv-equiv A B e (e.1 (hs-pt A H))) (inv-equiv A B e x)))
+                (e.1 (inv-equiv A B e x)) x
+          (cong A B e.1 (hs-mul A H (inv-equiv A B e (e.1 (hs-pt A H))) (inv-equiv A B e x)) (inv-equiv A B e x)
+            (pcomp A (hs-mul A H (inv-equiv A B e (e.1 (hs-pt A H))) (inv-equiv A B e x))
+                     (hs-mul A H (hs-pt A H) (inv-equiv A B e x)) (inv-equiv A B e x)
+              (<i> hs-mul A H (sec-equiv A B e (hs-pt A H) @ i) (inv-equiv A B e x))
+              (hs-one-mul A H (inv-equiv A B e x))))
+          (ret-equiv A B e x),
+       λ (x : B),
+        pcomp B (e.1 (hs-mul A H (inv-equiv A B e x) (inv-equiv A B e (e.1 (hs-pt A H)))))
+                (e.1 (inv-equiv A B e x)) x
+          (cong A B e.1 (hs-mul A H (inv-equiv A B e x) (inv-equiv A B e (e.1 (hs-pt A H)))) (inv-equiv A B e x)
+            (pcomp A (hs-mul A H (inv-equiv A B e x) (inv-equiv A B e (e.1 (hs-pt A H))))
+                     (hs-mul A H (inv-equiv A B e x) (hs-pt A H)) (inv-equiv A B e x)
+              (<i> hs-mul A H (inv-equiv A B e x) (sec-equiv A B e (hs-pt A H) @ i))
+              (hs-mul-one A H (inv-equiv A B e x))))
+          (ret-equiv A B e x))))
+
+-- 3. Imaginaroid Structure
+
+def Imaginaroid (A : U) : U
+ := Σ (neg : A → A)
+      (neg-neg : Π (a : A), Path A (neg (neg a)) a)
+      (mul : 𝚺 A → 𝚺 A → 𝚺 A)
+      (one-mul : Π (x : 𝚺 A), Path (𝚺 A) (mul (𝜎₁ A) x) x)
+      (mul-one : Π (x : 𝚺 A), Path (𝚺 A) (mul x (𝜎₁ A)) x)
+      (mul-neg : Π (x y : 𝚺 A), Path (𝚺 A) (mul x (susp-neg A neg y)) (susp-neg A neg (mul x y)))
+      (norm : Π (x : 𝚺 A), Path (𝚺 A) (mul x (susp-star A neg x)) (𝜎₁ A)),
+      Π (x y : 𝚺 A), Path (𝚺 A) (susp-star A neg (mul x y)) (mul (susp-star A neg y) (susp-star A neg x))
+
+def im-neg (A : U) (I0 : Imaginaroid A) : A → A := I0.1
+def im-neg-neg (A : U) (I0 : Imaginaroid A) : Π (a : A), Path A (im-neg A I0 (im-neg A I0 a)) a := I0.2.1
+def im-mul (A : U) (I0 : Imaginaroid A) : 𝚺 A → 𝚺 A → 𝚺 A := I0.2.2.1
+def im-one-mul (A : U) (I0 : Imaginaroid A) : Π (x : 𝚺 A), Path (𝚺 A) (im-mul A I0 (𝜎₁ A) x) x := I0.2.2.2.1
+def im-mul-one (A : U) (I0 : Imaginaroid A) : Π (x : 𝚺 A), Path (𝚺 A) (im-mul A I0 x (𝜎₁ A)) x := I0.2.2.2.2.1
+def im-mul-neg (A : U) (I0 : Imaginaroid A) : Π (x y : 𝚺 A), Path (𝚺 A) (im-mul A I0 x (susp-neg A (im-neg A I0) y)) (susp-neg A (im-neg A I0) (im-mul A I0 x y)) := I0.2.2.2.2.2.1
+def im-norm (A : U) (I0 : Imaginaroid A) : Π (x : 𝚺 A), Path (𝚺 A) (im-mul A I0 x (susp-star A (im-neg A I0) x)) (𝜎₁ A) := I0.2.2.2.2.2.2.1
+def im-star-mul (A : U) (I0 : Imaginaroid A) : Π (x y : 𝚺 A), Path (𝚺 A) (susp-star A (im-neg A I0) (im-mul A I0 x y)) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)) := I0.2.2.2.2.2.2.2
+
+def imaginaroid-h-space (A : U) (I0 : Imaginaroid A) : HSpace (𝚺 A)
+ := (𝜎₁ A, (im-mul A I0, (im-one-mul A I0, im-mul-one A I0)))
+
+def im-neg-mul (A : U) (I0 : Imaginaroid A) (x y : 𝚺 A)
+  : Path (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) x) y) (susp-neg A (im-neg A I0) (im-mul A I0 x y))
+ := pcomp (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) x) y)
+                 (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y)))
+                 (susp-neg A (im-neg A I0) (im-mul A I0 x y))
+      (sym (𝚺 A) (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y)))
+                  (im-mul A I0 (susp-neg A (im-neg A I0) x) y)
+        (susp-star-star A (im-neg A I0) (im-neg-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y)))
+      (pcomp (𝚺 A) (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y)))
+                     (susp-star A (im-neg A I0) (susp-neg A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x))))
+                     (susp-neg A (im-neg A I0) (im-mul A I0 x y))
+        (cong (𝚺 A) (𝚺 A) (susp-star A (im-neg A I0))
+          (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y))
+          (susp-neg A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)))
+          (pcomp (𝚺 A) (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y))
+                         (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-neg A (im-neg A I0) (susp-star A (im-neg A I0) x)))
+                         (susp-neg A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)))
+            (pcomp (𝚺 A) (susp-star A (im-neg A I0) (im-mul A I0 (susp-neg A (im-neg A I0) x) y))
+                           (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) (susp-neg A (im-neg A I0) x)))
+                           (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-neg A (im-neg A I0) (susp-star A (im-neg A I0) x)))
+              (im-star-mul A I0 (susp-neg A (im-neg A I0) x) y)
+              (<i> im-mul A I0 (susp-star A (im-neg A I0) y) (susp-neg-star A (im-neg A I0) x @ i)))
+            (im-mul-neg A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x))))
+        (pcomp (𝚺 A) (susp-star A (im-neg A I0) (susp-neg A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x))))
+                       (susp-neg A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x))))
+                       (susp-neg A (im-neg A I0) (im-mul A I0 x y))
+          (susp-neg-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)))
+          (cong (𝚺 A) (𝚺 A) (susp-neg A (im-neg A I0))
+            (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)))
+            (im-mul A I0 x y)
+            (pcomp (𝚺 A) (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x)))
+                           (im-mul A I0 (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) x)) (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) y)))
+                           (im-mul A I0 x y)
+              (im-star-mul A I0 (susp-star A (im-neg A I0) y) (susp-star A (im-neg A I0) x))
+              (<i> im-mul A I0 (susp-star-star A (im-neg A I0) (im-neg-neg A I0) x @ i)
+                              (susp-star-star A (im-neg A I0) (im-neg-neg A I0) y @ i))))))
+
+def im-norm' (A : U) (I0 : Imaginaroid A) (x : 𝚺 A)
+  : Path (𝚺 A) (im-mul A I0 (susp-star A (im-neg A I0) x) x) (𝜎₁ A)
+ := pcomp (𝚺 A) (im-mul A I0 (susp-star A (im-neg A I0) x) x)
+                 (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) x) x)))
+                 (𝜎₁ A)
+      (sym (𝚺 A) (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) x) x)))
+                  (im-mul A I0 (susp-star A (im-neg A I0) x) x)
+        (susp-star-star A (im-neg A I0) (im-neg-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) x) x)))
+      (cong (𝚺 A) (𝚺 A) (susp-star A (im-neg A I0))
+        (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) x) x))
+        (𝜎₁ A)
+        (pcomp (𝚺 A) (susp-star A (im-neg A I0) (im-mul A I0 (susp-star A (im-neg A I0) x) x))
+                       (im-mul A I0 (susp-star A (im-neg A I0) x) (susp-star A (im-neg A I0) (susp-star A (im-neg A I0) x)))
+                       (𝜎₁ A)
+          (im-star-mul A I0 (susp-star A (im-neg A I0) x) x)
+          (im-norm A I0 (susp-star A (im-neg A I0) x))))
+
+-- 4. Cayley-Dickson Doubling on join (𝚺 A) (𝚺 A)
+
+def ImAssoc (A : U) (I0 : Imaginaroid A) : U
+ := Π (a b c : 𝚺 A), Path (𝚺 A) (im-mul A I0 (im-mul A I0 a b) c) (im-mul A I0 a (im-mul A I0 b c))
+
+def cd-f (A : U) (I0 : Imaginaroid A) (a c x : 𝚺 A) : 𝚺 A
+ := im-mul A I0 (im-mul A I0 a c) (susp-neg A (im-neg A I0) x)
+
+def cd-g (A : U) (I0 : Imaginaroid A) (b c y : 𝚺 A) : 𝚺 A
+ := im-mul A I0 (im-mul A I0 c y) b
+
+def cd-lemma1 (A : U) (I0 : Imaginaroid A) (a c : 𝚺 A)
+  : Path (𝚺 A) (cd-f A I0 a c (𝜎₂ A)) (im-mul A I0 a c)
+ := im-mul-one A I0 (im-mul A I0 a c)
+
+def cd-lemma2 (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (a b c d : 𝚺 A)
+  : Path (𝚺 A)
+      (cd-f A I0 a c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+      (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+ := pcomp (𝚺 A)
+      (im-mul A I0 (im-mul A I0 a c) (susp-neg A (im-neg A I0) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))))
+      (susp-neg A (im-neg A I0) (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))))
+      (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+      (im-mul-neg A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+      (pcomp (𝚺 A)
+        (susp-neg A (im-neg A I0) (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))))
+        (susp-neg A (im-neg A I0) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+        (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+        (cong (𝚺 A) (𝚺 A) (susp-neg A (im-neg A I0))
+          (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+          (im-mul A I0 d (susp-star A (im-neg A I0) b))
+          (pcomp (𝚺 A)
+            (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+            (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) (im-mul A I0 d (susp-star A (im-neg A I0) b))))
+            (im-mul A I0 d (susp-star A (im-neg A I0) b))
+            (cong (𝚺 A) (𝚺 A) (im-mul A I0 (im-mul A I0 a c))
+              (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))
+              (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+              (assoc (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d (susp-star A (im-neg A I0) b)))
+            (pcomp (𝚺 A)
+              (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) (im-mul A I0 d (susp-star A (im-neg A I0) b))))
+              (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a))) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+              (im-mul A I0 d (susp-star A (im-neg A I0) b))
+              (sym (𝚺 A)
+                (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a))) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+                (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) (im-mul A I0 d (susp-star A (im-neg A I0) b))))
+                (assoc (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) (im-mul A I0 d (susp-star A (im-neg A I0) b))))
+              (pcomp (𝚺 A)
+                (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a))) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+                (im-mul A I0 (𝜎₁ A) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+                (im-mul A I0 d (susp-star A (im-neg A I0) b))
+                (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+                  (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                  (𝜎₁ A)
+                  (pcomp (𝚺 A)
+                    (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                    (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                    (𝜎₁ A)
+                    (sym (𝚺 A)
+                      (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                      (im-mul A I0 (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                      (assoc (im-mul A I0 a c) (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                    (pcomp (𝚺 A)
+                      (im-mul A I0 (im-mul A I0 (im-mul A I0 a c) (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                      (im-mul A I0 a (susp-star A (im-neg A I0) a))
+                      (𝜎₁ A)
+                      (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z (susp-star A (im-neg A I0) a))
+                        (im-mul A I0 (im-mul A I0 a c) (susp-star A (im-neg A I0) c))
+                        a
+                        (pcomp (𝚺 A)
+                          (im-mul A I0 (im-mul A I0 a c) (susp-star A (im-neg A I0) c))
+                          (im-mul A I0 a (im-mul A I0 c (susp-star A (im-neg A I0) c)))
+                          a
+                          (assoc a c (susp-star A (im-neg A I0) c))
+                          (pcomp (𝚺 A)
+                            (im-mul A I0 a (im-mul A I0 c (susp-star A (im-neg A I0) c)))
+                            (im-mul A I0 a (𝜎₁ A))
+                            a
+                            (cong (𝚺 A) (𝚺 A) (im-mul A I0 a) (im-mul A I0 c (susp-star A (im-neg A I0) c)) (𝜎₁ A) (im-norm A I0 c))
+                            (im-mul-one A I0 a))))
+                      (im-norm A I0 a))))
+                (im-one-mul A I0 (im-mul A I0 d (susp-star A (im-neg A I0) b)))))))
+        (sym (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+                    (susp-neg A (im-neg A I0) (im-mul A I0 d (susp-star A (im-neg A I0) b)))
+          (im-neg-mul A I0 d (susp-star A (im-neg A I0) b))))
+
+def cd-lemma3 (A : U) (I0 : Imaginaroid A) (b c : 𝚺 A)
+  : Path (𝚺 A) (cd-g A I0 b c (𝜎₁ A)) (im-mul A I0 c b)
+ := cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z b) (im-mul A I0 c (𝜎₁ A)) c (im-mul-one A I0 c)
+
+def cd-lemma4 (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (a b c d : 𝚺 A)
+  : Path (𝚺 A)
+      (cd-g A I0 b c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+      (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+ := pcomp (𝚺 A)
+      (im-mul A I0 (im-mul A I0 c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))) b)
+      (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (susp-star A (im-neg A I0) b)) b)
+      (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+      (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z b)
+        (im-mul A I0 c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+        (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (susp-star A (im-neg A I0) b))
+        (pcomp (𝚺 A)
+          (im-mul A I0 c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+          (im-mul A I0 (im-mul A I0 c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d)) (susp-star A (im-neg A I0) b))
+          (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (susp-star A (im-neg A I0) b))
+          (sym (𝚺 A)
+            (im-mul A I0 (im-mul A I0 c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d)) (susp-star A (im-neg A I0) b))
+            (im-mul A I0 c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+            (assoc c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+          (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z (susp-star A (im-neg A I0) b))
+            (im-mul A I0 c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d))
+            (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+            (pcomp (𝚺 A)
+              (im-mul A I0 c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d))
+              (im-mul A I0 (im-mul A I0 c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a))) d)
+              (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+              (sym (𝚺 A)
+                (im-mul A I0 (im-mul A I0 c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a))) d)
+                (im-mul A I0 c (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d))
+                (assoc c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d))
+              (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z d)
+                (im-mul A I0 c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                (susp-star A (im-neg A I0) a)
+                (pcomp (𝚺 A)
+                  (im-mul A I0 c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                  (im-mul A I0 (im-mul A I0 c (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                  (susp-star A (im-neg A I0) a)
+                  (sym (𝚺 A)
+                    (im-mul A I0 (im-mul A I0 c (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                    (im-mul A I0 c (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                    (assoc c (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)))
+                  (pcomp (𝚺 A)
+                    (im-mul A I0 (im-mul A I0 c (susp-star A (im-neg A I0) c)) (susp-star A (im-neg A I0) a))
+                    (im-mul A I0 (𝜎₁ A) (susp-star A (im-neg A I0) a))
+                    (susp-star A (im-neg A I0) a)
+                    (cong (𝚺 A) (𝚺 A) (λ (z : 𝚺 A), im-mul A I0 z (susp-star A (im-neg A I0) a))
+                      (im-mul A I0 c (susp-star A (im-neg A I0) c)) (𝜎₁ A) (im-norm A I0 c))
+                    (im-one-mul A I0 (susp-star A (im-neg A I0) a)))))))))
+      (pcomp (𝚺 A)
+        (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (susp-star A (im-neg A I0) b)) b)
+        (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (im-mul A I0 (susp-star A (im-neg A I0) b) b))
+        (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+        (assoc (im-mul A I0 (susp-star A (im-neg A I0) a) d) (susp-star A (im-neg A I0) b) b)
+        (pcomp (𝚺 A)
+          (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (im-mul A I0 (susp-star A (im-neg A I0) b) b))
+          (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d) (𝜎₁ A))
+          (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+          (cong (𝚺 A) (𝚺 A) (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d))
+            (im-mul A I0 (susp-star A (im-neg A I0) b) b) (𝜎₁ A) (im-norm' A I0 b))
+          (im-mul-one A I0 (im-mul A I0 (susp-star A (im-neg A I0) a) d))))
+
+def diamond-rw (T1 T2 : U) (x1 x2 x1' x2' : T1) (y1 y2 y1' y2' : T2)
+    (px1 : Path T1 x1 x2) (px2 : Path T1 x1' x2')
+    (py1 : Path T2 y1 y2) (py2 : Path T2 y1' y2')
+    (d : diamond T1 T2 x1 x1' y1 y1')
+  : diamond T1 T2 x2 x2' y2 y2'
+ := transp (<l> diamond T1 T2 (px1 @ l) (px2 @ l) (py1 @ l) (py2 @ l)) 0 d
+
+def cd-diag-diamond (A : U) (w : 𝚺 A) : diamond (𝚺 A) (𝚺 A) (𝜎₂ A) w (𝜎₁ A) w
+ := 𝚺-ind A (λ (x : 𝚺 A), diamond (𝚺 A) (𝚺 A) (𝜎₂ A) x (𝜎₁ A) x)
+      (vdiamond0 (𝚺 A) (𝚺 A) (𝜎₂ A) (𝜎₁ A) (𝜎₁ A))
+      (hdiamond0 (𝚺 A) (𝚺 A) (𝜎₂ A) (𝜎₁ A) (𝜎₂ A))
+      (λ (u : A), twist-diamond (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₃ A u))
+      w
+
+def cd-mul-inl (A : U) (I0 : Imaginaroid A) (a : 𝚺 A)
+  : join (𝚺 A) (𝚺 A) → join (𝚺 A) (𝚺 A)
+ := join-rec (𝚺 A) (𝚺 A) (join (𝚺 A) (𝚺 A))
+      (λ (c : 𝚺 A), jinl (𝚺 A) (𝚺 A) (im-mul A I0 a c))
+      (λ (d : 𝚺 A), jinr (𝚺 A) (𝚺 A) (im-mul A I0 (susp-star A (im-neg A I0) a) d))
+      (λ (c d : 𝚺 A), jglue (𝚺 A) (𝚺 A) (im-mul A I0 a c) (im-mul A I0 (susp-star A (im-neg A I0) a) d))
+
+def cd-mul-inr (A : U) (I0 : Imaginaroid A) (b : 𝚺 A)
+  : join (𝚺 A) (𝚺 A) → join (𝚺 A) (𝚺 A)
+ := join-rec (𝚺 A) (𝚺 A) (join (𝚺 A) (𝚺 A))
+      (λ (c : 𝚺 A), jinr (𝚺 A) (𝚺 A) (im-mul A I0 c b))
+      (λ (d : 𝚺 A), jinl (𝚺 A) (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b)))
+      (λ (c d : 𝚺 A), <i> jglue (𝚺 A) (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b)) (im-mul A I0 c b) @ -i)
+
+def cd-mul-diamond (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (a b c d : 𝚺 A)
+  : diamond (𝚺 A) (𝚺 A)
+      (im-mul A I0 a c)
+      (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+      (im-mul A I0 c b)
+      (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+ := diamond-rw (𝚺 A) (𝚺 A)
+      (cd-f A I0 a c (𝜎₂ A))
+      (im-mul A I0 a c)
+      (cd-f A I0 a c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+      (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b))
+      (cd-g A I0 b c (𝜎₁ A))
+      (im-mul A I0 c b)
+      (cd-g A I0 b c (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b)))
+      (im-mul A I0 (susp-star A (im-neg A I0) a) d)
+      (cd-lemma1 A I0 a c)
+      (cd-lemma2 A I0 assoc a b c d)
+      (cd-lemma3 A I0 b c)
+      (cd-lemma4 A I0 assoc a b c d)
+      (ap-diamond (𝚺 A) (𝚺 A) (𝚺 A) (𝚺 A) (cd-f A I0 a c) (cd-g A I0 b c)
+        (𝜎₂ A) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))
+        (𝜎₁ A) (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))
+        (cd-diag-diamond A (im-mul A I0 (im-mul A I0 (im-mul A I0 (susp-star A (im-neg A I0) c) (susp-star A (im-neg A I0) a)) d) (susp-star A (im-neg A I0) b))))
+
+def cd-mul-glue (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (a b : 𝚺 A)
+  : Path (join (𝚺 A) (𝚺 A) → join (𝚺 A) (𝚺 A)) (cd-mul-inl A I0 a) (cd-mul-inr A I0 b)
+ := <i> λ (y : join (𝚺 A) (𝚺 A)),
+      join-ind (𝚺 A) (𝚺 A)
+        (λ (w : join (𝚺 A) (𝚺 A)), Path (join (𝚺 A) (𝚺 A)) (cd-mul-inl A I0 a w) (cd-mul-inr A I0 b w))
+        (λ (c : 𝚺 A), jglue (𝚺 A) (𝚺 A) (im-mul A I0 a c) (im-mul A I0 c b))
+        (λ (d : 𝚺 A), <k> jglue (𝚺 A) (𝚺 A) (im-mul A I0 (susp-neg A (im-neg A I0) d) (susp-star A (im-neg A I0) b)) (im-mul A I0 (susp-star A (im-neg A I0) a) d) @ -k)
+        (λ (c d : 𝚺 A), <j k> cd-mul-diamond A I0 assoc a b c d @ k @ j)
+        y @ i
+
+def cd-mul (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (x y : join (𝚺 A) (𝚺 A))
+  : join (𝚺 A) (𝚺 A)
+ := join-rec (𝚺 A) (𝚺 A) (join (𝚺 A) (𝚺 A) → join (𝚺 A) (𝚺 A))
+      (cd-mul-inl A I0)
+      (cd-mul-inr A I0)
+      (cd-mul-glue A I0 assoc)
+      x y
+
+def cd-one-mul (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (x : join (𝚺 A) (𝚺 A))
+  : Path (join (𝚺 A) (𝚺 A)) (cd-mul A I0 assoc (jinl (𝚺 A) (𝚺 A) (𝜎₁ A)) x) x
+ := join-ind (𝚺 A) (𝚺 A)
+      (λ (y : join (𝚺 A) (𝚺 A)), Path (join (𝚺 A) (𝚺 A)) (cd-mul-inl A I0 (𝜎₁ A) y) y)
+      (λ (c : 𝚺 A), <i> jinl (𝚺 A) (𝚺 A) (im-one-mul A I0 c @ i))
+      (λ (d : 𝚺 A), <i> jinr (𝚺 A) (𝚺 A) (im-one-mul A I0 d @ i))
+      (λ (c d : 𝚺 A), <j i> jglue (𝚺 A) (𝚺 A) (im-one-mul A I0 c @ i) (im-one-mul A I0 d @ i) @ j)
+      x
+
+def cd-mul-one (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0) (x : join (𝚺 A) (𝚺 A))
+  : Path (join (𝚺 A) (𝚺 A)) (cd-mul A I0 assoc x (jinl (𝚺 A) (𝚺 A) (𝜎₁ A))) x
+ := join-ind (𝚺 A) (𝚺 A)
+      (λ (w : join (𝚺 A) (𝚺 A)), Path (join (𝚺 A) (𝚺 A)) (cd-mul A I0 assoc w (jinl (𝚺 A) (𝚺 A) (𝜎₁ A))) w)
+      (λ (a : 𝚺 A), <i> jinl (𝚺 A) (𝚺 A) (im-mul-one A I0 a @ i))
+      (λ (b : 𝚺 A), <i> jinr (𝚺 A) (𝚺 A) (im-one-mul A I0 b @ i))
+      (λ (a b : 𝚺 A), <j i> jglue (𝚺 A) (𝚺 A) (im-mul-one A I0 a @ i) (im-one-mul A I0 b @ i) @ j)
+      x
+
+def cd-h-space (A : U) (I0 : Imaginaroid A) (assoc : ImAssoc A I0)
+  : HSpace (join (𝚺 A) (𝚺 A))
+ := (jinl (𝚺 A) (𝚺 A) (𝜎₁ A),
+     (cd-mul A I0 assoc,
+      (cd-one-mul A I0 assoc,
+       cd-mul-one A I0 assoc)))

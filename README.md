@@ -214,16 +214,16 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 Benchmarks
 ----------
 
-Intel i5-12400 or M4: Compilation and full library checks in 2 seconds.
+Intel i5-12400 or Apple M4: Compilation and full library checking in 2 seconds.
 
 ```
 % time dune build
-3.58s user 1.48s system 222% cpu 2.271 total
+3.50s user 1.35s system 275% cpu 1.758 total
 ```
 
 ```
 % time dune exec anders check library/book.anders
-1.94s user 0.07s system 98% cpu 2.036 total
+1.85s user 0.06s system 98% cpu 1.951 total
 ```
 
 # Anders: Homotopy Library
@@ -236,81 +236,127 @@ In the `foundations` folder presented the MLTT, Modal and Univalent base librari
 
 ```
 anders.groupoid.space/foundations/
-├── mltt/
-│   ├── bool/
-│   ├── either/
-│   ├── fin/
-│   ├── induction/
-│   ├── list/
-│   ├── maybe/
-│   ├── mltt/
-│   ├── nat/
-│   ├── pi/
-│   ├── sigma/
-│   └── vec/
-├── modal/
-│   ├── flat/
-│   ├── sharp/
-│   ├── modality/
-│   └── infinitesimal/
-└── univalent/
-    ├── equiv/
-    ├── hedberg/
-    ├── extensionality/
-    ├── iso/
-    ├── path/
-    └── prop/
+└── foundations
+    ├── logic
+    │   ├── awodey.anders
+    │   ├── favonia.anders
+    │   ├── hlyvenko.anders
+    │   ├── kraus.anders
+    │   ├── mipham.anders
+    │   └── systems.anders
+    ├── mltt
+    │   ├── bool.anders
+    │   ├── either.anders
+    │   ├── fin.anders
+    │   ├── inductive.anders
+    │   ├── lambda.anders
+    │   ├── list.anders
+    │   ├── maybe.anders
+    │   ├── mltt.anders
+    │   ├── nat.anders
+    │   ├── natw.anders
+    │   ├── pi.anders
+    │   ├── proto.anders
+    │   ├── sigma.anders
+    │   └── vec.anders
+    ├── modal
+    │   ├── flat.anders
+    │   ├── infinitesimal.anders
+    │   ├── modality.anders
+    │   ├── sharp.anders
+    │   ├── stt.anders
+    │   └── twisted.anders
+    └── univalent
+        ├── cartesian.anders
+        ├── equiv.anders
+        ├── extensionality.anders
+        ├── hedberg.anders
+        ├── iso.anders
+        ├── path.anders
+        └── prop.anders
 ```
 
 ### Mathematics
 
-In the `mathematics` folder you will find Mathematical Components for HTS:
+In the `mathematics` folder you will find Mathematical Components for Modal HTS:
 
 ```
 anders.groupoid.space/mathematics/
-├── algebra/
-│   ├── algebra/
-│   ├── homology/
-│   └── int/
-├── analysis/
-│   ├── real/
-│   └── topology/
-├── categories/
-│   ├── abelian/
-│   ├── adjunction/
-│   ├── cartesian/
-│   ├── cat/
-│   ├── category/
-│   ├── equivalence/
-│   ├── functor/
-│   ├── groupoid/
-│   ├── natural/
-│   ├── symmetric/
-│   ├── topos/
-│   ├── universal/
-│   └── yoneda/
-├── geometry/
-│   ├── bundle/
-│   ├── etale/
-│   └── formalDisc/
-└── homotopy/
-    ├── KG1/
-    ├── KGn/
-    ├── S1/
-    ├── Sn/
-    ├── coequalizer/
-    ├── disc/
-    ├── hopf/
-    ├── loop/
-    ├── pcoequ/
-    ├── colimit/
-    ├── pullback/
-    ├── homotopy/
-    ├── pushout/
-    ├── quotient/
-    ├── quotient2/
-    ├── suspension/
-    └── truncation/
+└── mathematics
+    ├── algebra
+    │   ├── algebra.anders
+    │   ├── field.anders
+    │   ├── group.anders
+    │   ├── homology.anders
+    │   ├── hopfalg.anders
+    │   ├── int.anders
+    │   ├── lie.anders
+    │   ├── linear.anders
+    │   ├── pythagor.anders
+    │   ├── ring.anders
+    │   ├── subgroup.anders
+    │   ├── super.anders
+    │   └── ualgebra.anders
+    ├── analysis
+    │   ├── borel.anders
+    │   ├── complex.anders
+    │   ├── distribution.anders
+    │   ├── hilbert.anders
+    │   ├── l2.anders
+    │   ├── laurent.anders
+    │   ├── real.anders
+    │   └── topology.anders
+    ├── categories
+    │   ├── abelian.anders
+    │   ├── adjunction.anders
+    │   ├── cartesian.anders
+    │   ├── cat.anders
+    │   ├── category.anders
+    │   ├── equivalence.anders
+    │   ├── functor.anders
+    │   ├── groupoid.anders
+    │   ├── natural.anders
+    │   ├── symmetric.anders
+    │   ├── topos.anders
+    │   ├── universal.anders
+    │   └── yoneda.anders
+    ├── geometry
+    │   ├── bundle.anders
+    │   ├── cartan.anders
+    │   ├── derham.anders
+    │   ├── etale.anders
+    │   ├── formalDisc.anders
+    │   ├── krein.anders
+    │   └── manifold.anders
+    └── homotopy
+        ├── coequalizer.anders
+        ├── colim.anders
+        ├── constcubes.anders
+        ├── homotopy.anders
+        ├── hopf.anders
+        ├── hs.anders
+        ├── hsw.anders
+        ├── imaginaroid.anders
+        ├── james.anders
+        ├── join.anders
+        ├── KG1.anders
+        ├── KGn.anders
+        ├── local.anders
+        ├── loop.anders
+        ├── pullback.anders
+        ├── pushout.anders
+        ├── quotient.anders
+        ├── quotient2.anders
+        ├── RPn.anders
+        ├── S1.anders
+        ├── S2.anders
+        ├── S3.anders
+        ├── setquot.anders
+        ├── Sn.anders
+        ├── Snw.anders
+        ├── suspension.anders
+        ├── truncation.anders
+        └── tspectra.anders
 ```
 
 Mentions

@@ -149,7 +149,6 @@ and appFormula v x = match v with
     if orEq x vzero then VHub (s, a, f) else
     if orEq x vone then app (f, y) else
     VAppFormula (v, x)
-  | VKan _ -> if orEq x vzero || orEq x vone then VKan Z.zero else VAppFormula (v, x)
   | _       ->
     begin try
       let (_, u0, u1) = extPathP (inferV v) in
@@ -237,9 +236,8 @@ and transport_internal i p phi u0 = match p, phi, u0 with
 
   (* transpⁱ G ψ u₀ = glue [φ(i/1) ↦ t′₁] a′₁ : G(i/1), G = Glue [φ ↦ (T,w)] A *)
 
-  | VApp (VApp (VGlue a, phi_glue), sys), phi, u0 ->
+  | VApp (VApp (VGlue a, _), sys), phi, u0 ->
 
-    let is = match i with Ident (s, _) -> s | _ -> "" in
     let d0 = match phi with VDir d -> d | _ -> Zero in
     let e0 = ref None in
     let e1 = ref None in
@@ -322,7 +320,7 @@ and transport_internal i p phi u0 = match p, phi, u0 with
       let uphi = mkSystem (List.map (fun mu -> (mu, u0)) (solve phi One)) in
       let sys = unionSystem uphi (mkSystem [(Env.singleton j_id Zero, b0); (Env.singleton j_id One, b1_)]) in
       hcomp (VCoequ (a1, b1, f1, g1)) (orFormula (phi, orFormula (dim j_id, negFormula (dim j_id))))
-        (VLam (VI, (freshName "k", fun k -> VSystem sys))) pc
+        (VLam (VI, (freshName "k", fun _ -> VSystem sys))) pc
 
   (* transpⁱ (Disc S A) φ (base a) = base (transpⁱ A φ a) *)
 
@@ -348,48 +346,6 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     let x1 = transport i s phi x in
     if a == a1 && s == s1 && f == f1 && x == x1 then u0 else
     VAppFormula (VSpoke (s1, a1, f1, x1), j)
-
-  (* transpⁱ (ind-coequ A B f g motive i_base p_loop) φ u₀ = ind-coequ A′ B′ f′ g′ motive′ i′ p′ *)
-
-  | VIndCoequ (a, b, f, g, motive, i_base, p_loop), phi, u0 ->
-    let a' = act0 i vone a in let b' = act0 i vone b in
-    let f' = act0 i vone f in let g' = act0 i vone g in
-    let motive' = act0 i vone motive in
-    let i_base' = VLam (b', (freshName "b", fun x -> transport i (app (motive, VIota2 (a, b, f, g, x))) phi (app (i_base, x)))) in
-    let p_loop' = VLam (a', (freshName "a", fun x -> transport i (VApp (VApp (VPathP (VPLam (VLam (VI, (freshName "j", fun j -> app (motive, VAppFormula (VResp (a, b, f, g, x), j)))))), app (i_base, app (f, x))), app (i_base, app (g, x)))) phi (app (p_loop, x)))) in
-    VIndCoequ (a', b', f', g', motive', i_base', p_loop')
-
-  (* transpⁱ (ind-disc S A motive nc nh ns) φ u₀ = ind-disc S′ A′ motive′ nc′ nh′ ns′ *)
-
-  | VIndDisc (s, a, motive, nc, nh, ns), phi, u0 ->
-    let s' = act0 i vone s in let a' = act0 i vone a in
-    let motive' = act0 i vone motive in
-    let nc' = VLam (a', (freshName "a", fun x -> transport i (app (motive, VBase (s, a, x))) phi (app (nc, x)))) in
-    let nh' = VLam (VPi (s, (Irrefutable, fun _ -> VDisc (s, a))), (freshName "f", fun f ->
-       let motive_f = VLam (s, (freshName "s", fun s -> app (motive, app (f, s)))) in
-       transport i (app (nh, f)) phi (app (nh, f)))) in
-    VIndDisc (s', a', motive', nc', nh', ns)
-
-  (* transpⁱ (ind-nat c z s) φ u₀ = ind-nat c′ z′ s′ *)
-
-  | VIndNat (c, z, s) as p, phi, u0 ->
-    let c' = act0 i vone c in
-    let z' = transport i (app (c, VZero)) phi z in
-    let s' = VLam (VNat, (freshName "n", fun n -> VLam (app (c', n), (freshName "ih", fun ih ->
-       transport i (app (c, VSucc n)) phi (app (app (s, n), ih)))))) in
-    VIndNat (c', z', s')
-
-  (* transpⁱ (ind-bool c) φ u₀ = ind-bool c′ *)
-
-  | VIndBool c as p, phi, u0  -> VIndBool (act0 i vone c)
-
-  (* transpⁱ (ind-unit c) φ u₀ = ind-unit c′ *)
-
-  | VIndUnit c as p, _, _  -> VIndUnit (act0 i vone c)
-
-  (* transpⁱ (ind-empty c) φ u₀ = ind-empty c′ *)
-
-  | VIndEmpty c, _, _ -> VIndEmpty (act0 i vone c)
 
   (* transpⁱ (hcomp t r sys u₀) φ a = ... *)
 
@@ -451,7 +407,9 @@ and transport_internal i p phi u0 = match p, phi, u0 with
   (* transpⁱ (Π (x : A), B) φ u₀ v = transpⁱ B(x/w) φ (u₀ w(i/0)), w = transp-Fill⁻ⁱ A φ v, v : A(i/1) *)
 
   | VPi (t, (x, b)), phi, u0 ->
-    if orEq phi vzero && not (mem i t) && is_idfun t u0 then
+    if orEq phi vzero && not (mem i t) && is_idfun t u0 &&
+       let y = freshName "x" in not (mem y (b (Var (y, t))))
+    then
        vfst (idtoeqv i (b (Var (freshName "x", t))))
     else
     if not (mem i t) then
@@ -465,17 +423,21 @@ and transport_internal i p phi u0 = match p, phi, u0 with
           phi (app (u0, v vone))))
 
 
-  | VSig (VPi (a, (_, b_pi)), clos), phi, u0 ->
-    if orEq phi vzero && not (mem i a) && is_idEquiv a u0 then
+  | VSig (VPi (a, (_, b_pi)) as t, (_, b)), phi, u0 ->
+    if orEq phi vzero && not (mem i a) && is_idEquiv a u0 &&
+       let x = freshName "x" in
+       let bx = b_pi (Var (x, a)) in
+       not (mem x bx) && conv (b (idfun a)) (isEquiv a bx (idfun a))
+    then
        idtoeqv i (b_pi (Var (freshName "x", a))) (* needed for univ-computation in equiv.anders *)
     else
-      if not (mem i (VPi (a, clos))) then
+    if not (mem i t) then
       let v1 = vfst u0 in
-      VPair (ref None, v1, transport i (act0 i vone (vsnd (act0 i vzero (VSig (VPi (a, clos), clos))))) phi (vsnd u0))
+      VPair (ref None, v1, transport i (b v1) phi (vsnd u0))
     else
       let j = freshName "ι" in let k = freshName "κ" in
-      let v1 = transFill j (swap i j (VPi (a, clos))) phi (vfst u0) in
-      let v2 = transport k (swap i k (vsnd (act0 i (dim k) (VSig (VPi (a, clos), clos))))) phi (vsnd u0) in
+      let v1 = transFill j (swap i j t) phi (vfst u0) in
+      let v2 = transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0) in
       VPair (ref None, v1 vone, v2)
 
   (* transpⁱ (Σ (x : A), B) φ u₀ = (transpⁱ A φ (u₀.1), transpⁱ B(x/v) φ(u₀.2)), v = transp-Fillⁱ A φ u₀.1 *)
@@ -619,7 +581,6 @@ and is_idfun t v =
     | Var (q, _) when p = q -> true
     | _ -> false
     end
-  | VApp (f, _) -> is_idfun t f
   | _ -> false
   in
   is_idfun_cache.(h) <- (v, res);
@@ -827,19 +788,6 @@ and ouc v = match v, inferV v with
 and fiber t1 t2 f y = VSig (t1, (freshName "a", fun x -> pathv (idp t2) (app (f, x)) y)) (* left fiber *)
 
 and isContr t = let x = freshName "x" in let y = freshName "y" in VSig (t, (x, fun x -> VPi (t, (y, fun y -> pathv (idp t) x y))))
-and is_isContr_type = function
-  | VSig (t, (_, f)) ->
-    let x = freshName "x" in
-    begin match f (Var (x, t)) with
-    | VPi (t', (_, g)) when (match t, t' with VKan u1, VKan u2 -> Z.equal u1 u2 | _ -> t == t' || conv t t') ->
-      let y = freshName "y" in
-      begin match g (Var (y, t')) with
-      | VApp (VApp (VPathP _, _), _) -> true
-      | _ -> false
-      end
-    | _ -> false
-    end
-  | _ -> false
 
 and isEquiv t1 t2 f = VPi (t2, (freshName "b", isContr << fiber t1 t2 f))
 and equiv t1 t2 = VSig (implv t1 t2, (freshName "f", isEquiv t1 t2))
@@ -997,9 +945,7 @@ and inferV v = traceInferV v; match v with
     | v -> raise (Internal (ExpectedPi (rbV v)))
   end
   | VAppFormula (f, x)       ->
-    let (p, _, _) = match inferV f with
-      | VKan _ -> (VLam (VI, (freshName "i", fun _ -> VKan Z.zero)), VKan Z.zero, VKan Z.zero)
-      | v -> extPathP v in
+    let (p, _, _) = extPathP (inferV f) in
     appFormula p x
 
   | VRef v                   -> VApp (VApp (VId (inferV v), v), v)
@@ -1049,14 +995,14 @@ and inferV v = traceInferV v; match v with
   | VFlaUnit v -> VFla (inferV v)
   | VFlaCounit v -> extFla (inferV v)
   | VIndFla (a, b) -> inferIndFla a b
-  | VCoequ (a, _, _, _) -> VKan (extSet (inferV a))
+  | VCoequ (a, b, _, _) -> VKan (max (extSet (inferV a)) (extSet (inferV b)))
   | VIota2 (a, b, f, g, _) -> VCoequ (a, b, f, g)
   | VResp (a, b, f, g, c) ->
     let t = VCoequ (a, b, f, g) in
     let p = VPLam (VLam (VI, (freshName "i", fun _ -> t))) in
     VApp (VApp (VPathP p, VIota2 (a, b, f, g, app (f, c))), VIota2 (a, b, f, g, app (g, c)))
   | VIndCoequ (a, b, f, g, x, _, _) -> VPi (VCoequ (a, b, f, g), (freshName "z", fun z -> app (x, z)))
-  | VDisc (_, a) -> VKan (extSet (inferV a))
+  | VDisc (s, a) -> VKan (max (extSet (inferV s)) (extSet (inferV a)))
   | VBase (s, a, _) -> VDisc (s, a)
   | VHub (s, a, _) -> VDisc (s, a)
   | VSpoke (s, a, f, y) ->
@@ -1428,8 +1374,7 @@ and convProofIrrel v1 v2 =
     (* Id A a b is proof-irrelevant *)
     | VApp (VApp (VId t1, a1), b1), VApp (VApp (VId t2, a2), b2) -> conv t1 t2 && conv a1 a2 && conv b1 b2
     | VEmpty, VEmpty -> !Options.irrelevance
-    | VUnit, VUnit -> !Options.irrelevance 
-    | t1, t2 when is_isContr_type t1 && conv t1 t2 -> true
+    | VUnit, VUnit -> !Options.irrelevance
     | _, _ -> false
   with _ -> false
 
@@ -1521,9 +1466,7 @@ and infer ctx e : value = traceInfer e; match e with
     | _ -> failwith "Expected partial function into universe"
   end
   | EAppFormula (f, x) -> check ctx x VI;
-    let (p, _, _) = match infer ctx f with
-      | VKan _ -> (VLam (VI, (freshName "i", fun _ -> VKan Z.zero)), VKan Z.zero, VKan Z.zero)
-      | v -> extPathP v in
+    let (p, _, _) = extPathP (infer ctx f) in
     appFormula p (eval ctx x)
 
   | ETransp (p, i) -> inferTransport ctx p i
@@ -1598,9 +1541,9 @@ and infer ctx e : value = traceInfer e; match e with
     ignore (extSet (g (Var (x, c)))); inferIndFla t (eval ctx b)
   | ECoequ (a, b, f, g) ->
     let ta = eval ctx a in let na = extSet (infer ctx a) in
-    let tb = eval ctx b in ignore (extSet (infer ctx b));
+    let tb = eval ctx b in let nb = extSet (infer ctx b) in
     check ctx f (implv ta tb); check ctx g (implv ta tb);
-    VKan na
+    VKan (max na nb)
   | EIota2 (a, b, f, g, c) ->
     let ta = eval ctx a in ignore (extSet (infer ctx a));
     let tb = eval ctx b in ignore (extSet (infer ctx b));
@@ -1634,9 +1577,9 @@ and infer ctx e : value = traceInfer e; match e with
       VApp (VApp (VPathP p, u0), u1))));
     VPi (t, (freshName "z", fun z -> app (tx, z)))
   | EDisc (s, a) ->
-    ignore (eval ctx s); ignore (extSet (infer ctx s));
+    ignore (eval ctx s); let ns = extSet (infer ctx s) in
     ignore (eval ctx a); let na = extSet (infer ctx a) in
-    VKan na
+    VKan (max ns na)
   | EBase (s, a, v) ->
     let ts = eval ctx s in ignore (extSet (infer ctx s));
     let ta = eval ctx a in ignore (extSet (infer ctx a));

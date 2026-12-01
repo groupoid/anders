@@ -15,14 +15,10 @@ let extSigG : value -> value * clos = function
 
 let extSet : value -> Z.t = function
   | VPre n | VKan n -> n
-  | VEmpty | VUnit | VBool | VNat
-  | VIm _ | VFla _ | VPathP _ | VId _ | VPi _ | VSig _ | VDisc _ | W _ | VCoequ _ -> Z.zero
   | v -> raise (Internal (ExpectedType (rbV v)))
 
 let extKan : value -> Z.t = function
   | VKan n -> n
-  | VEmpty | VUnit | VBool | VNat
-  | VIm _ | VFla _ | VPathP _ | VId _ | VPi _ | VSig _ | VDisc _ | W _ | VCoequ _ -> Z.zero
   | v -> raise (Internal (ExpectedKan (rbV v)))
 
 let extIm : value -> value = function
@@ -373,9 +369,9 @@ let extTraceback = function
 
 let rec exp_support acc = function
   | EVar x               -> IdentSet.add x acc
-  | ELam (a, (p, b))     -> exp_support (exp_support acc a) b
-  | EPi (a, (p, b))      -> exp_support (exp_support acc a) b
-  | ESig (a, (p, b))     -> exp_support (exp_support acc a) b
+  | ELam (a, (_, b))     -> exp_support (exp_support acc a) b
+  | EPi (a, (_, b))      -> exp_support (exp_support acc a) b
+  | ESig (a, (_, b))     -> exp_support (exp_support acc a) b
   | EPair (_, a, b)      -> exp_support (exp_support acc a) b
   | EFst e | ESnd e | EField (e, _) | EId e | ERef e | EJ e | EPathP e | EPLam e
   | EPartial e | EOuc e | EGlue e | EIndEmpty e | EIndUnit e | EIndBool e | ESucc e

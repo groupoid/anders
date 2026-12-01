@@ -1,8 +1,6 @@
-open Language.Prelude
 open Language.Spec
 open Term
 open Rbv
-open Sequence
 
 module Conjunction = Env
 type conjunction = dir Conjunction.t

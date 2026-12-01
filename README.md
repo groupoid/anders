@@ -307,6 +307,7 @@ anders.groupoid.space/mathematics/
     ├── pcoequ/
     ├── colimit/
     ├── pullback/
+    ├── homotopy/
     ├── pushout/
     ├── quotient/
     ├── quotient2/

@@ -24,10 +24,7 @@
         ("true",      ETrue);
         ("__nat",     ENat);
         ("__zero",    EZero);
-        ("__succ",    ELam (ENat, (ident "n", ESucc (EVar (ident "n")))));
-        ("__ind_nat", ELam (ePi (ident "x") ENat (EKan Z.zero), (ident "C", ELam (EApp (EVar (ident "C"), EZero), (ident "z",
-                      ELam (ePi (ident "n") ENat (impl (EApp (EVar (ident "C"), EVar (ident "n"))) (EApp (EVar (ident "C"), ESucc (EVar (ident "n"))))), (ident "s",
-                      ELam (ENat, (ident "n", EApp (EIndNat (EVar (ident "C"), EVar (ident "z"), EVar (ident "s")), EVar (ident "n"))))))))))) ] in
+        ("__succ",    ELam (ENat, (ident "n", ESucc (EVar (ident "n"))))) ] in
     match List.assoc_opt x xs with Some e -> e | None -> decl x
 
   let rec telescope ctor e : tele list -> exp = function
@@ -158,6 +155,7 @@ exp4 :
   | INDEMPTY exp6 { EIndEmpty $2 }
   | INDUNIT exp6 { EIndUnit $2 }
   | INDBOOL exp6 { EIndBool $2 }
+  | INDNAT exp6 exp6 exp6 { EIndNat ($2, $3, $4) }
   | SUP exp6 exp6 { ESup ($2, $3) }
   | INDW exp6 exp6 exp6 { EIndW ($2, $3, $4) }
   | IM exp6 { EIm $2 }
@@ -194,7 +192,6 @@ exp6:
   | NAT { getVar "__nat" }
   | ZERO { getVar "__zero" }
   | SUCC { getVar "__succ" }
-  | INDNAT { getVar "__ind_nat" }
   | IDENT { getVar $1 }
 
 declarations:

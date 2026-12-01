@@ -23,9 +23,15 @@ let showIdent = function
   | Ident (xs, n) -> xs ^ showSubscript (Z.of_int64 n)
 
 let rollup ctx e = rbV (eval ctx e)
-let getTerm e = if !Options.preeval then Value (eval !ctx e) else Exp e
+let getTerm e =
+  if !Options.preeval then
+    let v = eval !ctx e in
+    mark_closed v;
+    Value v
+  else Exp e
 let assign x te t e =
   if not (List.mem x !history) then history := x :: !history;
+  mark_closed t;
   ctx := Env.add (ident x) (Global, Exp te, Value t, getTerm e) !ctx
 
 let get_bundle ctx targets =

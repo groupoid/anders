@@ -186,7 +186,7 @@ and unglue r u b = match r, u, b with
 and transport i p phi u0 =
     if orEq phi vone then u0 else
     begin match p with
-    | VApp (VApp (VGlue _, _), VSystem s) when orEq phi vzero ->
+    | VApp (VApp (VGlue a, _), VSystem s) when orEq phi vzero ->
       let e0 = ref None in
       let e1 = ref None in
       System.iter (fun mu e ->
@@ -198,13 +198,12 @@ and transport i p phi u0 =
       ) s;
       begin match !e0, !e1 with
       | Some f0, Some f1 ->
-        let fn0 = vfst (vsnd f0) in
-        let w1  = vsnd (vsnd f1) in
-        vfst (vfst (app (w1, app (fn0, u0))))
+        let mid = transport i a vzero (app (vfst (vsnd f0), u0)) in
+        vfst (vfst (app (vsnd (vsnd f1), mid)))
       | Some f0, None ->
-        app (vfst (vsnd f0), u0)
+        transport i a vzero (app (vfst (vsnd f0), u0))
       | None, Some f1 ->
-        vfst (vfst (app (vsnd (vsnd f1), u0)))
+        vfst (vfst (app (vsnd (vsnd f1), transport i a vzero u0)))
       | None, None ->
         if not (mem i p) then u0 else
         let i_can = Ident ("$i", 0L) in
@@ -264,13 +263,14 @@ and transport_internal i p phi u0 = match p, phi, u0 with
       | Some f0, Some f1 ->
         let (_, ei0) = eta f0 in let (f0, _) = eta ei0 in
         let (_, ei1) = eta f1 in let (_, w1) = eta ei1 in
-        Some (vfst (vfst (app (w1, app (f0, u0)))))
+        let mid = transport i a phi (app (f0, u0)) in
+        Some (vfst (vfst (app (w1, mid))))
       | Some f0, None ->
         let (_, ei0) = eta f0 in let (f0, _) = eta ei0 in
-        Some (app (f0, u0))
+        Some (transport i a phi (app (f0, u0)))
       | None, Some f1 ->
         let (_, ei1) = eta f1 in let (_, w1) = eta ei1 in
-        Some (vfst (vfst (app (w1, u0))))
+        Some (vfst (vfst (app (w1, transport i a phi u0))))
       | None, None -> None
     in
 
@@ -540,6 +540,32 @@ and idEquiv t =
             (VPLam (VLam (VI, (freshName "j", fun j ->
               appFormula p (VOr (VNeg i, j)))))))))))))))
 
+and invEquiv t1 t2 w =
+  let f = vfst w in
+  let iseq = vsnd w in
+  let g = VLam (t2, (freshName "x", fun x -> vfst (vfst (app (iseq, x))))) in
+  pairv g (VLam (t1, (freshName "y", fun y ->
+    let fy = app (f, y) in
+    let ret = VPLam (VLam (VI, (freshName "j", fun j ->
+      vfst (appFormula (app (vsnd (app (iseq, fy)), pairv y (idp fy))) j)))) in
+    pairv (pairv fy ret)
+      (VLam (fiber t2 t1 g y, (freshName "u", fun u ->
+        let (x, p) = eta u in
+        let sec_x = vsnd (vfst (app (iseq, x))) in
+        let kid = freshName "k" in
+        let q = VPLam (VLam (VI, (kid, fun k ->
+          hcomp t2 (orFormula (k, negFormula k))
+            (VLam (VI, (freshName "l", fun l ->
+              VSystem (mkSystem [
+                (Env.singleton kid Zero, fy);
+                (Env.singleton kid One, appFormula sec_x l)
+              ]))))
+            (app (f, appFormula p (VNeg k)))))) in
+        VPLam (VLam (VI, (freshName "i", fun i ->
+          pairv (appFormula q i)
+            (VPLam (VLam (VI, (freshName "j", fun j ->
+              appFormula p j)))))))))))))
+
 and idtoeqv i e =
   let h = (Hashtbl.hash_param 10 100 (i, e)) land (idtoeqv_cache_size - 1) in
   let (i', e', r) = idtoeqv_cache.(h) in
@@ -553,16 +579,27 @@ and idtoeqv i e =
   | VAppFormula (f, _) -> idtoeqv i f
   | VGlue _ | VApp (VApp (VGlue _, _), VSystem _) ->
   begin
-    let sys = match e with VApp (VApp (VGlue _, _), VSystem sys) -> sys | _ -> System.empty in
+    let (a, sys) = match e with
+      | VApp (VApp (VGlue a, _), VSystem sys) -> (a, sys)
+      | VGlue a -> (a, System.empty)
+      | _ -> (e, System.empty) in
     let e0 = ref None in
+    let e1 = ref None in
     System.iter (fun mu v ->
-      match Env.find_opt i mu with
-      | Some Zero -> e0 := Some v
-      | _ -> ()
+      if Env.cardinal mu = 1 then
+        match Env.find_opt i mu with
+        | Some Zero -> e0 := Some v
+        | Some One  -> e1 := Some v
+        | _ -> ()
     ) sys;
-    match !e0 with
-    | Some v -> vsnd v
-    | None -> transport i (equiv a_base e) vzero (idEquiv a_base)
+    match !e0, !e1 with
+    | Some v0, Some v1 when not (mem i a) && is_idEquiv a (vsnd v0) && not (is_idEquiv a (vsnd v1)) ->
+      invEquiv (vfst v1) a (vsnd v1)
+    | None, Some v1 when not (mem i a) && not (is_idEquiv a (vsnd v1)) ->
+      invEquiv (vfst v1) a (vsnd v1)
+    | Some v0, _ -> vsnd v0
+    | None, Some v1 -> vsnd v1
+    | None, None -> transport i (equiv a_base e) vzero (idEquiv a_base)
   end
   | VKan _ -> idEquiv e
   | VCoequ (a, b, f, g) ->
@@ -1383,6 +1420,10 @@ and convWithSystem = function
   | _, _ -> false
 
 and convProofIrrel v1 v2 =
+  match v1, v2 with
+  | (VPair _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _), _
+  | _, (VPair _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _) -> false
+  | _ ->
   try match inferV v1, inferV v2 with
     (* Id A a b is proof-irrelevant *)
     | VApp (VApp (VId t1, a1), b1), VApp (VApp (VId t2, a2), b2) -> conv t1 t2 && conv a1 a2 && conv b1 b2
@@ -1447,7 +1488,7 @@ and check ctx (e0 : exp) (t0 : value) = traceCheck e0 t0;
 and checkOverlapping ctx ts =
   System.iter (fun alpha e1 ->
     System.iter (fun beta e2 ->
-      if comparable alpha beta then
+      if not (Env.equal (=) alpha beta) && comparable alpha beta then
         let ctx' = faceEnv (meet alpha beta) ctx in
         eqNf (eval ctx' e1) (eval ctx' e2)
       else ()) ts) ts

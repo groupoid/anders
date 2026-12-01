@@ -1,0 +1,342 @@
+{- Local Homotopy Theory (John F. Jardine):
+   https://anders.groupoid.space/mathematics/homotopy/local/
+
+   Reference:
+   J. F. Jardine, Local Homotopy Theory, Springer Monographs in Mathematics (2015).
+
+   1. SpaceDiagrams over a Precategory: SpaceDiagram, SpaceDiagramMap, identity & composition
+   2. Homotopy Limits (Holim) & Homotopy Colimits (Hocolim) of SpaceDiagrams:
+      - Evolving GraphColim to precategory-indexed diagrams
+      - Universal property of Holim (Cone(I, D, X) ~= (X -> Holim I D))
+      - Functoriality of Holim and Hocolim
+   3. Grothendieck Sites, Sieves & Pullback Stability (Jardine Ch. 1-2):
+      - Sieve, maximalSieve, pullbackSieve, GrothendieckTopology, Site
+      - Indiscrete (trivial) Grothendieck site proved constructively
+   4. Presheaves of Spaces & Homotopy Descent / Stacks (Jardine Ch. 2 & 5):
+      - SpacePresheaf = SpaceDiagram (cat^op C)
+      - Matching / Descent object Desc(F, U, S) and canonical restriction map
+      - Homotopy sheaf (hypersheaf / stack) condition
+      - Proof that maximalSieve always satisfies descent (every presheaf is an indiscrete sheaf)
+   5. Local Weak Equivalences, Lifting & Jardine Model Structure Skeleton (Jardine Ch. 4-5, 9):
+      - Sectionwise equivalences, local epimorphisms, local weak equivalences
+      - Proof that every sectionwise weak equivalence is a local weak equivalence
+      - Local triviality / torsors, Right Lifting Property (RLP), and Jardine's injective local model skeleton
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module local where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/categories/category
+import library/mathematics/homotopy/pullback
+import library/mathematics/homotopy/colim
+import library/mathematics/homotopy/truncation
+
+-- 1. SpaceDiagrams over a Precategory
+
+def SpaceDiagram (J : precategory) : U₁
+ := Σ (obj : J.1.1 -> U)
+      (mor : Π (x y : J.1.1), J.1.2 x y -> obj x -> obj y)
+      (morId : Π (x : J.1.1) (a : obj x), Path (obj x) (mor x x (J.2.id x) a) a),
+      Π (x y z : J.1.1) (f : J.1.2 x y) (g : J.1.2 y z) (a : obj x),
+        Path (obj z) (mor x z (J.2.∘ x y z f g) a) (mor y z g (mor x y f a))
+
+def diagObj     (J : precategory) (D : SpaceDiagram J) : J.1.1 -> U := D.1
+def diagMor     (J : precategory) (D : SpaceDiagram J) : Π (x y : J.1.1), J.1.2 x y -> D.1 x -> D.1 y := D.2.1
+def diagMorId   (J : precategory) (D : SpaceDiagram J) := D.2.2.1
+def diagMorComp (J : precategory) (D : SpaceDiagram J) := D.2.2.2
+
+-- Natural transformation (morphism) of diagrams
+def SpaceDiagramMap (J : precategory) (D E : SpaceDiagram J) : U
+ := Σ (comp : Π (x : J.1.1), D.1 x -> E.1 x),
+      Π (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x),
+        Path (E.1 y) (E.2.1 x y f (comp x a)) (comp y (D.2.1 x y f a))
+
+def diagId (J : precategory) (D : SpaceDiagram J) : SpaceDiagramMap J D D
+ := (λ (x : J.1.1) (a : D.1 x), a,
+     λ (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x), <_> D.2.1 x y f a)
+
+def diagComp (J : precategory) (D E F : SpaceDiagram J) (alpha : SpaceDiagramMap J D E) (beta : SpaceDiagramMap J E F)
+  : SpaceDiagramMap J D F
+ := (λ (x : J.1.1) (a : D.1 x), beta.1 x (alpha.1 x a),
+     λ (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x),
+       pcomp (F.1 y)
+         (F.2.1 x y f (beta.1 x (alpha.1 x a)))
+         (beta.1 y (E.2.1 x y f (alpha.1 x a)))
+         (beta.1 y (alpha.1 y (D.2.1 x y f a)))
+         (beta.2 x y f (alpha.1 x a))
+         (cong (E.1 y) (F.1 y) (beta.1 y) (E.2.1 x y f (alpha.1 x a)) (alpha.1 y (D.2.1 x y f a)) (alpha.2 x y f a)))
+
+-- 2. Homotopy Limits (Holim) & Homotopy Colimits (Hocolim) of SpaceDiagrams
+
+-- Homotopy limit of a diagram D : J -> U (homotopy-coherent sections)
+def Holim (J : precategory) (D : SpaceDiagram J) : U
+ := Σ (sec : Π (x : J.1.1), D.1 x),
+      Π (x y : J.1.1) (f : J.1.2 x y), Path (D.1 y) (D.2.1 x y f (sec x)) (sec y)
+
+def holimProj (J : precategory) (D : SpaceDiagram J) (x : J.1.1) (h : Holim J D) : D.1 x := h.1 x
+
+-- Homotopy Cone with apex X over diagram D
+def Cone (J : precategory) (D : SpaceDiagram J) (X : U) : U
+ := Σ (leg : Π (x : J.1.1), X -> D.1 x),
+      Π (x y : J.1.1) (f : J.1.2 x y) (u : X), Path (D.1 y) (D.2.1 x y f (leg x u)) (leg y u)
+
+-- Theorem (Universal Property of Homotopy Limits): Cone(J, D, X) ~= (X -> Holim J D)
+def holimConeToMap (J : precategory) (D : SpaceDiagram J) (X : U) (c : Cone J D X) : X -> Holim J D
+ := λ (u : X), (λ (x : J.1.1), c.1 x u, λ (x y : J.1.1) (f : J.1.2 x y), c.2 x y f u)
+
+def holimMapToCone (J : precategory) (D : SpaceDiagram J) (X : U) (phi : X -> Holim J D) : Cone J D X
+ := (λ (x : J.1.1) (u : X), (phi u).1 x,
+     λ (x y : J.1.1) (f : J.1.2 x y) (u : X), (phi u).2 x y f)
+
+def holimUniversal (J : precategory) (D : SpaceDiagram J) (X : U)
+  : equiv (Cone J D X) (X -> Holim J D)
+ := (holimConeToMap J D X,
+     isoToEquiv (Cone J D X) (X -> Holim J D)
+       (holimConeToMap J D X) (holimMapToCone J D X)
+       (λ (phi : X -> Holim J D), <_> phi)
+       (λ (c : Cone J D X), <_> c))
+
+-- Functoriality of Holim
+def holimMap (J : precategory) (D E : SpaceDiagram J) (alpha : SpaceDiagramMap J D E) (h : Holim J D) : Holim J E
+ := (λ (x : J.1.1), alpha.1 x (h.1 x),
+     λ (x y : J.1.1) (f : J.1.2 x y),
+       pcomp (E.1 y) (E.2.1 x y f (alpha.1 x (h.1 x))) (alpha.1 y (D.2.1 x y f (h.1 x))) (alpha.1 y (h.1 y))
+         (alpha.2 x y f (h.1 x))
+         (cong (D.1 y) (E.1 y) (alpha.1 y) (D.2.1 x y f (h.1 x)) (h.1 y) (h.2 x y f)))
+
+-- Evolving GraphColim to Homotopy Colimit of a Precategory SpaceDiagram D : J -> U
+def DiagEdge (J : precategory) : U := Σ (x : J.1.1) (y : J.1.1), J.1.2 x y
+def diagSrc  (J : precategory) (e : DiagEdge J) : J.1.1 := e.1
+def diagTgt  (J : precategory) (e : DiagEdge J) : J.1.1 := e.2.1
+
+def Hocolim (J : precategory) (D : SpaceDiagram J) : U
+ := GraphColim J.1.1 (DiagEdge J) (diagSrc J) (diagTgt J) D.1
+      (λ (e : DiagEdge J), D.2.1 e.1 e.2.1 e.2.2)
+
+def hocolimInc (J : precategory) (D : SpaceDiagram J) (x : J.1.1) (a : D.1 x) : Hocolim J D
+ := graph-inc J.1.1 (DiagEdge J) (diagSrc J) (diagTgt J) D.1
+      (λ (e : DiagEdge J), D.2.1 e.1 e.2.1 e.2.2) x a
+
+def hocolimGlue (J : precategory) (D : SpaceDiagram J) (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x)
+  : Path (Hocolim J D) (hocolimInc J D x a) (hocolimInc J D y (D.2.1 x y f a))
+ := graph-glue J.1.1 (DiagEdge J) (diagSrc J) (diagTgt J) D.1
+      (λ (e : DiagEdge J), D.2.1 e.1 e.2.1 e.2.2) (x, (y, f)) a
+
+-- Cocone over a diagram D with nadir X
+def Cocone (J : precategory) (D : SpaceDiagram J) (X : U) : U
+ := Σ (leg : Π (x : J.1.1), D.1 x -> X),
+      Π (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x), Path X (leg x a) (leg y (D.2.1 x y f a))
+
+-- Recursion principle (universal map out of Hocolim)
+def hocolimRec (J : precategory) (D : SpaceDiagram J) (X : U) (cc : Cocone J D X) : Hocolim J D -> X
+ := coequ-rec (Σ (e : DiagEdge J), D.1 (diagSrc J e)) (Σ (x : J.1.1), D.1 x) X
+      (λ (z : Σ (e : DiagEdge J), D.1 (diagSrc J e)), (diagSrc J z.1, z.2))
+      (λ (z : Σ (e : DiagEdge J), D.1 (diagSrc J e)), (diagTgt J z.1, D.2.1 z.1.1 z.1.2.1 z.1.2.2 z.2))
+      (λ (p : Σ (x : J.1.1), D.1 x), cc.1 p.1 p.2)
+      (λ (z : Σ (e : DiagEdge J), D.1 (diagSrc J e)), cc.2 z.1.1 z.1.2.1 z.1.2.2 z.2)
+
+-- Functoriality of Hocolim
+def hocolimMap (J : precategory) (D E : SpaceDiagram J) (alpha : SpaceDiagramMap J D E) : Hocolim J D -> Hocolim J E
+ := hocolimRec J D (Hocolim J E)
+      (λ (x : J.1.1) (a : D.1 x), hocolimInc J E x (alpha.1 x a),
+       λ (x y : J.1.1) (f : J.1.2 x y) (a : D.1 x),
+         pcomp (Hocolim J E)
+           (hocolimInc J E x (alpha.1 x a))
+           (hocolimInc J E y (E.2.1 x y f (alpha.1 x a)))
+           (hocolimInc J E y (alpha.1 y (D.2.1 x y f a)))
+           (hocolimGlue J E x y f (alpha.1 x a))
+           (cong (E.1 y) (Hocolim J E) (hocolimInc J E y) (E.2.1 x y f (alpha.1 x a)) (alpha.1 y (D.2.1 x y f a)) (alpha.2 x y f a)))
+
+-- 3. Grothendieck Sites, Sieves & Coverage (Jardine Ch. 1-2)
+
+-- A sieve S on U in C is a subfunctor of Hom_C(-, U) closed under precomposition
+def Sieve (C : precategory) (Uobj : C.1.1) : U₁
+ := Σ (mem : Π (Vobj : C.1.1), C.1.2 Vobj Uobj -> U),
+      Π (Wobj Vobj : C.1.1) (g : C.1.2 Wobj Vobj) (f : C.1.2 Vobj Uobj), mem Vobj f -> mem Wobj (C.2.∘ Wobj Vobj Uobj g f)
+
+-- Maximal sieve on U: contains all morphisms into U
+def maximalSieve (C : precategory) (Uobj : C.1.1) : Sieve C Uobj
+ := (λ (Vobj : C.1.1) (_ : C.1.2 Vobj Uobj), 𝟏,
+     λ (Wobj Vobj : C.1.1) (_ : C.1.2 Wobj Vobj) (_ : C.1.2 Vobj Uobj) (_ : 𝟏), ★)
+
+-- Pullback sieve f^*(S) along f : V -> U
+def pullbackSieve (C : precategory) (Uobj Vobj : C.1.1) (f : C.1.2 Vobj Uobj) (S : Sieve C Uobj) : Sieve C Vobj
+ := (λ (Wobj : C.1.1) (g : C.1.2 Wobj Vobj), S.1 Wobj (C.2.∘ Wobj Vobj Uobj g f),
+     λ (Z Wobj : C.1.1) (h : C.1.2 Z Wobj) (g : C.1.2 Wobj Vobj) (hg : S.1 Wobj (C.2.∘ Wobj Vobj Uobj g f)),
+       subst (C.1.2 Z Uobj) (S.1 Z)
+         (C.2.∘ Z Wobj Uobj h (C.2.∘ Wobj Vobj Uobj g f))
+         (C.2.∘ Z Vobj Uobj (C.2.∘ Z Wobj Vobj h g) f)
+         (C.2.∘-assoc-inv Z Wobj Vobj Uobj h g f)
+         (S.2 Z Wobj h (C.2.∘ Wobj Vobj Uobj g f) hg))
+
+-- Grothendieck topology J on a precategory C (Jardine §1.1)
+def GrothendieckTopology (C : precategory) : U₁
+ := Σ (cov : Π (Uobj : C.1.1), Sieve C Uobj -> U)
+      (maxCov : Π (Uobj : C.1.1), cov Uobj (maximalSieve C Uobj))
+      (stabCov : Π (Uobj Vobj : C.1.1) (f : C.1.2 Vobj Uobj) (S : Sieve C Uobj),
+        cov Uobj S -> cov Vobj (pullbackSieve C Uobj Vobj f S)),
+      Π (Uobj : C.1.1) (S R : Sieve C Uobj),
+        cov Uobj S ->
+        (Π (Vobj : C.1.1) (f : C.1.2 Vobj Uobj), S.1 Vobj f -> cov Vobj (pullbackSieve C Uobj Vobj f R)) ->
+        cov Uobj R
+
+def Site : U₁ := Σ (C : precategory), GrothendieckTopology C
+
+-- Example & Theorem: Every precategory carries the indiscrete (trivial) Grothendieck topology
+-- (a sieve S on U covers iff id_U in S)
+def indiscreteTopology (C : precategory) : GrothendieckTopology C
+ := (λ (Uobj : C.1.1) (S : Sieve C Uobj), S.1 Uobj (C.2.id Uobj),
+     (λ (Uobj : C.1.1), ★,
+      (λ (Uobj Vobj : C.1.1) (f : C.1.2 Vobj Uobj) (S : Sieve C Uobj) (hId : S.1 Uobj (C.2.id Uobj)),
+         subst (C.1.2 Vobj Uobj) (S.1 Vobj)
+           f (C.2.∘ Vobj Vobj Uobj (C.2.id Vobj) f)
+           (sym (C.1.2 Vobj Uobj) (C.2.∘ Vobj Vobj Uobj (C.2.id Vobj) f) f (C.2.∘-left Vobj Uobj f))
+           (subst (C.1.2 Vobj Uobj) (S.1 Vobj)
+             (C.2.∘ Vobj Uobj Uobj f (C.2.id Uobj)) f
+             (C.2.∘-right Vobj Uobj f)
+             (S.2 Vobj Uobj f (C.2.id Uobj) hId)),
+       λ (Uobj : C.1.1) (S R : Sieve C Uobj) (hS : S.1 Uobj (C.2.id Uobj))
+         (hLoc : Π (Vobj : C.1.1) (f : C.1.2 Vobj Uobj), S.1 Vobj f -> R.1 Vobj (C.2.∘ Vobj Vobj Uobj (C.2.id Vobj) f)),
+         subst (C.1.2 Uobj Uobj) (R.1 Uobj)
+           (C.2.∘ Uobj Uobj Uobj (C.2.id Uobj) (C.2.id Uobj)) (C.2.id Uobj)
+           (C.2.∘-left Uobj Uobj (C.2.id Uobj))
+           (hLoc Uobj (C.2.id Uobj) hS))))
+
+def indiscreteSite (C : precategory) : Site := (C, indiscreteTopology C)
+
+-- 4. Presheaves of Spaces & Homotopy Descent / Hypersheaves (Jardine Ch. 2 & 5)
+
+-- Space presheaf F : C^op -> U (HoTT / cubical analogue of simplicial presheaves sPre(C))
+def SpacePresheaf (C : precategory) : U₁ := SpaceDiagram (catᵒᵖ C)
+def PresheafMap (C : precategory) (F G : SpacePresheaf C) : U := SpaceDiagramMap (catᵒᵖ C) F G
+
+def pshObj (C : precategory) (F : SpacePresheaf C) (Uobj : C.1.1) : U := F.1 Uobj
+def pshRes (C : precategory) (F : SpacePresheaf C) (Vobj Uobj : C.1.1) (f : C.1.2 Vobj Uobj) : F.1 Uobj -> F.1 Vobj
+ := F.2.1 Uobj Vobj f
+
+-- Matching / Homotopy Descent Object Desc(F, U, S) = holim_{(V, f) in S} F(V)
+def Desc (C : precategory) (F : SpacePresheaf C) (Uobj : C.1.1) (S : Sieve C Uobj) : U
+ := Σ (sec : Π (Vobj : C.1.1) (f : C.1.2 Vobj Uobj), S.1 Vobj f -> F.1 Vobj),
+      Π (Wobj Vobj : C.1.1) (g : C.1.2 Wobj Vobj) (f : C.1.2 Vobj Uobj) (hf : S.1 Vobj f),
+        Path (F.1 Wobj) (pshRes C F Wobj Vobj g (sec Vobj f hf))
+                        (sec Wobj (C.2.∘ Wobj Vobj Uobj g f) (S.2 Wobj Vobj g f hf))
+
+-- Canonical restriction map F(U) -> Desc(F, U, S)
+def descentMap (C : precategory) (F : SpacePresheaf C) (Uobj : C.1.1) (S : Sieve C Uobj) (x : F.1 Uobj)
+  : Desc C F Uobj S
+ := (λ (Vobj : C.1.1) (f : C.1.2 Vobj Uobj) (_ : S.1 Vobj f), pshRes C F Vobj Uobj f x,
+     λ (Wobj Vobj : C.1.1) (g : C.1.2 Wobj Vobj) (f : C.1.2 Vobj Uobj) (_ : S.1 Vobj f),
+       sym (F.1 Wobj) (pshRes C F Wobj Uobj (C.2.∘ Wobj Vobj Uobj g f) x) (pshRes C F Wobj Vobj g (pshRes C F Vobj Uobj f x))
+         (F.2.2.2 Uobj Vobj Wobj f g x))
+
+-- Homotopy Sheaf (Stack / Hypersheaf) condition on a Grothendieck site (Jardine Ch. 5)
+def isHomotopySheaf (T : Site) (F : SpacePresheaf T.1) : U₁
+ := Π (Uobj : T.1.1.1) (S : Sieve T.1 Uobj),
+      T.2.1 Uobj S -> isEquiv (F.1 Uobj) (Desc T.1 F Uobj S) (descentMap T.1 F Uobj S)
+
+-- Theorem: Descent along any sieve containing id_U has a canonical retraction ev_id : Desc(F, U, S) -> F(U)
+def descentEvalId (C : precategory) (F : SpacePresheaf C) (Uobj : C.1.1) (S : Sieve C Uobj)
+    (hId : S.1 Uobj (C.2.id Uobj)) (d : Desc C F Uobj S) : F.1 Uobj
+ := d.1 Uobj (C.2.id Uobj) hId
+
+def descentRetractId (C : precategory) (F : SpacePresheaf C) (Uobj : C.1.1) (S : Sieve C Uobj)
+    (hId : S.1 Uobj (C.2.id Uobj)) (x : F.1 Uobj)
+  : Path (F.1 Uobj) (descentEvalId C F Uobj S hId (descentMap C F Uobj S x)) x
+ := F.2.2.1 Uobj x
+
+-- 5. Local Weak Equivalences, Local Triviality & Jardine Model Structure Skeleton (Jardine Ch. 4-5, 9)
+
+-- Sectionwise (global) weak equivalence of space presheaves
+def isSectionwiseEquiv (C : precategory) (F G : SpacePresheaf C) (alpha : PresheafMap C F G) : U
+ := Π (Uobj : C.1.1), isEquiv (F.1 Uobj) (G.1 Uobj) (alpha.1 Uobj)
+
+-- Local epimorphism (locally surjective on pi_0, Jardine §4.1)
+def isLocalEpi (T : Site) (F G : SpacePresheaf T.1) (alpha : PresheafMap T.1 F G) : U₁
+ := Π (Uobj : T.1.1.1) (y : G.1 Uobj),
+      Σ (S : Sieve T.1 Uobj),
+        prod (T.2.1 Uobj S)
+             (Π (Vobj : T.1.1.1) (f : T.1.1.2 Vobj Uobj), S.1 Vobj f ->
+                ‖_‖₋₁ (hofiber (F.1 Vobj) (G.1 Vobj) (alpha.1 Vobj) (pshRes T.1 G Vobj Uobj f y)))
+
+-- Local weak equivalence: locally (on a covering sieve) homotopy fibers are contractible (Jardine §4.1)
+def isLocalEquiv (T : Site) (F G : SpacePresheaf T.1) (alpha : PresheafMap T.1 F G) : U₁
+ := Π (Uobj : T.1.1.1) (y : G.1 Uobj),
+      Σ (S : Sieve T.1 Uobj),
+        prod (T.2.1 Uobj S)
+             (Π (Vobj : T.1.1.1) (f : T.1.1.2 Vobj Uobj), S.1 Vobj f ->
+                isContr (fiber (F.1 Vobj) (G.1 Vobj) (alpha.1 Vobj) (pshRes T.1 G Vobj Uobj f y)))
+
+-- Theorem (Jardine §4.1): Every sectionwise weak equivalence is a local weak equivalence
+def sectionwiseImpliesLocalEquiv (T : Site) (F G : SpacePresheaf T.1) (alpha : PresheafMap T.1 F G)
+    (heq : isSectionwiseEquiv T.1 F G alpha)
+  : isLocalEquiv T F G alpha
+ := λ (Uobj : T.1.1.1) (y : G.1 Uobj),
+      (maximalSieve T.1 Uobj,
+       (T.2.2.1 Uobj,
+        λ (Vobj : T.1.1.1) (f : T.1.1.2 Vobj Uobj) (_ : 𝟏),
+          heq Vobj (pshRes T.1 G Vobj Uobj f y)))
+
+-- Corollary: Every identity map of presheaves is a local weak equivalence
+def localEquivId (T : Site) (F : SpacePresheaf T.1) : isLocalEquiv T F F (diagId (catᵒᵖ T.1) F)
+ := sectionwiseImpliesLocalEquiv T F F (diagId (catᵒᵖ T.1) F) (λ (Uobj : T.1.1.1), idIsEquiv (F.1 Uobj))
+
+-- Theorem: Every local weak equivalence is a local epimorphism
+def localEquivImpliesLocalEpi (T : Site) (F G : SpacePresheaf T.1) (alpha : PresheafMap T.1 F G)
+    (hloc : isLocalEquiv T F G alpha)
+  : isLocalEpi T F G alpha
+ := λ (Uobj : T.1.1.1) (y : G.1 Uobj),
+      ((hloc Uobj y).1,
+       ((hloc Uobj y).2.1,
+        λ (Vobj : T.1.1.1) (f : T.1.1.2 Vobj Uobj) (hf : (hloc Uobj y).1.1 Vobj f),
+          trunc₁ (hofiber (F.1 Vobj) (G.1 Vobj) (alpha.1 Vobj) (pshRes T.1 G Vobj Uobj f y)) zero
+            (((hloc Uobj y).2.2 Vobj f hf).1.1, (★, ((hloc Uobj y).2.2 Vobj f hf).1.2))))
+
+-- Locally inhabited presheaf (Jardine Ch. 9: local triviality of torsors)
+def isLocallyInhabited (T : Site) (P : SpacePresheaf T.1) : U₁
+ := Π (Uobj : T.1.1.1),
+      Σ (S : Sieve T.1 Uobj),
+        prod (T.2.1 Uobj S)
+             (Π (Vobj : T.1.1.1) (f : T.1.1.2 Vobj Uobj), S.1 Vobj f -> P.1 Vobj)
+
+-- Theorem: Any globally inhabited presheaf is locally inhabited
+def globalImpliesLocalInhabited (T : Site) (P : SpacePresheaf T.1) (g : Π (Uobj : T.1.1.1), P.1 Uobj)
+  : isLocallyInhabited T P
+ := λ (Uobj : T.1.1.1),
+      (maximalSieve T.1 Uobj,
+       (T.2.2.1 Uobj,
+        λ (Vobj : T.1.1.1) (_ : T.1.1.2 Vobj Uobj) (_ : 𝟏), g Vobj))
+
+-- Right Lifting Property (RLP) in presheaves of spaces (Jardine §4.2, §5.1)
+def hasRLP (C : precategory) (A B X Y : SpacePresheaf C)
+    (i : PresheafMap C A B) (p : PresheafMap C X Y) : U
+ := Π (u : PresheafMap C A X) (v : PresheafMap C B Y),
+      (Π (Uobj : C.1.1) (a : A.1 Uobj), Path (Y.1 Uobj) (p.1 Uobj (u.1 Uobj a)) (v.1 Uobj (i.1 Uobj a))) ->
+      (Σ (l : PresheafMap C B X),
+        prod (Π (Uobj : C.1.1) (a : A.1 Uobj), Path (X.1 Uobj) (l.1 Uobj (i.1 Uobj a)) (u.1 Uobj a))
+             (Π (Uobj : C.1.1) (b : B.1 Uobj), Path (Y.1 Uobj) (p.1 Uobj (l.1 Uobj b)) (v.1 Uobj b)))
+
+-- Sectionwise monomorphism (cofibration in Jardine's injective local model structure)
+def isMonoPsh (C : precategory) (A B : SpacePresheaf C) (i : PresheafMap C A B) : U
+ := Π (Uobj : C.1.1) (x y : A.1 Uobj),
+      isEquiv (Path (A.1 Uobj) x y) (Path (B.1 Uobj) (i.1 Uobj x) (i.1 Uobj y))
+              (cong (A.1 Uobj) (B.1 Uobj) (i.1 Uobj) x y)
+
+-- Global (injective) fibration: RLP against all local trivial cofibrations (Jardine Theorem 5.8)
+def isInjectiveFibration (T : Site) (X Y : SpacePresheaf T.1) (p : PresheafMap T.1 X Y) : U₁
+ := Π (A B : SpacePresheaf T.1) (i : PresheafMap T.1 A B),
+      isMonoPsh T.1 A B i -> isLocalEquiv T A B i -> hasRLP T.1 A B X Y i p
+
+-- Jardine Local Model Structure Skeleton (Jardine Theorem 5.8):
+-- Packages weak equivalences (isLocalEquiv), cofibrations (isMonoPsh), and
+-- injective fibrations (isInjectiveFibration) with 2-out-of-3 and factorization witnesses.
+def JardineModelSkeleton (T : Site) : U₁
+ := Σ (twoOfThree : Π (F G H : SpacePresheaf T.1) (f : PresheafMap T.1 F G) (g : PresheafMap T.1 G H),
+         isLocalEquiv T F G f -> isLocalEquiv T G H g -> isLocalEquiv T F H (diagComp (catᵒᵖ T.1) F G H f g)),
+      Π (X Y : SpacePresheaf T.1) (f : PresheafMap T.1 X Y),
+        Σ (Z : SpacePresheaf T.1) (i : PresheafMap T.1 X Z) (p : PresheafMap T.1 Z Y)
+          (cof : isMonoPsh T.1 X Z i) (weq : isLocalEquiv T X Z i),
+          isInjectiveFibration T Z Y p

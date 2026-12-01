@@ -1,0 +1,254 @@
+{- T-Spectra Theory (John F. Jardine):
+   https://anders.groupoid.space/mathematics/homotopy/tspectra/
+
+   Reference:
+   J. F. Jardine, Local Homotopy Theory, Springer Monographs in Mathematics (2015), Ch. 10.
+   J. F. Jardine, Motivic Symmetric Spectra, Doc. Math. 5 (2000), 445-552.
+
+   1. Pointed Space Presheaves & Pointed Presheaf Maps (identity & composition)
+   2. T-Suspension / Omega_T-Loop Adjunction System (abstract T = S^1 ^ -, P^1 ^ -, etc.)
+   3. T-Spectra, Adjoint Bonding Maps & Morphisms of T-Spectra (identity & composition)
+   4. Suspension T-Spectrum Sigma^inf_T(K), Functoriality & Shift Functor X[1]
+   5. Levelwise Local Weak Equivalences, Omega_T-Spectra, Telescopic Stabilization Q_T(X)
+      & Jardine Stable Model Structure Skeleton (Jardine Theorem 10.17)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module tspectra where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/categories/category
+import library/mathematics/homotopy/colim
+import library/mathematics/homotopy/local
+
+-- 1. Pointed Space Presheaves over a Precategory C
+
+def PtPresheaf (C : precategory) : U₁
+ := Σ (psh : SpacePresheaf C)
+      (pt : Π (Uobj : C.1.1), psh.1 Uobj),
+      Π (Vobj Uobj : C.1.1) (f : C.1.2 Vobj Uobj),
+        Path (psh.1 Vobj) (pshRes C psh Vobj Uobj f (pt Uobj)) (pt Vobj)
+
+def ptBase (C : precategory) (F : PtPresheaf C) : SpacePresheaf C := F.1
+def ptPt   (C : precategory) (F : PtPresheaf C) (Uobj : C.1.1) : F.1.1 Uobj := F.2.1 Uobj
+
+def PtPresheafMap (C : precategory) (F G : PtPresheaf C) : U
+ := Σ (map : PresheafMap C F.1 G.1),
+      Π (Uobj : C.1.1), Path (G.1.1 Uobj) (map.1 Uobj (F.2.1 Uobj)) (G.2.1 Uobj)
+
+def ptPshId (C : precategory) (F : PtPresheaf C) : PtPresheafMap C F F
+ := (diagId (catᵒᵖ C) F.1, λ (Uobj : C.1.1), <_> F.2.1 Uobj)
+
+def ptPshComp (C : precategory) (F G H : PtPresheaf C)
+    (f : PtPresheafMap C F G) (g : PtPresheafMap C G H) : PtPresheafMap C F H
+ := (diagComp (catᵒᵖ C) F.1 G.1 H.1 f.1 g.1,
+     λ (Uobj : C.1.1),
+       pcomp (H.1.1 Uobj) (g.1.1 Uobj (f.1.1 Uobj (F.2.1 Uobj))) (g.1.1 Uobj (G.2.1 Uobj)) (H.2.1 Uobj)
+         (cong (G.1.1 Uobj) (H.1.1 Uobj) (g.1.1 Uobj) (f.1.1 Uobj (F.2.1 Uobj)) (G.2.1 Uobj) (f.2 Uobj))
+         (g.2 Uobj))
+
+-- Pointwise homotopy of pointed presheaf maps
+def PtPshHomotopy (C : precategory) (F G : PtPresheaf C) (f g : PtPresheafMap C F G) : U
+ := Π (Uobj : C.1.1) (x : F.1.1 Uobj), Path (G.1.1 Uobj) (f.1.1 Uobj x) (g.1.1 Uobj x)
+
+-- 2. T-Suspension / Omega_T-Loop Adjunction System (Jardine Ch. 10)
+
+def TAdjunction (C : precategory) : U₁
+ := Σ (Tobj : PtPresheaf C -> PtPresheaf C)
+      (Tmor : Π (F G : PtPresheaf C), PtPresheafMap C F G -> PtPresheafMap C (Tobj F) (Tobj G))
+      (TmorId : Π (F : PtPresheaf C), PtPshHomotopy C (Tobj F) (Tobj F) (Tmor F F (ptPshId C F)) (ptPshId C (Tobj F)))
+      (TmorComp : Π (F G H : PtPresheaf C) (f : PtPresheafMap C F G) (g : PtPresheafMap C G H),
+        PtPshHomotopy C (Tobj F) (Tobj H) (Tmor F H (ptPshComp C F G H f g)) (ptPshComp C (Tobj F) (Tobj G) (Tobj H) (Tmor F G f) (Tmor G H g)))
+      (OmObj : PtPresheaf C -> PtPresheaf C)
+      (OmMor : Π (F G : PtPresheaf C), PtPresheafMap C F G -> PtPresheafMap C (OmObj F) (OmObj G)),
+      -- Adjunction (T -| Omega_T): Hom(T F, G) ~= Hom(F, Omega_T G)
+      Π (F G : PtPresheaf C), equiv (PtPresheafMap C (Tobj F) G) (PtPresheafMap C F (OmObj G))
+
+def tObj     (C : precategory) (A : TAdjunction C) : PtPresheaf C -> PtPresheaf C := A.1
+def tMor     (C : precategory) (A : TAdjunction C) := A.2.1
+def tMorId   (C : precategory) (A : TAdjunction C) := A.2.2.1
+def tMorComp (C : precategory) (A : TAdjunction C) := A.2.2.2.1
+def omObj    (C : precategory) (A : TAdjunction C) : PtPresheaf C -> PtPresheaf C := A.2.2.2.2.1
+def omMor    (C : precategory) (A : TAdjunction C) := A.2.2.2.2.2.1
+def tAdjEqv  (C : precategory) (A : TAdjunction C) := A.2.2.2.2.2.2
+
+-- Adjoint transpose: (T F -> G) -> (F -> Omega_T G)
+def tTranspose (C : precategory) (A : TAdjunction C) (F G : PtPresheaf C) (f : PtPresheafMap C (tObj C A F) G)
+  : PtPresheafMap C F (omObj C A G)
+ := (tAdjEqv C A F G).1 f
+
+-- 3. T-Spectra & Morphisms of T-Spectra (Jardine §10.1)
+
+def TSpectrum (C : precategory) (A : TAdjunction C) : U₁
+ := Σ (lvl : ℕ -> PtPresheaf C),
+      Π (n : ℕ), PtPresheafMap C (tObj C A (lvl n)) (lvl (succ n))
+
+def tSpecLvl  (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n : ℕ) : PtPresheaf C := X.1 n
+def tSpecBond (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n : ℕ)
+  : PtPresheafMap C (tObj C A (X.1 n)) (X.1 (succ n))
+ := X.2 n
+
+-- Adjoint bonding map: X_n -> Omega_T(X_{n+1})
+def tSpecAdjBond (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n : ℕ)
+  : PtPresheafMap C (X.1 n) (omObj C A (X.1 (succ n)))
+ := tTranspose C A (X.1 n) (X.1 (succ n)) (X.2 n)
+
+-- Morphism of T-spectra: levelwise pointed presheaf maps commuting with bonding maps
+def TSpectrumMap (C : precategory) (A : TAdjunction C) (X Y : TSpectrum C A) : U
+ := Σ (fn : Π (n : ℕ), PtPresheafMap C (X.1 n) (Y.1 n)),
+      Π (n : ℕ),
+        PtPshHomotopy C (tObj C A (X.1 n)) (Y.1 (succ n))
+          (ptPshComp C (tObj C A (X.1 n)) (X.1 (succ n)) (Y.1 (succ n)) (X.2 n) (fn (succ n)))
+          (ptPshComp C (tObj C A (X.1 n)) (tObj C A (Y.1 n)) (Y.1 (succ n)) (tMor C A (X.1 n) (Y.1 n) (fn n)) (Y.2 n))
+
+-- Theorem: Identity morphism of T-spectra
+def tSpecId (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) : TSpectrumMap C A X X
+ := (λ (n : ℕ), ptPshId C (X.1 n),
+     λ (n : ℕ) (Uobj : C.1.1) (x : (tObj C A (X.1 n)).1.1 Uobj),
+       cong ((tObj C A (X.1 n)).1.1 Uobj) ((X.1 (succ n)).1.1 Uobj) ((X.2 n).1.1 Uobj)
+         x ((tMor C A (X.1 n) (X.1 n) (ptPshId C (X.1 n))).1.1 Uobj x)
+         (sym ((tObj C A (X.1 n)).1.1 Uobj) ((tMor C A (X.1 n) (X.1 n) (ptPshId C (X.1 n))).1.1 Uobj x) x (tMorId C A (X.1 n) Uobj x)))
+
+-- Theorem: Composition of T-spectrum morphisms
+def tSpecComp (C : precategory) (A : TAdjunction C) (X Y Z : TSpectrum C A)
+    (f : TSpectrumMap C A X Y) (g : TSpectrumMap C A Y Z) : TSpectrumMap C A X Z
+ := (λ (n : ℕ), ptPshComp C (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n),
+     λ (n : ℕ) (Uobj : C.1.1) (x : (tObj C A (X.1 n)).1.1 Uobj),
+       pcomp ((Z.1 (succ n)).1.1 Uobj)
+         ((g.1 (succ n)).1.1 Uobj ((f.1 (succ n)).1.1 Uobj ((X.2 n).1.1 Uobj x)))
+         ((g.1 (succ n)).1.1 Uobj ((Y.2 n).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x)))
+         ((Z.2 n).1.1 Uobj ((tMor C A (X.1 n) (Z.1 n) (ptPshComp C (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n))).1.1 Uobj x))
+         (cong ((Y.1 (succ n)).1.1 Uobj) ((Z.1 (succ n)).1.1 Uobj) ((g.1 (succ n)).1.1 Uobj)
+           ((f.1 (succ n)).1.1 Uobj ((X.2 n).1.1 Uobj x))
+           ((Y.2 n).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x))
+           (f.2 n Uobj x))
+         (pcomp ((Z.1 (succ n)).1.1 Uobj)
+           ((g.1 (succ n)).1.1 Uobj ((Y.2 n).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x)))
+           ((Z.2 n).1.1 Uobj ((tMor C A (Y.1 n) (Z.1 n) (g.1 n)).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x)))
+           ((Z.2 n).1.1 Uobj ((tMor C A (X.1 n) (Z.1 n) (ptPshComp C (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n))).1.1 Uobj x))
+           (g.2 n Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x))
+           (cong ((tObj C A (Z.1 n)).1.1 Uobj) ((Z.1 (succ n)).1.1 Uobj) ((Z.2 n).1.1 Uobj)
+             ((tMor C A (Y.1 n) (Z.1 n) (g.1 n)).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x))
+             ((tMor C A (X.1 n) (Z.1 n) (ptPshComp C (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n))).1.1 Uobj x)
+             (sym ((tObj C A (Z.1 n)).1.1 Uobj)
+               ((tMor C A (X.1 n) (Z.1 n) (ptPshComp C (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n))).1.1 Uobj x)
+               ((tMor C A (Y.1 n) (Z.1 n) (g.1 n)).1.1 Uobj ((tMor C A (X.1 n) (Y.1 n) (f.1 n)).1.1 Uobj x))
+               (tMorComp C A (X.1 n) (Y.1 n) (Z.1 n) (f.1 n) (g.1 n) Uobj x)))))
+
+-- 4. Suspension T-Spectrum Sigma^inf_T(K), Functoriality & Shift Functor X[1]
+
+-- Universe-lifted Nat iteration for large types (U_1)
+def ℕ-iter₁ (B : U₁) (z : B) (s : B -> B) (n : ℕ) : B
+ := __ind_nat (λ (_ : ℕ), B) z (λ (_ : ℕ), s) n
+
+-- Iterated T-power T^n(K) and Omega_T-power Omega_T^n(K)
+def tPow (C : precategory) (A : TAdjunction C) (n : ℕ) (K : PtPresheaf C) : PtPresheaf C
+ := ℕ-iter₁ (PtPresheaf C) K (tObj C A) n
+
+def omPow (C : precategory) (A : TAdjunction C) (n : ℕ) (K : PtPresheaf C) : PtPresheaf C
+ := ℕ-iter₁ (PtPresheaf C -> PtPresheaf C)
+      (λ (F : PtPresheaf C), F)
+      (λ (g : PtPresheaf C -> PtPresheaf C) (F : PtPresheaf C), g (omObj C A F))
+      n K
+
+-- Suspension T-spectrum Sigma^inf_T(K): level n is T^n(K), bonding map is id
+def suspTSpectrum (C : precategory) (A : TAdjunction C) (K : PtPresheaf C) : TSpectrum C A
+ := (λ (n : ℕ), tPow C A n K,
+     λ (n : ℕ), ptPshId C (tPow C A (succ n) K))
+
+-- Theorem: Level 0 of Sigma^inf_T(K) is K
+def suspTSpectrumLevel0 (C : precategory) (A : TAdjunction C) (K : PtPresheaf C)
+  : PathP (<_> PtPresheaf C) (tSpecLvl C A (suspTSpectrum C A K) zero) K
+ := <_> K
+
+-- Iterated functorial action T^n(f) : T^n(K) -> T^n(L)
+def tPowMor (C : precategory) (A : TAdjunction C) (K L : PtPresheaf C) (f : PtPresheafMap C K L) (n : ℕ)
+  : PtPresheafMap C (tPow C A n K) (tPow C A n L)
+ := ℕ-ind
+      (λ (k : ℕ), PtPresheafMap C (tPow C A k K) (tPow C A k L))
+      f
+      (λ (k : ℕ) (ih : PtPresheafMap C (tPow C A k K) (tPow C A k L)),
+         tMor C A (tPow C A k K) (tPow C A k L) ih)
+      n
+
+-- Theorem: Suspension T-spectrum is functorial on pointed presheaf maps
+def suspTSpectrumMap (C : precategory) (A : TAdjunction C) (K L : PtPresheaf C) (f : PtPresheafMap C K L)
+  : TSpectrumMap C A (suspTSpectrum C A K) (suspTSpectrum C A L)
+ := (tPowMor C A K L f,
+     λ (n : ℕ) (Uobj : C.1.1) (x : (tPow C A (succ n) K).1.1 Uobj),
+       <_> (tMor C A (tPow C A n K) (tPow C A n L) (tPowMor C A K L f n)).1.1 Uobj x)
+
+-- Shift functor X[1]: (X[1])_n = X_{n+1}
+def shiftTSpectrum (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) : TSpectrum C A
+ := (λ (n : ℕ), X.1 (succ n),
+     λ (n : ℕ), X.2 (succ n))
+
+-- 5. Levelwise Local Weak Equivalences, Omega_T-Spectra, Stabilization Q_T & Jardine Stable Skeleton
+
+-- Levelwise local weak equivalence of T-spectra (Jardine §10.2)
+def isLevelwiseLocalEquiv (T : Site) (A : TAdjunction T.1) (X Y : TSpectrum T.1 A) (f : TSpectrumMap T.1 A X Y) : U₁
+ := Π (n : ℕ), isLocalEquiv T (X.1 n).1 (Y.1 n).1 (f.1 n).1
+
+-- Theorem: Every levelwise sectionwise equivalence is a levelwise local weak equivalence
+def levelwiseSectionwiseImpliesLocal (T : Site) (A : TAdjunction T.1) (X Y : TSpectrum T.1 A)
+    (f : TSpectrumMap T.1 A X Y)
+    (hsec : Π (n : ℕ), isSectionwiseEquiv T.1 (X.1 n).1 (Y.1 n).1 (f.1 n).1)
+  : isLevelwiseLocalEquiv T A X Y f
+ := λ (n : ℕ), sectionwiseImpliesLocalEquiv T (X.1 n).1 (Y.1 n).1 (f.1 n).1 (hsec n)
+
+-- Corollary: Identity morphism of a T-spectrum is a levelwise local weak equivalence
+def tSpecIdLocalEquiv (T : Site) (A : TAdjunction T.1) (X : TSpectrum T.1 A)
+  : isLevelwiseLocalEquiv T A X X (tSpecId T.1 A X)
+ := λ (n : ℕ), localEquivId T (X.1 n).1
+
+-- Omega_T-Spectrum (stably fibrant T-spectrum, Jardine §10.3):
+-- Each adjoint bonding map X_n -> Omega_T(X_{n+1}) is a local weak equivalence
+def isOmegaTSpectrum (T : Site) (A : TAdjunction T.1) (X : TSpectrum T.1 A) : U₁
+ := Π (n : ℕ), isLocalEquiv T (X.1 n).1 (omObj T.1 A (X.1 (succ n))).1 (tSpecAdjBond T.1 A X n).1
+
+-- Iterated Omega_T functorial action Omega_T^k(f)
+def omPowMor (C : precategory) (A : TAdjunction C) (k : ℕ)
+  : Π (F G : PtPresheaf C), PtPresheafMap C F G -> PtPresheafMap C (omPow C A k F) (omPow C A k G)
+ := __ind_nat
+      (λ (m : ℕ), Π (F G : PtPresheaf C), PtPresheafMap C F G -> PtPresheafMap C (omPow C A m F) (omPow C A m G))
+      (λ (F G : PtPresheaf C) (f : PtPresheafMap C F G), f)
+      (λ (m : ℕ)
+         (ih : Π (F G : PtPresheaf C), PtPresheafMap C F G -> PtPresheafMap C (omPow C A m F) (omPow C A m G))
+         (F G : PtPresheaf C) (f : PtPresheafMap C F G),
+         ih (omObj C A F) (omObj C A G) (omMor C A F G f))
+      k
+
+-- Stabilization tower step: Omega_T^k(X_{k+n}) -> Omega_T^{k+1}(X_{k+1+n})
+def stabTowerStep (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n k : ℕ)
+  : PtPresheafMap C (omPow C A k (X.1 (plus k n))) (omPow C A (succ k) (X.1 (succ (plus k n))))
+ := omPowMor C A k (X.1 (plus k n)) (omObj C A (X.1 (succ (plus k n)))) (tSpecAdjBond C A X (plus k n))
+
+-- Sectionwise telescopic stabilization Q_T(X)_n(U) = colim_k Omega_T^k(X_{k+n})(U) (Jardine §10.3)
+def stabilizeSec (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n : ℕ) (Uobj : C.1.1) : U
+ := Colim (λ (k : ℕ), (omPow C A k (X.1 (plus k n))).1.1 Uobj)
+          (λ (k : ℕ), (stabTowerStep C A X n k).1.1 Uobj)
+
+-- Canonical stabilization map X_n(U) -> Q_T(X)_n(U)
+def stabilizeInc (C : precategory) (A : TAdjunction C) (X : TSpectrum C A) (n : ℕ) (Uobj : C.1.1)
+    (x : (X.1 n).1.1 Uobj) : stabilizeSec C A X n Uobj
+ := colim-inc (λ (k : ℕ), (omPow C A k (X.1 (plus k n))).1.1 Uobj)
+              (λ (k : ℕ), (stabTowerStep C A X n k).1.1 Uobj)
+              zero x
+
+-- Levelwise monomorphism (cofibration of T-spectra)
+def isLevelMonoTSpec (C : precategory) (A : TAdjunction C) (X Y : TSpectrum C A) (i : TSpectrumMap C A X Y) : U
+ := Π (n : ℕ), isMonoPsh C (X.1 n).1 (Y.1 n).1 (i.1 n).1
+
+-- Jardine Stable Local Model Structure Skeleton on T-Spectra (Jardine Theorem 10.17):
+-- Packages stable weak equivalences (containing all levelwise local weak equivalences),
+-- cofibrations, and stably fibrant replacement into Omega_T-spectra.
+def JardineStableModelSkeleton (T : Site) (A : TAdjunction T.1) : U₂
+ := Σ (isStableEquiv : Π (X Y : TSpectrum T.1 A), TSpectrumMap T.1 A X Y -> U₁)
+      (levelToStable : Π (X Y : TSpectrum T.1 A) (f : TSpectrumMap T.1 A X Y),
+        isLevelwiseLocalEquiv T A X Y f -> isStableEquiv X Y f),
+      Π (X : TSpectrum T.1 A),
+        Σ (QX : TSpectrum T.1 A) (eta : TSpectrumMap T.1 A X QX),
+          Σ (_ : isStableEquiv X QX eta), isOmegaTSpectrum T A QX

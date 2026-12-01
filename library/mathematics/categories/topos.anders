@@ -81,21 +81,54 @@ def SetSigma (A: U) (B: A -> U) (sA: isSet A) (sB: Π (x: A), isSet (B x)) : isS
     (propSig (Path A t.1 u.1) (λ (p : Path A t.1 u.1), PathP (<i> B (p @ i)) t.2 u.2)
       (sA t.1 u.1) (λ (p : Path A t.1 u.1), corSigSet A B sB t u p))
 
--- Propositional Resizing (Voevodsky 2011; HoTT Book §3.5):
--- Ω = Σ (A : U), isProp A lives in U₁; resizing places it in U₀ so Set has a small subobject classifier.
-axiom Prop0 : U
-axiom Prop0-isSet : isSet Prop0
-axiom propResize  : (Σ (A : U), isProp A) → Prop0
-axiom propResize1 : (Σ (A : U₁), Π (x y : A), PathP (<_> A) x y) → Prop0
+-- Predicative Subobject Classifier Ω = PROP : U₁ (Voevodsky / HoTT Book §3.5 / Moerdijk-Palmgren)
+-- Zero axioms: propositional extensionality is proved directly from univalence (iso→Path).
 
-def SetOmega : SET := (Prop0, Prop0-isSet)
+def PROP : U₁ := Σ (A : U), isProp A
 
-def SetXi (Y X: SET) (j: Y.1 -> X.1) : X.1 -> SetOmega.1 :=
-  λ (x: X.1),
-    propResize1
-      (Π (P: U), isProp P -> (fiber Y.1 X.1 j x -> P) -> P,
-       λ (f g : Π (P: U), isProp P -> (fiber Y.1 X.1 j x -> P) -> P),
-         <i> λ (P: U) (hP: isProp P) (hF: fiber Y.1 X.1 j x -> P), hP (f P hP hF) (g P hP hF) @ i)
+def prop-ext-eqv (p q : PROP) (f : p.1 → q.1) (g : q.1 → p.1) : equiv p.1 q.1
+ := (f, λ (y : q.1),
+      ((g y, q.2 (f (g y)) y),
+       λ (u : fiber p.1 q.1 f y),
+         lemSig p.1 (λ (x : p.1), Path q.1 (f x) y) (λ (x : p.1), propSet q.1 q.2 (f x) y)
+           (g y, q.2 (f (g y)) y) u (p.2 (g y) u.1)))
+
+def prop-ext-aux (p q : PROP) (eqv : equiv p.1 q.1) : PathP (<_> PROP) p q
+ := <i> (Glue q.1 (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)],
+         λ (a b : Glue q.1 (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)]),
+           <k> glue (∂ i)
+                 [(i = 0) → (p.1, eqv, p.2 a b @ k),
+                  (i = 1) → (q.1, idEquiv q.1, q.2 a b @ k)]
+                 (hcomp q.1 (∂ i ∨ ∂ k)
+                   (λ (l : I),
+                     [(i = 0) → propSet q.1 q.2 (eqv.1 a) (eqv.1 b) (q.2 (eqv.1 a) (eqv.1 b)) (<m> eqv.1 (p.2 a b @ m)) @ l @ k,
+                      (i = 1) → q.2 a b @ k,
+                      (k = 0) → unglue (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)] a,
+                      (k = 1) → unglue (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)] b])
+                   (q.2 (unglue (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)] a)
+                        (unglue (∂ i) [(i = 0) → (p.1, eqv), (i = 1) → (q.1, idEquiv q.1)] b) @ k)))
+
+def prop-ext (p q : PROP) (f : p.1 → q.1) (g : q.1 → p.1) : PathP (<_> PROP) p q
+ := prop-ext-aux p q (prop-ext-eqv p q f g)
+
+def SetOmega : U₁ := PROP
+
+def propTrunc2 (A : U) : U := disc 𝟐 A
+
+def propTrunc2-isProp (A : U) : isProp (propTrunc2 A)
+ := λ (x y : propTrunc2 A),
+      pcomp (propTrunc2 A) x (hub 𝟐 A (ind₂ (λ (_ : 𝟐), propTrunc2 A) x y)) y
+        (sym (propTrunc2 A) (hub 𝟐 A (ind₂ (λ (_ : 𝟐), propTrunc2 A) x y)) x
+          (spoke 𝟐 A (ind₂ (λ (_ : 𝟐), propTrunc2 A) x y) 0₂))
+        (spoke 𝟐 A (ind₂ (λ (_ : 𝟐), propTrunc2 A) x y) 1₂)
+
+def propTrunc2-rec (A B : U) (pB : isProp B) (f : A → B) : propTrunc2 A → B
+ := disc-ind 𝟐 A (λ (_ : propTrunc2 A), B) f
+      (λ (_ : 𝟐 → propTrunc2 A) (nF : 𝟐 → B), nF 0₂)
+      (λ (_ : 𝟐 → propTrunc2 A) (nF : 𝟐 → B) (s : 𝟐), pB (nF 0₂) (nF s))
+
+def SetXi (Y X: SET) (j: Y.1 -> X.1) : X.1 -> PROP :=
+  λ (x: X.1), (propTrunc2 (fiber Y.1 X.1 j x), propTrunc2-isProp (fiber Y.1 X.1 j x))
 
 -- | Topos structure.
 
@@ -114,16 +147,24 @@ def isCCC1 (C: precategory1): U₁
                  ((univ (exp A B) A (prod X A) (C.2.∘ (prod X A) X (exp A B) (p1 X A) g) (p2 X A)).1.1)
                  (apply A B)) f)), terminal1 C
 
-def subobjectClassifier1 (C: precategory1): U₁ := Σ
-    (omega: C.1.1)
+-- Predicative Subobject Classifier for a locally small large category C (Ω lives in U₁)
+def subobjectClassifier1 (C: precategory1): U₂ := Σ
+    (homOmega: C.1.1 -> U₁)
+    (compOmega: Π (X Y: C.1.1), C.1.2 X Y -> homOmega Y -> homOmega X)
     (end: terminal1 C)
-    (trueHom: C.1.2 end.top omega)
-    (xi: Π (Y X: C.1.1) (j: C.1.2 Y X), C.1.2 X omega)
+    (trueHom: homOmega end.top)
+    (xi: Π (Y X: C.1.1) (j: C.1.2 Y X), homOmega X)
     (square: Π (Y X: C.1.1) (j: C.1.2 Y X), mono1 C Y X j ->
-       hasPullbackLarge C (omega,(end.top,trueHom),(X,xi Y X j))),
-       Π (Y X: C.1.1) (j: C.1.2 Y X) (k: C.1.2 X omega),
-    (mono1 C Y X j) -> (hasPullbackLarge C (omega,(end.top,trueHom),(X,k))) ->
-       (Path (C.1.2 X omega) (xi Y X j) k)
+       (Σ (sq : PathP (<_> homOmega Y) (compOmega Y end.top (end.2 Y).1 trueHom) (compOmega Y X j (xi Y X j))),
+          Π (W0 : C.1.1) (f : C.1.2 W0 end.top) (g : C.1.2 W0 X)
+            (hsq : PathP (<_> homOmega W0) (compOmega W0 end.top f trueHom) (compOmega W0 X g (xi Y X j))),
+            isContr (Σ (u : C.1.2 W0 Y), (Path (C.1.2 W0 end.top) (C.2.∘ W0 Y end.top u (end.2 Y).1) f) × (Path (C.1.2 W0 X) (C.2.∘ W0 Y X u j) g)))),
+    Π (Y X: C.1.1) (j: C.1.2 Y X) (k: homOmega X) (m : mono1 C Y X j)
+      (sq : PathP (<_> homOmega Y) (compOmega Y end.top (end.2 Y).1 trueHom) (compOmega Y X j k)),
+      (Π (W0 : C.1.1) (f : C.1.2 W0 end.top) (g : C.1.2 W0 X)
+         (hsq : PathP (<_> homOmega W0) (compOmega W0 end.top f trueHom) (compOmega W0 X g k)),
+         isContr (Σ (u : C.1.2 W0 Y), (Path (C.1.2 W0 end.top) (C.2.∘ W0 Y end.top u (end.2 Y).1) f) × (Path (C.1.2 W0 X) (C.2.∘ W0 Y X u j) g))) ->
+      PathP (<_> homOmega X) (xi Y X j) k
 
 -- | Detailed Components for the Set Topos.
 
@@ -160,7 +201,9 @@ def propIsEquiv' (A B : U) (f : A -> B) (pB : isProp B) : isProp (isEquiv A B f)
 def propEquiv (A B : U) (pA : isProp A) (pB : isProp B) : isProp (equiv A B)
  := propSig (A -> B) (isEquiv A B) (propPi A (λ (x: A), B) (λ (x: A), pB)) (λ (f: A -> B), propIsEquiv' A B f pB)
 
-def SetTrue : SetTerminal.1.1 -> SetOmega.1 := λ (x: SetTerminal.1.1), propResize (𝟏, isContrProp 𝟏 (★, λ (x: 𝟏), sym 𝟏 x ★ (𝟏-contr x)))
+def SetTrue : SetTerminal.1.1 -> PROP
+ := λ (x: SetTerminal.1.1), (𝟏, isContrProp 𝟏 (★, λ (u: 𝟏), sym 𝟏 u ★ (𝟏-contr u)))
+
 def mono-to-prop (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j) (x: X.1) : isProp (fiber Y.1 X.1 j x) :=
   λ (f1 f2: fiber Y.1 X.1 j x),
     <i> ( (m (𝟏, SetIsSet1) (λ (z: 𝟏), f1.1) (λ (z: 𝟏), f2.1) (<i> λ (z: 𝟏), comp-Path X.1 (j f1.1) x (j f2.1) f1.2 (<i> f2.2 @ -i) @ i) @ i) ★,
@@ -168,11 +211,79 @@ def mono-to-prop (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j) (x: X.1) : isPr
             (<i> (m (𝟏, SetIsSet1) (λ (z: 𝟏), f1.1) (λ (z: 𝟏), f2.1) (<i> λ (z: 𝟏), comp-Path X.1 (j f1.1) x (j f2.1) f1.2 (<i> f2.2 @ -i) @ i) @ i) ★)
             f1.2 f2.2 @ i )
 
-axiom SetSquare (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j) : hasPullbackLarge Set (SetOmega, (SetTerminal.1, λ (x: 𝟏), SetTrue x), (X, SetXi Y X j))
-axiom SetUniq (Y X: SET) (j: Y.1 -> X.1) (k: X.1 -> SetOmega.1) (m: mono1 Set Y X j) (p: hasPullbackLarge Set (SetOmega, (SetTerminal.1, λ (x: 𝟏), SetTrue x), (X, k))) : Path (X.1 -> SetOmega.1) (SetXi Y X j) k
+def SetSquare-comm (Y X: SET) (j: Y.1 -> X.1)
+  : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), SetXi Y X j (j y))
+ := <i> λ (y: Y.1),
+      prop-ext (SetTrue ★) (SetXi Y X j (j y))
+        (λ (_ : 𝟏), base 𝟐 (fiber Y.1 X.1 j (j y)) (y, <_> j y))
+        (λ (_ : propTrunc2 (fiber Y.1 X.1 j (j y))), ★) @ i
 
-def SetSubobject : subobjectClassifier1 Set := (SetOmega, SetTerminal, (λ (x: 𝟏), SetTrue x), SetXi, SetSquare, SetUniq)
-def Topos1 (cat: precategory1) : U₁ := Σ (ccc: isCCC1 cat), subobjectClassifier1 cat
+def SetSquare-fib (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j)
+    (W0 : SET) (g : W0.1 -> X.1)
+    (hsq : PathP (<_> W0.1 -> PROP) (λ (_: W0.1), SetTrue ★) (λ (w: W0.1), SetXi Y X j (g w))) (w : W0.1)
+  : fiber Y.1 X.1 j (g w)
+ := propTrunc2-rec (fiber Y.1 X.1 j (g w)) (fiber Y.1 X.1 j (g w)) (mono-to-prop Y X j m (g w))
+      (λ (u : fiber Y.1 X.1 j (g w)), u)
+      (subst1 PROP (λ (p : PROP), p.1) (SetTrue ★) (SetXi Y X j (g w)) (<i> (hsq @ i) w) ★)
+
+def SetSquare (Y X: SET) (j: Y.1 -> X.1) (m: mono1 Set Y X j)
+  : Σ (sq : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), SetXi Y X j (j y))),
+      Π (W0 : SET) (f : W0.1 -> 𝟏) (g : W0.1 -> X.1)
+        (hsq : PathP (<_> W0.1 -> PROP) (λ (w: W0.1), SetTrue (f w)) (λ (w: W0.1), SetXi Y X j (g w))),
+        isContr (Σ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g))
+ := (SetSquare-comm Y X j,
+     λ (W0 : SET) (f : W0.1 -> 𝟏) (g : W0.1 -> X.1)
+       (hsq : PathP (<_> W0.1 -> PROP) (λ (w: W0.1), SetTrue (f w)) (λ (w: W0.1), SetXi Y X j (g w))),
+       (((λ (w : W0.1), (SetSquare-fib Y X j m W0 g hsq w).1),
+         (<i> λ (w : W0.1), 𝟏-contr (f w) @ -i,
+          <i> λ (w : W0.1), (SetSquare-fib Y X j m W0 g hsq w).2 @ i)),
+        λ (z : Σ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g)),
+          lemSig (W0.1 -> Y.1)
+            (λ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g))
+            (λ (u : W0.1 -> Y.1),
+              propSig (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f)
+                (λ (_ : Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f), Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g)
+                (setFun W0.1 𝟏 SetIsSet1 (λ (_: W0.1), ★) f)
+                (λ (_ : Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f), setFun W0.1 X.1 X.2 (λ (w: W0.1), j (u w)) g))
+            ((λ (w : W0.1), (SetSquare-fib Y X j m W0 g hsq w).1),
+             (<i> λ (w : W0.1), 𝟏-contr (f w) @ -i,
+              <i> λ (w : W0.1), (SetSquare-fib Y X j m W0 g hsq w).2 @ i))
+            z
+            (<i> λ (w : W0.1),
+              (mono-to-prop Y X j m (g w)
+                (SetSquare-fib Y X j m W0 g hsq w)
+                (z.1 w, <i> (z.2.2 @ i) w) @ i).1)))
+
+def SetUniq-fib (Y X: SET) (j: Y.1 -> X.1) (x : X.1)
+    (c : Σ (u : 𝟏 -> Y.1), (Path (𝟏 -> 𝟏) (λ (_: 𝟏), ★) (λ (_: 𝟏), ★)) × (Path (𝟏 -> X.1) (λ (w: 𝟏), j (u w)) (λ (_: 𝟏), x)))
+  : fiber Y.1 X.1 j x
+ := (c.1 ★, <i> (c.2.2 @ i) ★)
+
+def SetUniq (Y X: SET) (j: Y.1 -> X.1) (k: X.1 -> PROP) (m: mono1 Set Y X j)
+    (sq : PathP (<_> Y.1 -> PROP) (λ (y: Y.1), SetTrue ★) (λ (y: Y.1), k (j y)))
+    (p : Π (W0 : SET) (f : W0.1 -> 𝟏) (g : W0.1 -> X.1)
+           (hsq : PathP (<_> W0.1 -> PROP) (λ (w: W0.1), SetTrue (f w)) (λ (w: W0.1), k (g w))),
+           isContr (Σ (u : W0.1 -> Y.1), (Path (W0.1 -> 𝟏) (λ (_: W0.1), ★) f) × (Path (W0.1 -> X.1) (λ (w: W0.1), j (u w)) g)))
+  : PathP (<_> X.1 -> PROP) (SetXi Y X j) k
+ := <i> λ (x : X.1),
+      prop-ext (SetXi Y X j x) (k x)
+        (λ (hx : propTrunc2 (fiber Y.1 X.1 j x)),
+          propTrunc2-rec (fiber Y.1 X.1 j x) (k x).1 (k x).2
+            (λ (u : fiber Y.1 X.1 j x),
+              subst1 PROP (λ (q : PROP), q.1) (k (j u.1)) (k x) (<i> k (u.2 @ i))
+                (subst1 PROP (λ (q : PROP), q.1) (SetTrue ★) (k (j u.1)) (<i> (sq @ i) u.1) ★))
+            hx)
+        (λ (hk : (k x).1),
+          base 𝟐 (fiber Y.1 X.1 j x)
+            (SetUniq-fib Y X j x
+              (p (𝟏, SetIsSet1) (λ (_ : 𝟏), ★) (λ (_ : 𝟏), x)
+                (<i> λ (_ : 𝟏), prop-ext (SetTrue ★) (k x) (λ (_ : 𝟏), hk) (λ (_ : (k x).1), ★) @ i)).1)) @ i
+
+def SetSubobject : subobjectClassifier1 Set
+ := (λ (X : SET), X.1 -> PROP,
+     λ (X Y : SET) (f : X.1 -> Y.1) (k : Y.1 -> PROP) (x : X.1), k (f x),
+     SetTerminal, SetTrue, SetXi, SetSquare, SetUniq)
+def Topos1 (cat: precategory1) : U₂ := Σ (ccc: isCCC1 cat), subobjectClassifier1 cat
 def internal : Topos1 Set := (SetCCC, SetSubobject)
 
 -- | Site Theory.

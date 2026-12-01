@@ -26,7 +26,7 @@ type value =
   | VFla of value | VFlaUnit of value | VFlaCounit of value | VIndFla of value * value
 and clos = ident * (value -> value)
 
-type term = Exp of exp | Value of value
+type term = Exp of exp | Value of value | Lazy of record Env.t * exp * value option ref
 
 and record = scope * term * term * term
 
@@ -99,6 +99,42 @@ let rec val_hash_d depth = function
   | VEmpty -> 23 | VUnit -> 24 | VStar -> 25 | VBool -> 26 | VFalse -> 27 | VTrue -> 28 | VNat -> 29 | VZero -> 30
   | VSucc v -> if depth <= 0 then 31 else (val_hash_d (depth - 1) v) * 31 + 31
   | VHole -> 32
+  | VCoequ (a, b, f, g) ->
+    if depth <= 0 then 33
+    else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) b) * 17) lxor ((val_hash_d (depth - 1) f) * 13) lxor (val_hash_d (depth - 1) g) lxor 33
+  | VIota2 (_, _, _, _, c) ->
+    if depth <= 0 then 34 else (val_hash_d (depth - 1) c) * 31 + 34
+  | VResp (_, _, _, _, c) ->
+    if depth <= 0 then 35 else (val_hash_d (depth - 1) c) * 31 + 35
+  | VIndCoequ (_, _, _, _, x, i, p) ->
+    if depth <= 0 then 36
+    else ((val_hash_d (depth - 1) x) * 31) lxor ((val_hash_d (depth - 1) i) * 17) lxor (val_hash_d (depth - 1) p) lxor 36
+  | VDisc (s, a) ->
+    if depth <= 0 then 37 else ((val_hash_d (depth - 1) s) * 31) lxor (val_hash_d (depth - 1) a) lxor 37
+  | VBase (_, _, x) ->
+    if depth <= 0 then 38 else (val_hash_d (depth - 1) x) * 31 + 38
+  | VHub (_, _, f) ->
+    if depth <= 0 then 39 else (val_hash_d (depth - 1) f) * 31 + 39
+  | VSpoke (_, _, f, x) ->
+    if depth <= 0 then 40 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 40
+  | VIndDisc (_, _, x, nc, nh, ns) ->
+    if depth <= 0 then 41
+    else ((val_hash_d (depth - 1) x) * 31) lxor ((val_hash_d (depth - 1) nc) * 17) lxor ((val_hash_d (depth - 1) nh) * 13) lxor (val_hash_d (depth - 1) ns) lxor 41
+  | VTransp (p, i) ->
+    if depth <= 0 then 42 else ((val_hash_d (depth - 1) p) * 31) lxor (val_hash_d (depth - 1) i) lxor 42
+  | VSub (a, i, u) ->
+    if depth <= 0 then 43 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) i) * 17) lxor (val_hash_d (depth - 1) u) lxor 43
+  | VId v -> if depth <= 0 then 44 else (val_hash_d (depth - 1) v) * 31 + 44
+  | VRef v -> if depth <= 0 then 45 else (val_hash_d (depth - 1) v) * 31 + 45
+  | VJ v -> if depth <= 0 then 46 else (val_hash_d (depth - 1) v) * 31 + 46
+  | VIndNat (c, z, s) ->
+    if depth <= 0 then 47 else ((val_hash_d (depth - 1) c) * 31) lxor ((val_hash_d (depth - 1) z) * 17) lxor (val_hash_d (depth - 1) s) lxor 47
+  | VIndBool v -> if depth <= 0 then 48 else (val_hash_d (depth - 1) v) * 31 + 48
+  | VIndUnit v -> if depth <= 0 then 49 else (val_hash_d (depth - 1) v) * 31 + 49
+  | VIndEmpty v -> if depth <= 0 then 50 else (val_hash_d (depth - 1) v) * 31 + 50
+  | VSup (a, b) -> if depth <= 0 then 51 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 51
+  | VIndW (a, b, c) ->
+    if depth <= 0 then 52 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) b) * 17) lxor (val_hash_d (depth - 1) c) lxor 52
   | v -> Hashtbl.hash_param 4 16 v
 
 let val_hash v = val_hash_d 3 v

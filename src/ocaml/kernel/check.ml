@@ -67,6 +67,15 @@ let is_constant_motive = function
 
 let rec getRho ctx x = match ctx_find_opt x ctx with
   | Some (_, _, _, Value v) -> v
+  | Some (_, _, _, Lazy (g, e, r)) ->
+    begin match !r with
+    | Some v -> v
+    | None ->
+      let v = eval { globals = g; locals = Env.empty } e in
+      mark_closed v;
+      r := Some v;
+      v
+    end
   | Some (_, _, _, Exp e)   -> eval ctx e
   | None                    -> Var (x, VHole)
 
@@ -802,9 +811,13 @@ and closByVal ctx p t e v = traceClos e p v;
 
 and app (v, x) =
 
-  let h = (((val_hash v) * 65599) lxor (val_hash x)) land (app_cache_size - 1) in
-  let (v', x', r) = app_cache.(h) in
-  let res = if v == v' && x == x' then (incr app_hits; r) else
+  let h0 = (((val_hash v) * 65599) lxor (val_hash x)) land (app_cache_size - 2) in
+  let h1 = h0 lor 1 in
+  let (v0, x0, r0) = app_cache.(h0) in
+  if v == v0 && x == x0 then (incr app_hits; r0) else
+  let (v1, x1, r1) = app_cache.(h1) in
+  if v == v1 && x == x1 then (incr app_hits; r1) else
+  let res =
   begin
     incr app_misses;
     burn ();
@@ -920,7 +933,10 @@ and app (v, x) =
              else fun j -> app (x', hfill t r iota (app (sys, dim iota)) u0 j) in
     comp tj r kappa (VSystem (walk g_ind r (app (sys, dim kappa)))) (g_ind u0)
 
-  | f, x -> VApp (f, x) end in app_cache.(h) <- (v, x, res); res
+  | f, x -> VApp (f, x) end in
+  app_cache.(h1) <- app_cache.(h0);
+  app_cache.(h0) <- (v, x, res);
+  res
 
 and evalSystem ctx = bimap (getRho ctx) (fun mu t -> eval (faceEnv mu ctx) t)
 
@@ -1072,6 +1088,7 @@ and evalField p v = match extByTag p v with
 
 and updTerm alpha = function
   | Exp e   -> Exp e
+  | Lazy _ as l -> l
   | Value v -> Value (upd alpha v)
 
 and faceEnv alpha ctx =
@@ -1087,11 +1104,15 @@ and act rho v =
   let needs_filter = Env.exists (fun i v -> not (IdentSet.mem i s) || (match v with Var (j, VI) -> i = j | _ -> false)) rho in
   let rho = if needs_filter then Env.filter (fun i v -> IdentSet.mem i s && (match v with Var (j, VI) -> i <> j | _ -> true)) rho else rho in
   if Env.is_empty rho then v else
-  let h = (((val_hash v) * 65599) lxor (Env.fold (fun k v acc -> acc lxor (ident_hash k * 31) lxor val_hash v) rho 0)) land (act_cache_size - 1) in
-  let (rho', v', r) = act_cache.(h) in
-  if v == v' && (rho == rho' || Env.equal (==) rho rho') then r else
+  let h0 = (((val_hash v) * 65599) lxor (Env.fold (fun k v acc -> acc lxor (ident_hash k * 31) lxor val_hash v) rho 0)) land (act_cache_size - 2) in
+  let h1 = h0 lor 1 in
+  let (rho0, v0, r0) = act_cache.(h0) in
+  if v == v0 && (rho == rho0 || Env.equal (==) rho rho0) then r0 else
+  let (rho1, v1, r1) = act_cache.(h1) in
+  if v == v1 && (rho == rho1 || Env.equal (==) rho rho1) then r1 else
   let r = act_internal rho v in
-  act_cache.(h) <- (rho, v, r);
+  act_cache.(h1) <- act_cache.(h0);
+  act_cache.(h0) <- (rho, v, r);
   r
 
 and act_internal rho v = match v with
@@ -1266,12 +1287,16 @@ and act0 i j = act (Env.add i j Env.empty)
 
 and conv v1 v2 = traceConv v1 v2;
   if v1 == v2 then true else
-  let h = ((val_hash v1) lxor (val_hash v2)) land (conv_cache_size - 1) in
-  let (v1', v2', r) = conv_cache.(h) in
-  if (v1 == v1' && v2 == v2') || (v1 == v2' && v2 == v1') then (incr conv_hits; r) else
+  let h0 = ((val_hash v1) lxor (val_hash v2)) land (conv_cache_size - 2) in
+  let h1 = h0 lor 1 in
+  let (a0, b0, r0) = conv_cache.(h0) in
+  if (v1 == a0 && v2 == b0) || (v1 == b0 && v2 == a0) then (incr conv_hits; r0) else
+  let (a1, b1, r1) = conv_cache.(h1) in
+  if (v1 == a1 && v2 == b1) || (v1 == b1 && v2 == a1) then (incr conv_hits; r1) else
   (incr conv_misses;
   let r = conv_internal v1 v2 in
-  conv_cache.(h) <- (v1, v2, r);
+  conv_cache.(h1) <- conv_cache.(h0);
+  conv_cache.(h0) <- (v1, v2, r);
   r)
 
 and conv_internal v1 v2 =
@@ -1385,6 +1410,15 @@ and eqNf v1 v2 : unit = traceEqNF v1 v2;
 
 and lookup ctx x = match ctx_find_opt x ctx with
   | Some (_, _, Value v, _) -> v
+  | Some (_, _, Lazy (g, e, r), _) ->
+    begin match !r with
+    | Some v -> v
+    | None ->
+      let v = eval { globals = g; locals = Env.empty } e in
+      mark_closed v;
+      r := Some v;
+      v
+    end
   | Some (_, _, Exp e, _)   -> eval ctx e
   | None                    -> raise (Internal (VariableNotFound x))
 

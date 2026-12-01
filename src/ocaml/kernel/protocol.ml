@@ -23,12 +23,7 @@ let showIdent = function
   | Ident (xs, n) -> xs ^ showSubscript (Z.of_int64 n)
 
 let rollup ctx e = rbV (eval ctx e)
-let getTerm e =
-  if !Options.preeval then
-    let v = eval !ctx e in
-    mark_closed v;
-    Value v
-  else Exp e
+let getTerm e = Lazy (!ctx.globals, e, ref None)
 let assign x te t e =
   if not (List.mem x !history) then history := x :: !history;
   mark_closed t;
@@ -42,7 +37,7 @@ let get_bundle ctx targets =
     begin
       seen := IdentSet.add x !seen;
       match ctx_find_opt x ctx with
-      | Some (Global, Exp te, Value _, Exp e) ->
+      | Some (Global, Exp te, Value _, (Exp e | Lazy (_, e, _))) ->
         let deps = IdentSet.union (exp_support IdentSet.empty te) (exp_support IdentSet.empty e) in
         IdentSet.iter collect deps;
         bundle := Def (showIdent x, te, e) :: !bundle
@@ -64,7 +59,7 @@ let get_bundle ctx targets =
     let v = eval ctx e in
     let t = infer ctx e in
     let final_e = match e with
-      | EVar i -> (match ctx_find_opt i ctx with Some (_, _, _, Exp e) -> e | _ -> rbV v)
+      | EVar i -> (match ctx_find_opt i ctx with Some (_, _, _, (Exp e | Lazy (_, e, _))) -> e | _ -> rbV v)
       | _ -> rbV v
     in
     let deps = IdentSet.union (exp_support IdentSet.empty (rbV t)) (exp_support IdentSet.empty final_e) in
@@ -87,7 +82,6 @@ let get_bundle ctx targets =
   let config = [
     Set ("girard", if !Options.girard then "tt" else "ff");
     Set ("impredicativity", if !Options.impredicativity then "tt" else "ff");
-    Set ("preeval", if !Options.preeval then "true" else "false");
     Set ("irrelevance", if !Options.irrelevance then "true" else "false");
     Set ("gidx", Int64.to_string !Sequence.gidx)
   ] in
@@ -123,7 +117,6 @@ let rec proto : req -> resp = function
   | Set (p, x)         ->
   begin match p with
     | "trace"           -> promote (fun () -> Options.trace           := getBoolVal p x; OK)
-    | "preeval"         -> promote (fun () -> Options.preeval         := getBoolVal p x; OK)
     | "girard"          -> promote (fun () -> Options.girard          := getBoolVal p x; OK)
     | "irrelevance"     -> promote (fun () -> Options.irrelevance     := getBoolVal p x; OK)
     | "impredicativity" -> promote (fun () -> Options.impredicativity := getBoolVal p x; OK)

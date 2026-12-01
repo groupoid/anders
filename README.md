@@ -216,7 +216,7 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 Benchmarks
 ----------
 
-Intel i5-12400 or M4: Compilation in 5 seconds, full library checks in 5 sec with K(G,n)-η.
+Intel i5-12400 or M4: Compilation in 5 seconds, full library checks in 7 sec with K(G,n)-η and full agrebra package.
 
 ```
 % time dune build

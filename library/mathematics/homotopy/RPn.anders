@@ -1,0 +1,226 @@
+{- RP^n & RP^∞: Real Projective Spaces in Homotopy Type Theory
+
+   Buchholtz & Rijke (2017), "Real Projective Spaces in Homotopy Type Theory"
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module RPn where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/setquot
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/join
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/truncation
+
+------------------------------------------------------------------------
+-- 1. Antipodal Z/2-Involution on S^n
+------------------------------------------------------------------------
+
+def antipodeSn (n : ℕ) : sphere n → sphere n
+ := ind-nat (λ (k : ℕ), sphere k → sphere k)
+      not
+      (λ (k : ℕ) (prev : sphere k → sphere k),
+        𝚺-rec (sphere k) (sphere (succ k)) (south k) (north k)
+          (λ (x : sphere k), <i> merid k (prev x) @ -i)) n
+
+def antipodeSn-invol (n : ℕ) : Π (x : sphere n), Path (sphere n) (antipodeSn n (antipodeSn n x)) x
+ := ind-nat (λ (k : ℕ), Π (x : sphere k), Path (sphere k) (antipodeSn k (antipodeSn k x)) x)
+      notK
+      (λ (k : ℕ) (ih : Π (x : sphere k), Path (sphere k) (antipodeSn k (antipodeSn k x)) x),
+        Sn-ind k
+          (λ (y : sphere (succ k)), Path (sphere (succ k)) (antipodeSn (succ k) (antipodeSn (succ k) y)) y)
+          (idp (sphere (succ k)) (north k))
+          (idp (sphere (succ k)) (south k))
+          (λ (x : sphere k), <i j> merid k (ih x @ j) @ i)) n
+
+------------------------------------------------------------------------
+-- 2. Mapping Cone / CW Cell Attachment (Cofiber)
+------------------------------------------------------------------------
+
+def cofiber (A B : U) (f : A → B) : U := pushout B 𝟏 A f (const₁ A)
+def cofiber-incl (A B : U) (f : A → B) (b : B) : cofiber A B f := po₁ B 𝟏 A f (const₁ A) b
+def cofiber-pt (A B : U) (f : A → B) : cofiber A B f := po₂ B 𝟏 A f (const₁ A) ★
+def cofiber-glue (A B : U) (f : A → B) (a : A)
+  : Path (cofiber A B f) (cofiber-incl A B f (f a)) (cofiber-pt A B f)
+ := po₃ B 𝟏 A f (const₁ A) a
+
+def cofiber-ind (A B : U) (f : A → B) (P : cofiber A B f → U)
+    (iB : Π (b : B), P (cofiber-incl A B f b))
+    (iPt : P (cofiber-pt A B f))
+    (iGlue : Π (a : A), PathP (<i> P (cofiber-glue A B f a @ i)) (iB (f a)) iPt)
+  : Π (z : cofiber A B f), P z
+ := pushout-ind B 𝟏 A f (const₁ A) P iB (1-ind (λ (u : 𝟏), P (po₂ B 𝟏 A f (const₁ A) u)) iPt) iGlue
+
+def cofiber-rec (A B X : U) (f : A → B)
+    (iB : B → X) (iPt : X) (iGlue : Π (a : A), Path X (iB (f a)) iPt)
+  : cofiber A B f → X
+ := cofiber-ind A B f (λ (_ : cofiber A B f), X) iB iPt iGlue
+
+------------------------------------------------------------------------
+-- 3. Real Projective Spaces RP^0, RP^1, RP^2 (CW-Complex Presentation)
+------------------------------------------------------------------------
+
+-- RP^0 = 1 (with double cover S^0 → RP^0)
+def RP0 : U := 𝟏
+def baseRP0 : RP0 := ★
+def rp0-cover : sphere zero → RP0 := const₁ 𝟐
+def RP0-isContr : isContr RP0 := (★, λ (y : 𝟏), sym 𝟏 y ★ (𝟏-contr y))
+
+-- RP^1 = S^1 (with double cover S^1 → RP^1 given by real-hopf)
+def RP1 : U := sphere one
+def baseRP1 : RP1 := north zero
+def rp1-cover : sphere one → RP1 := real-hopf
+def RP1≃S1 : equiv RP1 S¹ := invEquiv' S¹ (𝚺 𝟐) S1≃SuspBool
+
+-- RP^2 = S^1 ∪_{deg 2} D^2 (Real Projective Plane)
+def RP2 : U := cofiber (sphere one) RP1 rp1-cover
+def inclRP1→RP2 : RP1 → RP2 := cofiber-incl (sphere one) RP1 rp1-cover
+def cellRP2 : RP2 := cofiber-pt (sphere one) RP1 rp1-cover
+def baseRP2 : RP2 := cellRP2
+def glueRP2 (x : sphere one) : Path RP2 (inclRP1→RP2 (rp1-cover x)) cellRP2
+ := cofiber-glue (sphere one) RP1 rp1-cover x
+
+def RP2-ind (P : RP2 → U)
+    (iS1 : Π (x : RP1), P (inclRP1→RP2 x))
+    (iCell : P cellRP2)
+    (iGlue : Π (x : sphere one), PathP (<i> P (glueRP2 x @ i)) (iS1 (rp1-cover x)) iCell)
+  : Π (z : RP2), P z
+ := cofiber-ind (sphere one) RP1 rp1-cover P iS1 iCell iGlue
+
+def RP2-rec (X : U)
+    (iS1 : RP1 → X) (iCell : X)
+    (iGlue : Π (x : sphere one), Path X (iS1 (rp1-cover x)) iCell)
+  : RP2 → X
+ := cofiber-rec (sphere one) RP1 X rp1-cover iS1 iCell iGlue
+
+-- RP^2 is path-connected
+def isConnected-RP2-on-S1 (x : RP1) : ‖_‖₋₁ (Path RP2 cellRP2 (inclRP1→RP2 x))
+ := truncProp-rec (Path (sphere one) (hs-pt (sphere one) S1-hspace) x)
+      (‖_‖₋₁ (Path RP2 cellRP2 (inclRP1→RP2 x)))
+      (isProp-trunc-neg1 (Path RP2 cellRP2 (inclRP1→RP2 x)))
+      (λ (p : Path (sphere one) (hs-pt (sphere one) S1-hspace) x),
+        truncProp-rec (Path (sphere one) (hs-pt (sphere one) S1-hspace) (rp1-cover (hs-pt (sphere one) S1-hspace)))
+          (‖_‖₋₁ (Path RP2 cellRP2 (inclRP1→RP2 x)))
+          (isProp-trunc-neg1 (Path RP2 cellRP2 (inclRP1→RP2 x)))
+          (λ (q : Path (sphere one) (hs-pt (sphere one) S1-hspace) (rp1-cover (hs-pt (sphere one) S1-hspace))),
+            trunc₁ (Path RP2 cellRP2 (inclRP1→RP2 x)) zero
+              (pcomp RP2 cellRP2 (inclRP1→RP2 (rp1-cover (hs-pt (sphere one) S1-hspace))) (inclRP1→RP2 x)
+                (sym RP2 (inclRP1→RP2 (rp1-cover (hs-pt (sphere one) S1-hspace))) cellRP2
+                  (glueRP2 (hs-pt (sphere one) S1-hspace)))
+                (cong RP1 RP2 inclRP1→RP2 (rp1-cover (hs-pt (sphere one) S1-hspace)) x
+                  (pcomp (sphere one) (rp1-cover (hs-pt (sphere one) S1-hspace)) (hs-pt (sphere one) S1-hspace) x
+                    (sym (sphere one) (hs-pt (sphere one) S1-hspace) (rp1-cover (hs-pt (sphere one) S1-hspace)) q)
+                    p))))
+          (isConnected-sphere1 (rp1-cover (hs-pt (sphere one) S1-hspace))))
+      (isConnected-sphere1 x)
+
+def isConnected-RP2 (z : RP2) : ‖_‖₋₁ (Path RP2 cellRP2 z)
+ := RP2-ind (λ (w : RP2), ‖_‖₋₁ (Path RP2 cellRP2 w))
+      isConnected-RP2-on-S1
+      (trunc₁ (Path RP2 cellRP2 cellRP2) zero (idp RP2 cellRP2))
+      (λ (x : sphere one),
+        lemPropPathP (λ (i : I), ‖_‖₋₁ (Path RP2 cellRP2 (glueRP2 x @ i)))
+          (λ (i : I), isProp-trunc-neg1 (Path RP2 cellRP2 (glueRP2 x @ i)))
+          (isConnected-RP2-on-S1 (rp1-cover x))
+          (trunc₁ (Path RP2 cellRP2 cellRP2) zero (idp RP2 cellRP2))) z
+
+------------------------------------------------------------------------
+-- 4. Buchholtz-Rijke Double-Cover Data RPData n & 0-Truncated RPn-set
+------------------------------------------------------------------------
+
+-- A projective stage at dimension n: space X, double-cover bundle over X,
+-- and equivalence between its total space and S^n.
+def RPData (n : ℕ) : U₁ :=
+  Σ (X : U), Σ (bundle : X → U), equiv (Σ (x : X), bundle x) (sphere n)
+
+def rpDataSpace (n : ℕ) (D : RPData n) : U := D.1
+def rpDataBundle (n : ℕ) (D : RPData n) : rpDataSpace n D → U := D.2.1
+def rpDataTotal (n : ℕ) (D : RPData n) : equiv (Σ (x : rpDataSpace n D), rpDataBundle n D x) (sphere n) := D.2.2
+
+def rpDataCover (n : ℕ) (D : RPData n) (s : sphere n) : rpDataSpace n D
+ := (inv-equiv (Σ (x : rpDataSpace n D), rpDataBundle n D x) (sphere n) (rpDataTotal n D) s).1
+
+-- Next CW cell attachment: RP^{n+1} = cofiber (rpDataCover n D : S^n → RP^n)
+def RP-next (n : ℕ) (D : RPData n) : U
+ := cofiber (sphere n) (rpDataSpace n D) (rpDataCover n D)
+
+-- Concrete RPData instances for n = 0 and n = 1
+def RP0-total-equiv : equiv (Σ (_ : 𝟏), 𝟐) (sphere zero)
+ := ( λ (p : Σ (_ : 𝟏), 𝟐), p.2
+    , λ (b : 𝟐),
+        ( ((★, b), idp 𝟐 b)
+        , λ (q : Σ (p : Σ (_ : 𝟏), 𝟐), Path 𝟐 p.2 b),
+            <i> ((sym 𝟏 q.1.1 ★ (𝟏-contr q.1.1) @ i, q.2 @ -i), <j> q.2 @ (-i ∨ j))
+        )
+    )
+
+def RP0-data : RPData zero := (RP0, (λ (_ : RP0), 𝟐, RP0-total-equiv))
+def RP1-data : RPData one := (RP1, (real-hopf-fiber, real-hopf-total))
+
+-- 0-truncated orbit space S^n / (x ~ -x) for all n : ℕ
+def antipodeRel (n : ℕ) (x y : sphere n) : U
+ := + (Path (sphere n) x y) (Path (sphere n) (antipodeSn n x) y)
+
+def RPn-set (n : ℕ) : U := setQuot (sphere n) (antipodeRel n)
+
+def projRPn-set (n : ℕ) (x : sphere n) : RPn-set n
+ := quotient (sphere n) (antipodeRel n) x
+
+def antipodeRPn-set (n : ℕ) (x : sphere n)
+  : Path (RPn-set n) (projRPn-set n x) (projRPn-set n (antipodeSn n x))
+ := setQuotId (sphere n) (antipodeRel n) x (antipodeSn n x)
+      (inr (Path (sphere n) x (antipodeSn n x))
+           (Path (sphere n) (antipodeSn n x) (antipodeSn n x))
+           (idp (sphere n) (antipodeSn n x)))
+
+def isSet-RPn-set (n : ℕ) : isSet (RPn-set n)
+ := setQuotIsSet (sphere n) (antipodeRel n)
+
+------------------------------------------------------------------------
+-- 5. Infinite Real Projective Space RP^∞ = B(Z/2)
+------------------------------------------------------------------------
+
+-- RP^∞ is the classifying type of 2-element types (Buchholtz-Rijke §2)
+def RP∞ : U₁ := Σ (X : U), ‖_‖₋₁ (equiv 𝟐 X)
+
+def baseRP∞ : RP∞ := (𝟐, trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+
+-- Tautological double cover over RP^∞
+def RP∞-cover (x : RP∞) : U := x.1
+
+-- Helper for paths in RP^∞ (keeps Glue out of transp reduction)
+def RP∞-path (A B : U) (p : PathP (<_> U) A B) (hA : ‖_‖₋₁ (equiv 𝟐 A)) (hB : ‖_‖₋₁ (equiv 𝟐 B))
+  : PathP (<_> RP∞) (A, hA) (B, hB)
+ := <i> ( p @ i
+        , lemPropPathP (λ (j : I), ‖_‖₋₁ (equiv 𝟐 (p @ j)))
+            (λ (j : I), isProp-trunc-neg1 (equiv 𝟐 (p @ j))) hA hB @ i
+        )
+
+-- Non-trivial generator of π₁(RP^∞) ≅ Z/2 induced by boolean negation
+def loopRP∞ : PathP (<_> RP∞) baseRP∞ baseRP∞
+ := RP∞-path 𝟐 𝟐 (ua 𝟐 𝟐 notEquiv)
+      (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+      (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+
+-- Classifying maps RP^0 → RP^∞ and RP^1 → RP^∞
+def RP0→RP∞ : RP0 → RP∞ := λ (_ : RP0), baseRP∞
+
+def RP1-fiber-is-two (x : RP1) : ‖_‖₋₁ (equiv 𝟐 (real-hopf-fiber x))
+ := Sn-ind zero (λ (y : RP1), ‖_‖₋₁ (equiv 𝟐 (real-hopf-fiber y)))
+      (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+      (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+      (λ (b : 𝟐),
+        lemPropPathP (λ (i : I), ‖_‖₋₁ (equiv 𝟐 (real-hopf-fiber (merid zero b @ i))))
+          (λ (i : I), isProp-trunc-neg1 (equiv 𝟐 (real-hopf-fiber (merid zero b @ i))))
+          (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))
+          (trunc₁ (equiv 𝟐 𝟐) zero (idEquiv 𝟐))) x
+
+def RP1→RP∞ (x : RP1) : RP∞ := (real-hopf-fiber x, RP1-fiber-is-two x)

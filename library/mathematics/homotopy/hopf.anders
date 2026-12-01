@@ -1,7 +1,13 @@
 {- Hopf Fibration: https://anders.groupoid.space/mathematics/homotopy/hopf/
+   References:
+   - HoTT Book §8.5
+   - Ulrik Buchholtz, Egbert Rijke (2016/2018),
+     "The Cayley-Dickson Construction in Homotopy Type Theory", arXiv:1610.01134.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module hopf where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/equiv
 import library/foundations/univalent/iso
@@ -9,34 +15,762 @@ import library/foundations/univalent/extensionality
 import library/foundations/univalent/prop
 import library/foundations/mltt/bool
 import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/pushout
 import library/mathematics/homotopy/suspension
 import library/mathematics/homotopy/constcubes
+import library/mathematics/homotopy/join
+import library/mathematics/homotopy/imaginaroid
 
 -- 1. Prerequisites (Prop Is Equiv and Equiv Path)
+
+-- Being an equivalence is a mere proposition
 def propIsEquiv (A B : U) (f : A → B) : isProp (isEquiv A B f)
  := propPi B (λ (y : B), isContr (fiber A B f y)) (λ (y : B), propIsContr (fiber A B f y))
 
+-- Paths between equivalences reduce to paths between their underlying maps
 def equivPath (A B : U) (v w : equiv A B) (p : Path (A → B) v.1 w.1) : Path (equiv A B) v w
  := lemSig (A → B) (isEquiv A B) (propIsEquiv A B) v w p
 
--- 2. Moebius Bundle over S1 (Real Fibration)
+-- 2. Classic S¹ Models (Möbius Bundle & Complex Hopf over 𝚺 S¹)
+
+-- Boolean negation is involutive
 def notK : Π (b : 𝟐), Path 𝟐 (not (not b)) b := ind₂ (λ (b : 𝟐), Path 𝟐 (not (not b)) b) (idp 𝟐 0₂) (idp 𝟐 1₂)
+
+-- Boolean negation as an auto-equivalence of 𝟐
 def notEquiv : equiv 𝟐 𝟐 := (not, isoToEquiv 𝟐 𝟐 not not notK notK)
+
+-- Möbius bundle over S¹ (real Hopf fiber over S¹)
 def moebius : S¹ → U
  := coequ-ind 𝟏 𝟏 (id 𝟏) (id 𝟏) (λ (_ : S¹), U) (λ (_ : 𝟏), 𝟐) (λ (_ : 𝟏), ua 𝟐 𝟐 notEquiv)
 
--- 3. Hopf Fibration over S2 (Complex Fibration)
+-- Self-rotation of S¹ sending baseS1 to loopS1
 def rot : Π (x : S¹), Path S¹ x x := S1-ind (λ (x : S¹), Path S¹ x x) loopS1 (cs S¹ baseS1 loopS1)
+
+-- Circle action as a family of auto-equivalences of S¹
 def mu : Π (x : S¹), equiv S¹ S¹
  := S1-ind (λ (x : S¹), equiv S¹ S¹ ) (idEquiv S¹)
            (equivPath S¹ S¹ (idEquiv S¹) (idEquiv S¹)
            (piext S¹ (λ (_ : S¹), S¹) (id S¹) (id S¹) (λ (y : S¹), rot y)))
 
+-- Complex Hopf fibration over 𝚺 S¹
 def H1 : Π (x : 𝚺 S¹), U
  := coequ-ind S¹ (+ 𝟏 𝟏) (λ (_ : S¹), inl 𝟏 𝟏 ★) (λ (_ : S¹), inr 𝟏 𝟏 ★)
       (λ (_ : 𝚺 S¹), U) (λ (_ : + 𝟏 𝟏), S¹) (λ (x : S¹), ua S¹ S¹ (mu x))
+
+-- Total space of the complex Hopf fibration over 𝚺 S¹
 def TH1 : U := Σ (c : 𝚺 S¹), H1 c
 
 def test_mu_base : equiv S¹ S¹ := mu baseS1
 def test_H1_base : U := H1 (𝜎₁ S¹)
 def test_mu_loop (i : I) : equiv S¹ S¹ := mu (loopS1 @ i)
+
+-- 3. General Hopf Construction (HoTT §8.5, Buchholtz-Rijke hopf.hlean)
+
+-- Propositional truncation ‖_‖₋₁ is a mere proposition
+def isProp-trunc-neg1 (X : U) : isProp (‖_‖₋₁ X)
+ := λ (u v : ‖_‖₋₁ X),
+      pcomp (‖_‖₋₁ X) u
+        (hub 𝟐 X (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ X) u v)) v
+        (sym (‖_‖₋₁ X) (hub 𝟐 X (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ X) u v)) u
+          (spoke 𝟐 X (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ X) u v) 0₂))
+        (spoke 𝟐 X (ind₂ (λ (_ : 𝟐), ‖_‖₋₁ X) u v) 1₂)
+
+-- Recursion from propositional truncation into a mere proposition
+def truncProp-rec (B P : U) (pr : isProp P) (f : B → P) : ‖_‖₋₁ B → P
+ := trunc-ind B zero (λ (_ : ‖_‖₋₁ B), P) f
+      (λ (_ : sphere zero → hs (sphere zero) B) (nF : 𝟐 → P), nF 0₂)
+      (λ (_ : sphere zero → hs (sphere zero) B) (nF : 𝟐 → P) (s : 𝟐),
+        lemPropPathP (λ (_ : I), P) (λ (_ : I), pr) (nF 0₂) (nF s))
+
+-- Path-connectedness transfers along an equivalence
+def isConnected-equiv (A B : U) (e : equiv A B) (a₀ : A)
+    (connA : Π (a : A), ‖_‖₋₁ (Path A a₀ a)) (b : B)
+  : ‖_‖₋₁ (Path B (e.1 a₀) b)
+ := truncProp-rec
+      (Path A a₀ (inv-equiv A B e b))
+      (‖_‖₋₁ (Path B (e.1 a₀) b))
+      (isProp-trunc-neg1 (Path B (e.1 a₀) b))
+      (λ (p : Path A a₀ (inv-equiv A B e b)),
+        trunc₁ (Path B (e.1 a₀) b) zero
+          (pcomp B (e.1 a₀) (e.1 (inv-equiv A B e b)) b
+            (<i> e.1 (p @ i)) (ret-equiv A B e b)))
+      (connA (inv-equiv A B e b))
+
+-- Equivalences are closed under pointwise homotopy
+def isEquiv-homotopy (A B : U) (f g : A → B) (h : Π (x : A), Path B (f x) (g x))
+    (e : isEquiv A B f) : isEquiv A B g
+ := subst (A → B) (λ (u : A → B), isEquiv A B u) f g (piext A (λ (_ : A), B) f g h) e
+
+-- Left and right multiplication by every element of an H-space are equivalences
+def hasEquivMul (A : U) (H : HSpace A) : U
+ := prod (Π (a : A), isEquiv A A (λ (x : A), hs-mul A H a x))
+         (Π (a : A), isEquiv A A (λ (x : A), hs-mul A H x a))
+
+-- HoTT Lemma 8.5.5: every path-connected H-space has equivalence multiplications
+def connected-hasEquivMul (A : U) (H : HSpace A)
+    (conn : Π (a : A), ‖_‖₋₁ (Path A (hs-pt A H) a))
+  : hasEquivMul A H
+ := (λ (a : A),
+       truncProp-rec (Path A (hs-pt A H) a)
+         (isEquiv A A (λ (x : A), hs-mul A H a x))
+         (propIsEquiv A A (λ (x : A), hs-mul A H a x))
+         (λ (p : Path A (hs-pt A H) a),
+           subst A (λ (z : A), isEquiv A A (λ (x : A), hs-mul A H z x)) (hs-pt A H) a p
+             (isEquiv-homotopy A A (id A) (λ (x : A), hs-mul A H (hs-pt A H) x)
+               (λ (x : A), sym A (hs-mul A H (hs-pt A H) x) x (hs-one-mul A H x))
+               (idIsEquiv A)))
+         (conn a),
+     λ (a : A),
+       truncProp-rec (Path A (hs-pt A H) a)
+         (isEquiv A A (λ (x : A), hs-mul A H x a))
+         (propIsEquiv A A (λ (x : A), hs-mul A H x a))
+         (λ (p : Path A (hs-pt A H) a),
+           subst A (λ (z : A), isEquiv A A (λ (x : A), hs-mul A H x z)) (hs-pt A H) a p
+             (isEquiv-homotopy A A (id A) (λ (x : A), hs-mul A H x (hs-pt A H))
+               (λ (x : A), sym A (hs-mul A H x (hs-pt A H)) x (hs-mul-one A H x))
+               (idIsEquiv A)))
+         (conn a))
+
+-- Pushout presenting the total space of a type family over a suspension
+def susp-flat-po (A B C : U) (f : A → equiv B C) : U
+ := pushout B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+
+-- Type family over 𝚺 A gluing B to C along equivalences f : A → (B ≃ C)
+def susp-flat-fam (A B C : U) (f : A → equiv B C) : 𝚺 A → U
+ := coequ-ind A (Σ (x : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 𝟏 x)
+      (λ (_ : A), (0₂, ★)) (λ (_ : A), (1₂, ★))
+      (λ (_ : 𝚺 A), U)
+      (λ (p : Σ (x : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 𝟏 x), ind₂ (λ (_ : 𝟐), U) B C p.1)
+      (λ (a : A), ua B C (f a))
+
+-- General Hopf fibration A ↪ A * A ↠ 𝚺 A for an H-space with equivalence multiplications
+def Hopf (A : U) (H : HSpace A) (E : hasEquivMul A H) : 𝚺 A → U
+ := susp-flat-fam A A A (λ (a : A), (λ (x : A), hs-mul A H a x, E.1 a))
+
+-- Forward map of suspension flattening: Σ (x : 𝚺 A), fam x → pushout
+def susp-flat-fwd (A B C : U) (f : A → equiv B C)
+  : (Σ (x : 𝚺 A), susp-flat-fam A B C f x) → susp-flat-po A B C f
+ := λ (p : Σ (x : 𝚺 A), susp-flat-fam A B C f x),
+      𝚺-ind A (λ (x : 𝚺 A), susp-flat-fam A B C f x → susp-flat-po A B C f)
+        (po₁ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2))
+        (po₂ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2))
+        (λ (a : A), <i> λ (g : Glue C (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)]),
+          hcomp (susp-flat-po A B C f) (∂ i)
+            (λ (k : I),
+              [(i = 0) → po₁ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+                           (sec-equiv B C (f a) g @ k),
+               (i = 1) → po₂ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+                           (ret-equiv B C (f a) g @ k)])
+            (po₃ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+              (a, inv-equiv B C (f a) (unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g)) @ i))
+        p.1 p.2
+
+-- Backward map of suspension flattening: pushout → Σ (x : 𝚺 A), fam x
+def susp-flat-bwd (A B C : U) (f : A → equiv B C)
+  : susp-flat-po A B C f → (Σ (x : 𝚺 A), susp-flat-fam A B C f x)
+ := pushout-rec B C (prod A B)
+      (Σ (x : 𝚺 A), susp-flat-fam A B C f x)
+      (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+      (λ (b : B), (𝜎₁ A, b))
+      (λ (c : C), (𝜎₂ A, c))
+      (λ (z : prod A B), <i>
+        (𝜎₃ A z.1 @ i,
+         glue (∂ i)
+           [(i = 0) → (B, (f z.1, z.2)),
+            (i = 1) → (C, (idEquiv C, (f z.1).1 z.2))]
+           ((f z.1).1 z.2)))
+
+def susp-flat-fwd-bwd (A B C : U) (f : A → equiv B C) (w : susp-flat-po A B C f)
+  : Path (susp-flat-po A B C f)
+      (susp-flat-fwd A B C f (susp-flat-bwd A B C f w)) w
+ := pushout-ind B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2)
+      (λ (u : susp-flat-po A B C f), Path (susp-flat-po A B C f) (susp-flat-fwd A B C f (susp-flat-bwd A B C f u)) u)
+      (λ (b : B), <_> po₁ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2) b)
+      (λ (c : C), <_> po₂ B C (prod A B) (λ (z : prod A B), z.2) (λ (z : prod A B), (f z.1).1 z.2) c)
+      (λ (z : prod A B), <i m>
+        hcomp (susp-flat-po A B C f) (∂ i ∨ ∂ m)
+          (λ (l : I),
+            [(m = 0) → hcomp (susp-flat-po A B C f) (∂ i ∨ -l)
+                         (λ (k : I),
+                           [(i = 0) → po₁ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                        (sec-equiv B C (f z.1) z.2 @ (k ∧ l)),
+                            (i = 1) → po₂ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                        (ret-equiv B C (f z.1) ((f z.1).1 z.2) @ (k ∧ l)),
+                            (l = 0) → po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                        (z.1, inv-equiv B C (f z.1) ((f z.1).1 z.2)) @ i])
+                         (po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                           (z.1, inv-equiv B C (f z.1) ((f z.1).1 z.2)) @ i),
+             (m = 1) → po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2) z @ i,
+             (i = 0) → po₁ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                         (sec-equiv B C (f z.1) z.2 @ (m ∨ l)),
+             (i = 1) → po₂ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                         ((((f z.1).2 ((f z.1).1 z.2)).2 (z.2, <_> (f z.1).1 z.2) @ m).2 @ l)])
+          (po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+            (z.1, sec-equiv B C (f z.1) z.2 @ m) @ i))
+      w
+
+def susp-flat-bwd-fwd (A B C : U) (f : A → equiv B C)
+    (p : Σ (x : 𝚺 A), susp-flat-fam A B C f x)
+  : Path (Σ (x : 𝚺 A), susp-flat-fam A B C f x)
+      (susp-flat-bwd A B C f (susp-flat-fwd A B C f p)) p
+ := 𝚺-ind A
+      (λ (x : 𝚺 A), Π (y : susp-flat-fam A B C f x),
+        Path (Σ (z : 𝚺 A), susp-flat-fam A B C f z)
+          (susp-flat-bwd A B C f (susp-flat-fwd A B C f (x, y))) (x, y))
+      (λ (b : B), <_> (𝜎₁ A, b))
+      (λ (c : C), <_> (𝜎₂ A, c))
+      (λ (a : A), <i> λ (g : Glue C (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)]), <m>
+        hcomp (Σ (z : 𝚺 A), susp-flat-fam A B C f z) (∂ i ∨ ∂ m)
+          (λ (l : I),
+            [(i = 0) → (𝜎₁ A, sec-equiv B C (f a) g @ (m ∨ l)),
+             (i = 1) → (𝜎₂ A, ret-equiv B C (f a) g @ (m ∨ l)),
+             (m = 0) → susp-flat-bwd A B C f
+                         (hcomp (susp-flat-po A B C f) (∂ i ∨ -l)
+                           (λ (k : I),
+                             [(i = 0) → po₁ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                          (sec-equiv B C (f a) g @ (k ∧ l)),
+                              (i = 1) → po₂ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                          (ret-equiv B C (f a) g @ (k ∧ l)),
+                              (l = 0) → po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                                          (a, inv-equiv B C (f a) (unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g)) @ i])
+                           (po₃ B C (prod A B) (λ (q : prod A B), q.2) (λ (q : prod A B), (f q.1).1 q.2)
+                             (a, inv-equiv B C (f a) (unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g)) @ i)),
+             (m = 1) → (𝜎₃ A a @ i, g)])
+          (𝜎₃ A a @ i,
+           glue (∂ i)
+             [(i = 0) → (B, (f a, sec-equiv B C (f a) g @ m)),
+              (i = 1) → (C, (idEquiv C, ret-equiv B C (f a) g @ m))]
+             (hcomp C (∂ i ∨ ∂ m)
+               (λ (l : I),
+                 [(i = 0) → hcomp C (∂ m ∨ ∂ l)
+                              (λ (k : I),
+                                [(l = 0) → ret-equiv B C (f a) ((f a).1 g) @ m,
+                                 (l = 1) → (f a).1 (sec-equiv B C (f a) g @ (-k ∨ m)),
+                                 (m = 0) → (f a).1 (sec-equiv B C (f a) g @ (l ∧ -k)),
+                                 (m = 1) → (f a).1 g])
+                              ((((f a).2 ((f a).1 g)).2 (g, <_> (f a).1 g) @ l).2 @ m),
+                  (i = 1) → ret-equiv B C (f a) g @ m,
+                  (m = 0) → (f a).1 (inv-equiv B C (f a) (unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g)),
+                  (m = 1) → unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g])
+               (ret-equiv B C (f a) (unglue (∂ i) [(i = 0) → (B, f a), (i = 1) → (C, idEquiv C)] g) @ m))))
+      p.1 p.2
+
+-- Suspension flattening equivalence: Σ (x : 𝚺 A), fam x ≃ pushout
+def susp-flattening (A B C : U) (f : A → equiv B C)
+  : equiv (Σ (x : 𝚺 A), susp-flat-fam A B C f x) (susp-flat-po A B C f)
+ := (susp-flat-fwd A B C f,
+     isoToEquiv (Σ (x : 𝚺 A), susp-flat-fam A B C f x) (susp-flat-po A B C f)
+       (susp-flat-fwd A B C f) (susp-flat-bwd A B C f)
+       (susp-flat-fwd-bwd A B C f) (susp-flat-bwd-fwd A B C f))
+
+-- Symmetry equivalence of pushouts: pushout A B C f g ≃ pushout B A C g f
+def pushout-symm (A B C : U) (f : C → A) (g : C → B)
+  : equiv (pushout A B C f g) (pushout B A C g f)
+ := (pushout-rec A B C (pushout B A C g f) f g (po₂ B A C g f) (po₁ B A C g f)
+       (λ (c : C), <i> po₃ B A C g f c @ -i),
+     isoToEquiv (pushout A B C f g) (pushout B A C g f)
+       (pushout-rec A B C (pushout B A C g f) f g (po₂ B A C g f) (po₁ B A C g f)
+         (λ (c : C), <i> po₃ B A C g f c @ -i))
+       (pushout-rec B A C (pushout A B C f g) g f (po₂ A B C f g) (po₁ A B C f g)
+         (λ (c : C), <i> po₃ A B C f g c @ -i))
+       (pushout-ind B A C g f
+         (λ (y : pushout B A C g f), Path (pushout B A C g f)
+           (pushout-rec A B C (pushout B A C g f) f g (po₂ B A C g f) (po₁ B A C g f)
+             (λ (c : C), <i> po₃ B A C g f c @ -i)
+             (pushout-rec B A C (pushout A B C f g) g f (po₂ A B C f g) (po₁ A B C f g)
+               (λ (c : C), <i> po₃ A B C f g c @ -i) y)) y)
+         (λ (b : B), <_> po₁ B A C g f b)
+         (λ (a : A), <_> po₂ B A C g f a)
+         (λ (c : C), <i j> po₃ B A C g f c @ i))
+       (pushout-ind A B C f g
+         (λ (x : pushout A B C f g), Path (pushout A B C f g)
+           (pushout-rec B A C (pushout A B C f g) g f (po₂ A B C f g) (po₁ A B C f g)
+             (λ (c : C), <i> po₃ A B C f g c @ -i)
+             (pushout-rec A B C (pushout B A C g f) f g (po₂ B A C g f) (po₁ B A C g f)
+               (λ (c : C), <i> po₃ B A C g f c @ -i) x)) x)
+         (λ (a : A), <_> po₁ A B C f g a)
+         (λ (b : B), <_> po₂ A B C f g b)
+         (λ (c : C), <i j> po₃ A B C f g c @ i)))
+
+def pushout-dom-fwd (A B C1 C2 : U) (f2 : C2 → A) (g2 : C2 → B) (eC : equiv C1 C2)
+  : pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) → pushout A B C2 f2 g2
+ := pushout-rec A B C1 (pushout A B C2 f2 g2)
+      (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+      (po₁ A B C2 f2 g2) (po₂ A B C2 f2 g2)
+      (λ (c : C1), po₃ A B C2 f2 g2 (eC.1 c))
+
+def pushout-dom-bwd (A B C1 C2 : U) (f2 : C2 → A) (g2 : C2 → B) (eC : equiv C1 C2)
+  : pushout A B C2 f2 g2 → pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+ := pushout-rec A B C2
+      (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)))
+      f2 g2
+      (po₁ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)))
+      (po₂ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)))
+      (λ (c2 : C2), <i>
+        hcomp (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))) (∂ i)
+          (λ (k : I),
+            [(i = 0) → po₁ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) (f2 (ret-equiv C1 C2 eC c2 @ k)),
+             (i = 1) → po₂ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) (g2 (ret-equiv C1 C2 eC c2 @ k))])
+          (po₃ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) (inv-equiv C1 C2 eC c2) @ i))
+
+-- Pushout invariance under re-indexing the span domain along an equivalence
+def pushout-dom-equiv (A B C1 C2 : U) (f2 : C2 → A) (g2 : C2 → B) (eC : equiv C1 C2)
+  : equiv (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))) (pushout A B C2 f2 g2)
+ := (pushout-dom-fwd A B C1 C2 f2 g2 eC,
+     isoToEquiv (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))) (pushout A B C2 f2 g2)
+       (pushout-dom-fwd A B C1 C2 f2 g2 eC) (pushout-dom-bwd A B C1 C2 f2 g2 eC)
+       (pushout-ind A B C2 f2 g2
+         (λ (y : pushout A B C2 f2 g2), Path (pushout A B C2 f2 g2) (pushout-dom-fwd A B C1 C2 f2 g2 eC (pushout-dom-bwd A B C1 C2 f2 g2 eC y)) y)
+         (λ (a : A), <_> po₁ A B C2 f2 g2 a)
+         (λ (b : B), <_> po₂ A B C2 f2 g2 b)
+         (λ (c2 : C2), <i m>
+           hcomp (pushout A B C2 f2 g2) (∂ i ∨ ∂ m)
+             (λ (l : I),
+               [(m = 0) → hcomp (pushout A B C2 f2 g2) (∂ i ∨ -l)
+                            (λ (k : I),
+                              [(i = 0) → po₁ A B C2 f2 g2 (f2 (ret-equiv C1 C2 eC c2 @ (k ∧ l))),
+                               (i = 1) → po₂ A B C2 f2 g2 (g2 (ret-equiv C1 C2 eC c2 @ (k ∧ l))),
+                               (l = 0) → po₃ A B C2 f2 g2 (eC.1 (inv-equiv C1 C2 eC c2)) @ i])
+                            (po₃ A B C2 f2 g2 (eC.1 (inv-equiv C1 C2 eC c2)) @ i),
+                (m = 1) → po₃ A B C2 f2 g2 c2 @ i,
+                (i = 0) → po₁ A B C2 f2 g2 (f2 (ret-equiv C1 C2 eC c2 @ (m ∨ l))),
+                (i = 1) → po₂ A B C2 f2 g2 (g2 (ret-equiv C1 C2 eC c2 @ (m ∨ l)))])
+             (po₃ A B C2 f2 g2 (ret-equiv C1 C2 eC c2 @ m) @ i)))
+       (pushout-ind A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+         (λ (x : pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))),
+           Path (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)))
+             (pushout-dom-bwd A B C1 C2 f2 g2 eC (pushout-dom-fwd A B C1 C2 f2 g2 eC x)) x)
+         (λ (a : A), <_> po₁ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) a)
+         (λ (b : B), <_> po₂ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) b)
+         (λ (c1 : C1), <i m>
+           hcomp (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))) (∂ i ∨ ∂ m)
+             (λ (l : I),
+               [(m = 0) → hcomp (pushout A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))) (∂ i ∨ -l)
+                            (λ (k : I),
+                              [(i = 0) → po₁ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                                           (f2 (ret-equiv C1 C2 eC (eC.1 c1) @ (k ∧ l))),
+                               (i = 1) → po₂ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                                           (g2 (ret-equiv C1 C2 eC (eC.1 c1) @ (k ∧ l))),
+                               (l = 0) → po₃ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                                           (inv-equiv C1 C2 eC (eC.1 c1)) @ i])
+                            (po₃ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                              (inv-equiv C1 C2 eC (eC.1 c1)) @ i),
+                (m = 1) → po₃ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) c1 @ i,
+                (i = 0) → po₁ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                            (f2 (((eC.2 (eC.1 c1)).2 (c1, <_> eC.1 c1) @ m).2 @ l)),
+                (i = 1) → po₂ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c))
+                            (g2 (((eC.2 (eC.1 c1)).2 (c1, <_> eC.1 c1) @ m).2 @ l))])
+             (po₃ A B C1 (λ (c : C1), f2 (eC.1 c)) (λ (c : C1), g2 (eC.1 c)) (sec-equiv C1 C2 eC c1 @ m) @ i))))
+
+-- Shear equivalence (a, b) ↦ (a * b, b) on A × A
+def hopf-shear-equiv (A : U) (H : HSpace A) (E : hasEquivMul A H) : equiv (prod A A) (prod A A)
+ := (λ (z : prod A A), (hs-mul A H z.1 z.2, z.2),
+     isoToEquiv (prod A A) (prod A A)
+       (λ (z : prod A A), (hs-mul A H z.1 z.2, z.2))
+       (λ (z : prod A A), (inv-equiv A A (λ (x : A), hs-mul A H x z.2, E.2 z.2) z.1, z.2))
+       (λ (z : prod A A), <i> (ret-equiv A A (λ (x : A), hs-mul A H x z.2, E.2 z.2) z.1 @ i, z.2))
+       (λ (z : prod A A), <i> (sec-equiv A A (λ (x : A), hs-mul A H x z.2, E.2 z.2) z.1 @ i, z.2)))
+
+-- HoTT Lemma 8.5.7: total space of Hopf fibration is equivalent to the join A * A
+def hopf-total (A : U) (H : HSpace A) (E : hasEquivMul A H)
+  : equiv (Σ (x : 𝚺 A), Hopf A H E x) (join A A)
+ := compEquiv (Σ (x : 𝚺 A), Hopf A H E x)
+      (susp-flat-po A A A (λ (a : A), (λ (x : A), hs-mul A H a x, E.1 a)))
+      (join A A)
+      (susp-flattening A A A (λ (a : A), (λ (x : A), hs-mul A H a x, E.1 a)))
+      (compEquiv
+        (susp-flat-po A A A (λ (a : A), (λ (x : A), hs-mul A H a x, E.1 a)))
+        (pushout A A (prod A A) (λ (z : prod A A), hs-mul A H z.1 z.2) (λ (z : prod A A), z.2))
+        (join A A)
+        (pushout-symm A A (prod A A) (λ (z : prod A A), z.2) (λ (z : prod A A), hs-mul A H z.1 z.2))
+        (pushout-dom-equiv A A (prod A A) (prod A A) (λ (z : prod A A), z.1) (λ (z : prod A A), z.2)
+          (hopf-shear-equiv A H E)))
+
+-- 5. Circle Algebra & Imaginaroid Structure on S⁰ (𝟐)
+
+-- Circle multiplication induced by rot
+def mulS1 (x y : S¹) : S¹
+ := S1-ind (λ (_ : S¹), S¹) y (<i> rot y @ i) x
+
+-- Left unit law for circle multiplication
+def one-mulS1 (y : S¹) : Path S¹ (mulS1 baseS1 y) y
+ := idp S¹ y
+
+-- Right unit law for circle multiplication
+def mulS1-one (x : S¹) : Path S¹ (mulS1 x baseS1) x
+ := S1-ind (λ (z : S¹), Path S¹ (mulS1 z baseS1) z) (<_> baseS1) (<i j> loopS1 @ i) x
+
+-- Commutativity of circle multiplication via symmetry of cs
+def mulS1-comm (x y : S¹) : Path S¹ (mulS1 x y) (mulS1 y x)
+ := S1-ind (λ (a : S¹), Π (b : S¹), Path S¹ (mulS1 a b) (mulS1 b a))
+      (λ (b : S¹), sym S¹ (mulS1 b baseS1) b (mulS1-one b))
+      (<i> λ (b : S¹),
+        S1-ind (λ (b0 : S¹), PathP (<k> Path S¹ (rot b0 @ k) (mulS1 b0 (loopS1 @ k)))
+                               (sym S¹ (mulS1 b0 baseS1) b0 (mulS1-one b0))
+                               (sym S¹ (mulS1 b0 baseS1) b0 (mulS1-one b0)))
+          (<k n> loopS1 @ k)
+          (<j k n> cs S¹ baseS1 loopS1 @ j @ k)
+          b @ i)
+      x y
+
+-- Right inverse law for circle multiplication
+def circle-normS1 (x : S¹) : Path S¹ (mulS1 x (invS1 x)) baseS1
+ := S1-ind (λ (z : S¹), Path S¹ (mulS1 z (invS1 z)) baseS1)
+      (<_> baseS1)
+      (<i k> hcomp S¹ (∂ i ∨ ∂ k)
+        (λ (l : I),
+          [(i = 0) → loopS1 @ (-k ∨ l),
+           (i = 1) → loopS1 @ (-k ∨ l),
+           (k = 0) → cs S¹ baseS1 loopS1 @ -i @ i,
+           (k = 1) → loopS1 @ l])
+        (cs S¹ baseS1 loopS1 @ (-i ∧ -k) @ (i ∧ -k)))
+      x
+
+-- Left inverse law for circle multiplication
+def circle-normS1' (x : S¹) : Path S¹ (mulS1 (invS1 x) x) baseS1
+ := pcomp S¹ (mulS1 (invS1 x) x) (mulS1 x (invS1 x)) baseS1
+      (mulS1-comm (invS1 x) x) (circle-normS1 x)
+
+-- Homotopy connecting mulS1 (cs @ j @ i) (loopS1 @ k) to the symmetric cube cc @ k @ j @ i
+def mulS1-cs-eq-cc (k j i n : I) : S¹
+ := hcomp S¹ (∂ i ∨ ∂ j ∨ ∂ n)
+      (λ (m : I),
+        [(i = 0) → cs S¹ baseS1 loopS1 @ k @ j,
+         (j = 0) → cs S¹ baseS1 loopS1 @ k @ i,
+         (i = 1) → cs S¹ baseS1 loopS1 @ k @ (j ∧ (m ∨ n)),
+         (j = 1) → cs S¹ baseS1 loopS1 @ k @ (i ∧ (m ∨ n)),
+         (n = 0) → hcomp S¹ (∂ i ∨ ∂ j ∨ -m)
+                     (λ (l : I),
+                       [(i = 0) → cs S¹ baseS1 loopS1 @ k @ j,
+                        (j = 0) → cs S¹ baseS1 loopS1 @ k @ i,
+                        (i = 1) → cs S¹ baseS1 loopS1 @ k @ (j ∧ l ∧ m),
+                        (j = 1) → cs S¹ baseS1 loopS1 @ k @ (i ∧ l ∧ m),
+                        (m = 0) → cs S¹ baseS1 loopS1 @ k @ (i ∨ j)])
+                     (cs S¹ baseS1 loopS1 @ k @ (i ∨ j)),
+         (n = 1) → cc S¹ baseS1 loopS1 @ k @ (i ∧ j) @ (i ∨ j)])
+      (cc S¹ baseS1 loopS1 @ k @ (i ∧ j ∧ n) @ (i ∨ j))
+
+-- 4D associativity cube on (loopS1 @ i, loopS1 @ j, loopS1 @ k)
+def assocS1-cube (k j i n : I) : S¹
+ := hcomp S¹ (∂ i ∨ ∂ j ∨ ∂ n)
+      (λ (l : I),
+        [(i = 0) → cs S¹ baseS1 loopS1 @ k @ j,
+         (i = 1) → cs S¹ baseS1 loopS1 @ k @ j,
+         (j = 0) → cs S¹ baseS1 loopS1 @ k @ i,
+         (j = 1) → cs S¹ baseS1 loopS1 @ k @ i,
+         (n = 0) → mulS1-cs-eq-cc k j i -l,
+         (n = 1) → mulS1-cs-eq-cc i k j -l])
+      (cc S¹ baseS1 loopS1 @ k @ j @ i)
+
+-- Associativity of circle multiplication via cc (constcubes)
+def circle-assocS1 (x y z : S¹) : Path S¹ (mulS1 (mulS1 x y) z) (mulS1 x (mulS1 y z))
+ := S1-ind (λ (a : S¹), Π (b c : S¹), Path S¹ (mulS1 (mulS1 a b) c) (mulS1 a (mulS1 b c)))
+      (λ (b c : S¹), <_> mulS1 b c)
+      (<i> λ (b c : S¹),
+        S1-ind
+          (λ (b0 : S¹),
+            PathP (<m> Path S¹ (mulS1 (mulS1 (loopS1 @ m) b0) c) (mulS1 (loopS1 @ m) (mulS1 b0 c)))
+              (<_> mulS1 b0 c) (<_> mulS1 b0 c))
+          (<m n> rot c @ m)
+          (S1-ind
+            (λ (c0 : S¹),
+              PathP (<j> PathP (<m> Path S¹ (mulS1 (cs S¹ baseS1 loopS1 @ j @ m) c0) (rot (rot c0 @ j) @ m))
+                           (<_> rot c0 @ j) (<_> rot c0 @ j))
+                (<m n> rot c0 @ m) (<m n> rot c0 @ m))
+            (<j m n> assocS1-cube 0 j m n)
+            (<k j m n> assocS1-cube k j m n)
+            c)
+          b @ i)
+      x y z
+
+-- Anti-homomorphism law for circle inversion (derived algebraically from group laws)
+def circle-star-mulS1 (x y : S¹) : Path S¹ (invS1 (mulS1 x y)) (mulS1 (invS1 y) (invS1 x))
+ := pcomp S¹ (invS1 (mulS1 x y)) (mulS1 (invS1 (mulS1 x y)) baseS1) (mulS1 (invS1 y) (invS1 x))
+      (sym S¹ (mulS1 (invS1 (mulS1 x y)) baseS1) (invS1 (mulS1 x y)) (mulS1-one (invS1 (mulS1 x y))))
+      (pcomp S¹ (mulS1 (invS1 (mulS1 x y)) baseS1)
+                (mulS1 (invS1 (mulS1 x y)) (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x))))
+                (mulS1 (invS1 y) (invS1 x))
+        (cong S¹ S¹ (mulS1 (invS1 (mulS1 x y))) baseS1 (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x)))
+          (sym S¹ (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x))) baseS1
+            (pcomp S¹ (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x)))
+                      (mulS1 x (mulS1 y (mulS1 (invS1 y) (invS1 x)))) baseS1
+              (circle-assocS1 x y (mulS1 (invS1 y) (invS1 x)))
+              (pcomp S¹ (mulS1 x (mulS1 y (mulS1 (invS1 y) (invS1 x)))) (mulS1 x (invS1 x)) baseS1
+                (cong S¹ S¹ (mulS1 x) (mulS1 y (mulS1 (invS1 y) (invS1 x))) (invS1 x)
+                  (pcomp S¹ (mulS1 y (mulS1 (invS1 y) (invS1 x))) (mulS1 (mulS1 y (invS1 y)) (invS1 x)) (invS1 x)
+                    (sym S¹ (mulS1 (mulS1 y (invS1 y)) (invS1 x)) (mulS1 y (mulS1 (invS1 y) (invS1 x)))
+                      (circle-assocS1 y (invS1 y) (invS1 x)))
+                    (cong S¹ S¹ (λ (z : S¹), mulS1 z (invS1 x)) (mulS1 y (invS1 y)) baseS1 (circle-normS1 y))))
+                (circle-normS1 x)))))
+        (pcomp S¹ (mulS1 (invS1 (mulS1 x y)) (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x))))
+                  (mulS1 (mulS1 (invS1 (mulS1 x y)) (mulS1 x y)) (mulS1 (invS1 y) (invS1 x)))
+                  (mulS1 (invS1 y) (invS1 x))
+          (sym S¹ (mulS1 (mulS1 (invS1 (mulS1 x y)) (mulS1 x y)) (mulS1 (invS1 y) (invS1 x)))
+                  (mulS1 (invS1 (mulS1 x y)) (mulS1 (mulS1 x y) (mulS1 (invS1 y) (invS1 x))))
+            (circle-assocS1 (invS1 (mulS1 x y)) (mulS1 x y) (mulS1 (invS1 y) (invS1 x))))
+          (cong S¹ S¹ (λ (z : S¹), mulS1 z (mulS1 (invS1 y) (invS1 x)))
+            (mulS1 (invS1 (mulS1 x y)) (mulS1 x y)) baseS1
+            (circle-normS1' (mulS1 x y)))))
+
+def SuspBool→S¹→SuspBool (x : 𝚺 𝟐) : Path (𝚺 𝟐) (S¹→SuspBool (SuspBool→S¹ x)) x
+ := 𝚺-ind 𝟐 (λ (z : 𝚺 𝟐), Path (𝚺 𝟐) (S¹→SuspBool (SuspBool→S¹ z)) z)
+      (<_> 𝜎₁ 𝟐)
+      (𝜎₃ 𝟐 1₂)
+      (ind₂ (λ (b : 𝟐), PathP (<i> Path (𝚺 𝟐) (S¹→SuspBool (SuspBool→S¹ (𝜎₃ 𝟐 b @ i))) (𝜎₃ 𝟐 b @ i)) (<_> 𝜎₁ 𝟐) (𝜎₃ 𝟐 1₂))
+        (<i j> hcomp (𝚺 𝟐) (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → 𝜎₁ 𝟐,
+             (i = 1) → 𝜎₃ 𝟐 1₂ @ (j ∨ -k),
+             (j = 0) → hcomp (𝚺 𝟐) (∂ i ∨ -k)
+                         (λ (l : I), [(i = 0) → 𝜎₁ 𝟐, (i = 1) → 𝜎₃ 𝟐 1₂ @ -(l ∧ k), (k = 0) → 𝜎₃ 𝟐 0₂ @ i])
+                         (𝜎₃ 𝟐 0₂ @ i),
+             (j = 1) → 𝜎₃ 𝟐 0₂ @ i])
+          (𝜎₃ 𝟐 0₂ @ i))
+        (<i j> 𝜎₃ 𝟐 1₂ @ (i ∧ j)))
+      x
+
+-- Equivalence S¹ ≃ 𝚺 𝟐 completing Sn.anders
+def S1≃SuspBool : equiv S¹ (𝚺 𝟐)
+ := (S¹→SuspBool, isoToEquiv S¹ (𝚺 𝟐) S¹→SuspBool SuspBool→S¹ SuspBool→S¹→SuspBool S¹→SuspBool→S¹)
+
+-- Suspension negation on 𝚺 𝟐 is homotopic to the identity (quaternionic_hopf.hlean)
+def circle-neg-id (x : 𝚺 𝟐) : Path (𝚺 𝟐) (susp-neg 𝟐 not x) x
+ := 𝚺-ind 𝟐 (λ (z : 𝚺 𝟐), Path (𝚺 𝟐) (susp-neg 𝟐 not z) z)
+      (<i> 𝜎₃ 𝟐 1₂ @ -i)
+      (𝜎₃ 𝟐 0₂)
+      (ind₂ (λ (b : 𝟐), PathP (<i> Path (𝚺 𝟐) (susp-neg 𝟐 not (𝜎₃ 𝟐 b @ i)) (𝜎₃ 𝟐 b @ i)) (<i> 𝜎₃ 𝟐 1₂ @ -i) (𝜎₃ 𝟐 0₂))
+        (<i j> hcomp (𝚺 𝟐) (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → 𝜎₃ 𝟐 1₂ @ (k ∧ -j),
+             (j = 0) → 𝜎₃ 𝟐 1₂ @ (k ∧ -i),
+             (i = 1) → 𝜎₃ 𝟐 0₂ @ j,
+             (j = 1) → 𝜎₃ 𝟐 0₂ @ i])
+          (𝜎₃ 𝟐 0₂ @ (i ∧ j)))
+        (<i j> hcomp (𝚺 𝟐) (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → 𝜎₃ 𝟐 1₂ @ -j,
+             (j = 1) → 𝜎₃ 𝟐 1₂ @ i,
+             (i = 1) → 𝜎₃ 𝟐 0₂ @ (j ∨ -k),
+             (j = 0) → 𝜎₃ 𝟐 0₂ @ (-i ∨ -k)])
+          (𝜎₃ 𝟐 1₂ @ (i ∨ -j))))
+      x
+
+-- Suspension conjugation on 𝚺 𝟐 agrees with S¹ inversion
+def circle-star-eq (x : 𝚺 𝟐)
+  : Path (𝚺 𝟐) (susp-star 𝟐 not x) (S¹→SuspBool (invS1 (SuspBool→S¹ x)))
+ := 𝚺-ind 𝟐 (λ (z : 𝚺 𝟐), Path (𝚺 𝟐) (susp-star 𝟐 not z) (S¹→SuspBool (invS1 (SuspBool→S¹ z))))
+      (<_> 𝜎₁ 𝟐)
+      (<i> 𝜎₃ 𝟐 0₂ @ -i)
+      (ind₂ (λ (b : 𝟐),
+              PathP (<i> Path (𝚺 𝟐) (susp-star 𝟐 not (𝜎₃ 𝟐 b @ i)) (S¹→SuspBool (invS1 (SuspBool→S¹ (𝜎₃ 𝟐 b @ i)))))
+                (<_> 𝜎₁ 𝟐) (<i> 𝜎₃ 𝟐 0₂ @ -i))
+        (<i j> hcomp (𝚺 𝟐) (∂ i ∨ ∂ j)
+          (λ (k : I),
+            [(i = 0) → 𝜎₃ 𝟐 1₂ @ (j ∧ -k),
+             (i = 1) → 𝜎₃ 𝟐 0₂ @ -j,
+             (j = 0) → 𝜎₃ 𝟐 1₂ @ i,
+             (j = 1) → hcomp (𝚺 𝟐) (∂ i ∨ -k)
+                         (λ (l : I), [(i = 0) → 𝜎₃ 𝟐 1₂ @ -(l ∧ k), (i = 1) → 𝜎₁ 𝟐, (k = 0) → 𝜎₃ 𝟐 0₂ @ -i])
+                         (𝜎₃ 𝟐 0₂ @ -i)])
+          (hcomp (𝚺 𝟐) (∂ i ∨ ∂ j)
+            (λ (m : I),
+              [(j = 0) → 𝜎₃ 𝟐 1₂ @ i,
+               (i = 0) → 𝜎₃ 𝟐 1₂ @ j,
+               (j = 1) → 𝜎₃ 𝟐 0₂ @ (-i ∨ -m),
+               (i = 1) → 𝜎₃ 𝟐 0₂ @ (-j ∨ -m)])
+            (𝜎₃ 𝟐 1₂ @ (i ∨ j))))
+        (<i j> 𝜎₃ 𝟐 0₂ @ (i ∧ -j)))
+      x
+
+def mul2 (x y : 𝚺 𝟐) : 𝚺 𝟐
+ := S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))
+
+def one-mul2 (x : 𝚺 𝟐) : Path (𝚺 𝟐) (mul2 (𝜎₁ 𝟐) x) x
+ := SuspBool→S¹→SuspBool x
+
+def mul2-one (x : 𝚺 𝟐) : Path (𝚺 𝟐) (mul2 x (𝜎₁ 𝟐)) x
+ := pcomp (𝚺 𝟐) (S¹→SuspBool (mulS1 (SuspBool→S¹ x) baseS1)) (S¹→SuspBool (SuspBool→S¹ x)) x
+      (cong S¹ (𝚺 𝟐) S¹→SuspBool (mulS1 (SuspBool→S¹ x) baseS1) (SuspBool→S¹ x) (mulS1-one (SuspBool→S¹ x)))
+      (SuspBool→S¹→SuspBool x)
+
+def mul2-neg (x y : 𝚺 𝟐) : Path (𝚺 𝟐) (mul2 x (susp-neg 𝟐 not y)) (susp-neg 𝟐 not (mul2 x y))
+ := pcomp (𝚺 𝟐) (mul2 x (susp-neg 𝟐 not y)) (mul2 x y) (susp-neg 𝟐 not (mul2 x y))
+      (cong (𝚺 𝟐) (𝚺 𝟐) (mul2 x) (susp-neg 𝟐 not y) y (circle-neg-id y))
+      (sym (𝚺 𝟐) (susp-neg 𝟐 not (mul2 x y)) (mul2 x y) (circle-neg-id (mul2 x y)))
+
+def circle-norm2 (x : 𝚺 𝟐) : Path (𝚺 𝟐) (mul2 x (susp-star 𝟐 not x)) (𝜎₁ 𝟐)
+ := pcomp (𝚺 𝟐) (mul2 x (susp-star 𝟐 not x)) (mul2 x (S¹→SuspBool (invS1 (SuspBool→S¹ x)))) (𝜎₁ 𝟐)
+      (cong (𝚺 𝟐) (𝚺 𝟐) (mul2 x) (susp-star 𝟐 not x) (S¹→SuspBool (invS1 (SuspBool→S¹ x))) (circle-star-eq x))
+      (pcomp (𝚺 𝟐)
+        (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ (S¹→SuspBool (invS1 (SuspBool→S¹ x))))))
+        (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (invS1 (SuspBool→S¹ x))))
+        (𝜎₁ 𝟐)
+        (cong S¹ (𝚺 𝟐) S¹→SuspBool
+          (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ (S¹→SuspBool (invS1 (SuspBool→S¹ x)))))
+          (mulS1 (SuspBool→S¹ x) (invS1 (SuspBool→S¹ x)))
+          (cong S¹ S¹ (mulS1 (SuspBool→S¹ x))
+            (SuspBool→S¹ (S¹→SuspBool (invS1 (SuspBool→S¹ x))))
+            (invS1 (SuspBool→S¹ x))
+            (S¹→SuspBool→S¹ (invS1 (SuspBool→S¹ x)))))
+        (cong S¹ (𝚺 𝟐) S¹→SuspBool (mulS1 (SuspBool→S¹ x) (invS1 (SuspBool→S¹ x))) baseS1
+          (circle-normS1 (SuspBool→S¹ x))))
+
+def circle-star-mul2 (x y : 𝚺 𝟐)
+  : Path (𝚺 𝟐) (susp-star 𝟐 not (mul2 x y)) (mul2 (susp-star 𝟐 not y) (susp-star 𝟐 not x))
+ := pcomp (𝚺 𝟐) (susp-star 𝟐 not (mul2 x y)) (S¹→SuspBool (invS1 (SuspBool→S¹ (mul2 x y)))) (mul2 (susp-star 𝟐 not y) (susp-star 𝟐 not x))
+      (circle-star-eq (mul2 x y))
+      (pcomp (𝚺 𝟐)
+        (S¹→SuspBool (invS1 (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))))))
+        (S¹→SuspBool (mulS1 (invS1 (SuspBool→S¹ y)) (invS1 (SuspBool→S¹ x))))
+        (mul2 (susp-star 𝟐 not y) (susp-star 𝟐 not x))
+        (cong S¹ (𝚺 𝟐) S¹→SuspBool
+          (invS1 (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y)))))
+          (mulS1 (invS1 (SuspBool→S¹ y)) (invS1 (SuspBool→S¹ x)))
+          (pcomp S¹
+            (invS1 (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y)))))
+            (invS1 (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y)))
+            (mulS1 (invS1 (SuspBool→S¹ y)) (invS1 (SuspBool→S¹ x)))
+            (cong S¹ S¹ invS1
+              (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))))
+              (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))
+              (S¹→SuspBool→S¹ (mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))))
+            (circle-star-mulS1 (SuspBool→S¹ x) (SuspBool→S¹ y))))
+        (pcomp (𝚺 𝟐)
+          (S¹→SuspBool (mulS1 (invS1 (SuspBool→S¹ y)) (invS1 (SuspBool→S¹ x))))
+          (mul2 (S¹→SuspBool (invS1 (SuspBool→S¹ y))) (S¹→SuspBool (invS1 (SuspBool→S¹ x))))
+          (mul2 (susp-star 𝟐 not y) (susp-star 𝟐 not x))
+          (cong S¹ (𝚺 𝟐) S¹→SuspBool
+            (mulS1 (invS1 (SuspBool→S¹ y)) (invS1 (SuspBool→S¹ x)))
+            (mulS1 (SuspBool→S¹ (S¹→SuspBool (invS1 (SuspBool→S¹ y)))) (SuspBool→S¹ (S¹→SuspBool (invS1 (SuspBool→S¹ x)))))
+            (<i> mulS1 (S¹→SuspBool→S¹ (invS1 (SuspBool→S¹ y)) @ -i) (S¹→SuspBool→S¹ (invS1 (SuspBool→S¹ x)) @ -i)))
+          (<i> mul2 (circle-star-eq y @ -i) (circle-star-eq x @ -i))))
+
+-- Imaginaroid structure on S⁰ = 𝟐 inducing complex multiplication on 𝚺 𝟐
+def imaginaroid-bool : Imaginaroid 𝟐
+ := (not, (notK, (mul2, (one-mul2, (mul2-one, (mul2-neg, (circle-norm2, circle-star-mul2)))))))
+
+-- Associativity of the imaginaroid multiplication on 𝚺 𝟐
+def circle-assoc : ImAssoc 𝟐 imaginaroid-bool
+ := λ (a b c : 𝚺 𝟐),
+      pcomp (𝚺 𝟐)
+        (S¹→SuspBool (mulS1 (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)))) (SuspBool→S¹ c)))
+        (S¹→SuspBool (mulS1 (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)) (SuspBool→S¹ c)))
+        (S¹→SuspBool (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ b) (SuspBool→S¹ c))))))
+        (cong S¹ (𝚺 𝟐) S¹→SuspBool
+          (mulS1 (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)))) (SuspBool→S¹ c))
+          (mulS1 (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)) (SuspBool→S¹ c))
+          (<i> mulS1 (S¹→SuspBool→S¹ (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)) @ i) (SuspBool→S¹ c)))
+        (cong S¹ (𝚺 𝟐) S¹→SuspBool
+          (mulS1 (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)) (SuspBool→S¹ c))
+          (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ b) (SuspBool→S¹ c)))))
+          (pcomp S¹
+            (mulS1 (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ b)) (SuspBool→S¹ c))
+            (mulS1 (SuspBool→S¹ a) (mulS1 (SuspBool→S¹ b) (SuspBool→S¹ c)))
+            (mulS1 (SuspBool→S¹ a) (SuspBool→S¹ (S¹→SuspBool (mulS1 (SuspBool→S¹ b) (SuspBool→S¹ c)))))
+            (circle-assocS1 (SuspBool→S¹ a) (SuspBool→S¹ b) (SuspBool→S¹ c))
+            (<i> mulS1 (SuspBool→S¹ a) (S¹→SuspBool→S¹ (mulS1 (SuspBool→S¹ b) (SuspBool→S¹ c)) @ -i))))
+
+-- 6. Real, Complex, and Quaternionic Hopf Fibrations (Uniform Signatures)
+
+-- 6a. Real Hopf Fibration: S⁰ ↪ S¹ ↠ S¹
+
+-- H-space structure on S⁰ = 𝟐 (unit 1₂, sign multiplication)
+def S0-mul (a b : 𝟐) : 𝟐 := ind₂ (λ (_ : 𝟐), 𝟐) (not b) b a
+
+def S0-hspace : HSpace (sphere zero)
+ := (1₂,
+     (S0-mul,
+      (λ (x : 𝟐), <_> x,
+       ind₂ (λ (x : 𝟐), Path 𝟐 (S0-mul x 1₂) x) (<_> 0₂) (<_> 1₂))))
+
+-- Left and right multiplications on S⁰ are equivalences
+def S0-equiv-mul : hasEquivMul (sphere zero) S0-hspace
+ := (ind₂ (λ (a : 𝟐), isEquiv 𝟐 𝟐 (λ (x : 𝟐), S0-mul a x)) notEquiv.2 (idIsEquiv 𝟐),
+     ind₂ (λ (a : 𝟐), isEquiv 𝟐 𝟐 (λ (x : 𝟐), S0-mul x a))
+       (isEquiv-homotopy 𝟐 𝟐 not (λ (x : 𝟐), S0-mul x 0₂)
+         (ind₂ (λ (x : 𝟐), Path 𝟐 (not x) (S0-mul x 0₂)) (<_> 1₂) (<_> 0₂))
+         notEquiv.2)
+       (isEquiv-homotopy 𝟐 𝟐 (id 𝟐) (λ (x : 𝟐), S0-mul x 1₂)
+         (ind₂ (λ (x : 𝟐), Path 𝟐 x (S0-mul x 1₂)) (<_> 0₂) (<_> 1₂))
+         (idIsEquiv 𝟐)))
+
+-- Real Hopf fiber family over S¹
+def real-hopf-fiber : sphere one → U
+ := Hopf (sphere zero) S0-hspace S0-equiv-mul
+
+-- Total space equivalence Σ (x : S¹), real-hopf-fiber x ≃ S¹
+def real-hopf-total : equiv (Σ (x : sphere one), real-hopf-fiber x) (sphere one)
+ := compEquiv (Σ (x : sphere one), real-hopf-fiber x)
+      (join (sphere zero) (sphere zero)) (sphere one)
+      (hopf-total (sphere zero) S0-hspace S0-equiv-mul)
+      (join-sphere zero zero)
+
+-- Real Hopf fibration map S¹ → S¹ (degree-2 covering)
+def real-hopf (x : sphere one) : sphere one
+ := (inv-equiv (Σ (z : sphere one), real-hopf-fiber z) (sphere one) real-hopf-total x).1
+
+-- 6b. Complex Hopf Fibration: S¹ ↪ S³ ↠ S²
+
+-- H-space structure on S¹ = 𝚺 𝟐 from its imaginaroid structure
+def S1-hspace : HSpace (sphere one)
+ := imaginaroid-h-space 𝟐 imaginaroid-bool
+
+-- S¹ is path-connected via S¹ ≃ 𝟐 * 𝟐
+def isConnected-sphere1 (x : sphere one)
+  : ‖_‖₋₁ (Path (sphere one) (hs-pt (sphere one) S1-hspace) x)
+ := isConnected-equiv (join 𝟐 𝟐) (sphere one) (join-bool 𝟐)
+      (jinl 𝟐 𝟐 1₂) (isConnected-join 𝟐 𝟐 1₂ 1₂) x
+
+-- Left and right multiplications on S¹ are equivalences
+def S1-equiv-mul : hasEquivMul (sphere one) S1-hspace
+ := connected-hasEquivMul (sphere one) S1-hspace isConnected-sphere1
+
+-- Complex Hopf fiber family over S²
+def complex-hopf-fiber : sphere two → U
+ := Hopf (sphere one) S1-hspace S1-equiv-mul
+
+-- Total space equivalence Σ (x : S²), complex-hopf-fiber x ≃ S³
+def complex-hopf-total : equiv (Σ (x : sphere two), complex-hopf-fiber x) (sphere three)
+ := compEquiv (Σ (x : sphere two), complex-hopf-fiber x)
+      (join (sphere one) (sphere one)) (sphere three)
+      (hopf-total (sphere one) S1-hspace S1-equiv-mul)
+      (join-sphere one one)
+
+-- Complex Hopf fibration map S³ → S²
+def complex-hopf (x : sphere three) : sphere two
+ := (inv-equiv (Σ (z : sphere two), complex-hopf-fiber z) (sphere three) complex-hopf-total x).1
+
+-- 6c. Quaternionic Hopf Fibration: S³ ↪ S⁷ ↠ S⁴ (Buchholtz-Rijke quaternionic_hopf.hlean)
+
+-- H-space structure on S³ via Cayley-Dickson doubling on S¹ * S¹ ≃ S³
+def S3-hspace : HSpace (sphere three)
+ := h-space-equiv-closed (join (𝚺 𝟐) (𝚺 𝟐))
+      (cd-h-space 𝟐 imaginaroid-bool circle-assoc)
+      (sphere three) (join-sphere one one)
+
+-- S³ is path-connected via S³ ≃ S¹ * S¹
+def isConnected-sphere3 (x : sphere three)
+  : ‖_‖₋₁ (Path (sphere three) (hs-pt (sphere three) S3-hspace) x)
+ := isConnected-equiv (join (𝚺 𝟐) (𝚺 𝟐)) (sphere three) (join-sphere one one)
+      (jinl (𝚺 𝟐) (𝚺 𝟐) (𝜎₁ 𝟐)) (isConnected-join (𝚺 𝟐) (𝚺 𝟐) (𝜎₁ 𝟐) (𝜎₁ 𝟐)) x
+
+-- Left and right multiplications on S³ are equivalences
+def S3-equiv-mul : hasEquivMul (sphere three) S3-hspace
+ := connected-hasEquivMul (sphere three) S3-hspace isConnected-sphere3
+
+-- Quaternionic Hopf fiber family over S⁴
+def quaternionic-hopf-fiber : sphere four → U
+ := Hopf (sphere three) S3-hspace S3-equiv-mul
+
+-- Total space equivalence Σ (x : S⁴), quaternionic-hopf-fiber x ≃ S⁷
+def quaternionic-hopf-total : equiv (Σ (x : sphere four), quaternionic-hopf-fiber x) (sphere seven)
+ := compEquiv (Σ (x : sphere four), quaternionic-hopf-fiber x)
+      (join (sphere three) (sphere three)) (sphere seven)
+      (hopf-total (sphere three) S3-hspace S3-equiv-mul)
+      (join-sphere three three)
+
+-- Quaternionic Hopf fibration map S⁷ → S⁴
+def quaternionic-hopf (x : sphere seven) : sphere four
+ := (inv-equiv (Σ (z : sphere four), quaternionic-hopf-fiber z) (sphere seven) quaternionic-hopf-total x).1

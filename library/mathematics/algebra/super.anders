@@ -1,0 +1,101 @@
+{- Z2-Graded Super Algebra: https://anders.groupoid.space/mathematics/algebra/super/
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module super where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- 13. Z₂-Graded Super Algebra (Supermodules, Superalgebras, Supercommutativity, Lie Superalgebras)
+
+def xor2 : 𝟐 -> 𝟐 -> 𝟐
+ := ind₂ (λ (_ : 𝟐), 𝟐 -> 𝟐) (λ (b : 𝟐), b) (ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂)
+
+-- Supermodule: Z₂-graded module V0 = V₀ ⊕ V₁ (0₂ = even, 1₂ = odd)
+def superModule (R : abring) : U₁ := Σ (_ : lmodule (abring' R)), lmodule (abring' R)
+
+def superPart (R : abring) (V0 : superModule R) (p : 𝟐) : lmodule (abring' R)
+ := ind₂ (λ (_ : 𝟐), lmodule (abring' R)) V0.1 V0.2 p
+
+def superCarrier (R : abring) (V0 : superModule R) (p : 𝟐) : U
+ := (superPart R V0 p).1.1.1
+
+-- Koszul sign (-1)^{|p||q|} acting on a homogeneous element
+def koszulSign (R : abring) (V0 : superModule R) (p q r : 𝟐) (x : superCarrier R V0 r) : superCarrier R V0 r
+ := ind₂ (λ (_ : 𝟐), superCarrier R V0 r)
+      x
+      (ind₂ (λ (_ : 𝟐), superCarrier R V0 r) x (modNeg (abring' R) (superPart R V0 r) x) q)
+      p
+
+-- Associative Z₂-Graded Superalgebra
+def isSuperAlg (R : abring) (V0 : superModule R) : U
+ := Σ (mul : Π (p q : 𝟐), superCarrier R V0 p -> superCarrier R V0 q -> superCarrier R V0 (xor2 p q))
+      (addL : Π (p q : 𝟐) (x y : superCarrier R V0 p) (z : superCarrier R V0 q),
+        Path (superCarrier R V0 (xor2 p q))
+          (mul p q (modAdd (abring' R) (superPart R V0 p) x y) z)
+          (modAdd (abring' R) (superPart R V0 (xor2 p q)) (mul p q x z) (mul p q y z)))
+      (addR : Π (p q : 𝟐) (x : superCarrier R V0 p) (y z : superCarrier R V0 q),
+        Path (superCarrier R V0 (xor2 p q))
+          (mul p q x (modAdd (abring' R) (superPart R V0 q) y z))
+          (modAdd (abring' R) (superPart R V0 (xor2 p q)) (mul p q x y) (mul p q x z)))
+      (actL : Π (p q : 𝟐) (r : R.1.1) (x : superCarrier R V0 p) (y : superCarrier R V0 q),
+        Path (superCarrier R V0 (xor2 p q))
+          (mul p q (modAct (abring' R) (superPart R V0 p) r x) y)
+          (modAct (abring' R) (superPart R V0 (xor2 p q)) r (mul p q x y))),
+      Π (p q : 𝟐) (r : R.1.1) (x : superCarrier R V0 p) (y : superCarrier R V0 q),
+        Path (superCarrier R V0 (xor2 p q))
+          (mul p q x (modAct (abring' R) (superPart R V0 q) r y))
+          (modAct (abring' R) (superPart R V0 (xor2 p q)) r (mul p q x y))
+
+def superAlg (R : abring) : U₁ := Σ (V0 : superModule R), isSuperAlg R V0
+
+def xor2-comm (p q : 𝟐) : Path 𝟐 (xor2 p q) (xor2 q p)
+ := ind₂ (λ (a : 𝟐), Π (b : 𝟐), Path 𝟐 (xor2 a b) (xor2 b a))
+      (ind₂ (λ (b : 𝟐), Path 𝟐 (xor2 0₂ b) (xor2 b 0₂)) (<_> 0₂) (<_> 1₂))
+      (ind₂ (λ (b : 𝟐), Path 𝟐 (xor2 1₂ b) (xor2 b 1₂)) (<_> 1₂) (<_> 0₂))
+      p q
+
+def xor2-assoc (p q r : 𝟐) : Path 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r)
+ := ind₂ (λ (a : 𝟐), Π (b c : 𝟐), Path 𝟐 (xor2 a (xor2 b c)) (xor2 (xor2 a b) c))
+      (λ (b c : 𝟐), <_> xor2 b c)
+      (ind₂ (λ (b : 𝟐), Π (c : 𝟐), Path 𝟐 (xor2 1₂ (xor2 b c)) (xor2 (xor2 1₂ b) c))
+        (ind₂ (λ (c : 𝟐), Path 𝟐 (xor2 1₂ c) (xor2 1₂ c)) (<_> 1₂) (<_> 0₂))
+        (ind₂ (λ (c : 𝟐), Path 𝟐 (xor2 1₂ (xor2 1₂ c)) c) (<_> 0₂) (<_> 1₂)))
+      p q r
+
+-- Supercommutativity: x · y = (-1)^{|x||y|} y · x
+def isSuperComm (R : abring) (A : superAlg R) : U
+ := Π (p q : 𝟐) (x : superCarrier R A.1 p) (y : superCarrier R A.1 q),
+      Path (superCarrier R A.1 (xor2 p q))
+        (A.2.1 p q x y)
+        (koszulSign R A.1 p q (xor2 p q)
+          (subst 𝟐 (superCarrier R A.1) (xor2 q p) (xor2 p q) (xor2-comm q p) (A.2.1 q p y x)))
+
+-- Lie Superalgebra: graded skew-symmetry & graded Jacobi (Super-Leibniz) identity
+def isLieSuperAlg (R : abring) (V0 : superModule R) : U
+ := Σ (br : isSuperAlg R V0)
+      (skew : Π (p q : 𝟐) (x : superCarrier R V0 p) (y : superCarrier R V0 q),
+        Path (superCarrier R V0 (xor2 p q))
+          (br.1 p q x y)
+          (modNeg (abring' R) (superPart R V0 (xor2 p q))
+            (koszulSign R V0 p q (xor2 p q)
+              (subst 𝟐 (superCarrier R V0) (xor2 q p) (xor2 p q) (xor2-comm q p) (br.1 q p y x))))),
+      Π (p q r : 𝟐) (x : superCarrier R V0 p) (y : superCarrier R V0 q) (z : superCarrier R V0 r),
+        Path (superCarrier R V0 (xor2 p (xor2 q r)))
+          (br.1 p (xor2 q r) x (br.1 q r y z))
+          (modAdd (abring' R) (superPart R V0 (xor2 p (xor2 q r)))
+            (subst 𝟐 (superCarrier R V0) (xor2 (xor2 p q) r) (xor2 p (xor2 q r)) (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+              (br.1 (xor2 p q) r (br.1 p q x y) z))
+            (koszulSign R V0 p q (xor2 p (xor2 q r))
+              (subst 𝟐 (superCarrier R V0) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                  (xor2-assoc q p r)
+                  (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                    (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                    (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                (br.1 q (xor2 p r) y (br.1 p r x z)))))
+
+def lieSuperAlg (R : abring) : U₁ := Σ (V0 : superModule R), isLieSuperAlg R V0

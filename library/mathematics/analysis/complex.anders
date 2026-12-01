@@ -1,0 +1,637 @@
+{- Complex Analysis: https://anders.groupoid.space/mathematics/analysis/complex/
+   - Complex numbers C(R) = R x R and commutative ring / field structure
+   - Conjugation, modulus, Brahmagupta-Fibonacci, Law of Cosines, Parallelogram Law
+   - Cauchy-Riemann equations, Wirtinger operators, Jacobian determinant, conformality
+   - Harmonic functions, Laplacian, orthogonal conjugate gradients
+   - Caratheodory holomorphicity: sum, scalar, Leibniz product, chain, and power rules
+   - Mobius transformations (PSL2): determinant multiplicativity and adjugate inverse
+   - Contour calculus: Cauchy-Goursat for primitives, path independence, residue sum, Liouville
+   - Formal power series: Taylor coefficient theorem and Identity theorem
+
+   100% axiom-free constructive proofs over an arbitrary commutative ring / field R.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module complex where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+
+-- 1. Commutative Ring Helpers
+
+def rCar (R : abring) : U := R.1.1
+def rRing (R : abring) : ring := abring' R
+def rAb (R : abring) : abgroup := ringAbGroup (rRing R)
+def rAdd (R : abring) (x y : rCar R) : rCar R := ringAdd (rRing R) x y
+def rZero (R : abring) : rCar R := ringZero (rRing R)
+def rNeg (R : abring) (x : rCar R) : rCar R := ringNeg (rRing R) x
+def rSub (R : abring) (x y : rCar R) : rCar R := rAdd R x (rNeg R y)
+def rMul (R : abring) (x y : rCar R) : rCar R := ringMul (rRing R) x y
+def rOne (R : abring) : rCar R := ringOne (rRing R)
+
+def rAddComm (R : abring) : isComm (rCar R) (rAdd R) := isCommCGroup (rAb R)
+def rAddAssoc (R : abring) : isAssoc (rCar R) (rAdd R) := isAssocCGroup (rAb R)
+def rAddZeroL (R : abring) (x : rCar R) : Path (rCar R) (rAdd R (rZero R) x) x := (hasIdCGroup (rAb R)).1 x
+def rAddZeroR (R : abring) (x : rCar R) : Path (rCar R) (rAdd R x (rZero R)) x := (hasIdCGroup (rAb R)).2 x
+def rAddInvL (R : abring) (x : rCar R) : Path (rCar R) (rAdd R (rNeg R x) x) (rZero R) := (hasInvCGroup (rAb R)).1 x
+def rAddInvR (R : abring) (x : rCar R) : Path (rCar R) (rAdd R x (rNeg R x)) (rZero R) := (hasInvCGroup (rAb R)).2 x
+
+def rMulComm (R : abring) : isComm (rCar R) (rMul R) := abringMulComm R
+def rMulAssoc (R : abring) : isAssoc (rCar R) (rMul R) := ringMulAssoc (rRing R)
+def rMulOneL (R : abring) (x : rCar R) : Path (rCar R) (rMul R (rOne R) x) x := (ringMulId (rRing R)).1 x
+def rMulOneR (R : abring) (x : rCar R) : Path (rCar R) (rMul R x (rOne R)) x := (ringMulId (rRing R)).2 x
+def rLDistr (R : abring) : isLDistr (rCar R) (rAdd R) (rMul R) := ringLDistr (rRing R)
+def rRDistr (R : abring) : isRDistr (rCar R) (rAdd R) (rMul R) := ringRDistr (rRing R)
+def rZeroMulL (R : abring) (x : rCar R) : Path (rCar R) (rMul R (rZero R) x) (rZero R) := ringZeroMulL (rRing R) x
+def rZeroMulR (R : abring) (x : rCar R) : Path (rCar R) (rMul R x (rZero R)) (rZero R) := ringZeroMulR (rRing R) x
+
+def rNegNeg (R : abring) (x : rCar R) : Path (rCar R) (rNeg R (rNeg R x)) x
+ := groupInvInv (abgroup' (rAb R)) x
+
+def rNegZero (R : abring) : Path (rCar R) (rNeg R (rZero R)) (rZero R)
+ := groupInvId (abgroup' (rAb R))
+
+def rNegAdd (R : abring) (x y : rCar R) : Path (rCar R) (rNeg R (rAdd R x y)) (rAdd R (rNeg R x) (rNeg R y))
+ := pcomp (rCar R) (rNeg R (rAdd R x y)) (rAdd R (rNeg R y) (rNeg R x)) (rAdd R (rNeg R x) (rNeg R y))
+      (groupInvOp (abgroup' (rAb R)) x y)
+      (rAddComm R (rNeg R y) (rNeg R x))
+
+def rSubZero (R : abring) (x : rCar R) : Path (rCar R) (rSub R x (rZero R)) x
+ := pcomp (rCar R) (rAdd R x (rNeg R (rZero R))) (rAdd R x (rZero R)) x
+      (cong (rCar R) (rCar R) (rAdd R x) (rNeg R (rZero R)) (rZero R) (rNegZero R))
+      (rAddZeroR R x)
+
+def rNegMulL (R : abring) (a b : rCar R) : Path (rCar R) (rMul R (rNeg R a) b) (rNeg R (rMul R a b))
+ := groupInvUnique (abgroup' (rAb R)) (rMul R a b) (rMul R (rNeg R a) b)
+      (pcomp (rCar R) (rAdd R (rMul R a b) (rMul R (rNeg R a) b)) (rMul R (rAdd R a (rNeg R a)) b) (rZero R)
+        (sym (rCar R) (rMul R (rAdd R a (rNeg R a)) b) (rAdd R (rMul R a b) (rMul R (rNeg R a) b)) (rRDistr R b a (rNeg R a)))
+        (pcomp (rCar R) (rMul R (rAdd R a (rNeg R a)) b) (rMul R (rZero R) b) (rZero R)
+          (cong (rCar R) (rCar R) (λ (z : rCar R), rMul R z b) (rAdd R a (rNeg R a)) (rZero R) (rAddInvR R a))
+          (rZeroMulL R b)))
+
+def rNegMulR (R : abring) (a b : rCar R) : Path (rCar R) (rMul R a (rNeg R b)) (rNeg R (rMul R a b))
+ := pcomp (rCar R) (rMul R a (rNeg R b)) (rMul R (rNeg R b) a) (rNeg R (rMul R a b))
+      (rMulComm R a (rNeg R b))
+      (pcomp (rCar R) (rMul R (rNeg R b) a) (rNeg R (rMul R b a)) (rNeg R (rMul R a b))
+        (rNegMulL R b a)
+        (cong (rCar R) (rCar R) (rNeg R) (rMul R b a) (rMul R a b) (rMulComm R b a)))
+
+def rNegMulNeg (R : abring) (a b : rCar R) : Path (rCar R) (rMul R (rNeg R a) (rNeg R b)) (rMul R a b)
+ := pcomp (rCar R) (rMul R (rNeg R a) (rNeg R b)) (rNeg R (rMul R a (rNeg R b))) (rMul R a b)
+      (rNegMulL R a (rNeg R b))
+      (pcomp (rCar R) (rNeg R (rMul R a (rNeg R b))) (rNeg R (rNeg R (rMul R a b))) (rMul R a b)
+        (cong (rCar R) (rCar R) (rNeg R) (rMul R a (rNeg R b)) (rNeg R (rMul R a b)) (rNegMulR R a b))
+        (rNegNeg R (rMul R a b)))
+
+-- Abelian interchange: (a + b) + (c + d) = (a + c) + (b + d)
+def rAddSwapMid (R : abring) (a b c d : rCar R)
+  : Path (rCar R) (rAdd R (rAdd R a b) (rAdd R c d)) (rAdd R (rAdd R a c) (rAdd R b d))
+ := pcomp (rCar R) (rAdd R (rAdd R a b) (rAdd R c d)) (rAdd R a (rAdd R b (rAdd R c d))) (rAdd R (rAdd R a c) (rAdd R b d))
+      (sym (rCar R) (rAdd R a (rAdd R b (rAdd R c d))) (rAdd R (rAdd R a b) (rAdd R c d)) (rAddAssoc R a b (rAdd R c d)))
+      (pcomp (rCar R) (rAdd R a (rAdd R b (rAdd R c d))) (rAdd R a (rAdd R c (rAdd R b d))) (rAdd R (rAdd R a c) (rAdd R b d))
+        (cong (rCar R) (rCar R) (rAdd R a) (rAdd R b (rAdd R c d)) (rAdd R c (rAdd R b d))
+          (pcomp (rCar R) (rAdd R b (rAdd R c d)) (rAdd R (rAdd R b c) d) (rAdd R c (rAdd R b d))
+            (rAddAssoc R b c d)
+            (pcomp (rCar R) (rAdd R (rAdd R b c) d) (rAdd R (rAdd R c b) d) (rAdd R c (rAdd R b d))
+              (cong (rCar R) (rCar R) (λ (z : rCar R), rAdd R z d) (rAdd R b c) (rAdd R c b) (rAddComm R b c))
+              (sym (rCar R) (rAdd R c (rAdd R b d)) (rAdd R (rAdd R c b) d) (rAddAssoc R c b d)))))
+        (rAddAssoc R a c (rAdd R b d)))
+
+-- Cancellation: (a + b) + (-b) = a
+def rAddSubCancel (R : abring) (a b : rCar R) : Path (rCar R) (rAdd R (rAdd R a b) (rNeg R b)) a
+ := pcomp (rCar R) (rAdd R (rAdd R a b) (rNeg R b)) (rAdd R a (rAdd R b (rNeg R b))) a
+      (sym (rCar R) (rAdd R a (rAdd R b (rNeg R b))) (rAdd R (rAdd R a b) (rNeg R b)) (rAddAssoc R a b (rNeg R b)))
+      (pcomp (rCar R) (rAdd R a (rAdd R b (rNeg R b))) (rAdd R a (rZero R)) a
+        (cong (rCar R) (rCar R) (rAdd R a) (rAdd R b (rNeg R b)) (rZero R) (rAddInvR R b))
+        (rAddZeroR R a))
+
+-- Double: 2 * x = x + x
+def rDouble (R : abring) (x : rCar R) : rCar R := rAdd R x x
+
+-- Natural scalar multiplication in a ring
+def rNat (R : abring) (n : ℕ) : rCar R
+ := ℕ-rec (rCar R) (rZero R) (λ (_ : ℕ) (acc : rCar R), rAdd R (rOne R) acc) n
+
+-- 2. Complex Numbers C(R) = R x R and Commutative Ring Structure
+
+def C (R : abring) : U := prod (rCar R) (rCar R)
+def re (R : abring) (z : C R) : rCar R := z.1
+def im (R : abring) (z : C R) : rCar R := z.2
+def mkC (R : abring) (a b : rCar R) : C R := (a, b)
+
+def isSetC (R : abring) : isSet (C R)
+ := λ (x y : C R) (p q : Path (C R) x y),
+      <i j> (R.1.2 x.1 y.1 (<k> (p @ k).1) (<k> (q @ k).1) @ i @ j,
+             R.1.2 x.2 y.2 (<k> (p @ k).2) (<k> (q @ k).2) @ i @ j)
+
+def cSet (R : abring) : SET := (C R, isSetC R)
+
+def cPath (R : abring) (z w : C R) (p : Path (rCar R) (re R z) (re R w)) (q : Path (rCar R) (im R z) (im R w))
+  : Path (C R) z w
+ := <i> (p @ i, q @ i)
+
+def cZero (R : abring) : C R := (rZero R, rZero R)
+def cOne (R : abring) : C R := (rOne R, rZero R)
+def cI (R : abring) : C R := (rZero R, rOne R)
+def cEmbed (R : abring) (x : rCar R) : C R := (x, rZero R)
+
+def cAdd (R : abring) (z w : C R) : C R
+ := (rAdd R z.1 w.1, rAdd R z.2 w.2)
+
+def cNeg (R : abring) (z : C R) : C R
+ := (rNeg R z.1, rNeg R z.2)
+
+def cSub (R : abring) (z w : C R) : C R
+ := cAdd R z (cNeg R w)
+
+def cMul (R : abring) (z w : C R) : C R
+ := (rSub R (rMul R z.1 w.1) (rMul R z.2 w.2),
+     rAdd R (rMul R z.1 w.2) (rMul R z.2 w.1))
+
+def cScale (R : abring) (s : rCar R) (z : C R) : C R
+ := (rMul R s z.1, rMul R s z.2)
+
+def cConj (R : abring) (z : C R) : C R
+ := (z.1, rNeg R z.2)
+
+def cNormSq (R : abring) (z : C R) : rCar R
+ := rAdd R (rMul R z.1 z.1) (rMul R z.2 z.2)
+
+-- Theorem: i^2 = -1
+def iSqEqNegOne (R : abring) : Path (C R) (cMul R (cI R) (cI R)) (cNeg R (cOne R))
+ := cPath R (cMul R (cI R) (cI R)) (cNeg R (cOne R))
+      (pcomp (rCar R) (rSub R (rMul R (rZero R) (rZero R)) (rMul R (rOne R) (rOne R)))
+                      (rSub R (rZero R) (rOne R)) (rNeg R (rOne R))
+        (<i> rSub R (rZeroMulL R (rZero R) @ i) (rMulOneL R (rOne R) @ i))
+        (rAddZeroL R (rNeg R (rOne R))))
+      (pcomp (rCar R) (rAdd R (rMul R (rZero R) (rOne R)) (rMul R (rOne R) (rZero R)))
+                      (rAdd R (rZero R) (rZero R)) (rNeg R (rZero R))
+        (<i> rAdd R (rZeroMulL R (rOne R) @ i) (rZeroMulR R (rOne R) @ i))
+        (pcomp (rCar R) (rAdd R (rZero R) (rZero R)) (rZero R) (rNeg R (rZero R))
+          (rAddZeroL R (rZero R))
+          (sym (rCar R) (rNeg R (rZero R)) (rZero R) (rNegZero R))))
+
+-- Commutative ring laws for C(R)
+def cAddComm (R : abring) (z w : C R) : Path (C R) (cAdd R z w) (cAdd R w z)
+ := cPath R (cAdd R z w) (cAdd R w z) (rAddComm R z.1 w.1) (rAddComm R z.2 w.2)
+
+def cAddAssoc (R : abring) (a b c : C R) : Path (C R) (cAdd R a (cAdd R b c)) (cAdd R (cAdd R a b) c)
+ := cPath R (cAdd R a (cAdd R b c)) (cAdd R (cAdd R a b) c) (rAddAssoc R a.1 b.1 c.1) (rAddAssoc R a.2 b.2 c.2)
+
+def cAddIdL (R : abring) (z : C R) : Path (C R) (cAdd R (cZero R) z) z
+ := cPath R (cAdd R (cZero R) z) z (rAddZeroL R z.1) (rAddZeroL R z.2)
+
+def cAddIdR (R : abring) (z : C R) : Path (C R) (cAdd R z (cZero R)) z
+ := cPath R (cAdd R z (cZero R)) z (rAddZeroR R z.1) (rAddZeroR R z.2)
+
+def cAddInvL (R : abring) (z : C R) : Path (C R) (cAdd R (cNeg R z) z) (cZero R)
+ := cPath R (cAdd R (cNeg R z) z) (cZero R) (rAddInvL R z.1) (rAddInvL R z.2)
+
+def cAddInvR (R : abring) (z : C R) : Path (C R) (cAdd R z (cNeg R z)) (cZero R)
+ := cPath R (cAdd R z (cNeg R z)) (cZero R) (rAddInvR R z.1) (rAddInvR R z.2)
+
+def cMulComm (R : abring) (z w : C R) : Path (C R) (cMul R z w) (cMul R w z)
+ := cPath R (cMul R z w) (cMul R w z)
+      (<i> rSub R (rMulComm R z.1 w.1 @ i) (rMulComm R z.2 w.2 @ i))
+      (pcomp (rCar R) (rAdd R (rMul R z.1 w.2) (rMul R z.2 w.1))
+                      (rAdd R (rMul R z.2 w.1) (rMul R z.1 w.2))
+                      (rAdd R (rMul R w.1 z.2) (rMul R w.2 z.1))
+        (rAddComm R (rMul R z.1 w.2) (rMul R z.2 w.1))
+        (<i> rAdd R (rMulComm R z.2 w.1 @ i) (rMulComm R z.1 w.2 @ i)))
+
+def cMulIdL (R : abring) (z : C R) : Path (C R) (cMul R (cOne R) z) z
+ := cPath R (cMul R (cOne R) z) z
+      (pcomp (rCar R) (rSub R (rMul R (rOne R) z.1) (rMul R (rZero R) z.2)) (rSub R z.1 (rZero R)) z.1
+        (<i> rSub R (rMulOneL R z.1 @ i) (rZeroMulL R z.2 @ i))
+        (rSubZero R z.1))
+      (pcomp (rCar R) (rAdd R (rMul R (rOne R) z.2) (rMul R (rZero R) z.1)) (rAdd R z.2 (rZero R)) z.2
+        (<i> rAdd R (rMulOneL R z.2 @ i) (rZeroMulL R z.1 @ i))
+        (rAddZeroR R z.2))
+
+def cMulIdR (R : abring) (z : C R) : Path (C R) (cMul R z (cOne R)) z
+ := pcomp (C R) (cMul R z (cOne R)) (cMul R (cOne R) z) z (cMulComm R z (cOne R)) (cMulIdL R z)
+
+def cLDistr (R : abring) (a b c : C R) : Path (C R) (cMul R a (cAdd R b c)) (cAdd R (cMul R a b) (cMul R a c))
+ := cPath R (cMul R a (cAdd R b c)) (cAdd R (cMul R a b) (cMul R a c))
+      (pcomp (rCar R)
+        (rSub R (rMul R a.1 (rAdd R b.1 c.1)) (rMul R a.2 (rAdd R b.2 c.2)))
+        (rAdd R (rAdd R (rMul R a.1 b.1) (rMul R a.1 c.1)) (rAdd R (rNeg R (rMul R a.2 b.2)) (rNeg R (rMul R a.2 c.2))))
+        (rAdd R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) (rSub R (rMul R a.1 c.1) (rMul R a.2 c.2)))
+        (<i> rAdd R (rLDistr R a.1 b.1 c.1 @ i)
+               (pcomp (rCar R) (rNeg R (rMul R a.2 (rAdd R b.2 c.2)))
+                               (rNeg R (rAdd R (rMul R a.2 b.2) (rMul R a.2 c.2)))
+                               (rAdd R (rNeg R (rMul R a.2 b.2)) (rNeg R (rMul R a.2 c.2)))
+                  (cong (rCar R) (rCar R) (rNeg R) (rMul R a.2 (rAdd R b.2 c.2)) (rAdd R (rMul R a.2 b.2) (rMul R a.2 c.2)) (rLDistr R a.2 b.2 c.2))
+                  (rNegAdd R (rMul R a.2 b.2) (rMul R a.2 c.2)) @ i))
+        (rAddSwapMid R (rMul R a.1 b.1) (rMul R a.1 c.1) (rNeg R (rMul R a.2 b.2)) (rNeg R (rMul R a.2 c.2))))
+      (pcomp (rCar R)
+        (rAdd R (rMul R a.1 (rAdd R b.2 c.2)) (rMul R a.2 (rAdd R b.1 c.1)))
+        (rAdd R (rAdd R (rMul R a.1 b.2) (rMul R a.1 c.2)) (rAdd R (rMul R a.2 b.1) (rMul R a.2 c.1)))
+        (rAdd R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) (rAdd R (rMul R a.1 c.2) (rMul R a.2 c.1)))
+        (<i> rAdd R (rLDistr R a.1 b.2 c.2 @ i) (rLDistr R a.2 b.1 c.1 @ i))
+        (rAddSwapMid R (rMul R a.1 b.2) (rMul R a.1 c.2) (rMul R a.2 b.1) (rMul R a.2 c.1)))
+
+def cRDistr (R : abring) (a b c : C R) : Path (C R) (cMul R (cAdd R b c) a) (cAdd R (cMul R b a) (cMul R c a))
+ := pcomp (C R) (cMul R (cAdd R b c) a) (cMul R a (cAdd R b c)) (cAdd R (cMul R b a) (cMul R c a))
+      (cMulComm R (cAdd R b c) a)
+      (pcomp (C R) (cMul R a (cAdd R b c)) (cAdd R (cMul R a b) (cMul R a c)) (cAdd R (cMul R b a) (cMul R c a))
+        (cLDistr R a b c)
+        (<i> cAdd R (cMulComm R a b @ i) (cMulComm R a c @ i)))
+
+-- Helper: a*(b - c) = a*b - a*c and (b - c)*a = b*a - c*a
+def rLDistrSub (R : abring) (a b c : rCar R)
+  : Path (rCar R) (rMul R a (rSub R b c)) (rSub R (rMul R a b) (rMul R a c))
+ := pcomp (rCar R) (rMul R a (rAdd R b (rNeg R c))) (rAdd R (rMul R a b) (rMul R a (rNeg R c))) (rSub R (rMul R a b) (rMul R a c))
+      (rLDistr R a b (rNeg R c))
+      (cong (rCar R) (rCar R) (rAdd R (rMul R a b)) (rMul R a (rNeg R c)) (rNeg R (rMul R a c)) (rNegMulR R a c))
+
+def rRDistrSub (R : abring) (a b c : rCar R)
+  : Path (rCar R) (rMul R (rSub R b c) a) (rSub R (rMul R b a) (rMul R c a))
+ := pcomp (rCar R) (rMul R (rAdd R b (rNeg R c)) a) (rAdd R (rMul R b a) (rMul R (rNeg R c) a)) (rSub R (rMul R b a) (rMul R c a))
+      (rRDistr R a b (rNeg R c))
+      (cong (rCar R) (rCar R) (rAdd R (rMul R b a)) (rMul R (rNeg R c) a) (rNeg R (rMul R c a)) (rNegMulL R c a))
+
+def cMulAssoc (R : abring) (a b c : C R) : Path (C R) (cMul R a (cMul R b c)) (cMul R (cMul R a b) c)
+ := cPath R (cMul R a (cMul R b c)) (cMul R (cMul R a b) c)
+      (pcomp (rCar R)
+        (rSub R (rMul R a.1 (rSub R (rMul R b.1 c.1) (rMul R b.2 c.2)))
+                (rMul R a.2 (rAdd R (rMul R b.1 c.2) (rMul R b.2 c.1))))
+        (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2))
+                (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1))))
+        (rSub R (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.1)
+                (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.2))
+        (<i> rAdd R
+               (pcomp (rCar R) (rMul R a.1 (rSub R (rMul R b.1 c.1) (rMul R b.2 c.2)))
+                               (rSub R (rMul R a.1 (rMul R b.1 c.1)) (rMul R a.1 (rMul R b.2 c.2)))
+                               (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2))
+                  (rLDistrSub R a.1 (rMul R b.1 c.1) (rMul R b.2 c.2))
+                  (<j> rSub R (rMulAssoc R a.1 b.1 c.1 @ j) (rMulAssoc R a.1 b.2 c.2 @ j)) @ i)
+               (pcomp (rCar R) (rNeg R (rMul R a.2 (rAdd R (rMul R b.1 c.2) (rMul R b.2 c.1))))
+                               (rNeg R (rAdd R (rMul R a.2 (rMul R b.1 c.2)) (rMul R a.2 (rMul R b.2 c.1))))
+                               (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1)))
+                  (cong (rCar R) (rCar R) (rNeg R) (rMul R a.2 (rAdd R (rMul R b.1 c.2) (rMul R b.2 c.1)))
+                    (rAdd R (rMul R a.2 (rMul R b.1 c.2)) (rMul R a.2 (rMul R b.2 c.1)))
+                    (rLDistr R a.2 (rMul R b.1 c.2) (rMul R b.2 c.1)))
+                  (pcomp (rCar R) (rNeg R (rAdd R (rMul R a.2 (rMul R b.1 c.2)) (rMul R a.2 (rMul R b.2 c.1))))
+                                  (rAdd R (rNeg R (rMul R a.2 (rMul R b.1 c.2))) (rNeg R (rMul R a.2 (rMul R b.2 c.1))))
+                                  (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1)))
+                    (rNegAdd R (rMul R a.2 (rMul R b.1 c.2)) (rMul R a.2 (rMul R b.2 c.1)))
+                    (<j> rAdd R (rNeg R (rMulAssoc R a.2 b.1 c.2 @ j)) (rNeg R (rMulAssoc R a.2 b.2 c.1 @ j)))) @ i))
+        (pcomp (rCar R)
+          (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2))
+                  (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1))))
+          (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.2 b.2) c.1))
+                  (rAdd R (rNeg R (rMul R (rMul R a.1 b.2) c.2)) (rNeg R (rMul R (rMul R a.2 b.1) c.2))))
+          (rSub R (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.1)
+                  (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.2))
+          (pcomp (rCar R)
+            (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2))
+                    (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1))))
+            (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2))
+                    (rAdd R (rNeg R (rMul R (rMul R a.2 b.2) c.1)) (rNeg R (rMul R (rMul R a.2 b.1) c.2))))
+            (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.2 b.2) c.1))
+                    (rAdd R (rNeg R (rMul R (rMul R a.1 b.2) c.2)) (rNeg R (rMul R (rMul R a.2 b.1) c.2))))
+            (cong (rCar R) (rCar R) (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.1 b.2) c.2)))
+              (rAdd R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1)))
+              (rAdd R (rNeg R (rMul R (rMul R a.2 b.2) c.1)) (rNeg R (rMul R (rMul R a.2 b.1) c.2)))
+              (rAddComm R (rNeg R (rMul R (rMul R a.2 b.1) c.2)) (rNeg R (rMul R (rMul R a.2 b.2) c.1))))
+            (rAddSwapMid R (rMul R (rMul R a.1 b.1) c.1) (rNeg R (rMul R (rMul R a.1 b.2) c.2))
+                           (rNeg R (rMul R (rMul R a.2 b.2) c.1)) (rNeg R (rMul R (rMul R a.2 b.1) c.2))))
+          (<i> rAdd R
+                 (sym (rCar R) (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.1)
+                               (rSub R (rMul R (rMul R a.1 b.1) c.1) (rMul R (rMul R a.2 b.2) c.1))
+                    (rRDistrSub R c.1 (rMul R a.1 b.1) (rMul R a.2 b.2)) @ i)
+                 (sym (rCar R) (rNeg R (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.2))
+                               (rAdd R (rNeg R (rMul R (rMul R a.1 b.2) c.2)) (rNeg R (rMul R (rMul R a.2 b.1) c.2)))
+                    (pcomp (rCar R) (rNeg R (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.2))
+                                    (rNeg R (rAdd R (rMul R (rMul R a.1 b.2) c.2) (rMul R (rMul R a.2 b.1) c.2)))
+                                    (rAdd R (rNeg R (rMul R (rMul R a.1 b.2) c.2)) (rNeg R (rMul R (rMul R a.2 b.1) c.2)))
+                      (cong (rCar R) (rCar R) (rNeg R)
+                        (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.2)
+                        (rAdd R (rMul R (rMul R a.1 b.2) c.2) (rMul R (rMul R a.2 b.1) c.2))
+                        (rRDistr R c.2 (rMul R a.1 b.2) (rMul R a.2 b.1)))
+                      (rNegAdd R (rMul R (rMul R a.1 b.2) c.2) (rMul R (rMul R a.2 b.1) c.2))) @ i))))
+      (pcomp (rCar R)
+        (rAdd R (rMul R a.1 (rAdd R (rMul R b.1 c.2) (rMul R b.2 c.1)))
+                (rMul R a.2 (rSub R (rMul R b.1 c.1) (rMul R b.2 c.2))))
+        (rAdd R (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1))
+                (rSub R (rMul R (rMul R a.2 b.1) c.1) (rMul R (rMul R a.2 b.2) c.2)))
+        (rAdd R (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.2)
+                (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.1))
+        (<i> rAdd R
+               (pcomp (rCar R) (rMul R a.1 (rAdd R (rMul R b.1 c.2) (rMul R b.2 c.1)))
+                               (rAdd R (rMul R a.1 (rMul R b.1 c.2)) (rMul R a.1 (rMul R b.2 c.1)))
+                               (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1))
+                  (rLDistr R a.1 (rMul R b.1 c.2) (rMul R b.2 c.1))
+                  (<j> rAdd R (rMulAssoc R a.1 b.1 c.2 @ j) (rMulAssoc R a.1 b.2 c.1 @ j)) @ i)
+               (pcomp (rCar R) (rMul R a.2 (rSub R (rMul R b.1 c.1) (rMul R b.2 c.2)))
+                               (rSub R (rMul R a.2 (rMul R b.1 c.1)) (rMul R a.2 (rMul R b.2 c.2)))
+                               (rSub R (rMul R (rMul R a.2 b.1) c.1) (rMul R (rMul R a.2 b.2) c.2))
+                  (rLDistrSub R a.2 (rMul R b.1 c.1) (rMul R b.2 c.2))
+                  (<j> rSub R (rMulAssoc R a.2 b.1 c.1 @ j) (rMulAssoc R a.2 b.2 c.2 @ j)) @ i))
+        (pcomp (rCar R)
+          (rAdd R (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1))
+                  (rSub R (rMul R (rMul R a.2 b.1) c.1) (rMul R (rMul R a.2 b.2) c.2)))
+          (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.2 b.2) c.2))
+                  (rAdd R (rMul R (rMul R a.1 b.2) c.1) (rMul R (rMul R a.2 b.1) c.1)))
+          (rAdd R (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.2)
+                  (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.1))
+          (pcomp (rCar R)
+            (rAdd R (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1))
+                    (rSub R (rMul R (rMul R a.2 b.1) c.1) (rMul R (rMul R a.2 b.2) c.2)))
+            (rAdd R (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1))
+                    (rAdd R (rNeg R (rMul R (rMul R a.2 b.2) c.2)) (rMul R (rMul R a.2 b.1) c.1)))
+            (rAdd R (rSub R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.2 b.2) c.2))
+                    (rAdd R (rMul R (rMul R a.1 b.2) c.1) (rMul R (rMul R a.2 b.1) c.1)))
+            (cong (rCar R) (rCar R) (rAdd R (rAdd R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1)))
+              (rSub R (rMul R (rMul R a.2 b.1) c.1) (rMul R (rMul R a.2 b.2) c.2))
+              (rAdd R (rNeg R (rMul R (rMul R a.2 b.2) c.2)) (rMul R (rMul R a.2 b.1) c.1))
+              (rAddComm R (rMul R (rMul R a.2 b.1) c.1) (rNeg R (rMul R (rMul R a.2 b.2) c.2))))
+            (rAddSwapMid R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.1 b.2) c.1)
+                           (rNeg R (rMul R (rMul R a.2 b.2) c.2)) (rMul R (rMul R a.2 b.1) c.1)))
+          (<i> rAdd R
+                 (sym (rCar R) (rMul R (rSub R (rMul R a.1 b.1) (rMul R a.2 b.2)) c.2)
+                               (rSub R (rMul R (rMul R a.1 b.1) c.2) (rMul R (rMul R a.2 b.2) c.2))
+                    (rRDistrSub R c.2 (rMul R a.1 b.1) (rMul R a.2 b.2)) @ i)
+                 (sym (rCar R) (rMul R (rAdd R (rMul R a.1 b.2) (rMul R a.2 b.1)) c.1)
+                               (rAdd R (rMul R (rMul R a.1 b.2) c.1) (rMul R (rMul R a.2 b.1) c.1))
+                    (rRDistr R c.1 (rMul R a.1 b.2) (rMul R a.2 b.1)) @ i))))
+
+-- Full Commutative Ring instance for C(R)
+def complexRing (R : abring) : abring
+ := (cSet R,
+     (((cMul R, (cMulAssoc R, (cOne R, (cMulIdL R, cMulIdR R)))), cMulComm R),
+      ((((cAdd R, (cAddAssoc R, (cZero R, (cAddIdL R, cAddIdR R)))), (cNeg R, (cAddInvL R, cAddInvR R))), cAddComm R),
+       (cLDistr R, cRDistr R))))
+
+-- 3. Conjugation, Modulus, Brahmagupta-Fibonacci, Law of Cosines & Parallelogram Law
+
+def cConjInvolution (R : abring) (z : C R) : Path (C R) (cConj R (cConj R z)) z
+ := cPath R (cConj R (cConj R z)) z (<_> z.1) (rNegNeg R z.2)
+
+def cConjAdd (R : abring) (z w : C R) : Path (C R) (cConj R (cAdd R z w)) (cAdd R (cConj R z) (cConj R w))
+ := cPath R (cConj R (cAdd R z w)) (cAdd R (cConj R z) (cConj R w)) (<_> rAdd R z.1 w.1) (rNegAdd R z.2 w.2)
+
+def cConjNeg (R : abring) (z : C R) : Path (C R) (cConj R (cNeg R z)) (cNeg R (cConj R z))
+ := cPath R (cConj R (cNeg R z)) (cNeg R (cConj R z)) (<_> rNeg R z.1) (<_> rNeg R (rNeg R z.2))
+
+-- Conjugation is a ring automorphism: conj(z * w) = conj(z) * conj(w)
+def cConjMul (R : abring) (z w : C R) : Path (C R) (cConj R (cMul R z w)) (cMul R (cConj R z) (cConj R w))
+ := cPath R (cConj R (cMul R z w)) (cMul R (cConj R z) (cConj R w))
+      (<i> rSub R (rMul R z.1 w.1) (rNegMulNeg R z.2 w.2 @ -i))
+      (pcomp (rCar R) (rNeg R (rAdd R (rMul R z.1 w.2) (rMul R z.2 w.1)))
+                      (rAdd R (rNeg R (rMul R z.1 w.2)) (rNeg R (rMul R z.2 w.1)))
+                      (rAdd R (rMul R z.1 (rNeg R w.2)) (rMul R (rNeg R z.2) w.1))
+        (rNegAdd R (rMul R z.1 w.2) (rMul R z.2 w.1))
+        (<i> rAdd R (rNegMulR R z.1 w.2 @ -i) (rNegMulL R z.2 w.1 @ -i)))
+
+-- z * conj(z) = (|z|^2, 0)
+def cMulConj (R : abring) (z : C R) : Path (C R) (cMul R z (cConj R z)) (cEmbed R (cNormSq R z))
+ := cPath R (cMul R z (cConj R z)) (cEmbed R (cNormSq R z))
+      (pcomp (rCar R) (rSub R (rMul R z.1 z.1) (rMul R z.2 (rNeg R z.2)))
+                      (rAdd R (rMul R z.1 z.1) (rNeg R (rNeg R (rMul R z.2 z.2))))
+                      (cNormSq R z)
+        (<i> rAdd R (rMul R z.1 z.1) (rNeg R (rNegMulR R z.2 z.2 @ i)))
+        (<i> rAdd R (rMul R z.1 z.1) (rNegNeg R (rMul R z.2 z.2) @ i)))
+      (pcomp (rCar R) (rAdd R (rMul R z.1 (rNeg R z.2)) (rMul R z.2 z.1))
+                      (rAdd R (rNeg R (rMul R z.1 z.2)) (rMul R z.1 z.2))
+                      (rZero R)
+        (<i> rAdd R (rNegMulR R z.1 z.2 @ i) (rMulComm R z.2 z.1 @ i))
+        (rAddInvL R (rMul R z.1 z.2)))
+
+def cNormSqConj (R : abring) (z : C R) : Path (rCar R) (cNormSq R (cConj R z)) (cNormSq R z)
+ := <i> rAdd R (rMul R z.1 z.1) (rNegMulNeg R z.2 z.2 @ i)
+
+def cNormSqNeg (R : abring) (z : C R) : Path (rCar R) (cNormSq R (cNeg R z)) (cNormSq R z)
+ := <i> rAdd R (rNegMulNeg R z.1 z.1 @ i) (rNegMulNeg R z.2 z.2 @ i)
+
+-- Embedding preserves multiplication: (x, 0) * (y, 0) = (x*y, 0)
+def cEmbedMul (R : abring) (x y : rCar R) : Path (C R) (cMul R (cEmbed R x) (cEmbed R y)) (cEmbed R (rMul R x y))
+ := cPath R (cMul R (cEmbed R x) (cEmbed R y)) (cEmbed R (rMul R x y))
+      (pcomp (rCar R) (rSub R (rMul R x y) (rMul R (rZero R) (rZero R))) (rSub R (rMul R x y) (rZero R)) (rMul R x y)
+        (<i> rSub R (rMul R x y) (rZeroMulL R (rZero R) @ i))
+        (rSubZero R (rMul R x y)))
+      (pcomp (rCar R) (rAdd R (rMul R x (rZero R)) (rMul R (rZero R) y)) (rAdd R (rZero R) (rZero R)) (rZero R)
+        (<i> rAdd R (rZeroMulR R x @ i) (rZeroMulL R y @ i))
+        (rAddZeroL R (rZero R)))
+
+-- Theorem (Brahmagupta-Fibonacci / Multiplicativity of Modulus): |z * w|^2 = |z|^2 * |w|^2
+-- Clean conceptual proof via (z*w)*conj(z*w) = (z*conj(z))*(w*conj(w))!
+def cNormSqMul (R : abring) (z w : C R)
+  : Path (rCar R) (cNormSq R (cMul R z w)) (rMul R (cNormSq R z) (cNormSq R w))
+ := cong (C R) (rCar R) (re R)
+      (cEmbed R (cNormSq R (cMul R z w)))
+      (cEmbed R (rMul R (cNormSq R z) (cNormSq R w)))
+      (pcomp (C R) (cEmbed R (cNormSq R (cMul R z w))) (cMul R (cMul R z w) (cConj R (cMul R z w)))
+                   (cEmbed R (rMul R (cNormSq R z) (cNormSq R w)))
+        (sym (C R) (cMul R (cMul R z w) (cConj R (cMul R z w))) (cEmbed R (cNormSq R (cMul R z w))) (cMulConj R (cMul R z w)))
+        (pcomp (C R) (cMul R (cMul R z w) (cConj R (cMul R z w)))
+                     (cMul R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+                     (cEmbed R (rMul R (cNormSq R z) (cNormSq R w)))
+          (pcomp (C R) (cMul R (cMul R z w) (cConj R (cMul R z w)))
+                       (cMul R (cMul R z w) (cMul R (cConj R z) (cConj R w)))
+                       (cMul R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+            (cong (C R) (C R) (cMul R (cMul R z w)) (cConj R (cMul R z w)) (cMul R (cConj R z) (cConj R w)) (cConjMul R z w))
+            (pcomp (C R) (cMul R (cMul R z w) (cMul R (cConj R z) (cConj R w)))
+                         (cMul R z (cMul R w (cMul R (cConj R z) (cConj R w))))
+                         (cMul R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+              (sym (C R) (cMul R z (cMul R w (cMul R (cConj R z) (cConj R w))))
+                         (cMul R (cMul R z w) (cMul R (cConj R z) (cConj R w)))
+                (cMulAssoc R z w (cMul R (cConj R z) (cConj R w))))
+              (pcomp (C R) (cMul R z (cMul R w (cMul R (cConj R z) (cConj R w))))
+                           (cMul R z (cMul R (cConj R z) (cMul R w (cConj R w))))
+                           (cMul R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+                (cong (C R) (C R) (cMul R z)
+                  (cMul R w (cMul R (cConj R z) (cConj R w)))
+                  (cMul R (cConj R z) (cMul R w (cConj R w)))
+                  (pcomp (C R) (cMul R w (cMul R (cConj R z) (cConj R w)))
+                               (cMul R (cMul R w (cConj R z)) (cConj R w))
+                               (cMul R (cConj R z) (cMul R w (cConj R w)))
+                    (cMulAssoc R w (cConj R z) (cConj R w))
+                    (pcomp (C R) (cMul R (cMul R w (cConj R z)) (cConj R w))
+                                 (cMul R (cMul R (cConj R z) w) (cConj R w))
+                                 (cMul R (cConj R z) (cMul R w (cConj R w)))
+                      (cong (C R) (C R) (λ (u : C R), cMul R u (cConj R w)) (cMul R w (cConj R z)) (cMul R (cConj R z) w) (cMulComm R w (cConj R z)))
+                      (sym (C R) (cMul R (cConj R z) (cMul R w (cConj R w))) (cMul R (cMul R (cConj R z) w) (cConj R w)) (cMulAssoc R (cConj R z) w (cConj R w))))))
+                (cMulAssoc R z (cConj R z) (cMul R w (cConj R w))))))
+          (pcomp (C R) (cMul R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+                       (cMul R (cEmbed R (cNormSq R z)) (cEmbed R (cNormSq R w)))
+                       (cEmbed R (rMul R (cNormSq R z) (cNormSq R w)))
+            (<i> cMul R (cMulConj R z @ i) (cMulConj R w @ i))
+            (cEmbedMul R (cNormSq R z) (cNormSq R w)))))
+
+-- Real and imaginary part recovery from conjugation
+def cReFromConj (R : abring) (z : C R) : Path (C R) (cAdd R z (cConj R z)) (cEmbed R (rDouble R z.1))
+ := cPath R (cAdd R z (cConj R z)) (cEmbed R (rDouble R z.1)) (<_> rDouble R z.1) (rAddInvR R z.2)
+
+def cImFromConj (R : abring) (z : C R) : Path (C R) (cSub R z (cConj R z)) (mkC R (rZero R) (rDouble R z.2))
+ := cPath R (cSub R z (cConj R z)) (mkC R (rZero R) (rDouble R z.2))
+      (rAddInvR R z.1)
+      (<i> rAdd R z.2 (rNegNeg R z.2 @ i))
+
+-- Theorem (Law of Cosines in C): |z + w|^2 = (|z|^2 + |w|^2) + 2*Re(z * conj(w))
+def cLawOfCosines (R : abring) (z w : C R)
+  : Path (rCar R) (cNormSq R (cAdd R z w))
+                  (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rDouble R (re R (cMul R z (cConj R w)))))
+ := cong (C R) (rCar R) (re R)
+      (cEmbed R (cNormSq R (cAdd R z w)))
+      (cAdd R (cAdd R (cEmbed R (cNormSq R z)) (cEmbed R (cNormSq R w)))
+              (cAdd R (cMul R z (cConj R w)) (cConj R (cMul R z (cConj R w)))))
+      (pcomp (C R) (cEmbed R (cNormSq R (cAdd R z w)))
+                   (cMul R (cAdd R z w) (cConj R (cAdd R z w)))
+                   (cAdd R (cAdd R (cEmbed R (cNormSq R z)) (cEmbed R (cNormSq R w)))
+                           (cAdd R (cMul R z (cConj R w)) (cConj R (cMul R z (cConj R w)))))
+        (sym (C R) (cMul R (cAdd R z w) (cConj R (cAdd R z w))) (cEmbed R (cNormSq R (cAdd R z w))) (cMulConj R (cAdd R z w)))
+        (pcomp (C R) (cMul R (cAdd R z w) (cConj R (cAdd R z w)))
+                     (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                             (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+                     (cAdd R (cAdd R (cEmbed R (cNormSq R z)) (cEmbed R (cNormSq R w)))
+                             (cAdd R (cMul R z (cConj R w)) (cConj R (cMul R z (cConj R w)))))
+          (pcomp (C R) (cMul R (cAdd R z w) (cConj R (cAdd R z w)))
+                       (cMul R (cAdd R z w) (cAdd R (cConj R z) (cConj R w)))
+                       (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                               (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+            (cong (C R) (C R) (cMul R (cAdd R z w)) (cConj R (cAdd R z w)) (cAdd R (cConj R z) (cConj R w)) (cConjAdd R z w))
+            (pcomp (C R) (cMul R (cAdd R z w) (cAdd R (cConj R z) (cConj R w)))
+                         (cAdd R (cMul R z (cAdd R (cConj R z) (cConj R w))) (cMul R w (cAdd R (cConj R z) (cConj R w))))
+                         (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                                 (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+              (cRDistr R (cAdd R (cConj R z) (cConj R w)) z w)
+              (<i> cAdd R (cLDistr R z (cConj R z) (cConj R w) @ i) (cLDistr R w (cConj R z) (cConj R w) @ i))))
+          (pcomp (C R) (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                               (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+                       (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+                               (cAdd R (cMul R z (cConj R w)) (cMul R w (cConj R z))))
+                       (cAdd R (cAdd R (cEmbed R (cNormSq R z)) (cEmbed R (cNormSq R w)))
+                               (cAdd R (cMul R z (cConj R w)) (cConj R (cMul R z (cConj R w)))))
+            (pcomp (C R) (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                                 (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+                         (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w)))
+                                 (cAdd R (cMul R w (cConj R w)) (cMul R w (cConj R z))))
+                         (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R w (cConj R w)))
+                                 (cAdd R (cMul R z (cConj R w)) (cMul R w (cConj R z))))
+              (cong (C R) (C R) (cAdd R (cAdd R (cMul R z (cConj R z)) (cMul R z (cConj R w))))
+                (cAdd R (cMul R w (cConj R z)) (cMul R w (cConj R w)))
+                (cAdd R (cMul R w (cConj R w)) (cMul R w (cConj R z)))
+                (cAddComm R (cMul R w (cConj R z)) (cMul R w (cConj R w))))
+              (rAddSwapMid (complexRing R) (cMul R z (cConj R z)) (cMul R z (cConj R w)) (cMul R w (cConj R w)) (cMul R w (cConj R z))))
+            (<i> cAdd R (cAdd R (cMulConj R z @ i) (cMulConj R w @ i))
+                        (cAdd R (cMul R z (cConj R w))
+                           (sym (C R) (cConj R (cMul R z (cConj R w))) (cMul R w (cConj R z))
+                              (pcomp (C R) (cConj R (cMul R z (cConj R w)))
+                                           (cMul R (cConj R z) (cConj R (cConj R w)))
+                                           (cMul R w (cConj R z))
+                                (cConjMul R z (cConj R w))
+                                (pcomp (C R) (cMul R (cConj R z) (cConj R (cConj R w)))
+                                             (cMul R (cConj R z) w) (cMul R w (cConj R z))
+                                  (cong (C R) (C R) (cMul R (cConj R z)) (cConj R (cConj R w)) w (cConjInvolution R w))
+                                  (cMulComm R (cConj R z) w))) @ i))))))
+
+-- Theorem (Parallelogram Law in C): |z + w|^2 + |z - w|^2 = 2*|z|^2 + 2*|w|^2
+def cParallelogramLaw (R : abring) (z w : C R)
+  : Path (rCar R) (rAdd R (cNormSq R (cAdd R z w)) (cNormSq R (cSub R z w)))
+                  (rAdd R (rDouble R (cNormSq R z)) (rDouble R (cNormSq R w)))
+ := pcomp (rCar R)
+      (rAdd R (cNormSq R (cAdd R z w)) (cNormSq R (cSub R z w)))
+      (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rDouble R (re R (cMul R z (cConj R w)))))
+              (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))))
+      (rAdd R (rDouble R (cNormSq R z)) (rDouble R (cNormSq R w)))
+      (<i> rAdd R (cLawOfCosines R z w @ i)
+             (pcomp (rCar R) (cNormSq R (cAdd R z (cNeg R w)))
+                             (rAdd R (rAdd R (cNormSq R z) (cNormSq R (cNeg R w))) (rDouble R (re R (cMul R z (cConj R (cNeg R w))))))
+                             (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rNeg R (rDouble R (re R (cMul R z (cConj R w))))))
+                (cLawOfCosines R z (cNeg R w))
+                (<j> rAdd R (rAdd R (cNormSq R z) (cNormSqNeg R w @ j))
+                            (pcomp (rCar R) (rDouble R (re R (cMul R z (cConj R (cNeg R w)))))
+                                            (rDouble R (rNeg R (re R (cMul R z (cConj R w)))))
+                                            (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))
+                               (cong (rCar R) (rCar R) (rDouble R)
+                                 (re R (cMul R z (cConj R (cNeg R w))))
+                                 (rNeg R (re R (cMul R z (cConj R w))))
+                                 (pcomp (rCar R) (re R (cMul R z (cConj R (cNeg R w))))
+                                                 (re R (cMul R z (cNeg R (cConj R w))))
+                                                 (rNeg R (re R (cMul R z (cConj R w))))
+                                   (cong (C R) (rCar R) (λ (u : C R), re R (cMul R z u)) (cConj R (cNeg R w)) (cNeg R (cConj R w)) (cConjNeg R w))
+                                   (cong (C R) (rCar R) (re R) (cMul R z (cNeg R (cConj R w))) (cNeg R (cMul R z (cConj R w))) (rNegMulR (complexRing R) z (cConj R w)))))
+                               (sym (rCar R) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))
+                                             (rDouble R (rNeg R (re R (cMul R z (cConj R w)))))
+                                  (rNegAdd R (re R (cMul R z (cConj R w))) (re R (cMul R z (cConj R w))))) @ j)) @ i))
+      (pcomp (rCar R)
+        (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rDouble R (re R (cMul R z (cConj R w)))))
+                (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))))
+        (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))
+                (rAdd R (rDouble R (re R (cMul R z (cConj R w)))) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))))
+        (rAdd R (rDouble R (cNormSq R z)) (rDouble R (cNormSq R w)))
+        (rAddSwapMid R (rAdd R (cNormSq R z) (cNormSq R w)) (rDouble R (re R (cMul R z (cConj R w))))
+                       (rAdd R (cNormSq R z) (cNormSq R w)) (rNeg R (rDouble R (re R (cMul R z (cConj R w))))))
+        (pcomp (rCar R)
+          (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))
+                  (rAdd R (rDouble R (re R (cMul R z (cConj R w)))) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))))
+          (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))
+          (rAdd R (rDouble R (cNormSq R z)) (rDouble R (cNormSq R w)))
+          (pcomp (rCar R)
+            (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))
+                    (rAdd R (rDouble R (re R (cMul R z (cConj R w)))) (rNeg R (rDouble R (re R (cMul R z (cConj R w)))))))
+            (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w))) (rZero R))
+            (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))
+            (cong (rCar R) (rCar R) (rAdd R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w))))
+              (rAdd R (rDouble R (re R (cMul R z (cConj R w)))) (rNeg R (rDouble R (re R (cMul R z (cConj R w))))))
+              (rZero R)
+              (rAddInvR R (rDouble R (re R (cMul R z (cConj R w))))))
+            (rAddZeroR R (rAdd R (rAdd R (cNormSq R z) (cNormSq R w)) (rAdd R (cNormSq R z) (cNormSq R w)))))
+          (rAddSwapMid R (cNormSq R z) (cNormSq R w) (cNormSq R z) (cNormSq R w))))
+
+-- 4. Complex Division over a Field F
+
+def cScaleEmbed (R : abring) (s : rCar R) (z : C R) : Path (C R) (cScale R s z) (cMul R (cEmbed R s) z)
+ := cPath R (cScale R s z) (cMul R (cEmbed R s) z)
+      (sym (rCar R) (rSub R (rMul R s z.1) (rMul R (rZero R) z.2)) (rMul R s z.1)
+        (pcomp (rCar R) (rSub R (rMul R s z.1) (rMul R (rZero R) z.2)) (rSub R (rMul R s z.1) (rZero R)) (rMul R s z.1)
+          (<i> rSub R (rMul R s z.1) (rZeroMulL R z.2 @ i))
+          (rSubZero R (rMul R s z.1))))
+      (sym (rCar R) (rAdd R (rMul R s z.2) (rMul R (rZero R) z.1)) (rMul R s z.2)
+        (pcomp (rCar R) (rAdd R (rMul R s z.2) (rMul R (rZero R) z.1)) (rAdd R (rMul R s z.2) (rZero R)) (rMul R s z.2)
+          (<i> rAdd R (rMul R s z.2) (rZeroMulL R z.1 @ i))
+          (rAddZeroR R (rMul R s z.2))))
+
+def cInv (F : field) (z : C F.1) (nz : ¬ (Path (rCar F.1) (cNormSq F.1 z) (fieldZero F))) : C F.1
+ := cScale F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cConj F.1 z)
+
+-- Theorem: z^-1 * z = 1
+def cInvLeft (F : field) (z : C F.1) (nz : ¬ (Path (rCar F.1) (cNormSq F.1 z) (fieldZero F)))
+  : Path (C F.1) (cMul F.1 (cInv F z nz) z) (cOne F.1)
+ := pcomp (C F.1) (cMul F.1 (cInv F z nz) z)
+                  (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cMul F.1 (cConj F.1 z) z))
+                  (cOne F.1)
+      (pcomp (C F.1) (cMul F.1 (cScale F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cConj F.1 z)) z)
+                     (cMul F.1 (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cConj F.1 z)) z)
+                     (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cMul F.1 (cConj F.1 z) z))
+        (cong (C F.1) (C F.1) (λ (u : C F.1), cMul F.1 u z)
+          (cScale F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cConj F.1 z))
+          (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cConj F.1 z))
+          (cScaleEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cConj F.1 z)))
+        (sym (C F.1) (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cMul F.1 (cConj F.1 z) z))
+                     (cMul F.1 (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cConj F.1 z)) z)
+          (cMulAssoc F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cConj F.1 z) z)))
+      (pcomp (C F.1) (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cMul F.1 (cConj F.1 z) z))
+                     (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cEmbed F.1 (cNormSq F.1 z)))
+                     (cOne F.1)
+        (cong (C F.1) (C F.1) (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1))
+          (cMul F.1 (cConj F.1 z) z) (cEmbed F.1 (cNormSq F.1 z))
+          (pcomp (C F.1) (cMul F.1 (cConj F.1 z) z) (cMul F.1 z (cConj F.1 z)) (cEmbed F.1 (cNormSq F.1 z))
+            (cMulComm F.1 (cConj F.1 z) z) (cMulConj F.1 z)))
+        (pcomp (C F.1) (cMul F.1 (cEmbed F.1 (F.2.2 (cNormSq F.1 z) nz).1) (cEmbed F.1 (cNormSq F.1 z)))
+                       (cEmbed F.1 (rMul F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cNormSq F.1 z)))
+                       (cOne F.1)
+          (cEmbedMul F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cNormSq F.1 z))
+          (cong (rCar F.1) (C F.1) (cEmbed F.1) (rMul F.1 (F.2.2 (cNormSq F.1 z) nz).1 (cNormSq F.1 z)) (rOne F.1)
+            (F.2.2 (cNormSq F.1 z) nz).2)))
+
+-- Theorem: z * z^-1 = 1
+def cInvRight (F : field) (z : C F.1) (nz : ¬ (Path (rCar F.1) (cNormSq F.1 z) (fieldZero F)))
+  : Path (C F.1) (cMul F.1 z (cInv F z nz)) (cOne F.1)
+ := pcomp (C F.1) (cMul F.1 z (cInv F z nz)) (cMul F.1 (cInv F z nz) z) (cOne F.1)
+      (cMulComm F.1 z (cInv F z nz)) (cInvLeft F z nz)

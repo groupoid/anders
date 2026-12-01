@@ -1,0 +1,374 @@
+{- Subgroups, Normal Subgroups & Factor Groups: https://anders.groupoid.space/mathematics/algebra/subgroup/
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module subgroup where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/homotopy/setquot
+import library/mathematics/algebra/group
+
+-- 4. Subgroups (Axiom-Free)
+
+def subgroupProp (G : group) : U₁
+ := Σ (prop : G.1.1 -> U)
+      (level : Π (x : G.1.1), isProp (prop x))
+      (ident : prop (idGroup G))
+      (inv : Π (x : G.1.1), prop x -> prop (invGroup G x))
+      (op : Π (x y : G.1.1), prop x -> prop y -> prop (opGroup G x y)), 𝟏
+
+def subEl (G : group) (P : subgroupProp G) : U := Σ (x : G.1.1), P.1 x
+
+def subgroupIsSet (G : group) (P : subgroupProp G) : isSet (subEl G P)
+ := subSetIsSet G.1.1 P.1 G.1.2 P.2.1
+
+def subgroupOp (G : group) (P : subgroupProp G) (u v : subEl G P) : subEl G P
+ := (opGroup G u.1 v.1, P.2.2.2.2.1 u.1 v.1 u.2 v.2)
+
+def subgroupId (G : group) (P : subgroupProp G) : subEl G P
+ := (idGroup G, P.2.2.1)
+
+def subgroupInv (G : group) (P : subgroupProp G) (u : subEl G P) : subEl G P
+ := (invGroup G u.1, P.2.2.2.1 u.1 u.2)
+
+def subgroupAssoc (G : group) (P : subgroupProp G) (u v w : subEl G P)
+  : Path (subEl G P) (subgroupOp G P u (subgroupOp G P v w)) (subgroupOp G P (subgroupOp G P u v) w)
+ := lemSig G.1.1 P.1 P.2.1 (subgroupOp G P u (subgroupOp G P v w)) (subgroupOp G P (subgroupOp G P u v) w)
+      (assocGroup G u.1 v.1 w.1)
+
+def subgroupLId (G : group) (P : subgroupProp G) (u : subEl G P)
+  : Path (subEl G P) (subgroupOp G P (subgroupId G P) u) u
+ := lemSig G.1.1 P.1 P.2.1 (subgroupOp G P (subgroupId G P) u) u ((hasIdGroup G).1 u.1)
+
+def subgroupRId (G : group) (P : subgroupProp G) (u : subEl G P)
+  : Path (subEl G P) (subgroupOp G P u (subgroupId G P)) u
+ := lemSig G.1.1 P.1 P.2.1 (subgroupOp G P u (subgroupId G P)) u ((hasIdGroup G).2 u.1)
+
+def subgroupLInv (G : group) (P : subgroupProp G) (u : subEl G P)
+  : Path (subEl G P) (subgroupOp G P (subgroupInv G P u) u) (subgroupId G P)
+ := lemSig G.1.1 P.1 P.2.1 (subgroupOp G P (subgroupInv G P u) u) (subgroupId G P) ((hasInvGroup G).1 u.1)
+
+def subgroupRInv (G : group) (P : subgroupProp G) (u : subEl G P)
+  : Path (subEl G P) (subgroupOp G P u (subgroupInv G P u)) (subgroupId G P)
+ := lemSig G.1.1 P.1 P.2.1 (subgroupOp G P u (subgroupInv G P u)) (subgroupId G P) ((hasInvGroup G).2 u.1)
+
+def subgroup (G : group) (P : subgroupProp G) : group
+ := ( (subEl G P, subgroupIsSet G P)
+     , ( ( (subgroupOp G P, subgroupAssoc G P, subgroupId G P, (subgroupLId G P, subgroupRId G P)) )
+       , ( subgroupInv G P, (subgroupLInv G P, subgroupRInv G P) )
+       )
+     )
+
+def subgroupHomo (G : group) (P : subgroupProp G) : grouphom (subgroup G P) G
+ := (λ (u : subEl G P), u.1, λ (u v : subEl G P), <_> opGroup G u.1 v.1)
+
+def subgroupSubgroup (G : group) (P Q : subgroupProp G) : subgroupProp (subgroup G Q)
+ := (λ (x : subEl G Q), P.1 x.1, (λ (x : subEl G Q), P.2.1 x.1, (P.2.2.1, (λ (x : subEl G Q), P.2.2.2.1 x.1, (λ (g1 g2 : subEl G Q), P.2.2.2.2.1 g1.1 g2.1, ★)))))
+
+-- 5. Normal Subgroups & Kernels (Axiom-Free)
+
+def conjugateG (G : group) (g1 g2 : G.1.1) : G.1.1
+ := opGroup G (opGroup G g1 g2) (invGroup G g1)
+
+def isNormal (G : group) (P : subgroupProp G) : U
+ := Π (g1 g2 : G.1.1), P.1 g2 -> P.1 (conjugateG G g1 g2)
+
+def normalSubgroupProp (G : group) : U₁
+ := Σ (P : subgroupProp G), isNormal G P
+
+def abelianConjEq (a : abgroup) (g1 g2 : a.1.1)
+  : Path a.1.1 g2 (conjugateG (abgroup' a) g1 g2)
+ := pcomp a.1.1 g2 (opCGroup a g2 (idCGroup a)) (conjugateG (abgroup' a) g1 g2)
+      (sym a.1.1 (opCGroup a g2 (idCGroup a)) g2 ((hasIdCGroup a).2 g2))
+      (pcomp a.1.1 (opCGroup a g2 (idCGroup a)) (opCGroup a g2 (opCGroup a g1 (invCGroup a g1))) (conjugateG (abgroup' a) g1 g2)
+        (cong a.1.1 a.1.1 (opCGroup a g2) (idCGroup a) (opCGroup a g1 (invCGroup a g1))
+          (sym a.1.1 (opCGroup a g1 (invCGroup a g1)) (idCGroup a) ((hasInvCGroup a).2 g1)))
+        (pcomp a.1.1 (opCGroup a g2 (opCGroup a g1 (invCGroup a g1))) (opCGroup a (opCGroup a g2 g1) (invCGroup a g1)) (conjugateG (abgroup' a) g1 g2)
+          (isAssocCGroup a g2 g1 (invCGroup a g1))
+          (cong a.1.1 a.1.1 (λ (z : a.1.1), opCGroup a z (invCGroup a g1)) (opCGroup a g2 g1) (opCGroup a g1 g2) (isCommCGroup a g2 g1))))
+
+def abelianNormalProp (a : abgroup) (P : subgroupProp (abgroup' a)) (g1 g2 : a.1.1)
+  : P.1 g2 -> P.1 (conjugateG (abgroup' a) g1 g2)
+ := subst a.1.1 P.1 g2 (conjugateG (abgroup' a) g1 g2) (abelianConjEq a g1 g2)
+
+def abelianSubgroupIsNormal (a : abgroup) (P : subgroupProp (abgroup' a))
+  : normalSubgroupProp (abgroup' a)
+ := (P, λ (g1 g2 : a.1.1), abelianNormalProp a P g1 g2)
+
+def abelianSubgroupIsAbelian (a : abgroup) (P : subgroupProp (abgroup' a)) : abgroup
+ := ( (subEl (abgroup' a) P, subgroupIsSet (abgroup' a) P)
+     , ( (subgroup (abgroup' a) P).2
+       , λ (u v : subEl (abgroup' a) P),
+           lemSig a.1.1 P.1 P.2.1 (subgroupOp (abgroup' a) P u v) (subgroupOp (abgroup' a) P v u) (isCommCGroup a u.1 v.1)
+       )
+     )
+
+-- Kernel of a group homomorphism is a normal subgroup
+def kerSubgroup (G H : group) (phi : grouphom G H) : subgroupProp G
+ := (λ (x : G.1.1), Path H.1.1 (phi.1 x) (idGroup H),
+     λ (x : G.1.1), H.1.2 (phi.1 x) (idGroup H),
+     grouphomPresId G H phi,
+     λ (x : G.1.1) (hx : Path H.1.1 (phi.1 x) (idGroup H)),
+       pcomp H.1.1 (phi.1 (invGroup G x)) (invGroup H (phi.1 x)) (idGroup H)
+         (grouphomPresInv G H phi x)
+         (pcomp H.1.1 (invGroup H (phi.1 x)) (invGroup H (idGroup H)) (idGroup H)
+           (cong H.1.1 H.1.1 (invGroup H) (phi.1 x) (idGroup H) hx)
+           (groupInvId H)),
+     λ (x y : G.1.1) (hx : Path H.1.1 (phi.1 x) (idGroup H)) (hy : Path H.1.1 (phi.1 y) (idGroup H)),
+       pcomp H.1.1 (phi.1 (opGroup G x y)) (opGroup H (phi.1 x) (phi.1 y)) (idGroup H)
+         (phi.2 x y)
+         (pcomp H.1.1 (opGroup H (phi.1 x) (phi.1 y)) (opGroup H (idGroup H) (idGroup H)) (idGroup H)
+           (<i> opGroup H (hx @ i) (hy @ i))
+           ((hasIdGroup H).1 (idGroup H))),
+     ★)
+
+def kerNormalSubgroup (G H : group) (phi : grouphom G H) : normalSubgroupProp G
+ := (kerSubgroup G H phi,
+     λ (g1 g2 : G.1.1) (hg2 : Path H.1.1 (phi.1 g2) (idGroup H)),
+       pcomp H.1.1 (phi.1 (conjugateG G g1 g2)) (opGroup H (phi.1 (opGroup G g1 g2)) (phi.1 (invGroup G g1))) (idGroup H)
+         (phi.2 (opGroup G g1 g2) (invGroup G g1))
+         (pcomp H.1.1 (opGroup H (phi.1 (opGroup G g1 g2)) (phi.1 (invGroup G g1)))
+                      (opGroup H (opGroup H (phi.1 g1) (idGroup H)) (invGroup H (phi.1 g1)))
+                      (idGroup H)
+           (<i> opGroup H (pcomp H.1.1 (phi.1 (opGroup G g1 g2)) (opGroup H (phi.1 g1) (phi.1 g2)) (opGroup H (phi.1 g1) (idGroup H))
+                            (phi.2 g1 g2) (cong H.1.1 H.1.1 (opGroup H (phi.1 g1)) (phi.1 g2) (idGroup H) hg2) @ i)
+                          (grouphomPresInv G H phi g1 @ i))
+           (pcomp H.1.1 (opGroup H (opGroup H (phi.1 g1) (idGroup H)) (invGroup H (phi.1 g1)))
+                        (opGroup H (phi.1 g1) (invGroup H (phi.1 g1)))
+                        (idGroup H)
+             (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H z (invGroup H (phi.1 g1))) (opGroup H (phi.1 g1) (idGroup H)) (phi.1 g1) ((hasIdGroup H).2 (phi.1 g1)))
+             ((hasInvGroup H).2 (phi.1 g1)))))
+
+-- 6. Factor Groups (Axiom-Free & Postulate-Free)
+
+def rdiv (G : group) (x y : G.1.1) : G.1.1 := opGroup G x (invGroup G y)
+
+def relFactor (G : group) (P : normalSubgroupProp G) (x y : G.1.1) : U
+ := P.1.1 (rdiv G x y)
+
+def factorProp (G : group) (P : normalSubgroupProp G) (x y : G.1.1) : U
+ := P.1.1 (rdiv G x y)
+
+def factorPropRefl (G : group) (P : normalSubgroupProp G) (x : G.1.1) : factorProp G P x x
+ := subst G.1.1 P.1.1 (idGroup G) (rdiv G x x) (sym G.1.1 (rdiv G x x) (idGroup G) ((hasInvGroup G).2 x)) P.1.2.2.1
+
+def factor (G : group) (P : normalSubgroupProp G) : U
+ := setQuot G.1.1 (factorProp G P)
+
+def factorIsSet (G : group) (P : normalSubgroupProp G) : isSet (factor G P)
+ := setQuotIsSet G.1.1 (factorProp G P)
+
+def idFactor (G : group) (P : normalSubgroupProp G) : factor G P
+ := quotient G.1.1 (factorProp G P) (idGroup G)
+
+-- Algebraic identity: (a1 b1⁻¹) · (b1 (a2 b2⁻¹) b1⁻¹) = (a1 a2)(b1 b2)⁻¹
+def rdivOpEq (G : group) (a1 b1 a2 b2 : G.1.1)
+  : Path G.1.1 (opGroup G (rdiv G a1 b1) (conjugateG G b1 (rdiv G a2 b2))) (rdiv G (opGroup G a1 a2) (opGroup G b1 b2))
+ := pcomp G.1.1
+      (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G (opGroup G b1 (rdiv G a2 b2)) (invGroup G b1)))
+      (opGroup G (opGroup G a1 (rdiv G a2 b2)) (invGroup G b1))
+      (opGroup G (opGroup G a1 a2) (invGroup G (opGroup G b1 b2)))
+      (pcomp G.1.1
+        (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G (opGroup G b1 (rdiv G a2 b2)) (invGroup G b1)))
+        (opGroup G (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G b1 (rdiv G a2 b2))) (invGroup G b1))
+        (opGroup G (opGroup G a1 (rdiv G a2 b2)) (invGroup G b1))
+        (assocGroup G (opGroup G a1 (invGroup G b1)) (opGroup G b1 (rdiv G a2 b2)) (invGroup G b1))
+        (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G b1))
+          (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G b1 (rdiv G a2 b2)))
+          (opGroup G a1 (rdiv G a2 b2))
+          (pcomp G.1.1
+            (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G b1 (rdiv G a2 b2)))
+            (opGroup G a1 (opGroup G (invGroup G b1) (opGroup G b1 (rdiv G a2 b2))))
+            (opGroup G a1 (rdiv G a2 b2))
+            (sym G.1.1 (opGroup G a1 (opGroup G (invGroup G b1) (opGroup G b1 (rdiv G a2 b2))))
+                       (opGroup G (opGroup G a1 (invGroup G b1)) (opGroup G b1 (rdiv G a2 b2)))
+                       (assocGroup G a1 (invGroup G b1) (opGroup G b1 (rdiv G a2 b2))))
+            (cong G.1.1 G.1.1 (opGroup G a1)
+              (opGroup G (invGroup G b1) (opGroup G b1 (rdiv G a2 b2))) (rdiv G a2 b2)
+              (pcomp G.1.1
+                (opGroup G (invGroup G b1) (opGroup G b1 (rdiv G a2 b2)))
+                (opGroup G (opGroup G (invGroup G b1) b1) (rdiv G a2 b2))
+                (rdiv G a2 b2)
+                (assocGroup G (invGroup G b1) b1 (rdiv G a2 b2))
+                (pcomp G.1.1
+                  (opGroup G (opGroup G (invGroup G b1) b1) (rdiv G a2 b2))
+                  (opGroup G (idGroup G) (rdiv G a2 b2))
+                  (rdiv G a2 b2)
+                  (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (rdiv G a2 b2)) (opGroup G (invGroup G b1) b1) (idGroup G) ((hasInvGroup G).1 b1))
+                  ((hasIdGroup G).1 (rdiv G a2 b2))))))))
+      (pcomp G.1.1
+        (opGroup G (opGroup G a1 (opGroup G a2 (invGroup G b2))) (invGroup G b1))
+        (opGroup G (opGroup G (opGroup G a1 a2) (invGroup G b2)) (invGroup G b1))
+        (opGroup G (opGroup G a1 a2) (invGroup G (opGroup G b1 b2)))
+        (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G b1))
+          (opGroup G a1 (opGroup G a2 (invGroup G b2))) (opGroup G (opGroup G a1 a2) (invGroup G b2))
+          (assocGroup G a1 a2 (invGroup G b2)))
+        (pcomp G.1.1
+          (opGroup G (opGroup G (opGroup G a1 a2) (invGroup G b2)) (invGroup G b1))
+          (opGroup G (opGroup G a1 a2) (opGroup G (invGroup G b2) (invGroup G b1)))
+          (opGroup G (opGroup G a1 a2) (invGroup G (opGroup G b1 b2)))
+          (sym G.1.1 (opGroup G (opGroup G a1 a2) (opGroup G (invGroup G b2) (invGroup G b1)))
+                     (opGroup G (opGroup G (opGroup G a1 a2) (invGroup G b2)) (invGroup G b1))
+                     (assocGroup G (opGroup G a1 a2) (invGroup G b2) (invGroup G b1)))
+          (cong G.1.1 G.1.1 (opGroup G (opGroup G a1 a2))
+            (opGroup G (invGroup G b2) (invGroup G b1)) (invGroup G (opGroup G b1 b2))
+            (sym G.1.1 (invGroup G (opGroup G b1 b2)) (opGroup G (invGroup G b2) (invGroup G b1)) (groupInvOp G b1 b2)))))
+
+def normalSubgroupOp (G : group) (P : normalSubgroupProp G) (a1 b1 a2 b2 : G.1.1)
+    (r1 : P.1.1 (rdiv G a1 b1)) (r2 : P.1.1 (rdiv G a2 b2))
+  : P.1.1 (rdiv G (opGroup G a1 a2) (opGroup G b1 b2))
+ := subst G.1.1 P.1.1
+      (opGroup G (rdiv G a1 b1) (conjugateG G b1 (rdiv G a2 b2)))
+      (rdiv G (opGroup G a1 a2) (opGroup G b1 b2))
+      (rdivOpEq G a1 b1 a2 b2)
+      (P.1.2.2.2.2.1 (rdiv G a1 b1) (conjugateG G b1 (rdiv G a2 b2)) r1 (P.2 b1 (rdiv G a2 b2) r2))
+
+def opFactor (G : group) (P : normalSubgroupProp G) : factor G P -> factor G P -> factor G P
+ := setQuotLift2' G.1.1 G.1.1 (factor G P) (factorProp G P) (factorProp G P) (factorIsSet G P)
+    (λ (x y : G.1.1), quotient G.1.1 (factorProp G P) (opGroup G x y))
+    (λ (a1 b1 a2 b2 : G.1.1) (r1 : factorProp G P a1 b1) (r2 : factorProp G P a2 b2),
+        setQuotId G.1.1 (factorProp G P) (opGroup G a1 a2) (opGroup G b1 b2)
+          (normalSubgroupOp G P a1 b1 a2 b2 r1 r2))
+    (factorPropRefl G P) (factorPropRefl G P)
+
+def isAssocFactor (G : group) (P : normalSubgroupProp G) : isAssoc (factor G P) (opFactor G P)
+ := setQuotIndProp G.1.1 (factorProp G P)
+      (λ (a : factor G P), Π (b c : factor G P), Path (factor G P) (opFactor G P a (opFactor G P b c)) (opFactor G P (opFactor G P a b) c))
+      (λ (x : G.1.1),
+        setQuotIndProp G.1.1 (factorProp G P)
+          (λ (b : factor G P), Π (c : factor G P), Path (factor G P) (opFactor G P (quotient G.1.1 (factorProp G P) x) (opFactor G P b c)) (opFactor G P (opFactor G P (quotient G.1.1 (factorProp G P) x) b) c))
+          (λ (y : G.1.1),
+            setQuotIndProp G.1.1 (factorProp G P)
+              (λ (c : factor G P), Path (factor G P) (opFactor G P (quotient G.1.1 (factorProp G P) x) (opFactor G P (quotient G.1.1 (factorProp G P) y) c)) (opFactor G P (opFactor G P (quotient G.1.1 (factorProp G P) x) (quotient G.1.1 (factorProp G P) y)) c))
+              (λ (z : G.1.1), <i> quotient G.1.1 (factorProp G P) (assocGroup G x y z @ i))
+              (λ (c : factor G P), factorIsSet G P (opFactor G P (quotient G.1.1 (factorProp G P) x) (opFactor G P (quotient G.1.1 (factorProp G P) y) c)) (opFactor G P (opFactor G P (quotient G.1.1 (factorProp G P) x) (quotient G.1.1 (factorProp G P) y)) c)))
+          (λ (b : factor G P), propPi (factor G P)
+            (λ (c : factor G P), Path (factor G P) (opFactor G P (quotient G.1.1 (factorProp G P) x) (opFactor G P b c)) (opFactor G P (opFactor G P (quotient G.1.1 (factorProp G P) x) b) c))
+            (λ (c : factor G P), factorIsSet G P (opFactor G P (quotient G.1.1 (factorProp G P) x) (opFactor G P b c)) (opFactor G P (opFactor G P (quotient G.1.1 (factorProp G P) x) b) c))))
+      (λ (a : factor G P), propPi (factor G P)
+        (λ (b : factor G P), Π (c : factor G P), Path (factor G P) (opFactor G P a (opFactor G P b c)) (opFactor G P (opFactor G P a b) c))
+        (λ (b : factor G P), propPi (factor G P)
+          (λ (c : factor G P), Path (factor G P) (opFactor G P a (opFactor G P b c)) (opFactor G P (opFactor G P a b) c))
+          (λ (c : factor G P), factorIsSet G P (opFactor G P a (opFactor G P b c)) (opFactor G P (opFactor G P a b) c))))
+
+def hasLeftIdFactor (G : group) (P : normalSubgroupProp G) : hasLId (factor G P) (opFactor G P) (idFactor G P)
+ := setQuotIndProp G.1.1 (factorProp G P)
+      (λ (x : factor G P), Path (factor G P) (opFactor G P (idFactor G P) x) x)
+      (λ (x : G.1.1), <i> quotient G.1.1 (factorProp G P) ((hasIdGroup G).1 x @ i))
+      (λ (x : factor G P), factorIsSet G P (opFactor G P (idFactor G P) x) x)
+
+def hasRightIdFactor (G : group) (P : normalSubgroupProp G) : hasRId (factor G P) (opFactor G P) (idFactor G P)
+ := setQuotIndProp G.1.1 (factorProp G P)
+      (λ (x : factor G P), Path (factor G P) (opFactor G P x (idFactor G P)) x)
+      (λ (x : G.1.1), <i> quotient G.1.1 (factorProp G P) ((hasIdGroup G).2 x @ i))
+      (λ (x : factor G P), factorIsSet G P (opFactor G P x (idFactor G P)) x)
+
+-- Algebraic identity: x⁻¹ · (x y⁻¹)⁻¹ · (x⁻¹)⁻¹ = x⁻¹ (y⁻¹)⁻¹
+def rdivInvEq (G : group) (x y : G.1.1)
+  : Path G.1.1 (conjugateG G (invGroup G x) (invGroup G (rdiv G x y))) (rdiv G (invGroup G x) (invGroup G y))
+ := pcomp G.1.1
+      (opGroup G (opGroup G (invGroup G x) (invGroup G (opGroup G x (invGroup G y)))) (invGroup G (invGroup G x)))
+      (opGroup G (opGroup G (invGroup G x) (opGroup G (invGroup G (invGroup G y)) (invGroup G x))) x)
+      (opGroup G (invGroup G x) (invGroup G (invGroup G y)))
+      (<i> opGroup G (opGroup G (invGroup G x) (groupInvOp G x (invGroup G y) @ i)) (groupInvInv G x @ i))
+      (pcomp G.1.1
+        (opGroup G (opGroup G (invGroup G x) (opGroup G (invGroup G (invGroup G y)) (invGroup G x))) x)
+        (opGroup G (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (invGroup G x)) x)
+        (opGroup G (invGroup G x) (invGroup G (invGroup G y)))
+        (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z x)
+          (opGroup G (invGroup G x) (opGroup G (invGroup G (invGroup G y)) (invGroup G x)))
+          (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (invGroup G x))
+          (assocGroup G (invGroup G x) (invGroup G (invGroup G y)) (invGroup G x)))
+        (pcomp G.1.1
+          (opGroup G (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (invGroup G x)) x)
+          (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (opGroup G (invGroup G x) x))
+          (opGroup G (invGroup G x) (invGroup G (invGroup G y)))
+          (sym G.1.1 (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (opGroup G (invGroup G x) x))
+                     (opGroup G (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (invGroup G x)) x)
+                     (assocGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (invGroup G x) x))
+          (pcomp G.1.1
+            (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (opGroup G (invGroup G x) x))
+            (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))) (idGroup G))
+            (opGroup G (invGroup G x) (invGroup G (invGroup G y)))
+            (cong G.1.1 G.1.1 (opGroup G (opGroup G (invGroup G x) (invGroup G (invGroup G y))))
+              (opGroup G (invGroup G x) x) (idGroup G) ((hasInvGroup G).1 x))
+            ((hasIdGroup G).2 (opGroup G (invGroup G x) (invGroup G (invGroup G y)))))))
+
+def normalSubgroupInv (G : group) (P : normalSubgroupProp G) (x y : G.1.1) (r : P.1.1 (rdiv G x y))
+  : P.1.1 (rdiv G (invGroup G x) (invGroup G y))
+ := subst G.1.1 P.1.1
+      (conjugateG G (invGroup G x) (invGroup G (rdiv G x y)))
+      (rdiv G (invGroup G x) (invGroup G y))
+      (rdivInvEq G x y)
+      (P.2 (invGroup G x) (invGroup G (rdiv G x y)) (P.1.2.2.2.1 (rdiv G x y) r))
+
+def invFactor (G : group) (P : normalSubgroupProp G) : factor G P -> factor G P
+ := setQuotLift G.1.1 (factor G P) (factorProp G P) (factorIsSet G P)
+    (λ (x : G.1.1), quotient G.1.1 (factorProp G P) (invGroup G x))
+    (λ (x y : G.1.1) (r : factorProp G P x y), setQuotId G.1.1 (factorProp G P) (invGroup G x) (invGroup G y) (normalSubgroupInv G P x y r))
+
+def hasLeftInverseFactor (G : group) (P : normalSubgroupProp G) : hasLInv (factor G P) (opFactor G P) (idFactor G P) (invFactor G P)
+ := setQuotIndProp G.1.1 (factorProp G P)
+      (λ (x : factor G P), Path (factor G P) (opFactor G P (invFactor G P x) x) (idFactor G P))
+      (λ (x : G.1.1), <i> quotient G.1.1 (factorProp G P) ((hasInvGroup G).1 x @ i))
+      (λ (x : factor G P), factorIsSet G P (opFactor G P (invFactor G P x) x) (idFactor G P))
+
+def hasRightInverseFactor (G : group) (P : normalSubgroupProp G) : hasRInv (factor G P) (opFactor G P) (idFactor G P) (invFactor G P)
+ := setQuotIndProp G.1.1 (factorProp G P)
+      (λ (x : factor G P), Path (factor G P) (opFactor G P x (invFactor G P x)) (idFactor G P))
+      (λ (x : G.1.1), <i> quotient G.1.1 (factorProp G P) ((hasInvGroup G).2 x @ i))
+      (λ (x : factor G P), factorIsSet G P (opFactor G P x (invFactor G P x)) (idFactor G P))
+
+def factorGroup (G : group) (P : normalSubgroupProp G) : group
+ := ( (factor G P, factorIsSet G P)
+    , ((opFactor G P, isAssocFactor G P, idFactor G P, (hasLeftIdFactor G P, hasRightIdFactor G P)))
+    , (invFactor G P, (hasLeftInverseFactor G P, hasRightInverseFactor G P))
+    )
+
+-- Canonical quotient projection G → G/N
+def factorProj (G : group) (P : normalSubgroupProp G) : grouphom G (factorGroup G P)
+ := (quotient G.1.1 (factorProp G P), λ (x y : G.1.1), <_> quotient G.1.1 (factorProp G P) (opGroup G x y))
+
+-- Universal Property of Factor Groups: any hom φ : G → H vanishing on N factors through G/N
+def factorUniversalMap (G H : group) (P : normalSubgroupProp G) (phi : grouphom G H)
+    (vanish : Π (n : G.1.1), P.1.1 n → Path H.1.1 (phi.1 n) (idGroup H))
+  : factor G P → H.1.1
+ := setQuotLift G.1.1 H.1.1 (factorProp G P) H.1.2 phi.1
+      (λ (x y : G.1.1) (r : P.1.1 (rdiv G x y)),
+        pcomp H.1.1 (phi.1 x) (opGroup H (phi.1 (rdiv G x y)) (phi.1 y)) (phi.1 y)
+          (pcomp H.1.1 (phi.1 x) (phi.1 (opGroup G (rdiv G x y) y)) (opGroup H (phi.1 (rdiv G x y)) (phi.1 y))
+            (cong G.1.1 H.1.1 phi.1 x (opGroup G (rdiv G x y) y)
+              (pcomp G.1.1 x (opGroup G x (idGroup G)) (opGroup G (opGroup G x (invGroup G y)) y)
+                (sym G.1.1 (opGroup G x (idGroup G)) x ((hasIdGroup G).2 x))
+                (pcomp G.1.1 (opGroup G x (idGroup G)) (opGroup G x (opGroup G (invGroup G y) y)) (opGroup G (opGroup G x (invGroup G y)) y)
+                  (cong G.1.1 G.1.1 (opGroup G x) (idGroup G) (opGroup G (invGroup G y) y) (sym G.1.1 (opGroup G (invGroup G y) y) (idGroup G) ((hasInvGroup G).1 y)))
+                  (assocGroup G x (invGroup G y) y))))
+            (phi.2 (rdiv G x y) y))
+          (pcomp H.1.1 (opGroup H (phi.1 (rdiv G x y)) (phi.1 y)) (opGroup H (idGroup H) (phi.1 y)) (phi.1 y)
+            (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H z (phi.1 y)) (phi.1 (rdiv G x y)) (idGroup H) (vanish (rdiv G x y) r))
+            ((hasIdGroup H).1 (phi.1 y))))
+
+def factorUniversal (G H : group) (P : normalSubgroupProp G) (phi : grouphom G H)
+    (vanish : Π (n : G.1.1), P.1.1 n → Path H.1.1 (phi.1 n) (idGroup H))
+  : grouphom (factorGroup G P) H
+ := (factorUniversalMap G H P phi vanish,
+     setQuotIndProp G.1.1 (factorProp G P)
+       (λ (a : factor G P), Π (b : factor G P), Path H.1.1
+         (factorUniversalMap G H P phi vanish (opFactor G P a b))
+         (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))
+       (λ (x : G.1.1),
+         setQuotIndProp G.1.1 (factorProp G P)
+           (λ (b : factor G P), Path H.1.1
+             (factorUniversalMap G H P phi vanish (opFactor G P (quotient G.1.1 (factorProp G P) x) b))
+             (opGroup H (factorUniversalMap G H P phi vanish (quotient G.1.1 (factorProp G P) x)) (factorUniversalMap G H P phi vanish b)))
+           (λ (y : G.1.1), phi.2 x y)
+           (λ (b : factor G P), H.1.2
+             (factorUniversalMap G H P phi vanish (opFactor G P (quotient G.1.1 (factorProp G P) x) b))
+             (opGroup H (factorUniversalMap G H P phi vanish (quotient G.1.1 (factorProp G P) x)) (factorUniversalMap G H P phi vanish b))))
+       (λ (a : factor G P), propPi (factor G P)
+         (λ (b : factor G P), Path H.1.1
+           (factorUniversalMap G H P phi vanish (opFactor G P a b))
+           (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))
+         (λ (b : factor G P), H.1.2
+           (factorUniversalMap G H P phi vanish (opFactor G P a b))
+           (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))))

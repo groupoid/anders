@@ -1,0 +1,154 @@
+{- Groups & Basic Algebraic Structures: https://anders.groupoid.space/mathematics/algebra/group/
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module group where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+
+-- 1. Basic Algebraic Laws & Structures
+
+def isComm   (M : U) (op : M -> M -> M) : U := Π (x y : M), Path M (op x y) (op y x)
+def isAssoc  (M : U) (op : M -> M -> M) : U := Π (a b c : M), Path M (op a (op b c)) (op (op a b) c)
+def hasLId   (M : U) (op : M -> M -> M) (id : M) : U := Π (x : M), Path M (op id x) x
+def hasRId   (M : U) (op : M -> M -> M) (id : M) : U := Π (x : M), Path M (op x id) x
+def hasId    (M : U) (op : M -> M -> M) (id : M) : U := Σ (_ : hasLId M op id), hasRId M op id
+def hasLInv  (G : U) (op : G -> G -> G) (id : G) (inv : G -> G) : U := Π (x : G), Path G (op (inv x) x) id
+def hasRInv  (G : U) (op : G -> G -> G) (id : G) (inv : G -> G) : U := Π (x : G), Path G (op x (inv x)) id
+def hasInv   (G : U) (op : G -> G -> G) (id : G) (inv : G -> G) : U := Σ (_ : hasLInv G op id inv), hasRInv G op id inv
+def isLDistr (R : U) (ad : R -> R -> R) (mu : R -> R -> R) : U := Π (a b c: R), Path R (mu a (ad b c)) (ad (mu a b) (mu a c))
+def isRDistr (R : U) (ad : R -> R -> R) (mu : R -> R -> R) : U := Π (a b c: R), Path R (mu (ad b c) a) (ad (mu b a) (mu c a))
+def isDistr  (R : U) (ad : R -> R -> R) (mu : R -> R -> R) : U := Σ (_ : isLDistr R ad mu), isRDistr R ad mu
+
+def isMonoid    (M : SET) : U := Σ (o: M.1 -> M.1 -> M.1) (a: isAssoc M.1 o) (id: M.1), hasId M.1 o id
+def isGroup     (G : SET) : U := Σ (m: isMonoid G) (inv: G.1 -> G.1), hasInv G.1 m.1 m.2.2.1 inv
+def isDiffGroup (G : SET) : U := Σ (g: isGroup G) (c: isComm G.1 g.1.1) (b: G.1 -> G.1), Π (x : G.1), Path G.1 (b (b x)) g.1.2.2.1
+def isCMonoid   (M : SET) : U := Σ (m: isMonoid M), isComm M.1 m.1
+def isAbGroup   (G : SET) : U := Σ (g: isGroup G), isComm G.1 g.1.1
+def isRing      (R : SET) : U := Σ (m: isMonoid R) (a: isAbGroup R), isDistr R.1 a.1.1.1 m.1
+def isAbRing    (R : SET) : U := Σ (m: isCMonoid R) (a: isAbGroup R), isDistr R.1 a.1.1.1 m.1.1
+
+def monoid  : U₁ := Σ (X : SET), isMonoid X
+def cmonoid : U₁ := Σ (X : SET), isCMonoid X
+def group   : U₁ := Σ (X : SET), isGroup X
+def abgroup : U₁ := Σ (X : SET), isAbGroup X
+def ring    : U₁ := Σ (X : SET), isRing X
+def abring  : U₁ := Σ (X : SET), isAbRing X
+def dgroup  : U₁ := Σ (X : SET), isDiffGroup X
+
+-- 2. Accessors & Basic Group Lemmas
+
+def opGroup  (G : group) : G.1.1 -> G.1.1 -> G.1.1 := G.2.1.1
+def assocGroup (G : group) : isAssoc G.1.1 (opGroup G) := G.2.1.2.1
+def idGroup  (G : group) : G.1.1 := G.2.1.2.2.1
+def invGroup (G : group) : G.1.1 -> G.1.1 := G.2.2.1
+def hasIdGroup (G : group) : hasId G.1.1 (opGroup G) (idGroup G) := G.2.1.2.2.2
+def hasInvGroup (G : group) : hasInv G.1.1 (opGroup G) (idGroup G) (invGroup G) := G.2.2.2
+def opCGroup  (G : abgroup) : G.1.1 -> G.1.1 -> G.1.1 := G.2.1.1.1
+def idCGroup  (G : abgroup) : G.1.1 := G.2.1.1.2.2.1
+def invCGroup (G : abgroup) : G.1.1 -> G.1.1 := G.2.1.2.1
+def isCommCGroup (G : abgroup) : isComm G.1.1 (opCGroup G) := G.2.2
+def isAssocCGroup (G : abgroup) : isAssoc G.1.1 (opCGroup G) := G.2.1.1.2.1
+def hasIdCGroup (G : abgroup) : hasId G.1.1 (opCGroup G) (idCGroup G) := G.2.1.1.2.2.2
+def hasInvCGroup (G : abgroup) : hasInv G.1.1 (opCGroup G) (idCGroup G) (invCGroup G) := G.2.1.2.2
+def abgroup' (G : abgroup) : group := (G.1, G.2.1)
+
+def groupCancelL (G : group) (a x y : G.1.1) (p : Path G.1.1 (opGroup G a x) (opGroup G a y))
+  : Path G.1.1 x y
+ := pcomp G.1.1 x (opGroup G (invGroup G a) (opGroup G a x)) y
+      (pcomp G.1.1 x (opGroup G (idGroup G) x) (opGroup G (invGroup G a) (opGroup G a x))
+        (sym G.1.1 (opGroup G (idGroup G) x) x ((hasIdGroup G).1 x))
+        (pcomp G.1.1 (opGroup G (idGroup G) x) (opGroup G (opGroup G (invGroup G a) a) x) (opGroup G (invGroup G a) (opGroup G a x))
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z x) (idGroup G) (opGroup G (invGroup G a) a) (sym G.1.1 (opGroup G (invGroup G a) a) (idGroup G) ((hasInvGroup G).1 a)))
+          (sym G.1.1 (opGroup G (invGroup G a) (opGroup G a x)) (opGroup G (opGroup G (invGroup G a) a) x) (assocGroup G (invGroup G a) a x))))
+      (pcomp G.1.1 (opGroup G (invGroup G a) (opGroup G a x)) (opGroup G (invGroup G a) (opGroup G a y)) y
+        (cong G.1.1 G.1.1 (opGroup G (invGroup G a)) (opGroup G a x) (opGroup G a y) p)
+        (pcomp G.1.1 (opGroup G (invGroup G a) (opGroup G a y)) (opGroup G (opGroup G (invGroup G a) a) y) y
+          (assocGroup G (invGroup G a) a y)
+          (pcomp G.1.1 (opGroup G (opGroup G (invGroup G a) a) y) (opGroup G (idGroup G) y) y
+            (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z y) (opGroup G (invGroup G a) a) (idGroup G) ((hasInvGroup G).1 a))
+            ((hasIdGroup G).1 y))))
+
+def groupInvUnique (G : group) (x y : G.1.1) (p : Path G.1.1 (opGroup G x y) (idGroup G))
+  : Path G.1.1 y (invGroup G x)
+ := groupCancelL G x y (invGroup G x)
+      (pcomp G.1.1 (opGroup G x y) (idGroup G) (opGroup G x (invGroup G x))
+        p (sym G.1.1 (opGroup G x (invGroup G x)) (idGroup G) ((hasInvGroup G).2 x)))
+
+def groupInvInv (G : group) (x : G.1.1) : Path G.1.1 (invGroup G (invGroup G x)) x
+ := sym G.1.1 x (invGroup G (invGroup G x)) (groupInvUnique G (invGroup G x) x ((hasInvGroup G).1 x))
+
+def groupInvId (G : group) : Path G.1.1 (invGroup G (idGroup G)) (idGroup G)
+ := sym G.1.1 (idGroup G) (invGroup G (idGroup G)) (groupInvUnique G (idGroup G) (idGroup G) ((hasIdGroup G).1 (idGroup G)))
+
+def groupInvOp (G : group) (x y : G.1.1)
+  : Path G.1.1 (invGroup G (opGroup G x y)) (opGroup G (invGroup G y) (invGroup G x))
+ := sym G.1.1 (opGroup G (invGroup G y) (invGroup G x)) (invGroup G (opGroup G x y))
+      (groupInvUnique G (opGroup G x y) (opGroup G (invGroup G y) (invGroup G x))
+        (pcomp G.1.1 (opGroup G (opGroup G x y) (opGroup G (invGroup G y) (invGroup G x)))
+                     (opGroup G x (opGroup G y (opGroup G (invGroup G y) (invGroup G x))))
+                     (idGroup G)
+          (sym G.1.1 (opGroup G x (opGroup G y (opGroup G (invGroup G y) (invGroup G x))))
+                     (opGroup G (opGroup G x y) (opGroup G (invGroup G y) (invGroup G x)))
+                     (assocGroup G x y (opGroup G (invGroup G y) (invGroup G x))))
+          (pcomp G.1.1 (opGroup G x (opGroup G y (opGroup G (invGroup G y) (invGroup G x))))
+                       (opGroup G x (invGroup G x))
+                       (idGroup G)
+            (cong G.1.1 G.1.1 (opGroup G x)
+              (opGroup G y (opGroup G (invGroup G y) (invGroup G x))) (invGroup G x)
+              (pcomp G.1.1 (opGroup G y (opGroup G (invGroup G y) (invGroup G x)))
+                           (opGroup G (opGroup G y (invGroup G y)) (invGroup G x))
+                           (invGroup G x)
+                (assocGroup G y (invGroup G y) (invGroup G x))
+                (pcomp G.1.1 (opGroup G (opGroup G y (invGroup G y)) (invGroup G x))
+                             (opGroup G (idGroup G) (invGroup G x))
+                             (invGroup G x)
+                  (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G x)) (opGroup G y (invGroup G y)) (idGroup G) ((hasInvGroup G).2 y))
+                  ((hasIdGroup G).1 (invGroup G x)))))
+            ((hasInvGroup G).2 x))))
+
+-- 3. Homomorphisms (Identity, Composition, Preservation of Identity & Inverses)
+
+def isGroupHom (G H: group) (f: G.1.1 -> H.1.1): U
+ := Π (g1 g2: G.1.1), Path H.1.1 (f (opGroup G g1 g2)) (opGroup H (f g1) (f g2))
+
+def grouphom (G H: group) : U := Σ (f: G.1.1 -> H.1.1), isGroupHom G H f
+
+def isAbGroupHom (G H: abgroup) (f: G.1.1 -> H.1.1): U
+ := isGroupHom (abgroup' G) (abgroup' H) f
+
+def abgrouphom (G H: abgroup) : U := Σ (f: G.1.1 -> H.1.1), isAbGroupHom G H f
+
+def grouphomId (G : group) : grouphom G G
+ := (λ (x : G.1.1), x, λ (x y : G.1.1), <_> opGroup G x y)
+
+def grouphomComp (G H K : group) (f : grouphom G H) (g : grouphom H K) : grouphom G K
+ := (λ (x : G.1.1), g.1 (f.1 x),
+     λ (x y : G.1.1),
+       pcomp K.1.1 (g.1 (f.1 (opGroup G x y))) (g.1 (opGroup H (f.1 x) (f.1 y))) (opGroup K (g.1 (f.1 x)) (g.1 (f.1 y)))
+         (cong H.1.1 K.1.1 g.1 (f.1 (opGroup G x y)) (opGroup H (f.1 x) (f.1 y)) (f.2 x y))
+         (g.2 (f.1 x) (f.1 y)))
+
+def grouphomPresId (G H : group) (phi : grouphom G H)
+  : Path H.1.1 (phi.1 (idGroup G)) (idGroup H)
+ := groupCancelL H (phi.1 (idGroup G)) (phi.1 (idGroup G)) (idGroup H)
+      (pcomp H.1.1 (opGroup H (phi.1 (idGroup G)) (phi.1 (idGroup G))) (phi.1 (opGroup G (idGroup G) (idGroup G))) (opGroup H (phi.1 (idGroup G)) (idGroup H))
+        (sym H.1.1 (phi.1 (opGroup G (idGroup G) (idGroup G))) (opGroup H (phi.1 (idGroup G)) (phi.1 (idGroup G))) (phi.2 (idGroup G) (idGroup G)))
+        (pcomp H.1.1 (phi.1 (opGroup G (idGroup G) (idGroup G))) (phi.1 (idGroup G)) (opGroup H (phi.1 (idGroup G)) (idGroup H))
+          (cong G.1.1 H.1.1 phi.1 (opGroup G (idGroup G) (idGroup G)) (idGroup G) ((hasIdGroup G).1 (idGroup G)))
+          (sym H.1.1 (opGroup H (phi.1 (idGroup G)) (idGroup H)) (phi.1 (idGroup G)) ((hasIdGroup H).2 (phi.1 (idGroup G))))))
+
+def grouphomPresInv (G H : group) (phi : grouphom G H) (x : G.1.1)
+  : Path H.1.1 (phi.1 (invGroup G x)) (invGroup H (phi.1 x))
+ := groupInvUnique H (phi.1 x) (phi.1 (invGroup G x))
+      (pcomp H.1.1 (opGroup H (phi.1 x) (phi.1 (invGroup G x))) (phi.1 (opGroup G x (invGroup G x))) (idGroup H)
+        (sym H.1.1 (phi.1 (opGroup G x (invGroup G x))) (opGroup H (phi.1 x) (phi.1 (invGroup G x))) (phi.2 x (invGroup G x)))
+        (pcomp H.1.1 (phi.1 (opGroup G x (invGroup G x))) (phi.1 (idGroup G)) (idGroup H)
+          (cong G.1.1 H.1.1 phi.1 (opGroup G x (invGroup G x)) (idGroup G) ((hasInvGroup G).2 x))
+          (grouphomPresId G H phi)))
+
+def groupIso (G H : group) : U
+ := Σ (f : grouphom G H) (g : grouphom H G)
+      (sec : Π (y : H.1.1), Path H.1.1 (f.1 (g.1 y)) y),
+      Π (x : G.1.1), Path G.1.1 (g.1 (f.1 x)) x

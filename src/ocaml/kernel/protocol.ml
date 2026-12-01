@@ -80,7 +80,6 @@ let get_bundle ctx targets =
   in
   let sorted = List.sort (fun x y -> compare (pos x) (pos y)) res in
   let config = [
-    Set ("girard", if !Options.girard then "tt" else "ff");
     Set ("impredicativity", if !Options.impredicativity then "tt" else "ff");
     Set ("irrelevance", if !Options.irrelevance then "true" else "false");
     Set ("gidx", Int64.to_string !Sequence.gidx)
@@ -117,10 +116,8 @@ let rec proto : req -> resp = function
   | Set (p, x)         ->
   begin match p with
     | "trace"           -> promote (fun () -> Options.trace           := getBoolVal p x; OK)
-    | "girard"          -> promote (fun () -> Options.girard          := getBoolVal p x; OK)
     | "irrelevance"     -> promote (fun () -> Options.irrelevance     := getBoolVal p x; OK)
     | "impredicativity" -> promote (fun () -> Options.impredicativity := getBoolVal p x; OK)
-    | "gidx"            -> promote (fun () -> Sequence.gidx := max !Sequence.gidx (Int64.of_string x); OK)
     | _                 -> Error (InvalidOpt p)
   end
   | Version            -> Version (1L, 3L, 0L)

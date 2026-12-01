@@ -32,8 +32,7 @@ Copyright © 2016–2026 Groupoid Infinity.
     list := []     | comm list
     comm := check <filename> | silent
           | parse <filename> | trace
-          | lex <filename>   | girard
-          | preeval          | irrelevance
+          | lex <filename>   | irrelevance
           | repl             | help
 
 Anders Proof Assistant version 5.5.0

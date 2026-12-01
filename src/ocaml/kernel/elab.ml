@@ -183,7 +183,7 @@ let pathv v a b = VApp (VApp (VPathP v, a), b)
 
 let hcompval u = EApp (EApp (u, ezero), ERef eone)
 
-let ieq u v : bool = !Options.girard || u = v
+let ieq u v : bool = Z.equal u v
 let freshDim () = let i = freshName "ι" in (i, EVar i, Var (i, VI))
 
 let vfst : value -> value = function

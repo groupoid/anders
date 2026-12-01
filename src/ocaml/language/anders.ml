@@ -7,7 +7,6 @@ type cmdline =
   | Repl
   | Help
   | Trace
-  | Girard
   | Silent
   | Irrelevance
 
@@ -20,9 +19,8 @@ let help =
     list := []     | comm list
     comm := check <filename> | silent
           | parse <filename> | trace
-          | lex <filename>   | girard
-          | repl             | irrelevance
-          | help
+          | lex <filename>   | irrelevance
+          | repl             | help
 "
 
 let cmd : cmdline -> unit = function
@@ -33,7 +31,6 @@ let cmd : cmdline -> unit = function
   | Help               -> print_endline Repl.banner; print_endline help
   | Trace              -> Prefs.indices := true; Serial.set "trace" "true"
   | Silent             -> Prefs.verbose := false
-  | Girard             -> Serial.set "girard"      "true"
   | Irrelevance        -> Serial.set "irrelevance" "true"
 
 let rec parseArgs : string list -> cmdline list = function
@@ -41,7 +38,6 @@ let rec parseArgs : string list -> cmdline list = function
   | "check"       :: filename :: rest -> Check     filename :: parseArgs rest
   | "lex"         :: filename :: rest -> Lex       filename :: parseArgs rest
   | "parse"       :: filename :: rest -> Parse     filename :: parseArgs rest
-  | "girard"      :: rest             -> Girard             :: parseArgs rest
   | "repl"        :: rest             -> Repl               :: parseArgs rest
   | "help"        :: rest             -> Help               :: parseArgs rest
   | "trace"       :: rest             -> Trace              :: parseArgs rest

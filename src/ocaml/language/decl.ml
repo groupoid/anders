@@ -47,7 +47,7 @@ let rec checkLine fs : line -> Files.t = function
     end; fs
   | Option (opt, value) ->
     begin match opt with
-      | "girard" | "impredicativity" | "irrelevance" -> set opt value
+      | "impredicativity" | "irrelevance" -> set opt value
       | "verbose" -> Prefs.verbose := getBoolVal opt value
       | _ -> raise (UnknownOption opt)
     end; fs

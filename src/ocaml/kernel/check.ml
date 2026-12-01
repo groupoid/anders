@@ -1316,7 +1316,7 @@ and conv_internal v1 v2 =
     | VLam (a, (_, f)), VLam (b, (_, g)) ->
       conv a b && (f == g || conv a VEmpty || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (f x) (g x) in decr conv_depth; r))
     | VLam (a, (_, f)), b | b, VLam (a, (_, f)) ->
-      conv a VEmpty || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (app (b, x)) (f x) in decr conv_depth; r)
+      (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (app (b, x)) (f x) in decr conv_depth; r)
     | VPre u, VPre v -> ieq u v
     | VPLam f, VPLam g -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in let r = conv (app (f, i)) (app (g, i)) in decr conv_depth; r)
     | VPLam f, v | v, VPLam f -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in let r = conv (appFormula v i) (app (f, i)) in decr conv_depth; r)
@@ -1332,7 +1332,10 @@ and conv_internal v1 v2 =
         match System.find_opt alpha ys with
         | Some v2 -> conv (upd alpha v1) (upd alpha v2)
         | None -> false) xs)
-    | VSystem xs, x | x, VSystem xs -> System.for_all (fun alpha y -> conv (app (upd alpha x, VRef vone)) y) xs
+    | VSystem xs, x | x, VSystem xs ->
+      if System.is_empty xs then
+        (try match inferV x with VPartialP (_, r) -> orEq r vzero | _ -> false with _ -> false)
+      else System.for_all (fun alpha y -> conv (app (upd alpha x, VRef vone)) y) xs
     | VTransp (p, i), VTransp (q, j) -> (p == q || conv p q) && (i == j || conv i j)
     | VHComp (t1, r1, u1, v1), VHComp (t2, r2, u2, v2) -> (t1 == t2 || conv t1 t2) && (r1 == r2 || conv r1 r2) && (u1 == u2 || conv u1 u2) && (v1 == v2 || conv v1 v2)
     | VSub (a, i, u), VSub (b, j, v) -> (a == b || conv a b) && (i == j || conv i j) && (u == v || conv u v)
@@ -1434,7 +1437,7 @@ and check ctx (e0 : exp) (t0 : value) = traceCheck e0 t0;
       | Ident (v, _) -> r := Some v
       | Irrefutable -> ()
     end
-  | EHole, v -> traceHole v ctx
+  | EHole, v -> traceHole v ctx; raise (Internal (InferError EHole))
   | EPLam (ELam (EI, (i, e))), VApp (VApp (VPathP p, u0), u1) ->
     let v = Var (i, VI) in let ctx' = upLocal ctx i VI v in
     let v0 = eval (upLocal ctx i VI vzero) e in
@@ -1674,7 +1677,7 @@ and inferLam ctx p a e =
 and inferPath ctx p =
   let (_, t0, t1) = extPathP (infer ctx p) in
   (* path cannot connect different universes, so if one endpoint is in U, then so other *)
-  let k = extSet (inferV t0) in implv t0 (implv t1 (VKan k))
+  let u = inferV t0 in ignore (extSet u); implv t0 (implv t1 u)
 
 and inferTransport ctx p i =
   check ctx i VI;

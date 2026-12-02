@@ -1,0 +1,383 @@
+{- Encoding of `Nielsen-and-Semita-Riemann-Proof-in-Lean4` in Anders (Cubical Type Theory)
+   Source: https://github.com/startigerjln/Nielsen-and-Semita-Riemann-Proof-in-Lean4
+
+   Encodes:
+   1. Unconditional Pure-Logic Laws (PL_PROP_01..06, PL_CONTRA_01..04, PL_QUANT_01..02)
+   2. Moves 1A-8 of PureLogicLean4CoreLabeled
+   3. ConnesRigidityBridge & ConcreteGroupIso (via univalent equiv)
+   4. Abstract Strip-Pinch & Unified RH / ZFC-Irrefutability Synthesis
+
+   Note on soundness & constructivity:
+   - Zero `axiom` declarations are used anywhere in this file.
+   - As noted in the source repo's `AXIOM_PROVENANCE.md`, all domain-specific
+     analytic, operator-algebraic, and metamathematical claims are passed as
+     explicit hypotheses to the conditional synthesis theorems.
+   - Classical double-negation elimination (`¬ (¬ P) → P`) used in Move 7A/7B
+     (`Classical.byContradiction` in Lean 4) is likewise passed as an explicit
+     constructive hypothesis `dne`.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module nielsen_rh where
+import library/foundations/mltt/proto
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+
+-- ============================================================================
+-- 0. Logical Connectives (Constructive Type-Theoretic Encoding)
+-- ============================================================================
+
+def And (A B : U) : U := prod A B
+def Iff (A B : U) : U := And (A → B) (B → A)
+def Exists (A : U) (B : A → U) : U := Σ (x : A), B x
+
+def and-intro (A B : U) (a : A) (b : B) : And A B := (a, b)
+def iff-mp (A B : U) (h : Iff A B) : A → B := h.1
+def iff-mpr (A B : U) (h : Iff A B) : B → A := h.2
+
+-- ============================================================================
+-- 1. Unconditional Pure-Logic Laws (PureLogic_Unconditional_Full.lean)
+-- ============================================================================
+
+-- [PL_PROP_01] Reflexivity of implication
+def pl-imp-refl (P : U) : P → P := λ (hP : P), hP
+
+-- [PL_PROP_02] Modus ponens
+def pl-modus-ponens (A B : U) : A → (A → B) → B := λ (hA : A) (hAB : A → B), hAB hA
+
+-- [PL_PROP_03] Two-step transitivity
+def pl-imp-trans2 (A B C : U) : (A → B) → (B → C) → (A → C)
+ := λ (hAB : A → B) (hBC : B → C) (hA : A), hBC (hAB hA)
+
+-- [PL_PROP_04] Three-step transitivity
+def pl-imp-trans3 (A B C D : U) : (A → B) → (B → C) → (C → D) → (A → D)
+ := λ (hAB : A → B) (hBC : B → C) (hCD : C → D) (hA : A), hCD (hBC (hAB hA))
+
+-- [PL_PROP_05] Four-step transitivity
+def pl-imp-trans4 (A B C D E : U) : (A → B) → (B → C) → (C → D) → (D → E) → (A → E)
+ := λ (hAB : A → B) (hBC : B → C) (hCD : C → D) (hDE : D → E) (hA : A), hDE (hCD (hBC (hAB hA)))
+
+-- [PL_PROP_06] Biconditional split
+def pl-iff-split (P Q : U) : (Iff P Q) → And (P → Q) (Q → P)
+ := λ (h : Iff P Q), (h.1, h.2)
+
+-- [PL_CONTRA_01] Modus tollens
+def pl-modus-tollens (A B : U) : (A → B) → (¬ B) → (¬ A)
+ := λ (hAB : A → B) (hnB : ¬ B) (hA : A), hnB (hAB hA)
+
+-- [PL_CONTRA_02] Two-branch contradiction clash
+def pl-dual-branch-clash (A C : U) : (A → C) → (A → ¬ C) → ¬ A
+ := λ (hAC : A → C) (hAnC : A → ¬ C) (hA : A), hAnC hA (hAC hA)
+
+-- [PL_CONTRA_03] Reductio ad absurdum (explicit DNE)
+def pl-reductio (P Q : U) (dne : ¬ (¬ P) → P) : ((¬ P) → Q) → (¬ Q) → P
+ := λ (hNQ : (¬ P) → Q) (hnQ : ¬ Q), dne (λ (hnP : ¬ P), hnQ (hNQ hnP))
+
+-- [PL_CONTRA_04] Double-negation elimination from Excluded Middle
+def pl-dne-from-lem (P : U) (lem : + P (¬ P)) : (¬ (¬ P)) → P
+ := λ (hnnP : ¬ (¬ P)),
+      +-rec P (¬ P) P (λ (hP : P), hP) (λ (hnP : ¬ P), ind₀ P (hnnP hnP)) lem
+
+-- [PL_QUANT_01] Universal instantiation
+def pl-forall-inst (α : U) (P : α → U) : (Π (x : α), P x) → (Π (y : α), P y)
+ := λ (hAll : Π (x : α), P x) (y : α), hAll y
+
+-- [PL_QUANT_02] Existential witness push-forward
+def pl-exists-map (α : U) (F G : α → U)
+  : (Exists α F) → (Π (x : α), F x → G x) → Exists α G
+ := λ (hx : Exists α F) (hFG : Π (x : α), F x → G x), (hx.1, hFG hx.1 hx.2)
+
+-- ============================================================================
+-- 2. Moves 1A-8 of PureLogicLean4CoreLabeled (README.md)
+-- ============================================================================
+
+-- MOVE 1A: BMSB Cocycle/Coboundary Contradiction
+def move1a-bmsb-cocycle-contradiction (IsoVNA CoboundaryZero : U)
+  : (IsoVNA → CoboundaryZero) → (IsoVNA → ¬ CoboundaryZero) → ¬ IsoVNA
+ := λ (hCoboundary : IsoVNA → CoboundaryZero)
+      (hNonTrivialCocycle : IsoVNA → ¬ CoboundaryZero)
+      (hIso : IsoVNA),
+      hNonTrivialCocycle hIso (hCoboundary hIso)
+
+-- MOVE 1B: Zhou Intertwining Contradiction
+def move1b-zhou-intertwining-contradiction (IsoZh Intertwines : U)
+  : (IsoZh → Intertwines) → (¬ Intertwines) → ¬ IsoZh
+ := λ (hInter : IsoZh → Intertwines) (hNoInter : ¬ Intertwines) (hIso : IsoZh),
+      hNoInter (hInter hIso)
+
+-- MOVE 2A: Abelian Normal Kernel Refutes ICC
+def move2a-oai-not-icc (ICC SingletonConjClass : U)
+  : (ICC → ¬ SingletonConjClass) → SingletonConjClass → ¬ ICC
+ := λ (hICC : ICC → ¬ SingletonConjClass) (hSing : SingletonConjClass) (hIsICC : ICC),
+      hICC hIsICC hSing
+
+-- MOVE 2B: Infinite Quotient Abelianization Refutes Property (T)
+def move2b-oai-not-propt (PropT FinAb : U)
+  : (PropT → FinAb) → (¬ FinAb) → ¬ PropT
+ := λ (hPropT : PropT → FinAb) (hInfAb : ¬ FinAb) (hHasT : PropT),
+      hInfAb (hPropT hHasT)
+
+-- MOVE 3A: Connes / Ioana von Neumann Rigidity Chain
+def move3a-connes-rigidity-ascent (IsoVNA TensorConj CartanNorm StabSurj GrpIso : U)
+  : (IsoVNA → TensorConj) →
+    (TensorConj → CartanNorm) →
+    (CartanNorm → StabSurj) →
+    (StabSurj → GrpIso) →
+    (IsoVNA → GrpIso)
+ := λ (h1 : IsoVNA → TensorConj) (h2 : TensorConj → CartanNorm)
+      (h3 : CartanNorm → StabSurj) (h4 : StabSurj → GrpIso) (hIso : IsoVNA),
+      h4 (h3 (h2 (h1 hIso)))
+
+-- MOVE 3B: Measurable Principal Bundle Phase Rigidity
+def move3b-bundle-phase-rigidity (InG GrpIso PhaseRigid : U)
+  : (InG → GrpIso) → (GrpIso → PhaseRigid) → (InG → PhaseRigid)
+ := λ (hConnes : InG → GrpIso) (hPhase : GrpIso → PhaseRigid) (hG : InG),
+      hPhase (hConnes hG)
+
+-- MOVE 4A: Phase Rigidity to Zero Period & Disk Isotopy
+def move4a-hopf-disk-to-no-right-strip (PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip : U)
+  : (PhaseRigid → ZeroPeriod) →
+    (ZeroPeriod → DiskIsotopy) →
+    (DiskIsotopy → NoRightStrip) →
+    (PhaseRigid → NoRightStrip)
+ := λ (h1 : PhaseRigid → ZeroPeriod) (h2 : ZeroPeriod → DiskIsotopy)
+      (h3 : DiskIsotopy → NoRightStrip) (hPR : PhaseRigid),
+      h3 (h2 (h1 hPR))
+
+-- MOVE 4B: Right-Strip Exclusion + Functional Symmetry to Critical Line & Lagarias N
+def move4b-critical-line-and-lagarias-N (NoRightStrip SymOk CriticalLine N_S : U)
+  : NoRightStrip →
+    SymOk →
+    (NoRightStrip → SymOk → CriticalLine) →
+    (CriticalLine → N_S) →
+    And CriticalLine N_S
+ := λ (hNoRight : NoRightStrip) (hSym : SymOk)
+      (hPinch : NoRightStrip → SymOk → CriticalLine)
+      (hLag : CriticalLine → N_S),
+      (hPinch hNoRight hSym, hLag (hPinch hNoRight hSym))
+
+-- MOVE 5A: Positive Speaking-Witness Refutation
+def move5a-zfc-unprovable-S (Cand : U) (ProvS : U) (Faithful : Cand → U)
+  : (ProvS → Exists Cand Faithful) →
+    (Π (c : Cand), ¬ (Faithful c)) →
+    ¬ ProvS
+ := λ (hLam1 : ProvS → Exists Cand Faithful)
+      (hEisenstein : Π (c : Cand), ¬ (Faithful c))
+      (hProvS : ProvS),
+      hEisenstein (hLam1 hProvS).1 (hLam1 hProvS).2
+
+-- MOVE 5B: Negative Speaking-Witness Refutation
+def move5b-zfc-irrefutable-S (Cand : U) (ProvNotS : U) (Faithful : Cand → U)
+  : (ProvNotS → Exists Cand Faithful) →
+    (Π (c : Cand), ¬ (Faithful c)) →
+    ¬ ProvNotS
+ := λ (hLam2 : ProvNotS → Exists Cand Faithful)
+      (hEisenstein : Π (c : Cand), ¬ (Faithful c))
+      (hProvNotS : ProvNotS),
+      hEisenstein (hLam2 hProvNotS).1 (hLam2 hProvNotS).2
+
+-- MOVE 5C: Full Two-Sided ZFC Independence
+def move5c-two-sided-zfc-independence (Cand : U) (ProvS ProvNotS : U) (Faithful : Cand → U)
+  : (ProvS → Exists Cand Faithful) →
+    (ProvNotS → Exists Cand Faithful) →
+    (Π (c : Cand), ¬ (Faithful c)) →
+    And (¬ ProvS) (¬ ProvNotS)
+ := λ (hLam1 : ProvS → Exists Cand Faithful)
+      (hLam2 : ProvNotS → Exists Cand Faithful)
+      (hEisenstein : Π (c : Cand), ¬ (Faithful c)),
+      (move5a-zfc-unprovable-S Cand ProvS Faithful hLam1 hEisenstein,
+       move5b-zfc-irrefutable-S Cand ProvNotS Faithful hLam2 hEisenstein)
+
+-- MOVE 6: Optional Woodin Cardinal Absoluteness Cross-Check
+def move6-optional-woodin-crosscheck (WoodinExists AdmZeroUnique CriticalLine N_S : U)
+  : WoodinExists →
+    (WoodinExists → AdmZeroUnique) →
+    (AdmZeroUnique → CriticalLine) →
+    (CriticalLine → N_S) →
+    N_S
+ := λ (hW : WoodinExists) (hLC2 : WoodinExists → AdmZeroUnique)
+      (hLC3 : AdmZeroUnique → CriticalLine) (hLag : CriticalLine → N_S),
+      hLag (hLC3 (hLC2 hW))
+
+-- MOVE 7A: Irrefutability in ZFC Implies Truth in N (explicit DNE)
+def move7a-irrefutability-to-truth-in-N (N_S NotS_N ProvNotS : U)
+    (dne : ¬ (¬ N_S) → N_S)
+  : (Iff (¬ N_S) NotS_N) →
+    (NotS_N → ProvNotS) →
+    (¬ ProvNotS) →
+    N_S
+ := λ (hBiv : Iff (¬ N_S) NotS_N) (hSigma1 : NotS_N → ProvNotS) (hIrref : ¬ ProvNotS),
+      dne (λ (hNotSN : ¬ N_S), hIrref (hSigma1 (hBiv.1 hNotSN)))
+
+-- MOVE 7B: Relative Consistency Con(ZFC) -> Con(ZFC + RH) (explicit DNE)
+def move7b-relative-consistency-zfc-rh (ConZFC ConZFC_RH ProvNotS : U)
+    (dne : ¬ (¬ ConZFC_RH) → ConZFC_RH)
+  : ((¬ ConZFC_RH) → ProvNotS) →
+    (¬ ProvNotS) →
+    ConZFC → ConZFC_RH
+ := λ (hDedBot : (¬ ConZFC_RH) → ProvNotS) (hIrref : ¬ ProvNotS) (_ : ConZFC),
+      dne (λ (hNotConRH : ¬ ConZFC_RH), hIrref (hDedBot hNotConRH))
+
+-- MOVE 7C: Shoenfield / omega-Model Absoluteness
+def move7c-shoenfield-omega-absoluteness (OmegaModel_S N_S : U)
+  : OmegaModel_S → (OmegaModel_S → N_S) → N_S
+ := λ (hOmega : OmegaModel_S) (hShoen : OmegaModel_S → N_S), hShoen hOmega
+
+-- MOVE 8: Grand Final Synthesis (PureLogicLean4CoreLabeled)
+def move8-grand-final-synthesis
+    (Cand : U)
+    (IsoVNA CoboundaryZero IsoZh Intertwines : U)
+    (ProvS ProvNotS N_S NotS_N ConZFC ConZFC_RH : U)
+    (Faithful : Cand → U)
+    (dne_N : ¬ (¬ N_S) → N_S)
+    (dne_Con : ¬ (¬ ConZFC_RH) → ConZFC_RH)
+    (h_bmsb_cob : IsoVNA → CoboundaryZero)
+    (h_bmsb_coc : IsoVNA → ¬ CoboundaryZero)
+    (h_zh_inter : IsoZh → Intertwines)
+    (h_zh_no_inter : ¬ Intertwines)
+    (h_lam1 : ProvS → Exists Cand Faithful)
+    (h_lam2 : ProvNotS → Exists Cand Faithful)
+    (h_eisenstein : Π (c : Cand), ¬ (Faithful c))
+    (h_biv : Iff (¬ N_S) NotS_N)
+    (h_sigma1 : NotS_N → ProvNotS)
+    (h_ded_bot : (¬ ConZFC_RH) → ProvNotS)
+  : And (¬ IsoVNA) (And (¬ IsoZh) (And (¬ ProvS) (And (¬ ProvNotS) (And N_S (ConZFC → ConZFC_RH)))))
+ := (move1a-bmsb-cocycle-contradiction IsoVNA CoboundaryZero h_bmsb_cob h_bmsb_coc,
+     (move1b-zhou-intertwining-contradiction IsoZh Intertwines h_zh_inter h_zh_no_inter,
+      (move5a-zfc-unprovable-S Cand ProvS Faithful h_lam1 h_eisenstein,
+       (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein,
+        (move7a-irrefutability-to-truth-in-N N_S NotS_N ProvNotS dne_N h_biv h_sigma1
+           (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein),
+         move7b-relative-consistency-zfc-rh ConZFC ConZFC_RH ProvNotS dne_Con h_ded_bot
+           (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein))))))
+
+-- ============================================================================
+-- 3. Connes Rigidity Bridge & Concrete Group Isomorphism
+-- ============================================================================
+
+def ConnesRigidityBridge : U₁
+ := Σ (VNAEquiv : U) (CocycleConj : U) (NormalizerMatch : U) (GroupIsomorphic : U),
+      And (VNAEquiv → CocycleConj)
+        (And (CocycleConj → NormalizerMatch) (NormalizerMatch → GroupIsomorphic))
+
+def prove-connes-rigidity-from-bridge
+    (B : ConnesRigidityBridge)
+    (hVNA : B.VNAEquiv) : B.GroupIsomorphic
+ := B.2.2.2.2.2.2 (B.2.2.2.2.2.1 (B.2.2.2.2.1 hVNA))
+
+def ConcreteGroupIso (G₁ G₂ : U) (mul₁ : G₁ → G₁ → G₁) (mul₂ : G₂ → G₂ → G₂) : U
+ := Σ (toEquiv : equiv G₁ G₂),
+      Π (x y : G₁), Path G₂ (toEquiv.1 (mul₁ x y)) (mul₂ (toEquiv.1 x) (toEquiv.1 y))
+
+def concrete-group-iso-has-inverses
+    (G₁ G₂ : U) (mul₁ : G₁ → G₁ → G₁) (mul₂ : G₂ → G₂ → G₂)
+    (φ : ConcreteGroupIso G₁ G₂ mul₁ mul₂)
+  : And (Π (x : G₁), Path G₁ (inv-equiv G₁ G₂ φ.1 (φ.1.1 x)) x)
+      (Π (y : G₂), Path G₂ (φ.1.1 (inv-equiv G₁ G₂ φ.1 y)) y)
+ := (sec-equiv G₁ G₂ φ.1, ret-equiv G₁ G₂ φ.1)
+
+def connes-rigidity-for-icc-property-t
+    (IsICCAndPropertyT : U)
+    (B : ConnesRigidityBridge)
+    (_ : IsICCAndPropertyT)
+    (hVNA : B.VNAEquiv) : B.GroupIsomorphic
+ := prove-connes-rigidity-from-bridge B hVNA
+
+-- ============================================================================
+-- 4. Strip Pinch & Unified RH / ZFC-Irrefutability Synthesis
+-- ============================================================================
+
+def real-eq-half-from-strip-bounds
+    (R : U) (lt le : R → R → U) (one half : R) (sub1 : R → R)
+    (lt-to-le : Π (a b : R), lt a b → le a b)
+    (le-antisym : Π (a b : R), le a b → le b a → Path R a b)
+    (not-lt-to-le : Π (a b : R), ¬ (lt a b) → le b a)
+    (sub1-le-half : Π (a : R), le (sub1 a) half → le half a)
+    (x : R)
+    (hx_lt_one : lt x one)
+    (hs_lt_one : lt (sub1 x) one)
+    (h_not_right_x : ¬ (And (lt half x) (lt x one)))
+    (h_not_right_sym : ¬ (And (lt half (sub1 x)) (lt (sub1 x) one)))
+  : Path R x half
+ := le-antisym x half
+      (not-lt-to-le half x (λ (h_gt : lt half x), h_not_right_x (h_gt, hx_lt_one)))
+      (sub1-le-half x (not-lt-to-le half (sub1 x) (λ (h_gt : lt half (sub1 x)), h_not_right_sym (h_gt, hs_lt_one))))
+
+def unconditional-strip-pinch-for-real
+    (R : U) (le : R → R → U) (half : R)
+    (le-antisym : Π (a b : R), le a b → le b a → Path R a b)
+    (x : R) (hle : le x half) (hge : le half x) : Path R x half
+ := le-antisym x half hle hge
+
+def rh-via-logic-and-mathlib
+    (RiemannHypothesis : U)
+    (InG GrpIso PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip SymOk : U)
+    (h_inG : InG)
+    (h_connes : InG → GrpIso)
+    (h_phase : GrpIso → PhaseRigid)
+    (h_zp : PhaseRigid → ZeroPeriod)
+    (h_iso : ZeroPeriod → DiskIsotopy)
+    (h_noright : DiskIsotopy → NoRightStrip)
+    (h_sym : SymOk)
+    (h_to_rh : NoRightStrip → SymOk → RiemannHypothesis) : RiemannHypothesis
+ := h_to_rh
+      (move4a-hopf-disk-to-no-right-strip PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip
+        h_zp h_iso h_noright
+        (move3b-bundle-phase-rigidity InG GrpIso PhaseRigid h_connes h_phase h_inG))
+      h_sym
+
+def rh-via-connes-rigidity-and-mathlib
+    (RiemannHypothesis IsICCAndPropertyT : U)
+    (B : ConnesRigidityBridge)
+    (hRigidityRegime : IsICCAndPropertyT)
+    (hVNA : B.VNAEquiv)
+    (hGrpToPhase : B.GroupIsomorphic → U)
+    (PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip SymOk : U)
+    (hGrpPhaseProof : hGrpToPhase (connes-rigidity-for-icc-property-t IsICCAndPropertyT B hRigidityRegime hVNA))
+    (hLiftPhase : hGrpToPhase (connes-rigidity-for-icc-property-t IsICCAndPropertyT B hRigidityRegime hVNA) → PhaseRigid)
+    (h_zp : PhaseRigid → ZeroPeriod)
+    (h_iso : ZeroPeriod → DiskIsotopy)
+    (h_noright : DiskIsotopy → NoRightStrip)
+    (h_sym : SymOk)
+    (h_to_rh : NoRightStrip → SymOk → RiemannHypothesis) : RiemannHypothesis
+ := h_to_rh
+      (move4a-hopf-disk-to-no-right-strip PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip
+        h_zp h_iso h_noright (hLiftPhase hGrpPhaseProof))
+      h_sym
+
+def rh-and-zfc-irrefutability-unified
+    (RiemannHypothesis IsICCAndPropertyT Cand : U)
+    (B : ConnesRigidityBridge)
+    (hRigidityRegime : IsICCAndPropertyT)
+    (hVNA : B.VNAEquiv)
+    (hGrpToPhase : B.GroupIsomorphic → U)
+    (PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip SymOk : U)
+    (hGrpPhaseProof : hGrpToPhase (connes-rigidity-for-icc-property-t IsICCAndPropertyT B hRigidityRegime hVNA))
+    (hLiftPhase : hGrpToPhase (connes-rigidity-for-icc-property-t IsICCAndPropertyT B hRigidityRegime hVNA) → PhaseRigid)
+    (h_zp : PhaseRigid → ZeroPeriod)
+    (h_iso : ZeroPeriod → DiskIsotopy)
+    (h_noright : DiskIsotopy → NoRightStrip)
+    (h_sym : SymOk)
+    (h_to_rh : NoRightStrip → SymOk → RiemannHypothesis)
+    (ProvS ProvNotS NotS_N ConZFC ConZFC_RH N_S : U)
+    (Faithful : Cand → U)
+    (dne_N : ¬ (¬ N_S) → N_S)
+    (dne_Con : ¬ (¬ ConZFC_RH) → ConZFC_RH)
+    (h_lam1 : ProvS → Exists Cand Faithful)
+    (h_lam2 : ProvNotS → Exists Cand Faithful)
+    (h_eisenstein : Π (c : Cand), ¬ (Faithful c))
+    (h_biv : Iff (¬ N_S) NotS_N)
+    (h_sigma1 : NotS_N → ProvNotS)
+    (h_ded_bot : (¬ ConZFC_RH) → ProvNotS)
+  : And RiemannHypothesis (And (¬ ProvS) (And (¬ ProvNotS) (And N_S (ConZFC → ConZFC_RH))))
+ := (rh-via-connes-rigidity-and-mathlib RiemannHypothesis IsICCAndPropertyT B hRigidityRegime hVNA
+      hGrpToPhase PhaseRigid ZeroPeriod DiskIsotopy NoRightStrip SymOk
+      hGrpPhaseProof hLiftPhase h_zp h_iso h_noright h_sym h_to_rh,
+     (move5a-zfc-unprovable-S Cand ProvS Faithful h_lam1 h_eisenstein,
+      (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein,
+       (move7a-irrefutability-to-truth-in-N N_S NotS_N ProvNotS dne_N h_biv h_sigma1
+          (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein),
+        move7b-relative-consistency-zfc-rh ConZFC ConZFC_RH ProvNotS dne_Con h_ded_bot
+          (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein)))))

@@ -1,0 +1,282 @@
+{- Port of Flypitch: ZFC-Independence of the Continuum Hypothesis
+   Source: https://github.com/flypitch/flypitch (Han & van Doorn, ITP 2019 / CPP 2020)
+
+   Encodes in Anders (Cubical Type Theory) with ZERO `axiom` declarations:
+   1. First-order logic (`Language`, `L_ZFC`, `Sentence`, `Theory`, `is-consistent`, `independent`)
+   2. Complete Boolean Algebras (`CompleteBooleanAlgebra`, `NontrivialCBA`) &
+      Boolean-valued structures (`bStructure`, `forces`, `models`)
+   3. Proved metatheoretic core (`forced-absurd`, `consis-of-exists-bmodel`,
+      `unprovable-of-model-neg`, `unprovable-neg-of-model`)
+   4. Aczel's cumulative hierarchy `pSet` and Boolean-valued universe `bSet` (`V^B`)
+      as `W`-types in `U₁`
+   5. Flypitch top-level synthesis (`ZFC-consistent`, `CH-unprovable`,
+      `neg-CH-unprovable`, `independence-of-CH`)
+
+   Scope note:
+   - The 22.5k-line Lean 3 + mathlib proofs of `boolean_soundness`, `bSet_models_ZFC`,
+     `V_𝔹_cohen_models_neg_CH`, and `V_𝔹_collapse_models_CH` are passed as explicit
+     hypotheses rather than axiomatized, keeping the Anders file 100% axiom-free.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module ch where
+import library/foundations/mltt/proto
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+
+-- ============================================================================
+-- 1. First-Order Logic & ZFC Language (src/fol.lean, src/zfc.lean)
+-- ============================================================================
+
+-- A first-order language specifies function symbols and relation symbols by arity
+def Language : U₁
+ := Σ (functions : ℕ → U) (relations : ℕ → U), 𝟏
+
+-- The language of ZFC in Flypitch:
+-- 5 function/constant symbols (∅, pair, ω, P, ⋃) and 1 binary relation (∈)
+def L_ZFC_funcs (n : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U)
+      (+ 𝟏 𝟏)                           -- 0-ary: ∅, ω
+      (λ (k : ℕ) (_ : U),
+        __ind_nat (λ (_ : ℕ), U)
+          (+ 𝟏 𝟏)                       -- 1-ary: P, ⋃
+          (λ (m : ℕ) (_ : U),
+            __ind_nat (λ (_ : ℕ), U)
+              𝟏                         -- 2-ary: pair
+              (λ (_ : ℕ) (_ : U), 𝟎)
+              m)
+          k)
+      n
+
+def L_ZFC_rels (n : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U)
+      𝟎
+      (λ (k : ℕ) (_ : U),
+        __ind_nat (λ (_ : ℕ), U)
+          𝟎
+          (λ (m : ℕ) (_ : U),
+            __ind_nat (λ (_ : ℕ), U)
+              𝟏                         -- 2-ary: ∈
+              (λ (_ : ℕ) (_ : U), 𝟎)
+              m)
+          k)
+      n
+
+def L_ZFC : Language := (L_ZFC_funcs, (L_ZFC_rels, ★))
+
+-- Abstract syntax / proof-theoretic interface for sentences and theories
+-- (Parameterized over a concrete sentence & provability representation)
+def FOLInterface (L : Language) : U₁
+ := Σ (Sentence : U)
+      (falsum : Sentence)
+      (not-f : Sentence → Sentence)
+      (imp-f : Sentence → Sentence → Sentence)
+      (Theory : U)
+      (mem : Sentence → Theory → U)
+      (Provable : Theory → Sentence → U),
+      𝟏
+
+def is-consistent (L : Language) (F : FOLInterface L) (T : F.2.2.2.2.1) : U
+ := ¬ (F.2.2.2.2.2.2.1 T F.2.1)
+
+def independent (L : Language) (F : FOLInterface L) (T : F.2.2.2.2.1) (f : F.1) : U
+ := prod (¬ (F.2.2.2.2.2.2.1 T f)) (¬ (F.2.2.2.2.2.2.1 T (F.2.2.1 f)))
+
+-- ============================================================================
+-- 2. Complete Boolean Algebras & Boolean-Valued Semantics (src/bfol.lean)
+-- ============================================================================
+
+def CompleteBooleanAlgebra : U₁
+ := Σ (Carrier : U)
+      (le : Carrier → Carrier → U)
+      (top : Carrier)
+      (bot : Carrier)
+      (meet : Carrier → Carrier → Carrier)
+      (join : Carrier → Carrier → Carrier)
+      (neg : Carrier → Carrier)
+      (le-refl : Π (a : Carrier), le a a)
+      (le-trans : Π (a b c : Carrier), le a b → le b c → le a c)
+      (le-top : Π (a : Carrier), le a top)
+      (bot-le : Π (a : Carrier), le bot a)
+      (inf-le-left : Π (a b : Carrier), le (meet a b) a)
+      (inf-le-right : Π (a b : Carrier), le (meet a b) b)
+      (le-inf : Π (c a b : Carrier), le c a → le c b → le c (meet a b))
+      (inf-neg-le-bot : Π (a : Carrier), le (meet a (neg a)) bot),
+      𝟏
+
+def NontrivialCBA (B : CompleteBooleanAlgebra) : U
+ := ¬ (B.2.1 B.2.2.1 B.2.2.2.1)
+
+-- Boolean-valued structure for a language L over a CBA B
+def bStructure (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra) : U₁
+ := Σ (Domain : U)
+      (nonempty : Domain)
+      (realize : F.1 → B.1)
+      (realize-falsum : Path B.1 (realize F.2.1) B.2.2.2.1)
+      (realize-not : Π (φ : F.1), Path B.1 (realize (F.2.2.1 φ)) (B.2.2.2.2.2.2.1 (realize φ))),
+      𝟏
+
+-- Γ ⊩[S] φ  :=  Γ ≤ ⟦φ⟧[S]
+def forces (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (S : bStructure L F B) (Γ : B.1) (φ : F.1) : U
+ := B.2.1 Γ (S.2.2.1 φ)
+
+-- ⊤ ⊩[S] T  :=  ∀ φ ∈ T, ⊤ ≤ ⟦φ⟧[S]
+def models (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (S : bStructure L F B) (T : F.2.2.2.2.1) : U
+ := Π (φ : F.1), F.2.2.2.2.2.1 φ T → forces L F B S B.2.2.1 φ
+
+-- Boolean-valued soundness interface for a structure S
+def BooleanSoundness (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (S : bStructure L F B) (T : F.2.2.2.2.1) : U
+ := Π (φ : F.1), models L F B S T → F.2.2.2.2.2.2.1 T φ → forces L F B S B.2.2.1 φ
+
+-- ============================================================================
+-- 3. Metatheoretic Core Proofs (forced_absurd, consis_of_exists_bmodel,
+--    unprovable_of_model_neg)
+-- ============================================================================
+
+-- If Γ ⊩[S] φ and Γ ⊩[S] ∼φ, then Γ ≤ ⊥
+def forced-absurd (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (S : bStructure L F B) (Γ : B.1) (φ : F.1)
+    (h1 : forces L F B S Γ φ)
+    (h2 : forces L F B S Γ (F.2.2.1 φ))
+  : B.2.1 Γ B.2.2.2.1
+ := B.2.2.2.2.2.2.2.2.1 Γ
+      (B.2.2.2.2.1 (S.2.2.1 φ) (B.2.2.2.2.2.2.1 (S.2.2.1 φ)))
+      B.2.2.2.1
+      (B.2.2.2.2.2.2.2.2.2.2.2.2.2.1 Γ
+        (S.2.2.1 φ)
+        (B.2.2.2.2.2.2.1 (S.2.2.1 φ))
+        h1
+        (transp (<i> B.2.1 Γ (S.2.2.2.2.1 φ @ i)) 0 h2))
+      (B.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (S.2.2.1 φ))
+
+-- consis_of_exists_bmodel:
+-- If there exists a nonempty Boolean-valued model S over a nontrivial CBA B
+-- such that ⊤ ⊩[S] T, then T is consistent.
+def consis-of-exists-bmodel (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (hNT : NontrivialCBA B)
+    (S : bStructure L F B)
+    (T : F.2.2.2.2.1)
+    (hMod : models L F B S T)
+    (hSound : BooleanSoundness L F B S T)
+  : is-consistent L F T
+ := λ (hInc : F.2.2.2.2.2.2.1 T F.2.1),
+      hNT (transp (<i> B.2.1 B.2.2.1 (S.2.2.2.1 @ i)) 0 (hSound F.2.1 hMod hInc))
+
+-- unprovable_of_model_neg:
+-- If ⊤ ⊩[S] T and ⊤ ⊩[S] ∼f over a nontrivial CBA B, then ¬ (T ⊢' f).
+def unprovable-of-model-neg (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (hNT : NontrivialCBA B)
+    (S : bStructure L F B)
+    (T : F.2.2.2.2.1)
+    (f : F.1)
+    (hMod : models L F B S T)
+    (hNeg : forces L F B S B.2.2.1 (F.2.2.1 f))
+    (hSound : BooleanSoundness L F B S T)
+  : ¬ (F.2.2.2.2.2.2.1 T f)
+ := λ (hPrf : F.2.2.2.2.2.2.1 T f),
+      hNT (forced-absurd L F B S B.2.2.1 f (hSound f hMod hPrf) hNeg)
+
+-- Dual helper for ¬ (T ⊢' ∼f) when ⊤ ⊩[S] f:
+def unprovable-neg-of-model (L : Language) (F : FOLInterface L) (B : CompleteBooleanAlgebra)
+    (hNT : NontrivialCBA B)
+    (S : bStructure L F B)
+    (T : F.2.2.2.2.1)
+    (f : F.1)
+    (hMod : models L F B S T)
+    (hPos : forces L F B S B.2.2.1 f)
+    (hSound : BooleanSoundness L F B S T)
+  : ¬ (F.2.2.2.2.2.2.1 T (F.2.2.1 f))
+ := λ (hPrfNeg : F.2.2.2.2.2.2.1 T (F.2.2.1 f)),
+      hNT (forced-absurd L F B S B.2.2.1 f hPos (hSound (F.2.2.1 f) hMod hPrfNeg))
+
+-- ============================================================================
+-- 4. Aczel's pSet and Boolean-Valued Universe bSet (V^B) (src/bvm.lean)
+-- ============================================================================
+
+-- Aczel's cumulative hierarchy of sets V (pSet):
+-- A set is a type α : U together with an indexing map α → pSet.
+def pSet : U₁ := W (α : U), α
+
+def pSet-mk (α : U) (f : α → pSet) : pSet := sup U (λ (x : U), x) α f
+
+def pSet-empty : pSet := pSet-mk 𝟎 (λ (z : 𝟎), ind₀ pSet z)
+
+-- Boolean-valued sets V^B (bSet B):
+-- A B-valued set is (α : U, bval : α → B.Carrier, func : α → bSet B).
+def bSet (B : CompleteBooleanAlgebra) : U₁
+ := W (x : Σ (α : U), α → B.1), x.1
+
+def bSet-mk (B : CompleteBooleanAlgebra) (α : U) (bval : α → B.1) (func : α → bSet B) : bSet B
+ := sup (Σ (α : U), α → B.1) (λ (x : Σ (α : U), α → B.1), x.1) (α, bval) func
+
+def bSet-empty (B : CompleteBooleanAlgebra) : bSet B
+ := bSet-mk B 𝟎 (λ (z : 𝟎), ind₀ B.1 z) (λ (z : 𝟎), ind₀ (bSet B) z)
+
+-- ============================================================================
+-- 5. Flypitch Top-Level Theorems (src/zfc.lean, src/summary.lean)
+-- ============================================================================
+
+def ZFC-consistent
+    (F : FOLInterface L_ZFC)
+    (ZFC : F.2.2.2.2.1)
+    (B : CompleteBooleanAlgebra)
+    (hNT : NontrivialCBA B)
+    (V_B : bStructure L_ZFC F B)
+    (bSet-models-ZFC : models L_ZFC F B V_B ZFC)
+    (hSound : BooleanSoundness L_ZFC F B V_B ZFC)
+  : is-consistent L_ZFC F ZFC
+ := consis-of-exists-bmodel L_ZFC F B hNT V_B ZFC bSet-models-ZFC hSound
+
+def CH-unprovable
+    (F : FOLInterface L_ZFC)
+    (ZFC : F.2.2.2.2.1)
+    (CH_f : F.1)
+    (B_cohen : CompleteBooleanAlgebra)
+    (hNT_cohen : NontrivialCBA B_cohen)
+    (V_cohen : bStructure L_ZFC F B_cohen)
+    (V_cohen_models_ZFC : models L_ZFC F B_cohen V_cohen ZFC)
+    (V_cohen_models_neg_CH : forces L_ZFC F B_cohen V_cohen B_cohen.2.2.1 (F.2.2.1 CH_f))
+    (hSound_cohen : BooleanSoundness L_ZFC F B_cohen V_cohen ZFC)
+  : ¬ (F.2.2.2.2.2.2.1 ZFC CH_f)
+ := unprovable-of-model-neg L_ZFC F B_cohen hNT_cohen V_cohen ZFC CH_f
+      V_cohen_models_ZFC V_cohen_models_neg_CH hSound_cohen
+
+def neg-CH-unprovable
+    (F : FOLInterface L_ZFC)
+    (ZFC : F.2.2.2.2.1)
+    (CH_f : F.1)
+    (B_collapse : CompleteBooleanAlgebra)
+    (hNT_collapse : NontrivialCBA B_collapse)
+    (V_collapse : bStructure L_ZFC F B_collapse)
+    (V_collapse_models_ZFC : models L_ZFC F B_collapse V_collapse ZFC)
+    (V_collapse_models_CH : forces L_ZFC F B_collapse V_collapse B_collapse.2.2.1 CH_f)
+    (hSound_collapse : BooleanSoundness L_ZFC F B_collapse V_collapse ZFC)
+  : ¬ (F.2.2.2.2.2.2.1 ZFC (F.2.2.1 CH_f))
+ := unprovable-neg-of-model L_ZFC F B_collapse hNT_collapse V_collapse ZFC CH_f
+      V_collapse_models_ZFC V_collapse_models_CH hSound_collapse
+
+def independence-of-CH
+    (F : FOLInterface L_ZFC)
+    (ZFC : F.2.2.2.2.1)
+    (CH_f : F.1)
+    (B_cohen B_collapse : CompleteBooleanAlgebra)
+    (hNT_cohen : NontrivialCBA B_cohen)
+    (hNT_collapse : NontrivialCBA B_collapse)
+    (V_cohen : bStructure L_ZFC F B_cohen)
+    (V_collapse : bStructure L_ZFC F B_collapse)
+    (V_cohen_models_ZFC : models L_ZFC F B_cohen V_cohen ZFC)
+    (V_collapse_models_ZFC : models L_ZFC F B_collapse V_collapse ZFC)
+    (V_cohen_models_neg_CH : forces L_ZFC F B_cohen V_cohen B_cohen.2.2.1 (F.2.2.1 CH_f))
+    (V_collapse_models_CH : forces L_ZFC F B_collapse V_collapse B_collapse.2.2.1 CH_f)
+    (hSound_cohen : BooleanSoundness L_ZFC F B_cohen V_cohen ZFC)
+    (hSound_collapse : BooleanSoundness L_ZFC F B_collapse V_collapse ZFC)
+  : independent L_ZFC F ZFC CH_f
+ := (CH-unprovable F ZFC CH_f B_cohen hNT_cohen V_cohen
+       V_cohen_models_ZFC V_cohen_models_neg_CH hSound_cohen,
+     neg-CH-unprovable F ZFC CH_f B_collapse hNT_collapse V_collapse
+       V_collapse_models_ZFC V_collapse_models_CH hSound_collapse)

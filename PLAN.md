@@ -1,6 +1,6 @@
 I cloned and analyzed András Kovács’ [`cctt`](https://github.com/AndrasKovacs/cctt) (around 7.4k LOC of Haskell) alongside Anders’ OCaml CCHM kernel ([check.ml](file:///Users/tonpa/depot/groupoid/anders/src/ocaml/kernel/check.ml), [term.ml](file:///Users/tonpa/depot/groupoid/anders/src/ocaml/kernel/term.ml), [formula.ml](file:///Users/tonpa/depot/groupoid/anders/src/ocaml/kernel/formula.ml) — 2.7k LOC).
 
-**Short answer:** **Yes — it is realistic for Anders (native OCaml) to match and beat `cctt` on closed cubical computation (including both Brunerie numbers in `new_brunerie.cctt`).** OCaml’s strict-by-default memory model has *lower* per-step overhead than GHC Haskell, **provided** we adopt 5 specific algorithmic techniques from `cctt` (adapted to CCHM) that currently cause exponential blowups in standard CCHM evaluators like Agda and Anders.
+**Tt is realistic for Anders (native OCaml) to match and beat `cctt` on closed cubical computation (including both Brunerie numbers in `new_brunerie.cctt`).** OCaml’s strict-by-default memory model has *lower* per-step overhead than GHC Haskell, **provided** we adopt 5 specific algorithmic techniques from `cctt` (adapted to CCHM) that currently cause exponential blowups in standard CCHM evaluators like Agda and Anders.
 
 ## 1. Side-by-Side Architecture Comparison: Anders (CCHM) vs. `cctt` (Cartesian CTT)
 
@@ -77,6 +77,10 @@ Because **CCHM already beats Cartesian CTT on `sym` and connections** (no `hcom`
 ### Recommended Next Steps
 
 If you want to go ahead and execute this:
-1. First, let's finish the 1-line fix in [real.anders](/Users/tonpa/depot/groupoid/anders/library/mathematics/analysis/real.anders) (so `book.anders` is 100% clean and axiom-free).
-2. Then build `cctt` via `stack` to get exact baseline numbers for `beta3'` and `beta3` on this machine, port `new_brunerie` to Anders, and start implementing **Phase 1** (lazy systems + closed `homcom` shortcut) to measure the immediate speedup.
+
+1) Then build `cctt` via `stack` to get exact baseline numbers for `beta3'` and `beta3` on this machine;
+2) port `new_brunerie` to Anders;
+3) start implementing **Phase 1** (lazy systems + closed `homcom` shortcut) to measure the immediate speedup;
+4) keep "dune exec anders check library/book.anders" before each code delivery, we need constantly live codebase.
+5) Implement Phases gradually without breaking the type checker book;
 

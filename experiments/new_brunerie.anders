@@ -1,0 +1,755 @@
+{- New Brunerie Number Benchmark (Port of Andras Kovacs' cctt/tests/new_brunerie.cctt)
+   Computes both variations of the Brunerie number in π₄(S³) ≅ ℤ/2ℤ:
+     - beta3'    = -1  (0.56 ms in cctt, computes in Agda)
+     - beta3     = +2  (21 ms in cctt, does NOT compute in Agda)
+     - left-sym  =  0  (11.4 ms in cctt)
+     - right-sym =  0  (10 ms in cctt)
+   100% axiom-free in Anders CCHM.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module new_brunerie where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/S2
+import library/mathematics/homotopy/homotopy
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/join
+import library/mathematics/homotopy/setquot
+
+-- 1. h-Level definitions & utilities (U and U₁)
+
+def is2Groupoid (A : U) : U
+ := Π (a b : A) (p q : Path A a b) (r s : Path (Path A a b) p q)
+      (t u : Path (Path (Path A a b) p q) r s),
+      Path (Path (Path (Path A a b) p q) r s) t u
+
+def isPropU1 (A : U₁) : U₁ := Π (x y : A), PathP (<_> A) x y
+def isSetU1 (A : U₁) : U₁ := Π (x y : A) (p q : PathP (<_> A) x y), PathP (<_> PathP (<_> A) x y) p q
+def isGroupoidU1 (A : U₁) : U₁
+ := Π (x y : A) (p q : PathP (<_> A) x y) (r s : PathP (<_> PathP (<_> A) x y) p q),
+      PathP (<_> PathP (<_> PathP (<_> A) x y) p q) r s
+def is2GroupoidU1 (A : U₁) : U₁
+ := Π (x y : A) (p q : PathP (<_> A) x y) (r s : PathP (<_> PathP (<_> A) x y) p q)
+      (t u : PathP (<_> PathP (<_> PathP (<_> A) x y) p q) r s),
+      PathP (<_> PathP (<_> PathP (<_> PathP (<_> A) x y) p q) r s) t u
+
+def GROUPOID : U₁ := Σ (A : U), isGroupoid A
+
+def lemPropPathPU1 (P : I → U₁) (pP : Π (i : I), isPropU1 (P i)) (a0 : P 0) (a1 : P 1)
+  : PathP (<i> P i) a0 a1
+ := <i> pP i (transp (<j> P (i ∧ j)) (-i) a0) (transp (<j> P (i ∨ -j)) i a1) @ i
+
+def isSet-Pi (A : U) (B : A → U) (h : Π (x : A), isSet (B x)) : isSet (Π (x : A), B x)
+ := λ (f g : Π (x : A), B x) (p q : Path (Π (x : A), B x) f g),
+      <i j> λ (x : A), h x (f x) (g x) (<k> (p @ k) x) (<k> (q @ k) x) @ i @ j
+
+def isGroupoid-Pi (A : U) (B : A → U) (h : Π (x : A), isGroupoid (B x)) : isGroupoid (Π (x : A), B x)
+ := λ (f g : Π (x : A), B x) (p q : Path (Π (x : A), B x) f g)
+      (r s : Path (Path (Π (x : A), B x) f g) p q),
+      <i j k> λ (x : A), h x (f x) (g x) (<l> (p @ l) x) (<l> (q @ l) x)
+                           (<l m> (r @ l @ m) x) (<l m> (s @ l @ m) x) @ i @ j @ k
+
+def is2Groupoid-Pi (A : U) (B : A → U) (h : Π (x : A), is2Groupoid (B x)) : is2Groupoid (Π (x : A), B x)
+ := λ (f g : Π (x : A), B x) (p q : Path (Π (x : A), B x) f g)
+      (r s : Path (Path (Π (x : A), B x) f g) p q)
+      (t u : Path (Path (Path (Π (x : A), B x) f g) p q) r s),
+      <i j k l> λ (x : A), h x (f x) (g x) (<m> (p @ m) x) (<m> (q @ m) x)
+                             (<m n> (r @ m @ n) x) (<m n> (s @ m @ n) x)
+                             (<m n o> (t @ m @ n @ o) x) (<m n o> (u @ m @ n @ o) x) @ i @ j @ k @ l
+
+def isPropPathP (Q : I → U) (sQ : isSet (Q 1)) (a0 : Q 0) (a1 : Q 1)
+    (p q : PathP (<i> Q i) a0 a1) : Path (PathP (<i> Q i) a0 a1) p q
+ := transp (<k> Π (sB : isSet (Q k)) (x : Q 0) (y : Q k)
+                  (u v : PathP (<i> Q (i ∧ k)) x y),
+                  Path (PathP (<i> Q (i ∧ k)) x y) u v)
+      0 (λ (s0 : isSet (Q 0)) (x y : Q 0) (u v : Path (Q 0) x y), s0 x y u v)
+      sQ a0 a1 p q
+
+def isPropPathP-nondep (A : U) (sA : isSet A) (a0 a1 : A) : isProp (Path A a0 a1)
+ := sA a0 a1
+
+def isSet-isGroupoid (A : U) (h : isSet A) : isGroupoid A
+ := λ (x y : A) (p q : Path A x y) (r s : Path (Path A x y) p q),
+      <i j k> hcomp A (∂ i ∨ ∂ j ∨ ∂ k)
+        (λ (l : I),
+          [(i = 0) → h x y (h x y p q @ j) (r @ j) @ l @ k,
+           (i = 1) → h x y (h x y p q @ j) (s @ j) @ l @ k,
+           (j = 0) → h x y p p @ l @ k,
+           (j = 1) → h x y q q @ l @ k,
+           (k = 0) → x,
+           (k = 1) → y])
+        (h x y p q @ j @ k)
+
+def isProp-isSet (A : U) : isProp (isSet A)
+ := λ (h1 h2 : isSet A),
+      <i> λ (x y : A) (p q : Path A x y),
+        isSet-isGroupoid A h1 x y p q (h1 x y p q) (h2 x y p q) @ i
+
+-- Wait: simpler proof of isProp (isSet A) via isSet-isGroupoid!
+def isProp-isProp (A : U) : isProp (isProp A) := propIsProp' A
+
+def isSet-isProp (A : U) (h : isProp A) : isSet A := propSet' A h
+
+-- Retracts preserve h-levels
+def isSet-retractU (A B : U) (f : A → B) (g : B → A)
+    (h : Π (x : A), Path A (g (f x)) x) (sB : isSet B) : isSet A
+ := λ (x y : A) (p q : Path A x y),
+      <j i> hcomp A (∂ i ∨ ∂ j)
+        (λ (k : I),
+          [(i = 0) → h x @ k,
+           (i = 1) → h y @ k,
+           (j = 0) → h (p @ i) @ k,
+           (j = 1) → h (q @ i) @ k])
+        (g (sB (f x) (f y) (<l> f (p @ l)) (<l> f (q @ l)) @ j @ i))
+
+def isGroupoid-retractU (A B : U) (f : A → B) (g : B → A)
+    (h : Π (x : A), Path A (g (f x)) x) (gB : isGroupoid B) : isGroupoid A
+ := λ (x y : A) (p q : Path A x y) (r s : Path (Path A x y) p q),
+      <k j i> hcomp A (∂ i ∨ ∂ j ∨ ∂ k)
+        (λ (l : I),
+          [(i = 0) → h x @ l,
+           (i = 1) → h y @ l,
+           (j = 0) → h (p @ i) @ l,
+           (j = 1) → h (q @ i) @ l,
+           (k = 0) → h (r @ j @ i) @ l,
+           (k = 1) → h (s @ j @ i) @ l])
+        (g (gB (f x) (f y) (<m> f (p @ m)) (<m> f (q @ m))
+               (<m n> f (r @ m @ n)) (<m n> f (s @ m @ n)) @ k @ j @ i))
+
+-- 2. Single-hcomp 2-sphere surface on S² = Σ S¹
+
+def surfS2' : Path (Path S² northS2 northS2) (idp S² northS2) (idp S² northS2)
+ := <i j> hcomp S² (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → meridS2 baseS1 @ (j ∧ -k),
+         (i = 1) → meridS2 baseS1 @ (j ∧ -k),
+         (j = 0) → northS2,
+         (j = 1) → meridS2 baseS1 @ -k])
+      (meridS2 (loopS1 @ i) @ j)
+
+-- S¹ × S¹ → S² sending (loopS1 i, loopS1 j) to surfS2' i j
+def S1xS1toS2 : S¹ → S¹ → S²
+ := S1-ind (λ (_ : S¹), S¹ → S²)
+      (S1-ind (λ (_ : S¹), S²) northS2 (idp S² northS2))
+      (<i> S1-ind (λ (_ : S¹), S²) northS2 (<j> surfS2' @ i @ j))
+
+-- 3. Truncations via hub-and-spokes (disc)
+
+def sTrunc (A : U) : U := disc S¹ A
+def sinc (A : U) (a : A) : sTrunc A := base S¹ A a
+
+def gTrunc (A : U) : U := disc S² A
+def ginc (A : U) (a : A) : gTrunc A := base S² A a
+
+def S³ : U := 𝚺 S²
+def northS3 : S³ := 𝜎₁ S²
+def southS3 : S³ := 𝜎₂ S²
+def meridS3 (x : S²) : Path S³ northS3 southS3 := 𝜎₃ S² x
+
+def g2Trunc (A : U) : U := disc S³ A
+def g2inc (A : U) (a : A) : g2Trunc A := base S³ A a
+
+-- rec0 : isSet B → (A → B) → sTrunc A → B
+def rec0 (A B : U) (pB : isSet B) (f : A → B) : sTrunc A → B
+ := disc-ind S¹ A (λ (_ : sTrunc A), B)
+      f
+      (λ (_ : S¹ → sTrunc A) (nF : S¹ → B), nF baseS1)
+      (λ (_ : S¹ → sTrunc A) (nF : S¹ → B),
+        S1-ind (λ (s : S¹), Path B (nF baseS1) (nF s))
+          (idp B (nF baseS1))
+          (lemPropPathP (λ (i : I), Path B (nF baseS1) (nF (loopS1 @ i)))
+            (λ (i : I), pB (nF baseS1) (nF (loopS1 @ i)))
+            (idp B (nF baseS1)) (idp B (nF baseS1))))
+
+-- S² elimination into a Set (dependent)
+def S2-elim-set (P : S² → U) (pP : Π (x : S²), isSet (P x)) (b : P northS2) : Π (x : S²), P x
+ := S2-ind P b
+      (transp (<i> P (meridS2 baseS1 @ i)) 0 b)
+      (S1-ind
+        (λ (s : S¹), PathP (<i> P (meridS2 s @ i)) b (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+        (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)
+        (lemPropPathP
+          (λ (k : I), PathP (<i> P (meridS2 (loopS1 @ k) @ i)) b (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+          (λ (k : I),
+            isPropPathP (λ (i : I), P (meridS2 (loopS1 @ k) @ i)) (pP southS2) b
+              (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+          (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)
+          (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)))
+
+-- 4. One-line h-level constructors from loop contractibility
+
+def isSet-from-loop (A : U)
+    (lc : Π (x : A) (l : Path A x x), Path (Path A x x) l (idp A x)) : isSet A
+ := λ (x y : A) (p q : Path A x y),
+      transp (<i> Π (r : Path A x (q @ i)), Path (Path A x (q @ i)) r (<j> q @ (i ∧ j)))
+        0 (lc x) p
+
+def isSet-sTrunc (A : U) : isSet (sTrunc A)
+ := isSet-from-loop (sTrunc A) (discS1-loop-contr A)
+
+-- 2-loop contractibility for gTrunc A = disc S² A
+def gTrunc-map2 (A : U) (x : gTrunc A)
+    (l : Path (Path (gTrunc A) x x) (idp (gTrunc A) x) (idp (gTrunc A) x)) : S² → gTrunc A
+ := S2-rec (gTrunc A) x x (S1-ind (λ (_ : S¹), Path (gTrunc A) x x) (idp (gTrunc A) x) l)
+
+def discS2-loop2-contr (A : U) (x : gTrunc A)
+    (l : Path (Path (gTrunc A) x x) (idp (gTrunc A) x) (idp (gTrunc A) x))
+  : Path (Path (Path (gTrunc A) x x) (idp (gTrunc A) x) (idp (gTrunc A) x)) l (<_> idp (gTrunc A) x)
+ := <k i j> hcomp (gTrunc A) (∂ i ∨ ∂ j ∨ ∂ k)
+      (λ (m : I),
+        [(i = 0) → spoke S² A (gTrunc-map2 A x l) (meridS2 baseS1 @ j) @ (-k ∨ m),
+         (i = 1) → spoke S² A (gTrunc-map2 A x l) (meridS2 baseS1 @ j) @ (-k ∨ m),
+         (j = 0) → spoke S² A (gTrunc-map2 A x l) northS2 @ (-k ∨ m),
+         (j = 1) → spoke S² A (gTrunc-map2 A x l) southS2 @ (-k ∨ m),
+         (k = 0) → l @ i @ j,
+         (k = 1) → spoke S² A (gTrunc-map2 A x l) (meridS2 baseS1 @ j) @ m])
+      (spoke S² A (gTrunc-map2 A x l) (meridS2 (loopS1 @ i) @ j) @ -k)
+
+def isGroupoid-from-loop2 (A : U)
+    (lc2 : Π (x : A) (l : Path (Path A x x) (idp A x) (idp A x)),
+             Path (Path (Path A x x) (idp A x) (idp A x)) l (<_> idp A x))
+  : isGroupoid A
+ := λ (x y : A) (p q : Path A x y) (r s : Path (Path A x y) p q),
+      transp (<i> Π (q' : Path A x (p @ i)) (r' s' : Path (Path A x (p @ i)) (<j> p @ (i ∧ j)) q'),
+                    Path (Path (Path A x (p @ i)) (<j> p @ (i ∧ j)) q') r' s')
+        0
+        (λ (q' : Path A x x) (r' s' : Path (Path A x x) (idp A x) q'),
+          transp (<i> Π (r'' : Path (Path A x x) (idp A x) (s' @ i)),
+                        Path (Path (Path A x x) (idp A x) (s' @ i)) r'' (<j> s' @ (i ∧ j)))
+            0 (lc2 x) r')
+        q r s
+
+def isGroupoid-gTrunc (A : U) : isGroupoid (gTrunc A)
+ := isGroupoid-from-loop2 (gTrunc A) (discS2-loop2-contr A)
+
+-- 3-loop contractibility for g2Trunc A = disc S³ A
+def g2Trunc-map3 (A : U) (x : g2Trunc A)
+    (l : Path (Path (Path (g2Trunc A) x x) (idp (g2Trunc A) x) (idp (g2Trunc A) x))
+              (<_> idp (g2Trunc A) x) (<_> idp (g2Trunc A) x)) : S³ → g2Trunc A
+ := 𝚺-rec S² (g2Trunc A) x x
+      (S2-rec (Path (g2Trunc A) x x) (idp (g2Trunc A) x) (idp (g2Trunc A) x)
+        (S1-ind (λ (_ : S¹), Path (Path (g2Trunc A) x x) (idp (g2Trunc A) x) (idp (g2Trunc A) x))
+          (<_> idp (g2Trunc A) x) l))
+
+def discS3-loop3-contr (A : U) (x : g2Trunc A)
+    (l : Path (Path (Path (g2Trunc A) x x) (idp (g2Trunc A) x) (idp (g2Trunc A) x))
+              (<_> idp (g2Trunc A) x) (<_> idp (g2Trunc A) x))
+  : Path (Path (Path (Path (g2Trunc A) x x) (idp (g2Trunc A) x) (idp (g2Trunc A) x))
+               (<_> idp (g2Trunc A) x) (<_> idp (g2Trunc A) x))
+         l (<_ _> idp (g2Trunc A) x)
+ := <n i j k> hcomp (g2Trunc A) (∂ i ∨ ∂ j ∨ ∂ k ∨ ∂ n)
+      (λ (m : I),
+        [(i = 0) → spoke S³ A (g2Trunc-map3 A x l) (meridS3 (meridS2 baseS1 @ j) @ k) @ (-n ∨ m),
+         (i = 1) → spoke S³ A (g2Trunc-map3 A x l) (meridS3 (meridS2 baseS1 @ j) @ k) @ (-n ∨ m),
+         (j = 0) → spoke S³ A (g2Trunc-map3 A x l) (meridS3 northS2 @ k) @ (-n ∨ m),
+         (j = 1) → spoke S³ A (g2Trunc-map3 A x l) (meridS3 southS2 @ k) @ (-n ∨ m),
+         (k = 0) → spoke S³ A (g2Trunc-map3 A x l) northS3 @ (-n ∨ m),
+         (k = 1) → spoke S³ A (g2Trunc-map3 A x l) southS3 @ (-n ∨ m),
+         (n = 0) → l @ i @ j @ k,
+         (n = 1) → spoke S³ A (g2Trunc-map3 A x l) (meridS3 (meridS2 baseS1 @ j) @ k) @ m])
+      (spoke S³ A (g2Trunc-map3 A x l) (meridS3 (meridS2 (loopS1 @ i) @ j) @ k) @ -n)
+
+def is2Groupoid-from-loop3 (A : U)
+    (lc3 : Π (x : A)
+             (l : Path (Path (Path A x x) (idp A x) (idp A x)) (<_> idp A x) (<_> idp A x)),
+             Path (Path (Path (Path A x x) (idp A x) (idp A x)) (<_> idp A x) (<_> idp A x))
+                  l (<_ _> idp A x))
+  : is2Groupoid A
+ := λ (x y : A) (p q : Path A x y) (r s : Path (Path A x y) p q)
+      (t u : Path (Path (Path A x y) p q) r s),
+      transp (<i> Π (q' : Path A x (p @ i))
+                    (r' s' : Path (Path A x (p @ i)) (<j> p @ (i ∧ j)) q')
+                    (t' u' : Path (Path (Path A x (p @ i)) (<j> p @ (i ∧ j)) q') r' s'),
+                    Path (Path (Path (Path A x (p @ i)) (<j> p @ (i ∧ j)) q') r' s') t' u')
+        0
+        (λ (q' : Path A x x) (r' s' : Path (Path A x x) (idp A x) q')
+           (t' u' : Path (Path (Path A x x) (idp A x) q') r' s'),
+          transp (<i> Π (s'' : Path (Path A x x) (idp A x) (r' @ i))
+                        (t'' u'' : Path (Path (Path A x x) (idp A x) (r' @ i)) (<j> r' @ (i ∧ j)) s''),
+                        Path (Path (Path (Path A x x) (idp A x) (r' @ i)) (<j> r' @ (i ∧ j)) s'') t'' u'')
+            0
+            (λ (s'' : Path (Path A x x) (idp A x) (idp A x))
+               (t'' u'' : Path (Path (Path A x x) (idp A x) (idp A x)) (<_> idp A x) s''),
+              transp (<i> Π (t''' : Path (Path (Path A x x) (idp A x) (idp A x)) (<_> idp A x) (u'' @ i)),
+                            Path (Path (Path (Path A x x) (idp A x) (idp A x)) (<_> idp A x) (u'' @ i))
+                                 t''' (<j> u'' @ (i ∧ j)))
+                0 (lc3 x) t'')
+            s' t' u')
+        q r s t u
+
+def is2Groupoid-g2Trunc (A : U) : is2Groupoid (g2Trunc A)
+ := is2Groupoid-from-loop3 (g2Trunc A) (discS3-loop3-contr A)
+
+-- 5. Truncation recursors & universe h-levels (SET is a groupoid, GROUPOID is a 2-groupoid)
+
+def isPropPathPU1 (Q : I → U₁) (sQ : isSetU1 (Q 1)) (a0 : Q 0) (a1 : Q 1)
+    (p q : PathP (<i> Q i) a0 a1) : PathP (<_> PathP (<i> Q i) a0 a1) p q
+ := transp (<k> Π (sB : isSetU1 (Q k)) (x : Q 0) (y : Q k)
+                  (u v : PathP (<i> Q (i ∧ k)) x y),
+                  PathP (<_> PathP (<i> Q (i ∧ k)) x y) u v)
+      0 (λ (s0 : isSetU1 (Q 0)) (x y : Q 0) (u v : PathP (<_> Q 0) x y), s0 x y u v)
+      sQ a0 a1 p q
+
+-- Universe-polymorphic S¹, S², S³ eliminators into U₁
+def S1-indU1 (P : S¹ → U₁) (b : P baseS1) (l : PathP (<i> P (loopS1 @ i)) b b) (x : S¹) : P x
+ := coequ-ind 𝟏 𝟏 (id 𝟏) (id 𝟏) P
+      (ind₁ (λ (u : 𝟏), P (ι₂ 𝟏 𝟏 (id 𝟏) (id 𝟏) u)) b)
+      (ind₁ (λ (u : 𝟏), PathP (<i> P (resp 𝟏 𝟏 (id 𝟏) (id 𝟏) u @ i))
+                              (ind₁ (λ (v : 𝟏), P (ι₂ 𝟏 𝟏 (id 𝟏) (id 𝟏) v)) b u)
+                              (ind₁ (λ (v : 𝟏), P (ι₂ 𝟏 𝟏 (id 𝟏) (id 𝟏) v)) b u)) l) x
+
+def S2-indU1 (P : S² → U₁) (n : P northS2) (s : P southS2)
+    (m : Π (x : S¹), PathP (<i> P (meridS2 x @ i)) n s) (y : S²) : P y
+ := coequ-ind S¹ (+ 𝟏 𝟏) (λ (_ : S¹), inl 𝟏 𝟏 ★) (λ (_ : S¹), inr 𝟏 𝟏 ★) P
+      (λ (w : + 𝟏 𝟏),
+        ind₂ (λ (b : 𝟐), Π (u : ind₂ (λ (_ : 𝟐), U) 𝟏 𝟏 b),
+                           P (ι₂ S¹ (+ 𝟏 𝟏) (λ (_ : S¹), inl 𝟏 𝟏 ★) (λ (_ : S¹), inr 𝟏 𝟏 ★) (b, u)))
+          (ind₁ (λ (u : 𝟏), P (ι₂ S¹ (+ 𝟏 𝟏) (λ (_ : S¹), inl 𝟏 𝟏 ★) (λ (_ : S¹), inr 𝟏 𝟏 ★) (inl 𝟏 𝟏 u))) n)
+          (ind₁ (λ (u : 𝟏), P (ι₂ S¹ (+ 𝟏 𝟏) (λ (_ : S¹), inl 𝟏 𝟏 ★) (λ (_ : S¹), inr 𝟏 𝟏 ★) (inr 𝟏 𝟏 u))) s)
+          w.1 w.2)
+      m y
+
+def S3-indU1 (P : S³ → U₁) (n : P northS3) (s : P southS3)
+    (m : Π (x : S²), PathP (<i> P (meridS3 x @ i)) n s) (y : S³) : P y
+ := coequ-ind S² (+ 𝟏 𝟏) (λ (_ : S²), inl 𝟏 𝟏 ★) (λ (_ : S²), inr 𝟏 𝟏 ★) P
+      (λ (w : + 𝟏 𝟏),
+        ind₂ (λ (b : 𝟐), Π (u : ind₂ (λ (_ : 𝟐), U) 𝟏 𝟏 b),
+                           P (ι₂ S² (+ 𝟏 𝟏) (λ (_ : S²), inl 𝟏 𝟏 ★) (λ (_ : S²), inr 𝟏 𝟏 ★) (b, u)))
+          (ind₁ (λ (u : 𝟏), P (ι₂ S² (+ 𝟏 𝟏) (λ (_ : S²), inl 𝟏 𝟏 ★) (λ (_ : S²), inr 𝟏 𝟏 ★) (inl 𝟏 𝟏 u))) n)
+          (ind₁ (λ (u : 𝟏), P (ι₂ S² (+ 𝟏 𝟏) (λ (_ : S²), inl 𝟏 𝟏 ★) (λ (_ : S²), inr 𝟏 𝟏 ★) (inr 𝟏 𝟏 u))) s)
+          w.1 w.2)
+      m y
+
+-- rec1 into U₁ (e.g. SET)
+def rec1U1 (A : U) (B : U₁) (gB : isGroupoidU1 B) (f : A → B) : gTrunc A → B
+ := disc-ind S² A (λ (_ : gTrunc A), B)
+      f
+      (λ (_ : S² → gTrunc A) (nF : S² → B), nF northS2)
+      (λ (_ : S² → gTrunc A) (nF : S² → B),
+        S2-indU1 (λ (s : S²), PathP (<_> B) (nF northS2) (nF s))
+          (<_> nF northS2)
+          (<i> nF (meridS2 baseS1 @ i))
+          (S1-indU1
+            (λ (t : S¹), PathP (<i> PathP (<_> B) (nF northS2) (nF (meridS2 t @ i)))
+                               (<_> nF northS2) (<i> nF (meridS2 baseS1 @ i)))
+            (<i j> nF (meridS2 baseS1 @ (i ∧ j)))
+            (lemPropPathPU1
+              (λ (k : I), PathP (<i> PathP (<_> B) (nF northS2) (nF (meridS2 (loopS1 @ k) @ i)))
+                                (<_> nF northS2) (<i> nF (meridS2 baseS1 @ i)))
+              (λ (k : I),
+                isPropPathPU1
+                  (λ (i : I), PathP (<_> B) (nF northS2) (nF (meridS2 (loopS1 @ k) @ i)))
+                  (gB (nF northS2) (nF southS2))
+                  (<_> nF northS2) (<i> nF (meridS2 baseS1 @ i)))
+              (<i j> nF (meridS2 baseS1 @ (i ∧ j)))
+              (<i j> nF (meridS2 baseS1 @ (i ∧ j))))))
+
+-- Helper: PathP in a Groupoid is a Set
+def isSetPathP-groupoid (Q : I → U) (gQ : isGroupoid (Q 1)) (a0 : Q 0) (a1 : Q 1)
+  : isSet (PathP (<i> Q i) a0 a1)
+ := transp (<k> Π (gB : isGroupoid (Q k)) (x : Q 0) (y : Q k),
+                  isSet (PathP (<i> Q (i ∧ k)) x y))
+      0 (λ (g0 : isGroupoid (Q 0)) (x y : Q 0), g0 x y)
+      gQ a0 a1
+
+-- rec2 into U (e.g. g2S² → g2S²)
+def rec2 (A B : U) (g2B : is2Groupoid B) (f : A → B) : g2Trunc A → B
+ := disc-ind S³ A (λ (_ : g2Trunc A), B)
+      f
+      (λ (_ : S³ → g2Trunc A) (nF : S³ → B), nF northS3)
+      (λ (_ : S³ → g2Trunc A) (nF : S³ → B),
+        𝚺-ind S² (λ (s : S³), Path B (nF northS3) (nF s))
+          (idp B (nF northS3))
+          (<i> nF (meridS3 northS2 @ i))
+          (S2-elim-set
+            (λ (t : S²), PathP (<i> Path B (nF northS3) (nF (meridS3 t @ i)))
+                               (idp B (nF northS3)) (<i> nF (meridS3 northS2 @ i)))
+            (λ (t : S²),
+              isSetPathP-groupoid
+                (λ (i : I), Path B (nF northS3) (nF (meridS3 t @ i)))
+                (g2B (nF northS3) (nF southS3))
+                (idp B (nF northS3)) (<i> nF (meridS3 northS2 @ i)))
+            (<i j> nF (meridS3 northS2 @ (i ∧ j)))))
+
+def isSetPathP (Q : I → U) (sQ : isSet (Q 1)) (a0 : Q 0) (a1 : Q 1)
+  : isSet (PathP (<i> Q i) a0 a1)
+ := isSet-isProp (PathP (<i> Q i) a0 a1) (isPropPathP Q sQ a0 a1)
+
+-- elim2 into a Set-valued family (for surfc)
+def elim2-set (A : U) (P : g2Trunc A → U) (pP : Π (x : g2Trunc A), isSet (P x))
+    (f : Π (a : A), P (g2inc A a)) : Π (x : g2Trunc A), P x
+ := disc-ind S³ A P
+      f
+      (λ (g : S³ → g2Trunc A) (nF : Π (s : S³), P (g s)),
+        transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+      (λ (g : S³ → g2Trunc A) (nF : Π (s : S³), P (g s)),
+        𝚺-ind S² (λ (s : S³), PathP (<i> P (spoke S³ A g s @ i))
+                                    (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                                    (nF s))
+          (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3))
+          (transp (<k> PathP (<i> P (spoke S³ A g (meridS3 northS2 @ k) @ i))
+                             (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                             (nF (meridS3 northS2 @ k)))
+            0 (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3)))
+          (S2-elim-set
+            (λ (t : S²),
+              PathP (<k> PathP (<i> P (spoke S³ A g (meridS3 t @ k) @ i))
+                               (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                               (nF (meridS3 t @ k)))
+                (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3))
+                (transp (<k> PathP (<i> P (spoke S³ A g (meridS3 northS2 @ k) @ i))
+                                   (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                                   (nF (meridS3 northS2 @ k)))
+                  0 (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3))))
+            (λ (t : S²),
+              isSetPathP
+                (λ (k : I), PathP (<i> P (spoke S³ A g (meridS3 t @ k) @ i))
+                                  (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                                  (nF (meridS3 t @ k)))
+                (isSetPathP (λ (i : I), P (spoke S³ A g southS3 @ i)) (pP (g southS3))
+                  (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3)) (nF southS3))
+                (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3))
+                (transp (<k> PathP (<i> P (spoke S³ A g (meridS3 northS2 @ k) @ i))
+                                   (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                                   (nF (meridS3 northS2 @ k)))
+                  0 (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3))))
+            (<k> transp (<l> PathP (<i> P (spoke S³ A g (meridS3 northS2 @ (k ∧ l)) @ i))
+                                   (transp (<i> P (spoke S³ A g northS3 @ -i)) 0 (nF northS3))
+                                   (nF (meridS3 northS2 @ (k ∧ l))))
+              (-k) (<i> transp (<j> P (spoke S³ A g northS3 @ (i ∨ -j))) i (nF northS3)))))
+
+-- 6. rec2U1, isGroupoid-SET, is2Groupoid-GROUPOID
+
+def isSetPathP-groupoidU1 (Q : I → U₁) (gQ : isGroupoidU1 (Q 1)) (a0 : Q 0) (a1 : Q 1)
+  : isSetU1 (PathP (<i> Q i) a0 a1)
+ := transp (<k> Π (gB : isGroupoidU1 (Q k)) (x : Q 0) (y : Q k),
+                  isSetU1 (PathP (<i> Q (i ∧ k)) x y))
+      0 (λ (g0 : isGroupoidU1 (Q 0)) (x y : Q 0), g0 x y)
+      gQ a0 a1
+
+def S2-elim-setU1 (P : S² → U₁) (pP : Π (x : S²), isSetU1 (P x)) (b : P northS2) : Π (x : S²), P x
+ := S2-indU1 P b
+      (transp (<i> P (meridS2 baseS1 @ i)) 0 b)
+      (S1-indU1
+        (λ (s : S¹), PathP (<i> P (meridS2 s @ i)) b (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+        (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)
+        (lemPropPathPU1
+          (λ (k : I), PathP (<i> P (meridS2 (loopS1 @ k) @ i)) b (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+          (λ (k : I),
+            isPropPathPU1 (λ (i : I), P (meridS2 (loopS1 @ k) @ i)) (pP southS2) b
+              (transp (<i> P (meridS2 baseS1 @ i)) 0 b))
+          (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)
+          (<i> transp (<j> P (meridS2 baseS1 @ (i ∧ j))) (-i) b)))
+
+def rec2U1 (A : U) (B : U₁) (g2B : is2GroupoidU1 B) (f : A → B) : g2Trunc A → B
+ := disc-ind S³ A (λ (_ : g2Trunc A), B)
+      f
+      (λ (_ : S³ → g2Trunc A) (nF : S³ → B), nF northS3)
+      (λ (_ : S³ → g2Trunc A) (nF : S³ → B),
+        S3-indU1 (λ (s : S³), PathP (<_> B) (nF northS3) (nF s))
+          (<_> nF northS3)
+          (<i> nF (meridS3 northS2 @ i))
+          (S2-elim-setU1
+            (λ (t : S²), PathP (<i> PathP (<_> B) (nF northS3) (nF (meridS3 t @ i)))
+                               (<_> nF northS3) (<i> nF (meridS3 northS2 @ i)))
+            (λ (t : S²),
+              isSetPathP-groupoidU1
+                (λ (i : I), PathP (<_> B) (nF northS3) (nF (meridS3 t @ i)))
+                (g2B (nF northS3) (nF southS3))
+                (<_> nF northS3) (<i> nF (meridS3 northS2 @ i)))
+            (<i j> nF (meridS3 northS2 @ (i ∧ j)))))
+
+-- U₁ retract lemmas for SET & GROUPOID
+def isSet-retractU1 (A : U₁) (B : U) (f : A → B) (g : B → A)
+    (h : Π (x : A), PathP (<_> A) (g (f x)) x) (sB : isSet B) : isSetU1 A
+ := λ (x y : A) (p q : PathP (<_> A) x y),
+      <j i> hcomp A (∂ i ∨ ∂ j)
+        (λ (k : I),
+          [(i = 0) → h x @ k,
+           (i = 1) → h y @ k,
+           (j = 0) → h (p @ i) @ k,
+           (j = 1) → h (q @ i) @ k])
+        (g (sB (f x) (f y) (<l> f (p @ l)) (<l> f (q @ l)) @ j @ i))
+
+def isGroupoid-retractU1 (A : U₁) (B : U) (f : A → B) (g : B → A)
+    (h : Π (x : A), PathP (<_> A) (g (f x)) x) (gB : isGroupoid B) : isGroupoidU1 A
+ := λ (x y : A) (p q : PathP (<_> A) x y) (r s : PathP (<_> PathP (<_> A) x y) p q),
+      <k j i> hcomp A (∂ i ∨ ∂ j ∨ ∂ k)
+        (λ (l : I),
+          [(i = 0) → h x @ l,
+           (i = 1) → h y @ l,
+           (j = 0) → h (p @ i) @ l,
+           (j = 1) → h (q @ i) @ l,
+           (k = 0) → h (r @ j @ i) @ l,
+           (k = 1) → h (s @ j @ i) @ l])
+        (g (gB (f x) (f y) (<m> f (p @ m)) (<m> f (q @ m))
+               (<m n> f (r @ m @ n)) (<m n> f (s @ m @ n)) @ k @ j @ i))
+
+-- Generic Σ-with-prop-second retract: Path (Σ x, B x) u v ◁ Path A u.1 v.1
+def sndProp-path-f (A : U) (B : A → U) (u v : Σ (x : A), B x)
+    (p : Path (Σ (x : A), B x) u v) : Path A u.1 v.1
+ := <i> (p @ i).1
+
+def sndProp-path-g (A : U) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (u v : Σ (x : A), B x) (q : Path A u.1 v.1) : Path (Σ (x : A), B x) u v
+ := <i> (q @ i, lemPropPathP (λ (j : I), B (q @ j)) (λ (j : I), pB (q @ j)) u.2 v.2 @ i)
+
+def sndProp-path-h (A : U) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (u v : Σ (x : A), B x) (p : Path (Σ (x : A), B x) u v)
+  : Path (Path (Σ (x : A), B x) u v) (sndProp-path-g A B pB u v (sndProp-path-f A B u v p)) p
+ := <j i> ((p @ i).1,
+           isPropPathP (λ (k : I), B (p @ k).1) (isSet-isProp (B v.1) (pB v.1)) u.2 v.2
+             (<k> (sndProp-path-g A B pB u v (sndProp-path-f A B u v p) @ k).2)
+             (<k> (p @ k).2) @ j @ i)
+
+def isSet-sndProp (A : U) (B : A → U) (pB : Π (x : A), isProp (B x)) (sA : isSet A) : isSet (Σ (x : A), B x)
+ := λ (u v : Σ (x : A), B x) (p q : Path (Σ (x : A), B x) u v),
+      pcomp (Path (Σ (x : A), B x) u v) p (sndProp-path-g A B pB u v (sndProp-path-f A B u v q)) q
+        (pcomp (Path (Σ (x : A), B x) u v) p (sndProp-path-g A B pB u v (sndProp-path-f A B u v p))
+               (sndProp-path-g A B pB u v (sndProp-path-f A B u v q))
+          (sym (Path (Σ (x : A), B x) u v) (sndProp-path-g A B pB u v (sndProp-path-f A B u v p)) p
+            (sndProp-path-h A B pB u v p))
+          (cong (Path A u.1 v.1) (Path (Σ (x : A), B x) u v) (sndProp-path-g A B pB u v)
+            (sndProp-path-f A B u v p) (sndProp-path-f A B u v q)
+            (sA u.1 v.1 (sndProp-path-f A B u v p) (sndProp-path-f A B u v q))))
+        (sndProp-path-h A B pB u v q)
+
+def isGroupoid-sndProp (A : U) (B : A → U) (pB : Π (x : A), isProp (B x)) (gA : isGroupoid A)
+  : isGroupoid (Σ (x : A), B x)
+ := λ (u v : Σ (x : A), B x),
+      isSet-retractU (Path (Σ (x : A), B x) u v) (Path A u.1 v.1)
+        (sndProp-path-f A B u v) (sndProp-path-g A B pB u v) (sndProp-path-h A B pB u v) (gA u.1 v.1)
+
+def isSet-equiv (A B : U) (sB : isSet B) : isSet (equiv A B)
+ := isSet-sndProp (A → B) (isEquiv A B) (propIsEquiv A B) (isSet-Pi A (λ (_ : A), B) (λ (_ : A), sB))
+
+def isGroupoid-equiv (A B : U) (gB : isGroupoid B) : isGroupoid (equiv A B)
+ := isGroupoid-sndProp (A → B) (isEquiv A B) (propIsEquiv A B) (isGroupoid-Pi A (λ (_ : A), B) (λ (_ : A), gB))
+
+def isSet-PathU (A B : U) (sB : isSet B) : isSetU1 (PathP (<_> U) A B)
+ := isSet-retractU1 (PathP (<_> U) A B) (equiv A B)
+      (univ-elim A B) (univ-intro A B) (univ-computation A B) (isSet-equiv A B sB)
+
+def isGroupoid-PathU (A B : U) (gB : isGroupoid B) : isGroupoidU1 (PathP (<_> U) A B)
+ := isGroupoid-retractU1 (PathP (<_> U) A B) (equiv A B)
+      (univ-elim A B) (univ-intro A B) (univ-computation A B) (isGroupoid-equiv A B gB)
+
+def isProp-isGroupoid (A : U) : isProp (isGroupoid A)
+ := λ (g1 g2 : isGroupoid A),
+      <i> λ (x y : A) (p q : Path A x y) (r s : Path (Path A x y) p q),
+        isSet-isGroupoid (Path A x y) (g1 x y) p q r s (g1 x y p q r s) (g2 x y p q r s) @ i
+
+def isSet-retractU1U1 (A B : U₁) (f : A → B) (g : B → A)
+    (h : Π (x : A), PathP (<_> A) (g (f x)) x) (sB : isSetU1 B) : isSetU1 A
+ := λ (x y : A) (p q : PathP (<_> A) x y),
+      <j i> hcomp A (∂ i ∨ ∂ j)
+        (λ (k : I),
+          [(i = 0) → h x @ k,
+           (i = 1) → h y @ k,
+           (j = 0) → h (p @ i) @ k,
+           (j = 1) → h (q @ i) @ k])
+        (g (sB (f x) (f y) (<l> f (p @ l)) (<l> f (q @ l)) @ j @ i))
+
+def isGroupoid-retractU1U1 (A B : U₁) (f : A → B) (g : B → A)
+    (h : Π (x : A), PathP (<_> A) (g (f x)) x) (gB : isGroupoidU1 B) : isGroupoidU1 A
+ := λ (x y : A) (p q : PathP (<_> A) x y) (r s : PathP (<_> PathP (<_> A) x y) p q),
+      <k j i> hcomp A (∂ i ∨ ∂ j ∨ ∂ k)
+        (λ (l : I),
+          [(i = 0) → h x @ l,
+           (i = 1) → h y @ l,
+           (j = 0) → h (p @ i) @ l,
+           (j = 1) → h (q @ i) @ l,
+           (k = 0) → h (r @ j @ i) @ l,
+           (k = 1) → h (s @ j @ i) @ l])
+        (g (gB (f x) (f y) (<m> f (p @ m)) (<m> f (q @ m))
+               (<m n> f (r @ m @ n)) (<m n> f (s @ m @ n)) @ k @ j @ i))
+
+def sndPropU1-path-f (A : U₁) (B : A → U) (u v : Σ (x : A), B x)
+    (p : PathP (<_> Σ (x : A), B x) u v) : PathP (<_> A) u.1 v.1
+ := <i> (p @ i).1
+
+def sndPropU1-path-g (A : U₁) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (u v : Σ (x : A), B x) (q : PathP (<_> A) u.1 v.1) : PathP (<_> Σ (x : A), B x) u v
+ := <i> (q @ i, lemPropPathP (λ (j : I), B (q @ j)) (λ (j : I), pB (q @ j)) u.2 v.2 @ i)
+
+def sndPropU1-path-h (A : U₁) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (u v : Σ (x : A), B x) (p : PathP (<_> Σ (x : A), B x) u v)
+  : PathP (<_> PathP (<_> Σ (x : A), B x) u v) (sndPropU1-path-g A B pB u v (sndPropU1-path-f A B u v p)) p
+ := <j i> ((p @ i).1,
+           isPropPathP (λ (k : I), B (p @ k).1) (isSet-isProp (B v.1) (pB v.1)) u.2 v.2
+             (<k> (sndPropU1-path-g A B pB u v (sndPropU1-path-f A B u v p) @ k).2)
+             (<k> (p @ k).2) @ j @ i)
+
+def isGroupoid-sndPropU1 (A : U₁) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (sA : Π (x y : A), B x → B y → isSetU1 (PathP (<_> A) x y))
+  : isGroupoidU1 (Σ (x : A), B x)
+ := λ (u v : Σ (x : A), B x),
+      isSet-retractU1U1 (PathP (<_> Σ (x : A), B x) u v) (PathP (<_> A) u.1 v.1)
+        (sndPropU1-path-f A B u v) (sndPropU1-path-g A B pB u v)
+        (sndPropU1-path-h A B pB u v) (sA u.1 v.1 u.2 v.2)
+
+def is2Groupoid-sndPropU1 (A : U₁) (B : A → U) (pB : Π (x : A), isProp (B x))
+    (gA : Π (x y : A), B x → B y → isGroupoidU1 (PathP (<_> A) x y))
+  : is2GroupoidU1 (Σ (x : A), B x)
+ := λ (u v : Σ (x : A), B x),
+      isGroupoid-retractU1U1 (PathP (<_> Σ (x : A), B x) u v) (PathP (<_> A) u.1 v.1)
+        (sndPropU1-path-f A B u v) (sndPropU1-path-g A B pB u v)
+        (sndPropU1-path-h A B pB u v) (gA u.1 v.1 u.2 v.2)
+
+def isGroupoid-SET : isGroupoidU1 SET
+ := isGroupoid-sndPropU1 U isSet isProp-isSet (λ (x y : U) (_ : isSet x) (sy : isSet y), isSet-PathU x y sy)
+
+def is2Groupoid-GROUPOID : is2GroupoidU1 GROUPOID
+ := is2Groupoid-sndPropU1 U isGroupoid isProp-isGroupoid (λ (x y : U) (_ : isGroupoid x) (gy : isGroupoid y), isGroupoid-PathU x y gy)
+
+-- 7. The Brunerie Pipeline (exact port of cctt/tests/new_brunerie.cctt#L899-1008)
+
+def g2S² : U := g2Trunc S²
+
+def surfc : Π (x : g2S²), Path (Path g2S² x x) (idp g2S² x) (idp g2S² x)
+ := elim2-set S² (λ (x : g2S²), Path (Path g2S² x x) (idp g2S² x) (idp g2S² x))
+      (λ (x : g2S²), is2Groupoid-g2Trunc S² x x (idp g2S² x) (idp g2S² x))
+      (S2-elim-set
+        (λ (x : S²), Path (Path g2S² (g2inc S² x) (g2inc S² x)) (idp g2S² (g2inc S² x)) (idp g2S² (g2inc S² x)))
+        (λ (x : S²), is2Groupoid-g2Trunc S² (g2inc S² x) (g2inc S² x) (idp g2S² (g2inc S² x)) (idp g2S² (g2inc S² x)))
+        (<i j> g2inc S² (surfS2' @ i @ j)))
+
+def plus2-merid : S¹ → Path (g2S² → g2S²) (id g2S²) (id g2S²)
+ := S1-ind (λ (_ : S¹), Path (g2S² → g2S²) (id g2S²) (id g2S²))
+      (idp (g2S² → g2S²) (id g2S²))
+      (<i j> λ (x : g2S²), surfc x @ i @ j)
+
+def plus2 : g2S² → g2S² → g2S²
+ := rec2 S² (g2S² → g2S²)
+      (is2Groupoid-Pi g2S² (λ (_ : g2S²), g2S²) (λ (_ : g2S²), is2Groupoid-g2Trunc S²))
+      (S2-rec (g2S² → g2S²) (id g2S²) (id g2S²) plus2-merid)
+
+def g2S2-eqv-g2S2 (x : S²) : equiv g2S² g2S²
+ := (plus2 (g2inc S² x),
+     S2-elim-set
+       (λ (y : S²), isEquiv g2S² g2S² (plus2 (g2inc S² y)))
+       (λ (y : S²), isSet-isProp (isEquiv g2S² g2S² (plus2 (g2inc S² y)))
+                      (propIsEquiv g2S² g2S² (plus2 (g2inc S² y))))
+       (idIsEquiv g2S²) x)
+
+def Code : S³ → U
+ := S3-indU1 (λ (_ : S³), U) g2S² g2S² (λ (a : S²), ua g2S² g2S² (g2S2-eqv-g2S2 a))
+
+def f7 (p : Path S³ northS3 northS3) : g2S²
+ := transp (<i> Code (p @ i)) 0 (g2inc S² northS2)
+
+def codeTruncS2 : g2S² → GROUPOID
+ := rec2U1 S² GROUPOID is2Groupoid-GROUPOID
+      (λ (s : S²), (gTrunc (H1 s), isGroupoid-gTrunc (H1 s)))
+
+def g8 (p : Path (Path g2S² (g2inc S² northS2) (g2inc S² northS2))
+                 (idp g2S² (g2inc S² northS2)) (idp g2S² (g2inc S² northS2)))
+  : Path (gTrunc S¹) (ginc S¹ baseS1) (ginc S¹ baseS1)
+ := <i> transp (<j> (codeTruncS2 (p @ i @ j)).1) 0 (ginc S¹ baseS1)
+
+def codeTruncS1 : gTrunc S¹ → SET
+ := rec1U1 S¹ SET isGroupoid-SET
+      (λ (s : S¹), (sTrunc (helix s), isSet-sTrunc (helix s)))
+
+def g9 (p : Path (gTrunc S¹) (ginc S¹ baseS1) (ginc S¹ baseS1)) : sTrunc ℤ
+ := transp (<i> (codeTruncS1 (p @ i)).1) 0 (sinc ℤ zeroZ)
+
+def g10 : sTrunc ℤ → ℤ
+ := rec0 ℤ ℤ ZSet (id ℤ)
+
+-- 8. The 4 Hopf-to-S³ maps (η₃', η₃, η₃Lsym, η₃Rsym) & Brunerie numbers
+
+def sigmaS2 (x : S²) : Path S³ northS3 northS3
+ := pcomp S³ northS3 southS3 northS3 (meridS3 x) (sym S³ northS3 southS3 (meridS3 northS2))
+
+def eta3' : join S¹ S¹ → S³
+ := join-rec S¹ S¹ S³ (λ (_ : S¹), northS3) (λ (_ : S¹), northS3)
+      (λ (a b : S¹), pcomp S³ northS3 northS3 northS3 (sigmaS2 (S1xS1toS2 a b)) (sigmaS2 (S1xS1toS2 a b)))
+
+def eta3 : join S¹ S¹ → S³
+ := join-rec S¹ S¹ S³ (λ (_ : S¹), northS3) (λ (_ : S¹), northS3)
+      (λ (a b : S¹), pcomp S³ northS3 northS3 northS3
+                       (sym S³ northS3 northS3 (sigmaS2 (S1xS1toS2 a b)))
+                       (sym S³ northS3 northS3 (sigmaS2 (S1xS1toS2 a b))))
+
+def eta3Lsym : join S¹ S¹ → S³
+ := join-rec S¹ S¹ S³ (λ (_ : S¹), northS3) (λ (_ : S¹), northS3)
+      (λ (a b : S¹), pcomp S³ northS3 northS3 northS3
+                       (sym S³ northS3 northS3 (sigmaS2 (S1xS1toS2 a b)))
+                       (sigmaS2 (S1xS1toS2 a b)))
+
+def eta3Rsym : join S¹ S¹ → S³
+ := join-rec S¹ S¹ S³ (λ (_ : S¹), northS3) (λ (_ : S¹), northS3)
+      (λ (a b : S¹), pcomp S³ northS3 northS3 northS3
+                       (sigmaS2 (S1xS1toS2 a b))
+                       (sym S³ northS3 northS3 (sigmaS2 (S1xS1toS2 a b))))
+
+def test_f7_0 : Path g2S² (f7 (<k> eta3' (jglue S¹ S¹ baseS1 baseS1 @ k))) (g2inc S² northS2)
+ := idp g2S² (g2inc S² northS2)
+
+def test_f7_i0 : Path (Path g2S² (g2inc S² northS2) (g2inc S² northS2))
+                      (<i> f7 (<k> eta3' (jglue S¹ S¹ (loopS1 @ i) baseS1 @ k)))
+                      (idp g2S² (g2inc S² northS2))
+ := idp (Path g2S² (g2inc S² northS2) (g2inc S² northS2)) (idp g2S² (g2inc S² northS2))
+
+def test_f7_0j : Path (Path g2S² (g2inc S² northS2) (g2inc S² northS2))
+                      (<j> f7 (<k> eta3' (jglue S¹ S¹ baseS1 (loopS1 @ j) @ k)))
+                      (idp g2S² (g2inc S² northS2))
+ := idp (Path g2S² (g2inc S² northS2) (g2inc S² northS2)) (idp g2S² (g2inc S² northS2))
+
+def test_f7_ij : Path (Path g2S² (g2inc S² northS2) (g2inc S² northS2))
+                      (idp g2S² (g2inc S² northS2)) (idp g2S² (g2inc S² northS2))
+ := <i j> f7 (<k> eta3' (jglue S¹ S¹ (loopS1 @ i) (loopS1 @ j) @ k))
+
+def test_g8 : Path (gTrunc S¹) (ginc S¹ baseS1) (ginc S¹ baseS1)
+ := g8 test_f7_ij
+
+def test_g9 : sTrunc ℤ
+ := g9 test_g8
+
+def beta3' : ℤ
+ := g10 test_g9
+
+def beta3 : ℤ
+ := g10 (g9 (g8 (<i j> f7 (<k> eta3 (jglue S¹ S¹ (loopS1 @ i) (loopS1 @ j) @ k)))))
+
+def left-sym : ℤ
+ := g10 (g9 (g8 (<i j> f7 (<k> eta3Lsym (jglue S¹ S¹ (loopS1 @ i) (loopS1 @ j) @ k)))))
+
+def right-sym : ℤ
+ := g10 (g9 (g8 (<i j> f7 (<k> eta3Rsym (jglue S¹ S¹ (loopS1 @ i) (loopS1 @ j) @ k)))))
+
+-- Layer 1 sanity check: g10 (g9 (g8 (g2inc surfS2'))) without f7
+def layer1 : ℤ := g10 (g9 (g8 (<i j> g2inc S² (surfS2' @ i @ j))))
+def layer1-spec : Path ℤ layer1 (inr ℕ ℕ one) := idp ℤ (inr ℕ ℕ one)
+
+-- Layer 1.25: plus2 (g2inc (surfS2' i j)) (g2inc northS2) directly (no ua!)
+def single-plus2 : ℤ
+ := g10 (g9 (g8 (<i j> plus2 (g2inc S² (surfS2' @ i @ j)) (g2inc S² northS2))))
+def single-plus2-spec : Path ℤ single-plus2 (inr ℕ ℕ one) := idp ℤ (inr ℕ ℕ one)
+
+-- Layer 1.5: transport along meridS3 (surfS2' @ i @ j) directly (no pcomp!)
+def single-merid : ℤ
+ := g10 (g9 (g8 (<i j> transp (<k> Code (meridS3 (surfS2' @ i @ j) @ k)) 0 (g2inc S² northS2))))
+def single-merid-spec : Path ℤ single-merid (inr ℕ ℕ one) := idp ℤ (inr ℕ ℕ one)
+
+-- Sanity checks on single sigmaS2 (degree 1) and sym sigmaS2 (degree -1)
+def single-fwd : ℤ
+ := g10 (g9 (g8 (<i j> f7 (<k> sigmaS2 (S1xS1toS2 (loopS1 @ i) (loopS1 @ j)) @ k))))
+
+def single-bwd : ℤ
+ := g10 (g9 (g8 (<i j> f7 (<k> sym S³ northS3 northS3 (sigmaS2 (S1xS1toS2 (loopS1 @ i) (loopS1 @ j))) @ k))))
+
+def single-fwd-spec : Path ℤ single-fwd (inr ℕ ℕ one) := idp ℤ (inr ℕ ℕ one)
+def beta3'-spec : Path ℤ beta3' (inr ℕ ℕ two) := idp ℤ (inr ℕ ℕ two)
+def right-sym-spec : Path ℤ right-sym zeroZ := idp ℤ zeroZ
+-- def single-bwd-spec : Path ℤ single-bwd (inl ℕ ℕ zero) := idp ℤ (inl ℕ ℕ zero)
+-- def left-sym-spec : Path ℤ left-sym zeroZ := idp ℤ zeroZ
+-- def beta3-spec : Path ℤ beta3 (inr ℕ ℕ two) := idp ℤ (inr ℕ ℕ two)

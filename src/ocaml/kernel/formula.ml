@@ -143,7 +143,7 @@ let getFormulaV ts = System.fold (fun x _ v -> orFormula (getFaceV x, v)) ts vze
 
 let reduceSystem ts x =
   match System.find_opt eps ts with
-  | Some v -> v
+  | Some v -> force_face v
   | None   -> VApp (VSystem ts, x)
 
 let rec solve k x = match k, x with

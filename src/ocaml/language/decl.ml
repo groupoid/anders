@@ -35,8 +35,10 @@ let rec checkLine fs : line -> Files.t = function
       Printf.printf "Checking: %s" (getDeclName d); flush_all ();
       let t0 = Unix.gettimeofday () in
       (try checkDecl d with exn -> Printf.printf "\n"; flush_all (); raise exn);
-      let dt = (Unix.gettimeofday () -. t0) *. 1000.0 in
-      Printf.printf " -- %.2f ms\n" dt; flush_all ()
+      let us = (Unix.gettimeofday () -. t0) *. 1_000_000.0 in
+      if us < 1000.0 then Printf.printf " -- %.0f µs\n" us
+      else Printf.printf " -- %.3f ms\n" (us /. 1000.0);
+      flush_all ()
     end else checkDecl d; fs
   | Plugin p ->
     plugin := None;

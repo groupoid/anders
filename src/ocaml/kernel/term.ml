@@ -1,5 +1,7 @@
 open Language.Spec
 
+module IdentSet = Set.Make(Ident)
+
 type scope = Local | Global
 
 type value =
@@ -11,7 +13,7 @@ type value =
   | VPathP of value | VPLam of value | VAppFormula of value * value
   | VI | VDir of dir | VAnd of value * value | VOr of value * value | VNeg of value
   | VTransp of value * value | VHComp of value * value * value * value
-  | VPartialP of value * value | VSystem of value System.t
+  | VPartialP of value * value | VSystem of face System.t
   | VSub of value * value * value | VInc of value * value | VOuc of value
   | VGlue of value | VGlueElem of value * value * value | VUnglue of value * value * value
   | VEmpty | VIndEmpty of value
@@ -24,6 +26,7 @@ type value =
   | VDisc of value * value | VBase of value * value * value | VHub of value * value * value | VSpoke of value * value * value * value | VIndDisc of value * value * value * value * value * value
   | VIm of value | VInf of value | VIndIm of value * value | VJoin of value
   | VFla of value | VFlaUnit of value | VFlaCounit of value | VIndFla of value * value
+and face = IdentSet.t * value Lazy.t
 and clos = ident * (value -> value)
 
 type term = Exp of exp | Value of value | Lazy of record Env.t * exp * value option ref
@@ -61,12 +64,20 @@ let freshFace ns = mapFace (freshVar ns)
 exception Internal of error
 exception IncompatibleFaces
 
-module IdentSet = Set.Make(Ident)
-
 let ident_hash = function
   | Irrefutable -> 17
   | Ident (s, 0L) -> Hashtbl.hash s
   | Ident (_, id) -> (Int64.to_int id) * 2654435761
+
+let face_key_hash mu =
+  Env.fold (fun x d acc ->
+    let bit = match d with Zero -> 1 | One -> 3 in
+    (acc * 131) lxor (ident_hash x) lxor bit) mu 0
+
+(* Address of the lazy block. Forcing writes the value into that block
+   and leaves the address in place, so the hash does not change. *)
+let thunk_hash (lz : _ Lazy.t) =
+  Hashtbl.hash (Nativeint.to_int (Obj.raw_field (Obj.repr (ref lz)) 0))
 
 let rec val_hash_d depth = function
   | VKan u -> 1 + Z.hash u
@@ -136,6 +147,9 @@ let rec val_hash_d depth = function
   | VSup (a, b) -> if depth <= 0 then 51 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 51
   | VIndW (a, b, c) ->
     if depth <= 0 then 52 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) b) * 17) lxor (val_hash_d (depth - 1) c) lxor 52
+  | VSystem ts ->
+    System.fold (fun mu (_, lz) acc ->
+      (acc * 31) lxor (face_key_hash mu) lxor (thunk_hash lz)) ts 54
   | v -> Hashtbl.hash_param 4 16 v
 
 let val_hash v = val_hash_d 3 v
@@ -185,9 +199,9 @@ and support = function
   | VFst v | VSnd v | VId v | VRef v | VJ v | VPathP v | VPLam v
   | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VPred v | VIm v | VInf v
   | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v -> get_support v
-  | VSystem ts -> System.fold (fun mu v acc ->
+  | VSystem ts -> System.fold (fun mu (supp, _) acc ->
     let acc = Env.fold (fun x _ s -> IdentSet.add x s) mu acc in
-    IdentSet.union acc (get_support v)) ts IdentSet.empty
+    IdentSet.union acc supp) ts IdentSet.empty
   | VHComp (t, r, u, u0) -> IdentSet.union (get_support t) (IdentSet.union (get_support r) (IdentSet.union (get_support u) (get_support u0)))
   | VSub (a, i, u) | VGlueElem (a, i, u) | VUnglue (a, i, u) | VIndW (a, i, u) ->
     IdentSet.union (get_support a) (IdentSet.union (get_support i) (get_support u))
@@ -204,3 +218,20 @@ and support = function
     IdentSet.union (get_support s) (IdentSet.union (get_support a) (IdentSet.union (get_support x) (IdentSet.union (get_support nc) (IdentSet.union (get_support nh) (get_support ns)))))
   | VIndNat (c, z, s) -> IdentSet.union (get_support c) (IdentSet.union (get_support z) (get_support s))
   | VNeg v -> get_support v
+
+let force_face (_, lz) = Lazy.force lz
+
+let strict_face v = (get_support v, Lazy.from_val v)
+
+let map_face f ts =
+  System.map (fun face -> strict_face (f (force_face face))) ts
+
+let drop_face nu supp =
+  Env.fold (fun x _ acc -> IdentSet.remove x acc) nu supp
+
+let act_support rho supp =
+  IdentSet.fold (fun x acc ->
+    match Env.find_opt x rho with
+    | None -> IdentSet.add x acc
+    | Some v -> IdentSet.union acc (get_support v))
+    supp IdentSet.empty

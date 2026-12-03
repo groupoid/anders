@@ -16,7 +16,7 @@ let rec rbV v = (*traceRbV v;*) match v with
   | VHole                -> EHole
   | VPathP v             -> EPathP (rbV v)
   | VPartialP (t, r)     -> EPartialP (rbV t, rbV r)
-  | VSystem ts           -> ESystem (System.map rbV ts)
+  | VSystem ts           -> ESystem (System.map (fun f -> rbV (force_face f)) ts)
   | VSub (a, i, u)       -> ESub (rbV a, rbV i, rbV u)
   | VTransp (p, i)       -> ETransp (rbV p, rbV i)
   | VHComp (t, r, u, u0) -> EHComp (rbV t, rbV r, rbV u, rbV u0)

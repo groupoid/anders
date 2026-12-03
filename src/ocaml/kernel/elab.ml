@@ -303,7 +303,12 @@ let rec swap i j = function
   | VHole                -> VHole
   | VPathP v             -> VPathP (swap i j v)
   | VPartialP (t, r)     -> VPartialP (swap i j t, swap i j r)
-  | VSystem ts           -> VSystem (System.fold (fun k v -> System.add (mapFace (swapVar i j) k) (swap i j v)) ts System.empty)
+  | VSystem ts           ->
+    let rename x = if x = i then j else if x = j then i else x in
+    VSystem (System.fold (fun k (supp, lz) acc ->
+      System.add (mapFace (swapVar i j) k)
+        (IdentSet.map rename supp, lazy (swap i j (Lazy.force lz))) acc)
+      ts System.empty)
   | VSub (t, r, u)       -> VSub (swap i j t, swap i j r, swap i j u)
   | VTransp (p, r)       -> VTransp (swap i j p, swap i j r)
   | VHComp (t, r, u, u0) -> VHComp (swap i j t, swap i j r, swap i j u, swap i j u0)
@@ -378,7 +383,10 @@ let rec exp_support acc = function
   | EPartial e | EOuc e | EGlue e | EIndEmpty e | EIndUnit e | EIndBool e | ESucc e
   | EIm e | EInf e | EJoin e | EFla e | EFlaUnit e | EFlaCounit e -> exp_support acc e
   | EApp (f, x) | EAppFormula (f, x) | ETransp (f, x) | EPartialP (f, x)
-  | EInc (f, x) | ESup (f, x) | EIndIm (f, x) | EIndFla (f, x) -> exp_support (exp_support acc f) x
+  | EInc (f, x) | ESup (f, x) | EIndIm (f, x) | EIndFla (f, x)
+  | EAnd (f, x) | EOr (f, x) -> exp_support (exp_support acc f) x
+  | ENeg e -> exp_support acc e
+  | EW (a, (_, b)) -> exp_support (exp_support acc a) b
   | EHComp (t, r, u, u0) -> exp_support (exp_support (exp_support (exp_support acc t) r) u) u0
   | ESub (a, i, u) | EGlueElem (a, i, u) | EUnglue (a, i, u) | EIndW (a, i, u)
   | EIndNat (a, i, u) -> exp_support (exp_support (exp_support acc a) i) u

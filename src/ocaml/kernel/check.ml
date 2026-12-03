@@ -1771,7 +1771,12 @@ and infer ctx e : value = traceInfer e; match e with
     let ts = eval ctx s in ignore (extSet (infer ctx s));
     let ta = eval ctx a in ignore (extSet (infer ctx a));
     let tx = eval ctx x in
-    check ctx x (implv (VDisc (ts, ta)) (VKan Z.zero));
+    let td = VDisc (ts, ta) in
+    (* Same universe rule as coequ-ind. A motive may land in U or U₁.
+       The Brunerie code families are maps into SET and GROUPOID. *)
+    let (t1, (_, gx)) = extPiG (infer ctx x) in
+    eqNf t1 td;
+    ignore (extSet (gx (Var (freshName "z", td))));
     check ctx nc (VPi (ta, (freshName "a", fun v -> app (tx, VBase (ts, ta, v)))));
     let _tnc = eval ctx nc in
     check ctx nh (VPi (implv ts (VDisc (ts, ta)), (freshName "f", fun f ->

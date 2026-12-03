@@ -333,6 +333,7 @@ let rec swap i j = function
   | VNat                 -> VNat
   | VZero                -> VZero
   | VSucc v              -> VSucc (swap i j v)
+  | VPred v              -> begin match swap i j v with VSucc n -> n | w -> VPred w end
   | VIndNat (c, z, s)    -> VIndNat (swap i j c, swap i j z, swap i j s)
   | W (t, (x, g))        -> W (swap i j t, (x, g >> swap i j))
   | VSup (a, b)          -> VSup (swap i j a, swap i j b)

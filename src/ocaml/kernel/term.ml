@@ -18,7 +18,7 @@ type value =
   | VUnit | VStar | VIndUnit of value
   | VBool | VFalse | VTrue | VIndBool of value
   | W of value * clos | VSup of value * value | VIndW of value * value * value
-  | VNat | VZero | VSucc of value | VIndNat of value * value * value
+  | VNat | VZero | VSucc of value | VPred of value | VIndNat of value * value * value
   | VCoequ of value * value * value * value | VIota2 of value * value * value * value * value
   | VResp of value * value * value * value * value | VIndCoequ of value * value * value * value * value * value * value
   | VDisc of value * value | VBase of value * value * value | VHub of value * value * value | VSpoke of value * value * value * value | VIndDisc of value * value * value * value * value * value
@@ -98,6 +98,7 @@ let rec val_hash_d depth = function
   | VNeg a -> if depth <= 0 then 22 else (val_hash_d (depth - 1) a) * 31 + 22
   | VEmpty -> 23 | VUnit -> 24 | VStar -> 25 | VBool -> 26 | VFalse -> 27 | VTrue -> 28 | VNat -> 29 | VZero -> 30
   | VSucc v -> if depth <= 0 then 31 else (val_hash_d (depth - 1) v) * 31 + 31
+  | VPred v -> if depth <= 0 then 53 else (val_hash_d (depth - 1) v) * 31 + 53
   | VHole -> 32
   | VCoequ (a, b, f, g) ->
     if depth <= 0 then 33
@@ -182,7 +183,7 @@ and support = function
   | VTransp (f, x) | VAnd (f, x) | VOr (f, x) | VInc (f, x) | VSup (f, x)
   | VIndIm (f, x) | VIndFla (f, x) -> IdentSet.union (get_support f) (get_support x)
   | VFst v | VSnd v | VId v | VRef v | VJ v | VPathP v | VPLam v
-  | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VIm v | VInf v
+  | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VPred v | VIm v | VInf v
   | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v -> get_support v
   | VSystem ts -> System.fold (fun mu v acc ->
     let acc = Env.fold (fun x _ s -> IdentSet.add x s) mu acc in

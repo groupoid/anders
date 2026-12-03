@@ -11,8 +11,37 @@ let timeout = 6.0
 let startTime = ref (Unix.gettimeofday ())
 let fuel = ref 0
 let conv_depth = ref 0
+let ivar_depth = ref 0
 let reset_conv_depth () = conv_depth := 0
-let reset_fuel () = startTime := Unix.gettimeofday (); fuel := 50000000
+let reset_fuel () =
+  startTime := Unix.gettimeofday ();
+  fuel := 50000000;
+  ivar_depth := 0
+
+(* Restore the interval depth captured when a closure was built.
+   A free VI binder increments it; instantiating that binder to 0 or 1 does not. *)
+let at_depth d f =
+  let saved = !ivar_depth in
+  ivar_depth := d;
+  Fun.protect ~finally:(fun () -> ivar_depth := saved) f
+
+let rec nat_numeral = function
+  | VZero -> true
+  | VSucc n -> nat_numeral n
+  | _ -> false
+
+(* Depth-0 hcomp / hfill on these values is the value itself. *)
+let discrete_constant t v = match t, v with
+  | VUnit, VStar -> true
+  | VBool, (VFalse | VTrue) -> true
+  | VNat, v -> nat_numeral v
+  | _ -> false
+
+(* Metatheoretic predecessor. Never calls extSucc, so a stuck face stays a VPred. *)
+let pred_face v = match v with
+  | VSucc n -> n
+  | VHComp (VNat, _, _, VSucc n) when !ivar_depth = 0 -> n
+  | _ -> VPred v
 
 let conv_cache_size = 131072
 let conv_cache = Array.make conv_cache_size (VHole, VHole, false)
@@ -586,10 +615,8 @@ and is_idfun t v =
   let res = match v with
   | VLam (_, (p, f)) ->
     let x = Var (p, t) in
-    begin match f x with
-    | Var (q, _) when p = q -> true
-    | _ -> false
-    end
+    let run () = match f x with Var (q, _) when p = q -> true | _ -> false in
+    begin match t with VI -> at_depth (!ivar_depth + 1) (fun () -> run ()) | _ -> run () end
   | _ -> false
   in
   is_idfun_cache.(h) <- (v, res);
@@ -610,11 +637,15 @@ and structural_homcom motive r_comp i u_comp u0_comp t =
     VLam (t', (fresh p', fun y -> homcom (b' y) r_comp i
     (VSystem (System.map (fun v -> app (v, y)) walked)) (app (u0_comp, y))))
 
-  | VSig (t', (_, b')) -> let k = freshName "κ" in
+  | VSig (t', (_, b')) ->
+    let base1 = vfst u0_comp in let base2 = vsnd u0_comp in
+    if !ivar_depth = 0 && discrete_constant t' base1 && discrete_constant (b' base1) base2 then
+      VPair (ref None, base1, base2)
+    else let k = freshName "κ" in
     let sys1 = walk (vfst >> act0 i (dim k)) r_comp u_comp in
-    let v1 = hfill t' r_comp k (VSystem sys1) (vfst u0_comp) in
+    let v1 = hfill t' r_comp k (VSystem sys1) base1 in
     let sys2 = walk vsnd r_comp u_comp in
-    let v2 = comp (v1 >> b') r_comp i (VSystem sys2) (vsnd u0_comp) in
+    let v2 = comp (v1 >> b') r_comp i (VSystem sys2) base2 in
     VPair (ref None, v1 vone, v2)
 
   | VApp (VApp (VPathP t', v), w) ->
@@ -648,11 +679,17 @@ and homcom t r i u u0 =
      hfill A φ (λ (k : I), [(r = 1) → (u k 1=1).1]) u₀.1 1, comp (λ i, B (hfill A φ (λ (k : I), [(r = 1) → (u k 1=1).1]) u₀.1 i)) φ
                (λ (k : I), [(r = 1) → (u k 1=1).2]) u₀.2 *)
 
-  | VSig (t, (_, b)), _, _, _ -> let k = freshName "κ" in
+  | VSig (t, (_, b)), _, _, _ ->
+    let base1 = vfst u0 in let base2 = vsnd u0 in
+    (* Closed ℤ is a pair of a boolean and a numeral. Both hfill and the
+       second comp would walk every face before trusting that pair. *)
+    if !ivar_depth = 0 && discrete_constant t base1 && discrete_constant (b base1) base2 then
+      VPair (ref None, base1, base2)
+    else let k = freshName "κ" in
     let sys1 = walk (vfst >> act0 i (dim k)) r u in
-    let v1 = hfill t r k (VSystem sys1) (vfst u0) in
+    let v1 = hfill t r k (VSystem sys1) base1 in
     let sys2 = walk vsnd r u in
-    let v2 = comp (v1 >> b) r i (VSystem sys2) (vsnd u0) in
+    let v2 = comp (v1 >> b) r i (VSystem sys2) base2 in
     VPair (ref None, v1 vone, v2)
 
   (* hcomp (PathP A v w) φ u u₀ ~> <j> hcomp (A @ j) (λ (i : I), [(r = 1) → u i 1=1 @ j, (j = 0) → v, (j = 1) → w]) (u₀ @ j) *)
@@ -709,6 +746,21 @@ and homcom t r i u u0 =
   (* hcompⁱ (ℑ A) [φ ↦ ℑ-unit u] (ℑ-unit u₀) = ℑ-unit (hcompⁱ A [φ ↦ u] u₀) *)
 
   | VIm t, _, VSystem u, VInf u0 when System.for_all (fun _ -> isInf) u -> VInf (homcom t r i (VSystem (System.map extInf u)) u0)
+
+  (* In an empty interval context, CCHM canonicity puts a fibrant ℕ/𝟐/𝟏
+     in constructor form, and each face agrees with the base at i = 0.
+     The local hcomp dimension is not part of this depth. Faces of a
+     discrete closed composition are the same constructor as the base,
+     so a numeral is the base's constructor spine and is not inspected.
+     Successors of a neutral still peel via VPred; only a numeral, whose
+     recursive predecessor composition is that numeral, is returned as-is. *)
+
+  | VUnit, _, _, VStar when !ivar_depth = 0 -> VStar
+  | VBool, _, _, (VFalse | VTrue) when !ivar_depth = 0 -> u0
+  | VNat, _, _, VZero when !ivar_depth = 0 -> VZero
+  | VNat, _, _, VSucc _ when !ivar_depth = 0 && nat_numeral u0 -> u0
+  | VNat, _, VSystem u, VSucc u0 when !ivar_depth = 0 ->
+    VSucc (homcom VNat r i (VSystem (System.map pred_face u)) u0)
 
   (* hcompⁱ 1 [φ ↦ ★] ★ = ★ *)
 
@@ -784,7 +836,9 @@ and comp t r i u u0 =
   homcom (t vone) r i (VSystem (walk (transport j (t (orFormula (dim i, dim j))) (dim i)) r u))
     (transport j (t (dim j)) vzero u0)
 
-and hfill t r i u u0 j = let k = freshName "κ" in
+and hfill t r i u u0 =
+  if !ivar_depth = 0 && discrete_constant t u0 then fun _ -> u0
+  else fun j -> let k = freshName "κ" in
   homcom t (orFormula (negFormula j, r)) k
     (VSystem (unionSystem (walk (act0 i (andFormula (dim k, j))) r u)
       (border (solve j Zero) u0))) u0
@@ -803,11 +857,14 @@ and equiv t1 t2 = VSig (implv t1 t2, (freshName "f", isEquiv t1 t2))
 and equivSingl t0 = VSig (inferV t0, (freshName "T", fun t -> equiv t t0))
 and equivPtSingl t0 = VSig (inferV t0, (freshName "T", fun t -> prodv (equiv t t0) t))
 
-and closByVal ctx p t e v = traceClos e p v;
+and closByVal ctx p t e =
+  let captured = !ivar_depth in
+  fun v -> traceClos e p v;
   let ctx' = match v with
-  | Var (x, t) -> if ctx_mem x ctx then ctx else upLocal ctx x t v
-  | _          -> ctx in
-  eval (upLocal ctx' p t v) e
+  | Var (x, vt) -> if ctx_mem x ctx then ctx else upLocal ctx x vt v
+  | _           -> ctx in
+  let d = match t, v with VI, Var (_, VI) -> captured + 1 | _ -> captured in
+  at_depth d (fun () -> eval (upLocal ctx' p t v) e)
 
 and app (v, x) =
 
@@ -995,6 +1052,7 @@ and inferV v = traceInferV v; match v with
   | VEmpty | VUnit | VBool | VNat -> VKan Z.zero
   | VStar -> VUnit | VFalse -> VBool | VTrue -> VBool | VZero -> VNat
   | VSucc n -> if conv (inferV n) VNat then VNat else raise (Internal (InferError (rbV v)))
+  | VPred n -> if conv (inferV n) VNat then VNat else raise (Internal (InferError (rbV v)))
   | VIndNat (c, _, _) ->
     let x = freshName "x" in
     VPi (VNat, (x, fun x -> app (c, x)))
@@ -1028,7 +1086,9 @@ and inferV v = traceInferV v; match v with
   | VIndDisc (s, a, x, _, _, _) -> VPi (VDisc (s, a), (freshName "z", fun z -> app (x, z)))
   | VPLam _ | VPair _ | VHole -> raise (Internal (InferError (rbV v)))
 
-and inferVTele g t x f = g (inferV t) (inferV (f (Var (x, t))))
+and inferVTele g t x f =
+  let run () = g (inferV t) (inferV (f (Var (x, t)))) in
+  match t with VI -> at_depth (!ivar_depth + 1) run | _ -> run ()
 
 and recUnit t = let x = freshName "x" in
   implv (app (t, VStar)) (VPi (VUnit, (x, fun x -> app (t, x))))
@@ -1097,6 +1157,15 @@ and faceEnv alpha ctx =
     |> Env.fold (fun p dir -> Env.add p (Local, Exp EHole, Value VI, Value (VDir dir))) alpha in
   { ctx with locals }
 
+and mk_acted_clos t x rho b =
+  match t with
+  | VI ->
+    let captured = !ivar_depth in
+    (x, fun x_val ->
+      let d = match x_val with Var (_, VI) -> captured + 1 | _ -> captured in
+      at_depth d (fun () -> act (Env.add x x_val rho) (b x_val)))
+  | _ -> (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
+
 and act rho v =
   if Env.is_empty rho then v else
   let s = get_support v in
@@ -1120,7 +1189,7 @@ and act_internal rho v = match v with
     let t' = act rho t in
     let s_b = IdentSet.remove x (get_support v') in
     let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
-             then (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
+             then mk_acted_clos t x rho b
              else c in
     if t == t' && c == c' then v' else VLam (t', c')
   | VPair (r, u, v')     ->
@@ -1131,14 +1200,14 @@ and act_internal rho v = match v with
     let t' = act rho t in
     let s_b = IdentSet.remove x (get_support v') in
     let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
-             then (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
+             then mk_acted_clos t x rho b
              else c in
     if t == t' && c == c' then v' else VPi (t', c')
   | VSig (t, ((x, b) as c)) as v' ->
     let t' = act rho t in
     let s_b = IdentSet.remove x (get_support v') in
     let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
-             then (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
+             then mk_acted_clos t x rho b
              else c in
     if t == t' && c == c' then v' else VSig (t', c')
   | VPre u               -> VPre u
@@ -1216,6 +1285,13 @@ and act_internal rho v = match v with
   | VNat                 -> VNat
   | VZero                -> VZero
   | VSucc v' as v''      -> let v''' = act rho v' in if v' == v''' then v'' else VSucc v'''
+  | VPred v' as v''      ->
+    let v''' = act rho v' in
+    begin match v''' with
+    | VSucc n -> n
+    | VHComp (VNat, _, _, VSucc n) when !ivar_depth = 0 -> n
+    | _ -> if v' == v''' then v'' else VPred v'''
+    end
   | VIndNat (c, z, s) as v' ->
     let c' = act rho c in let z' = act rho z in let s' = act rho s in
     if c == c' && z == z' && s == s' then v' else VIndNat (c', z', s')
@@ -1223,7 +1299,7 @@ and act_internal rho v = match v with
     let t' = act rho t in
     let s_b = IdentSet.remove x (get_support v') in
     let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
-             then (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
+             then mk_acted_clos t x rho b
              else c in
     if t == t' && c == c' then v' else W (t', c')
   | VSup (a, b) as v'    ->
@@ -1312,14 +1388,25 @@ and conv_internal v1 v2 =
     | VPi  (a, (_, f)), VPi  (b, (_, g))
     | VSig (a, (_, f)), VSig (b, (_, g))
     | W    (a, (_, f)), W    (b, (_, g)) ->
-      conv a b && (f == g || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (f x) (g x) in decr conv_depth; r))
+      conv a b && (f == g || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+        let run () = conv (f x) (g x) in
+        let r = match a with VI -> at_depth (!ivar_depth + 1) run | _ -> run () in
+        decr conv_depth; r))
     | VLam (a, (_, f)), VLam (b, (_, g)) ->
-      conv a b && (f == g || conv a VEmpty || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (f x) (g x) in decr conv_depth; r))
+      conv a b && (f == g || conv a VEmpty || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+        let run () = conv (f x) (g x) in
+        let r = match a with VI -> at_depth (!ivar_depth + 1) run | _ -> run () in
+        decr conv_depth; r))
     | VLam (a, (_, f)), b | b, VLam (a, (_, f)) ->
-      (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in let r = conv (app (b, x)) (f x) in decr conv_depth; r)
+      (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+       let run () = conv (app (b, x)) (f x) in
+       let r = match a with VI -> at_depth (!ivar_depth + 1) run | _ -> run () in
+       decr conv_depth; r)
     | VPre u, VPre v -> ieq u v
-    | VPLam f, VPLam g -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in let r = conv (app (f, i)) (app (g, i)) in decr conv_depth; r)
-    | VPLam f, v | v, VPLam f -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in let r = conv (appFormula v i) (app (f, i)) in decr conv_depth; r)
+    | VPLam f, VPLam g -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in
+       let r = at_depth (!ivar_depth + 1) (fun () -> conv (app (f, i)) (app (g, i))) in decr conv_depth; r)
+    | VPLam f, v | v, VPLam f -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in
+       let r = at_depth (!ivar_depth + 1) (fun () -> conv (appFormula v i) (app (f, i))) in decr conv_depth; r)
     | Var (u, _), Var (v, _) -> u = v
     | VApp (f, a), VApp (g, b) -> (f == g || conv f g) && (a == b || conv a b)
     | VFst x, VFst y | VSnd x, VSnd y -> x == y || conv x y
@@ -1361,6 +1448,10 @@ and conv_internal v1 v2 =
     | VIndBool u, VIndBool v -> conv u v
     | VNat, VNat | VZero, VZero -> true
     | VSucc u, VSucc v -> conv u v
+    | VPred (VSucc u), v | v, VPred (VSucc u) -> conv u v
+    | VPred (VHComp (VNat, _, _, VSucc u)), v when !ivar_depth = 0 -> conv u v
+    | v, VPred (VHComp (VNat, _, _, VSucc u)) when !ivar_depth = 0 -> conv u v
+    | VPred u, VPred v -> conv u v
     | VIndNat (c1, z1, s1), VIndNat (c2, z2, s2) -> conv c1 c2 && conv z1 z2 && conv s1 s2
     | VSup (a1, b1), VSup (a2, b2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2)
     | VIndW (a1, b1, c1), VIndW (a2, b2, c2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2) && (c1 == c2 || conv c1 c2)
@@ -1429,7 +1520,9 @@ and check ctx (e0 : exp) (t0 : value) = traceCheck e0 t0;
   try match e0, t0 with
   | ELam (a, (p, b)), VPi (t, (_, g)) ->
     ignore (extSet (infer ctx a)); eqNf (eval ctx a) t;
-    let x = Var (p, t) in let ctx' = upLocal ctx p t x in check ctx' b (g x)
+    let x = Var (p, t) in let ctx' = upLocal ctx p t x in
+    let run () = check ctx' b (g x) in
+    begin match t with VI -> at_depth (!ivar_depth + 1) run | _ -> run () end
   | EPair (r, e1, e2), VSig (t, (p, g)) ->
     ignore (extSet (inferV t)); check ctx e1 t;
     check ctx e2 (g (eval ctx e1));
@@ -1442,7 +1535,8 @@ and check ctx (e0 : exp) (t0 : value) = traceCheck e0 t0;
     let v = Var (i, VI) in let ctx' = upLocal ctx i VI v in
     let v0 = eval (upLocal ctx i VI vzero) e in
     let v1 = eval (upLocal ctx i VI vone) e in
-    check ctx' e (appFormula p v); eqNf v0 u0; eqNf v1 u1
+    at_depth (!ivar_depth + 1) (fun () -> check ctx' e (appFormula p v));
+    eqNf v0 u0; eqNf v1 u1
 
   | e, VPre u -> begin
 
@@ -1482,9 +1576,15 @@ and infer ctx e : value = traceInfer e; match e with
   | ESig (a, (p, b)) | EW (a, (p, b)) -> inferTele ctx imax p a b
   | ELam (a, (p, b)) -> inferLam ctx p a b
   | EPLam (ELam (EI, (i, e))) ->
-    let ctx' = upLocal ctx i VI (Var (i, VI)) in ignore (infer ctx' e);
-    let g = fun j -> eval (upLocal ctx i VI j) e in
-    let t = VLam (VI, (freshName "ι", g >> inferV)) in
+    let ctx' = upLocal ctx i VI (Var (i, VI)) in
+    let captured = !ivar_depth in
+    ignore (at_depth (captured + 1) (fun () -> infer ctx' e));
+    let g j =
+      let d = match j with Var (_, VI) -> captured + 1 | _ -> captured in
+      at_depth d (fun () -> eval (upLocal ctx i VI j) e) in
+    let t = VLam (VI, (freshName "ι", fun x ->
+      let d = match x with Var (_, VI) -> captured + 1 | _ -> captured in
+      at_depth d (fun () -> inferV (g x)))) in
     VApp (VApp (VPathP (VPLam t), g vzero), g vone)
   | EApp (f, x) -> begin match infer ctx f with
     | VPartialP (t, i) -> check ctx x (isOne i); app (t, eval ctx x)
@@ -1667,12 +1767,18 @@ and inferTele ctx g p a b =
   ignore (extSet ta);
   let t = eval ctx a in let x = Var (p, t) in
   let ctx' = upLocal ctx p t x in
-  let v = infer ctx' b in g ta v
+  let run () = infer ctx' b in
+  let v = match t with VI -> at_depth (!ivar_depth + 1) run | _ -> run () in
+  g ta v
 
 and inferLam ctx p a e =
   ignore (extSet (infer ctx a)); let t = eval ctx a in
-  ignore (infer (upLocal ctx p t (Var (p, t))) e);
-  VPi (t, (p, fun x -> inferV (eval (upLocal ctx p t x) e)))
+  let captured = !ivar_depth in
+  let run () = infer (upLocal ctx p t (Var (p, t))) e in
+  ignore (match t with VI -> at_depth (captured + 1) run | _ -> run ());
+  VPi (t, (p, fun x ->
+    let d = match t, x with VI, Var (_, VI) -> captured + 1 | _ -> captured in
+    at_depth d (fun () -> inferV (eval (upLocal ctx p t x) e))))
 
 and inferPath ctx p =
   let (_, t0, t1) = extPathP (infer ctx p) in

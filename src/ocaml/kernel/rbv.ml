@@ -58,6 +58,7 @@ let rec rbV v = (*traceRbV v;*) match v with
   | VNat                 -> ENat
   | VZero                -> EZero
   | VSucc v              -> ESucc (rbV v)
+  | VPred v              -> begin match v with VSucc n -> rbV n | _ -> rbV v end
   | VIndNat (c, z, s)    -> EIndNat (rbV c, rbV z, rbV s)
   | VIm t                -> EIm (rbV t)
   | VInf v               -> EInf (rbV v)

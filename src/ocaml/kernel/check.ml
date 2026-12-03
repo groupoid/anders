@@ -43,6 +43,19 @@ let pred_face v = match v with
   | VHComp (VNat, _, _, VSucc n) when !ivar_depth = 0 -> n
   | _ -> VPred v
 
+(* Point of a disc face. A hub, a spoke, or any other constructor is not
+   entered: on the boundary it agrees with the base point. *)
+let disc_point base v = match v with
+  | VBase (_, _, x) -> x
+  | VHComp (VDisc _, _, _, VBase (_, _, x)) when !ivar_depth = 0 -> x
+  | _ -> base
+
+(* B-component of a coequ face. resp is not applied. *)
+let coequ_point base v = match v with
+  | VIota2 (_, _, _, _, x) -> x
+  | VHComp (VCoequ _, _, _, VIota2 (_, _, _, _, x)) when !ivar_depth = 0 -> x
+  | _ -> base
+
 let conv_cache_size = 131072
 let conv_cache = Array.make conv_cache_size (VHole, VHole, false)
 let conv_cache_idx = ref 0
@@ -791,6 +804,26 @@ and homcom t r i u u0 =
       let tj j = app (c, n_fill j) in
       comp tj r k (VSystem (walk (fun u -> app (VIndNat (c, z, s), u)) r u)) (app (VIndNat (c, z, s), u0))
     | _ -> structural_homcom c r i u u0 t)
+
+  (* Closed disc and coequ. With no free interval variable the base
+     constructor is the composition, so hubs, spokes, and resp faces
+     are not entered. A discrete point is already that composition.
+     A non-canonical point is a homcom on its type, read off base and
+     ι₂ faces only. Open terms keep the for_all rules below. *)
+
+  | VDisc (s, a), _, VSystem u, VBase (_, _, point) when !ivar_depth = 0 ->
+    let point' =
+      if discrete_constant a point then point
+      else homcom a r i (VSystem (System.map (disc_point point) u)) point
+    in
+    VBase (s, a, point')
+
+  | VCoequ (a, b, f, g), _, VSystem u, VIota2 (_, _, _, _, point) when !ivar_depth = 0 ->
+    let point' =
+      if discrete_constant b point then point
+      else homcom b r i (VSystem (System.map (coequ_point point) u)) point
+    in
+    VIota2 (a, b, f, g, point')
 
   (* hcompⁱ (Coequ A B f g) [φ ↦ ι₂ u] (ι₂ u₀) = ι₂ (hcompⁱ B [φ ↦ u] u₀) *)
 

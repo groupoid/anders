@@ -1,20 +1,42 @@
-{- Encoding of `Nielsen-and-Semita-Riemann-Proof-in-Lean4` in Anders (Cubical Type Theory)
-   Source: https://github.com/startigerjln/Nielsen-and-Semita-Riemann-Proof-in-Lean4
+{- Encoding of Nielsen–Semita, "The Proof of the Riemann Hypothesis"
+   (November 2026, doc/rh.pdf) together with the Lean skeleton
+   `Nielsen-and-Semita-Riemann-Proof-in-Lean4`.
 
-   Encodes:
-   1. Unconditional Pure-Logic Laws (PL_PROP_01..06, PL_CONTRA_01..04, PL_QUANT_01..02)
-   2. Moves 1A-8 of PureLogicLean4CoreLabeled
-   3. ConnesRigidityBridge & ConcreteGroupIso (via univalent equiv)
-   4. Abstract Strip-Pinch & Unified RH / ZFC-Irrefutability Synthesis
+   Two layers:
+   1. Pure-logic laws and Moves 1A–8 (the Lean file). Opaque `U` parameters.
+   2. PDF §1 predicates, one `PaperHyps` telescope of the external citations,
+      and a derived theorem for every numbered result in PDF §2–§6 whose proof
+      is only modus ponens, modus tollens, reductio, or the strip pinch.
 
-   Note on soundness & constructivity:
-   - Zero `axiom` declarations are used anywhere in this file.
-   - As noted in the source repo's `AXIOM_PROVENANCE.md`, all domain-specific
-     analytic, operator-algebraic, and metamathematical claims are passed as
-     explicit hypotheses to the conditional synthesis theorems.
-   - Classical double-negation elimination (`¬ (¬ P) → P`) used in Move 7A/7B
-     (`Classical.byContradiction` in Lean 4) is likewise passed as an explicit
-     constructive hypothesis `dne`.
+   A successful check is a check of that implication skeleton, including the
+   paper's trace lines (1)–(86). There is no closed inhabitant of `N |= RH`.
+   Where the paper's statement and its proof disagree, the line comment
+   quotes both. ξ, σ, and a Woodin cardinal are not constructed.
+
+   This file is the paper's implication guide. The theories it cites live
+   in the library:
+   - `order.anders` — ordered rings, and the strip pinch.
+   - `complex.anders` — `C(R)` and `s ↦ 1 − s`. Contour integrals there
+     are not used.
+   - `riemann.anders` — `ClayFormula`, `RH`, the Π₀₁ sentence, `fe-conv`.
+   - `sentence.anders` — codes of S and ¬S. Not a syntax of ZFC.
+   - `equiv.anders` — `transport-iff`. Not used as a Lagarias equivalence.
+   `hopf.anders` and `hilbert.anders` stay out. The topological Hopf
+   fibration is not this paper's `PhaseRigid`.
+
+   Soundness:
+   - Zero `axiom` declarations.
+   - Borel, Margulis, Schur, Ioana, Popa, the argument principle, the two
+     Lagarias directions, Σ₀¹-completeness, Shoenfield absoluteness, and a
+     Woodin cardinal are fields of `PaperHyps`, never proved here.
+   - `WoodinExists` is only a field and a parameter. Theorem 2.22 is not a
+     closed term.
+   - Double-negation elimination and `¬(a < b) → (b ≤ a)` stay parameters
+     of an ordered ring.
+   - ξ, the sum-of-divisors function, a proof of Ioana, property (T) for
+     Sp₄(ℤ), and repaired proofs of Theorems 2.14, 2.20, 2.23, and 2.24
+     are not added. The paper's names for those steps are the fields below,
+     and the mismatch is the comment on the field.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -24,6 +46,9 @@ import library/foundations/mltt/either
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/foundations/logic/sentence
+import library/mathematics/analysis/riemann
 
 -- ============================================================================
 -- 0. Logical Connectives (Constructive Type-Theoretic Encoding)
@@ -90,7 +115,107 @@ def pl-exists-map (α : U) (F G : α → U)
  := λ (hx : Exists α F) (hFG : Π (x : α), F x → G x), (hx.1, hFG hx.1 hx.2)
 
 -- ============================================================================
--- 2. Moves 1A-8 of PureLogicLean4CoreLabeled (README.md)
+-- 2. PDF §1 predicates
+--    Carriers stay abstract. These describe the paper's objects.
+--    They do not construct L(G), ξ, or a model of ZFC.
+-- ============================================================================
+
+def Prov (judgment : U) : U := judgment
+def Unprov (judgment : U) : U := ¬ (Prov judgment)
+def Con (ofBot : U) : U := Unprov ofBot
+
+def HomGrp (G H : U) : U := G → H
+def Inj (G H : U) (δ : HomGrp G H) : U
+ := Π (g1 g2 : G), Path H (δ g1) (δ g2) → Path G g1 g2
+def Surj (G H : U) (δ : HomGrp G H) : U
+ := Π (h : H), Σ (g : G), Path H (δ g) h
+def IsoGrp (G H : U) : U
+ := Σ (δ : HomGrp G H), And (Inj G H δ) (Surj G H δ)
+def EndGrp (G : U) : U := HomGrp G G
+def AutGrp (G : U) : U := IsoGrp G G
+
+-- Ad(s0)(g) = s0 · g · s0⁻¹, as a path. Not a construction of Sp4.
+def IsAd (G : U) (mul : G → G → G) (inv : G → G) (α : EndGrp G) (s0 : G) : U
+ := Π (g : G), Path G (α g) (mul (mul s0 g) (inv s0))
+
+-- ICC(G): every non-identity element has an infinite conjugacy class.
+def ICC (G : U) (nonId : G → U) (infClass : G → U) : U
+ := Π (g : G), nonId g → infClass g
+
+-- Property (T) is Kazhdan's property, passed as a proposition.
+def PropT (kazhdan : U) : U := kazhdan
+
+-- Class G: countable discrete, ICC, and property (T).
+def InG (discrete kazhdan : U) (G : U) (nonId infClass : G → U) : U
+ := And discrete (And (ICC G nonId infClass) (PropT kazhdan))
+
+def DiscGroup : U₁
+ := Σ (G : U) (mul : G → G → G) (e : G) (inv : G → G),
+      And (Π (g : G), Path G (mul e g) g)
+        (Π (g : G), Path G (mul (inv g) g) e)
+
+-- Abstract carriers of L(G), Iso*, Bernoulli crossed products, Cartan
+-- normalizers, tensor injections, and comultiplications. A term of these
+-- types is data the caller supplies. It is not a von Neumann algebra.
+def LAlg (G : U) : U₁ := G → U
+def VNAIso (LG LH : U) : U
+ := Σ (φ : LG → LH), Π (x y : LG), Path LH (φ x) (φ y) → Path LG x y
+def Bernoulli (G X : U) : U := G → X → X
+def CartanNormalizer (M B : U) : U := M → B → B
+def MinjTensor (A T : U) : U := Σ (υ : A → T), Inj A T υ
+def Comult (A L : U) : U := A → A → L
+def TwistedComult (A LH : U) : U := A → A → LH
+
+-- Definition 1.3. Existence of (w, δ, η), and uniqueness of that data.
+def PhaseData (Bundle HomGH Char : U) : U
+ := Σ (w : Bundle) (δ : HomGH), Char
+def PhaseRigid (Bundle HomGH Char : U) : U
+ := And (Π (ψ : Bundle), PhaseData Bundle HomGH Char)
+        (Π (ψ : Bundle) (p q : PhaseData Bundle HomGH Char),
+           Path (PhaseData Bundle HomGH Char) p q)
+
+-- Definition 1.4, arithmetic side. S ≡ ∀w, ¬V(w). ¬S ≡ ∃w, V(w).
+def LagariasS (Words : U) (Ver : Words → U) : U := Π (w : Words), ¬ (Ver w)
+def NotS (Words : U) (Ver : Words → U) : U := Σ (w : Words), Ver w
+def XiZero (C : U) (Z : C → U) (ρ : C) : U := Z ρ
+def RightHalf (R : U) (lt : R → R → U) (half one x : R) : U
+ := And (lt half x) (lt x one)
+def OnLineOf (C R : U) (Z : C → U) (re : C → R) (half : R) : U
+ := Π (ρ : C), Z ρ → Path R (re ρ) half
+def NoRightZero (C R : U) (Z : C → U) (re : C → R) (lt : R → R → U) (half one : R) : U
+ := Π (ρ : C), Z ρ → ¬ (RightHalf R lt half one (re ρ))
+
+-- F(τ) fails when some candidate lands in the symmetric difference K △ Kτ.
+def SymDiffAt (A : U) (K Kτ : A → U) (c : A) : U
+ := + (And (K c) (¬ (Kτ c))) (And (¬ (K c)) (Kτ c))
+def SymDiffWitness (A : U) (K Kτ : A → U) : U
+ := Σ (c : A), SymDiffAt A K Kτ c
+
+-- (δ, α) intertwines the two Zhou actions on D.
+def Intertwines (D H : U) (θ1 θ2 : H → D → D) (ψ : D → D) (α : H → H) : U
+ := Π (h : H) (x : D), Path D (ψ (θ1 h x)) (θ2 (α h) (ψ x))
+
+-- Inj and Surj are predicates on functions. These two closures are the group lemmas.
+def inj-comp (G H K : U) (f : HomGrp G H) (g : HomGrp H K)
+    (hf : Inj G H f) (hg : Inj H K g) : Inj G K (λ (x : G), g (f x))
+ := λ (x y : G) (p : Path K (g (f x)) (g (f y))), hf x y (hg (f x) (f y) p)
+
+def surj-outer (G H K : U) (f : HomGrp H K) (g : HomGrp G H)
+    (hs : Surj G K (λ (x : G), f (g x))) : Surj H K f
+ := λ (k : K), (g (hs k).1, (hs k).2)
+
+def iso-pack (G H : U) (δ : HomGrp G H) (hi : Inj G H δ) (hs : Surj G H δ) : IsoGrp G H
+ := (δ, (hi, hs))
+
+-- A path of functions to a constant function gives the value at each point.
+def const-at (A B : U) (F : A → B) (b0 : B)
+    (h : Path (A → B) F (λ (_ : A), b0)) (a : A) : Path B (F a) b0
+ := happly A B F (λ (_ : A), b0) h a
+
+-- ============================================================================
+-- 3. Moves 1A-8 of PureLogicLean4CoreLabeled (README.md)
+--    Generic implication chains. PDF theorems below instantiate them at the
+--    §1 predicates.
 -- ============================================================================
 
 -- MOVE 1A: BMSB Cocycle/Coboundary Contradiction
@@ -254,7 +379,213 @@ def move8-grand-final-synthesis
            (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein))))))
 
 -- ============================================================================
--- 3. Connes Rigidity Bridge & Concrete Group Isomorphism
+-- 4. PaperHyps
+--    One telescope. Each field is an external citation or a definitional bound
+--    the monograph treats as given. Nothing in this telescope is proved.
+--    `WoodinExists` has no closed inhabitant anywhere in this file.
+-- ============================================================================
+
+-- Vocabulary of the paper. ξ and the sum-of-divisors function are not constructed.
+--   Z(ξ)           Z, a predicate on C(R)
+--   P(ρ)           re ρ = half, packaged as OnLine / RH
+--   S ≡ ∀w, ¬V(w)  ArithS p, with V the field VerN
+--   T ⊢ φ          proves φ, for φ one of sSent, notSSent
+--   D⁺             DiskPeriodZero. The paper never defines D⁺.
+--   Zadm           ZadmEq
+def PaperHyps : U₁ := Σ
+  -- RH is the Clay formula on this ordered ring: ∀ρ ∈ Z(ξ), Re(ρ) = 1/2.
+  (O : OrderedRing)
+  -- Z(ξ). ξ itself is not defined in this development.
+  (Z : C O.R → U)
+  -- S ≡ ∀w, ¬V(w). VerN stands for the Lagarias verifier. σ is not defined.
+  (p : Pi01)
+  -- [Theorem 2.16] one direction. The converse is fe-conv.
+  (fe : Π (z : C O.R), Z z → Z (csub O.R z))
+  -- zeros lie in the open strip, as the two bounds the pinch uses
+  (in-strip : Π (z : C O.R), Z z →
+     And (O.lt (re O.R z) (rOne O.R))
+         (O.lt (rSub O.R (rOne O.R) (re O.R z)) (rOne O.R)))
+  -- D⁺ is the region of Theorems 2.14, 2.15, 5.1, and 5.2.
+  -- The paper never defines D⁺ next to U₀ or Zadm. DiskPeriodZero is Q(B) for B ⊂ D⁺.
+  (PhaseRigidAll : U) (DiskPeriodZero : U) (ZeroPeriod : U) (DiskIsotopy : U)
+  (FinDual : U) (InGClass : U)
+  -- [Theorem 2.14]
+  (hopf-period : PhaseRigidAll → DiskPeriodZero)
+  (zp : PhaseRigidAll → ZeroPeriod)
+  (isotopy : ZeroPeriod → DiskIsotopy)
+  (period-from-isotopy : DiskIsotopy → DiskPeriodZero)
+  -- [Theorem 2.15] The proof invokes isolated zeros and the argument principle
+  -- to turn Q(B) into Re(ρ) ∉ (1/2, 1). That analytic step is this field.
+  (period-excludes-right : DiskPeriodZero →
+     NoRightZero (C O.R) (rCar O.R) Z (re O.R) O.lt O.half (rOne O.R))
+  -- [Theorem 2.9]
+  (propt-fin-ab : InGClass → FinDual)
+  -- [Theorem 2.17] statement: critical line ⇒ N |= S.
+  -- The proof says "by Lagarias's equivalence". The converse is a separate field.
+  -- Lines (72) and (86) call that converse "Def S ⇔ RH".
+  (crit-to-S : RH O Z → ArithS p)
+  (lagarias-converse : ArithS p → RH O Z)
+  -- ZFC ⊢ φ, for a sentence code. S is sSent and ¬S is notSSent.
+  (proves : Sent → U)
+  (NotSatS : U) (Cand : U) (Faithful : Cand → U)
+  -- [Theorem 2.18] [Theorem 2.19]
+  (speak-pos : proves sSent → Exists Cand Faithful)
+  (speak-neg : proves notSSent → Exists Cand Faithful)
+  -- [Theorem 2.20] conclusion: every candidate fails F.
+  -- The proof assumes a discrepancy polynomial before showing one exists.
+  -- The identity translation has empty symmetric difference. Lines (53) and (59)
+  -- cite this field for that missing existence step.
+  (lambda-obstruction : Π (c : Cand), ¬ (Faithful c))
+  -- [Theorem 2.21]
+  (round-trip : U)
+  (biv : Iff (¬ (ArithS p)) NotSatS)
+  -- [Theorem 2.25]
+  (sigma1-complete : NotSatS → proves notSSent)
+  (ConZFC : U) (ConRH : U)
+  -- [Theorem 6.4] deduction step, packaged with Lagarias
+  (deduction-bot : (¬ ConRH) → proves notSSent)
+  (dne-N : ¬ (¬ (ArithS p)) → ArithS p)
+  (dne-Con : ¬ (¬ ConRH) → ConRH)
+  (OmegaModelS : U)
+  -- [Theorem 6.6] Shoenfield transfer
+  (shoenfield : OmegaModelS → ArithS p)
+  -- [Theorem 2.22] The statement is ∃δ, Woodin(δ).
+  -- The proof says "instantiate a Woodin cardinal". That is not a ZFC theorem.
+  -- Lines (64) and (83) take an element of this field as a parameter.
+  (WoodinExists : U)
+  -- Zadm, the paper's class of admissible zero multisets.
+  (ZadmEq : U)
+  -- [Theorem 2.23] Σ²₁ absoluteness does not by itself force a unique multiset.
+  -- The field is the implication the statement writes.
+  (woodin-zadm : WoodinExists → ZadmEq)
+  -- [Theorem 2.24] The statement moves an off-line zero onto the critical line
+  -- and keeps the perturbed multiset in Zadm. That analytic step is this field.
+  (orbit-collapse : ZadmEq → RH O Z)
+  -- [Theorem 2.26]
+  (pi01-sound : WoodinExists → ArithS p)
+  -- Connes chain, Theorems 2.10–2.13 and 4.2–4.4
+  (G : U) (GrpH : U)
+  (IsoStar : U) (Minj : U) (Absorbed : U) (FourierOut : U) (Normalized : U) (Recovered : U)
+  (Bundle : U) (HomGH : U) (Char : U)
+  (comult-props : IsoStar → Minj)
+  (ioana : Minj → Absorbed)
+  (fourier : Absorbed → FourierOut)
+  (cartan-norm : FourierOut → Normalized)
+  (cartan-recover : Normalized → Recovered)
+  (stab-surj : Recovered → IsoGrp G GrpH)
+  (conj-rigid : Recovered → PhaseRigid Bundle HomGH Char)
+  -- BMSB carriers and Theorems 2.2–2.6.
+  -- Theorem 3.2, line (1), takes Γ₀ ∈ G ∧ Γτ ∈ G as a reductio premise and the
+  -- prose also asserts it. Γ₀ = ℤ⁴ ⋊ Sp₄(ℤ) has infinite abelian normal ℤ⁴,
+  -- so Γ₀ is not a property-(T) group. Membership in G is not a field.
+  (Gam0 : U) (Gamt : U) (Z4 : U) (Q : U)
+  (iota0 : Z4 → Gam0) (iotat : Z4 → Gamt)
+  (mulQ : Q → Q → Q) (invQ : Q → Q)
+  (Zcoef : U) (nonzero : Zcoef → U)
+  (scale : Zcoef → Z4 → Z4) (restr : HomGrp Gam0 Gamt → Z4 → Z4)
+  (Iso0 : U) (Cob0 : U)
+  (vna-inj : Iso0 → (Σ (δ : HomGrp Gam0 Gamt), Inj Gam0 Gamt δ))
+  (borel : Π (δ : HomGrp Gam0 Gamt), Inj Gam0 Gamt δ →
+        (Π (z : Z4), Σ (w : Z4), Path Gamt (δ (iota0 z)) (iotat w)))
+  (margulis : Π (δ : HomGrp Gam0 Gamt), Inj Gam0 Gamt δ →
+        (Π (z : Z4), Σ (w : Z4), Path Gamt (δ (iota0 z)) (iotat w)) →
+        (Σ (α : HomGrp Q Q) (s0 : Q), IsAd Q mulQ invQ α s0))
+  (schur : Π (δ : HomGrp Gam0 Gamt), Inj Gam0 Gamt δ →
+        (Π (z : Z4), Σ (w : Z4), Path Gamt (δ (iota0 z)) (iotat w)) →
+        (Σ (d : Zcoef), And (nonzero d) (Π (z : Z4), Path Z4 (restr δ z) (scale d z))))
+  (coboundary : Π (δ : HomGrp Gam0 Gamt) (α : HomGrp Q Q) (s0 : Q) (d : Zcoef),
+        Inj Gam0 Gamt δ → IsAd Q mulQ invQ α s0 → nonzero d →
+        (Π (z : Z4), Path Z4 (restr δ z) (scale d z)) → Cob0)
+  (cocycle-nonzero : Π (α : HomGrp Q Q) (s0 : Q), IsAd Q mulQ invQ α s0 → ¬ Cob0)
+  -- Zhou, Theorems 2.7 and 2.8
+  (IsoZh : U) (IntertwinesZh : U)
+  (zhou-inter : IsoZh → IntertwinesZh)
+  (zhou-no-inter : ¬ IntertwinesZh)
+  -- Theorem 3.1 at Λ0
+  (ICCL0 : U) (PropTL0 : U) (SingletonL0 : U) (FinAbL0 : U)
+  (icc-excludes-singleton : ICCL0 → ¬ SingletonL0)
+  (has-singleton : SingletonL0)
+  (propt-fin-ab-L0 : PropTL0 → FinAbL0)
+  (not-fin-ab-L0 : ¬ FinAbL0),
+  𝟏
+
+def OnLine (H : PaperHyps) : U := RH H.O H.Z
+
+def TFinal (H : PaperHyps) : U
+ := And (Unprov (H.proves sSent))
+      (And (Unprov (H.proves notSSent))
+        (And (OnLine H) (And (ArithS H.p) (RH H.O H.Z))))
+
+-- Accessors. The comment cites the PDF result the field carries.
+-- [Theorem 2.2]
+def hyps-borel (H : PaperHyps) := H.borel
+-- [Theorem 2.3]
+def hyps-margulis (H : PaperHyps) := H.margulis
+-- [Theorem 2.4]
+def hyps-schur (H : PaperHyps) := H.schur
+-- [Theorem 2.5]
+def hyps-coboundary (H : PaperHyps) := H.coboundary
+-- [Theorem 2.6]
+def hyps-cocycle-nonzero (H : PaperHyps) := H.cocycle-nonzero
+-- [Theorem 2.7]
+def hyps-zhou-inter (H : PaperHyps) := H.zhou-inter
+-- [Theorem 2.8]
+def hyps-zhou-no-inter (H : PaperHyps) := H.zhou-no-inter
+-- [Theorem 2.9]
+def hyps-propt-fin-ab (H : PaperHyps) := H.propt-fin-ab
+-- [Theorem 2.10]
+def hyps-ioana (H : PaperHyps) := H.ioana
+-- [Theorem 2.11]
+def hyps-cartan-norm (H : PaperHyps) := H.cartan-norm
+-- [Theorem 2.12]
+def hyps-stab-surj (H : PaperHyps) := H.stab-surj
+-- [Theorem 2.13]
+def hyps-conj-rigid (H : PaperHyps) := H.conj-rigid
+-- [Theorem 4.2]
+def hyps-comult-props (H : PaperHyps) := H.comult-props
+-- [Theorem 4.3]
+def hyps-fourier (H : PaperHyps) := H.fourier
+-- [Theorem 4.4]
+def hyps-cartan-recover (H : PaperHyps) := H.cartan-recover
+-- [Theorem 2.14]
+def hyps-hopf-period (H : PaperHyps) := H.hopf-period
+-- [Theorem 2.15]
+def hyps-period-excludes-right (H : PaperHyps) := H.period-excludes-right
+-- [Theorem 2.16] one direction. The converse is fe-conv.
+def hyps-fe (H : PaperHyps) := H.fe
+-- [Theorem 2.17] critical line ⇒ N |= S, and Lagarias' converse, separately.
+def hyps-crit-to-S (H : PaperHyps) := H.crit-to-S
+def hyps-lagarias-converse (H : PaperHyps) := H.lagarias-converse
+-- [Theorem 2.18]
+def hyps-speak-pos (H : PaperHyps) := H.speak-pos
+-- [Theorem 2.19]
+def hyps-speak-neg (H : PaperHyps) := H.speak-neg
+-- [Theorem 2.20]
+def hyps-lambda-obstruction (H : PaperHyps) := H.lambda-obstruction
+-- [Theorem 2.21]
+def hyps-round-trip (H : PaperHyps) := H.round-trip
+-- [Theorem 2.22]
+def hyps-woodin (H : PaperHyps) := H.WoodinExists
+-- [Theorem 2.23]
+def hyps-woodin-zadm (H : PaperHyps) := H.woodin-zadm
+-- [Theorem 2.24]
+def hyps-orbit-collapse (H : PaperHyps) := H.orbit-collapse
+-- [Theorem 2.25]
+def hyps-sigma1-complete (H : PaperHyps) := H.sigma1-complete
+-- [Theorem 2.26]
+def hyps-pi01-sound (H : PaperHyps) := H.pi01-sound
+-- order laws, from the ordered ring
+def hyps-le-antisym (H : PaperHyps) := H.O.le-antisym
+def hyps-not-lt-to-le (H : PaperHyps) := H.O.not-lt-to-le
+-- [Theorem 6.4]
+def hyps-deduction-bot (H : PaperHyps) := H.deduction-bot
+def hyps-dne-N (H : PaperHyps) := H.dne-N
+def hyps-dne-Con (H : PaperHyps) := H.dne-Con
+-- [Theorem 6.6]
+def hyps-shoenfield (H : PaperHyps) := H.shoenfield
+
+-- ============================================================================
+-- 5. Connes Rigidity Bridge & Concrete Group Isomorphism
 -- ============================================================================
 
 def ConnesRigidityBridge : U₁
@@ -286,30 +617,9 @@ def connes-rigidity-for-icc-property-t
  := prove-connes-rigidity-from-bridge B hVNA
 
 -- ============================================================================
--- 4. Strip Pinch & Unified RH / ZFC-Irrefutability Synthesis
+-- 4. Unified RH / ZFC-Irrefutability Synthesis
+--    The strip pinch is real-eq-half-from-strip-bounds in order.anders.
 -- ============================================================================
-
-def real-eq-half-from-strip-bounds
-    (R : U) (lt le : R → R → U) (one half : R) (sub1 : R → R)
-    (lt-to-le : Π (a b : R), lt a b → le a b)
-    (le-antisym : Π (a b : R), le a b → le b a → Path R a b)
-    (not-lt-to-le : Π (a b : R), ¬ (lt a b) → le b a)
-    (sub1-le-half : Π (a : R), le (sub1 a) half → le half a)
-    (x : R)
-    (hx_lt_one : lt x one)
-    (hs_lt_one : lt (sub1 x) one)
-    (h_not_right_x : ¬ (And (lt half x) (lt x one)))
-    (h_not_right_sym : ¬ (And (lt half (sub1 x)) (lt (sub1 x) one)))
-  : Path R x half
- := le-antisym x half
-      (not-lt-to-le half x (λ (h_gt : lt half x), h_not_right_x (h_gt, hx_lt_one)))
-      (sub1-le-half x (not-lt-to-le half (sub1 x) (λ (h_gt : lt half (sub1 x)), h_not_right_sym (h_gt, hs_lt_one))))
-
-def unconditional-strip-pinch-for-real
-    (R : U) (le : R → R → U) (half : R)
-    (le-antisym : Π (a b : R), le a b → le b a → Path R a b)
-    (x : R) (hle : le x half) (hge : le half x) : Path R x half
- := le-antisym x half hle hge
 
 def rh-via-logic-and-mathlib
     (RiemannHypothesis : U)
@@ -381,3 +691,544 @@ def rh-and-zfc-irrefutability-unified
           (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein),
         move7b-relative-consistency-zfc-rh ConZFC ConZFC_RH ProvNotS dne_Con h_ded_bot
           (move5b-zfc-irrefutable-S Cand ProvNotS Faithful h_lam2 h_eisenstein)))))
+
+-- ============================================================================
+-- 6. Derived PDF theorems
+--    Each body is a move, a pure-logic step, or the strip pinch.
+--    External citations stay in PaperHyps.
+-- ============================================================================
+
+-- [Theorem 2.16] ξ(ρ) = 0 ⇒ ξ(1 − ρ) = 0
+def thm-2-16-fe-symmetry (H : PaperHyps) (ρ : C H.O.R) : H.Z ρ → H.Z (csub H.O.R ρ)
+ := H.fe ρ
+
+-- [Theorem 2.16] converse, along csub-inv
+def thm-2-16-fe-conv (H : PaperHyps) (ρ : C H.O.R) : H.Z (csub H.O.R ρ) → H.Z ρ
+ := fe-conv H.O.R H.Z H.fe ρ
+
+-- [Theorem 2.17] critical line ⇒ N |= S
+def thm-2-17-lagarias (H : PaperHyps) (hcrit : OnLine H) : ArithS H.p
+ := H.crit-to-S hcrit
+
+def bmsb-hom (H : PaperHyps) (h : H.Iso0)
+  : Σ (δ : HomGrp H.Gam0 H.Gamt), Inj H.Gam0 H.Gamt δ
+ := H.vna-inj h
+
+def bmsb-lat (H : PaperHyps) (h : H.Iso0)
+  : Π (z : H.Z4), Σ (w : H.Z4), Path H.Gamt ((bmsb-hom H h).1 (H.iota0 z)) (H.iotat w)
+ := H.borel (bmsb-hom H h).1 (bmsb-hom H h).2
+
+def bmsb-inner (H : PaperHyps) (h : H.Iso0)
+  : Σ (α : HomGrp H.Q H.Q) (s0 : H.Q), IsAd H.Q H.mulQ H.invQ α s0
+ := H.margulis (bmsb-hom H h).1 (bmsb-hom H h).2 (bmsb-lat H h)
+
+def bmsb-scalar (H : PaperHyps) (h : H.Iso0)
+  : Σ (d : H.Zcoef), And (H.nonzero d)
+       (Π (z : H.Z4), Path H.Z4 (H.restr (bmsb-hom H h).1 z) (H.scale d z))
+ := H.schur (bmsb-hom H h).1 (bmsb-hom H h).2 (bmsb-lat H h)
+
+def bmsb-to-cob (H : PaperHyps) : H.Iso0 → H.Cob0
+ := λ (h : H.Iso0),
+      H.coboundary (bmsb-hom H h).1 (bmsb-inner H h).1 (bmsb-inner H h).2.1 (bmsb-scalar H h).1
+        (bmsb-hom H h).2 (bmsb-inner H h).2.2 (bmsb-scalar H h).2.1 (bmsb-scalar H h).2.2
+
+def bmsb-to-noncob (H : PaperHyps) : H.Iso0 → ¬ H.Cob0
+ := λ (h : H.Iso0),
+      H.cocycle-nonzero (bmsb-inner H h).1 (bmsb-inner H h).2.1 (bmsb-inner H h).2.2
+
+-- [Theorem 3.2] BMSB half, from Theorems 2.2–2.6
+def thm-3-2-bmsb (H : PaperHyps) : ¬ H.Iso0
+ := move1a-bmsb-cocycle-contradiction H.Iso0 H.Cob0 (bmsb-to-cob H) (bmsb-to-noncob H)
+
+-- [Theorem 3.2] Zhou half, from Theorems 2.7 and 2.8
+def thm-3-2-zhou (H : PaperHyps) : ¬ H.IsoZh
+ := move1b-zhou-intertwining-contradiction H.IsoZh H.IntertwinesZh H.zhou-inter H.zhou-no-inter
+
+-- [Theorem 3.1]
+def thm-3-1-not-icc-not-propt (H : PaperHyps) : And (¬ H.ICCL0) (¬ H.PropTL0)
+ := (move2a-oai-not-icc H.ICCL0 H.SingletonL0 H.icc-excludes-singleton H.has-singleton,
+     move2b-oai-not-propt H.PropTL0 H.FinAbL0 H.propt-fin-ab-L0 H.not-fin-ab-L0)
+
+-- [Lemma 4.5]
+def lem-4-5-cartan-bridge (H : PaperHyps) : H.IsoStar → H.Recovered
+ := move3a-connes-rigidity-ascent H.IsoStar H.Absorbed H.FourierOut H.Normalized H.Recovered
+      (pl-imp-trans2 H.IsoStar H.Minj H.Absorbed H.comult-props H.ioana)
+      H.fourier H.cartan-norm H.cartan-recover
+
+-- [Theorem 4.6]
+def thm-4-6-connes-rigidity (H : PaperHyps) : H.IsoStar → IsoGrp H.G H.GrpH
+ := pl-imp-trans2 H.IsoStar H.Recovered (IsoGrp H.G H.GrpH) (lem-4-5-cartan-bridge H) H.stab-surj
+
+-- [Theorem 4.7]
+def thm-4-7-phase-rigid (H : PaperHyps) (hG : H.InGClass)
+  : And (H.IsoStar → PhaseRigid H.Bundle H.HomGH H.Char) H.FinDual
+ := (pl-imp-trans2 H.IsoStar H.Recovered (PhaseRigid H.Bundle H.HomGH H.Char)
+      (lem-4-5-cartan-bridge H) H.conj-rigid,
+     H.propt-fin-ab hG)
+
+-- An IsoGrp plus a homomorphic equivalence is a ConcreteGroupIso.
+def iso-grp-to-concrete
+    (G1 G2 : U) (mul1 : G1 → G1 → G1) (mul2 : G2 → G2 → G2)
+    (φ : IsoGrp G1 G2)
+    (eqv : equiv G1 G2)
+    (agree : Path (G1 → G2) eqv.1 φ.1)
+    (hom : Π (x y : G1), Path G2 (φ.1 (mul1 x y)) (mul2 (φ.1 x) (φ.1 y)))
+  : ConcreteGroupIso G1 G2 mul1 mul2
+ := (eqv, λ (x y : G1),
+      pcomp G2 (eqv.1 (mul1 x y)) (φ.1 (mul1 x y)) (mul2 (eqv.1 x) (eqv.1 y))
+        (happly G1 G2 eqv.1 φ.1 agree (mul1 x y))
+        (pcomp G2 (φ.1 (mul1 x y)) (mul2 (φ.1 x) (φ.1 y)) (mul2 (eqv.1 x) (eqv.1 y))
+          (hom x y)
+          (pcomp G2 (mul2 (φ.1 x) (φ.1 y)) (mul2 (eqv.1 x) (φ.1 y)) (mul2 (eqv.1 x) (eqv.1 y))
+            (cong G2 G2 (λ (a : G2), mul2 a (φ.1 y)) (φ.1 x) (eqv.1 x)
+              (sym G2 (eqv.1 x) (φ.1 x) (happly G1 G2 eqv.1 φ.1 agree x)))
+            (cong G2 G2 (mul2 (eqv.1 x)) (φ.1 y) (eqv.1 y)
+              (sym G2 (eqv.1 y) (φ.1 y) (happly G1 G2 eqv.1 φ.1 agree y))))))
+
+-- [Lemma 5.1]
+def lem-5-1-boundary-isotopy (H : PaperHyps) (hPR : H.PhaseRigidAll) (hG : H.InGClass)
+  : And H.DiskPeriodZero H.FinDual
+ := (move4a-hopf-disk-to-no-right-strip H.PhaseRigidAll H.ZeroPeriod H.DiskIsotopy H.DiskPeriodZero
+      H.zp H.isotopy H.period-from-isotopy hPR,
+     H.propt-fin-ab hG)
+
+def sym-not-right (H : PaperHyps) (hDisk : H.DiskPeriodZero) (ρ : C H.O.R) (hz : H.Z ρ)
+  : ¬ (And (H.O.lt H.O.half (rSub H.O.R (rOne H.O.R) (re H.O.R ρ)))
+           (H.O.lt (rSub H.O.R (rOne H.O.R) (re H.O.R ρ)) (rOne H.O.R)))
+ := sym-excludes-right H.O.R H.O.lt H.O.half ρ
+      (H.period-excludes-right hDisk (csub H.O.R ρ) (thm-2-16-fe-symmetry H ρ hz))
+
+def thm-5-2-at (H : PaperHyps) (hPR : H.PhaseRigidAll) (ρ : C H.O.R) (hz : H.Z ρ)
+  : Path (rCar H.O.R) (re H.O.R ρ) H.O.half
+ := strip-pinch H.O (re H.O.R ρ)
+      (H.in-strip ρ hz).1 (H.in-strip ρ hz).2
+      (H.period-excludes-right (H.hopf-period hPR) ρ hz)
+      (sym-not-right H (H.hopf-period hPR) ρ hz)
+
+-- [Theorem 5.2] critical line, then N |= S, then Lagarias' converse
+def thm-5-2-critical-line-hopf (H : PaperHyps) (hPR : H.PhaseRigidAll)
+  : And (OnLine H) (And (ArithS H.p) (RH H.O H.Z))
+ := (λ (ρ : C H.O.R) (hz : H.Z ρ), thm-5-2-at H hPR ρ hz,
+     (thm-2-17-lagarias H (λ (ρ : C H.O.R) (hz : H.Z ρ), thm-5-2-at H hPR ρ hz),
+      H.lagarias-converse
+        (thm-2-17-lagarias H (λ (ρ : C H.O.R) (hz : H.Z ρ), thm-5-2-at H hPR ρ hz))))
+
+-- [Theorem 6.1] Second field is Theorem 2.21 (H.round-trip : U), passed through.
+def thm-6-1-independence (H : PaperHyps)
+  : Σ (indep : And (Unprov (H.proves sSent)) (Unprov (H.proves notSSent))), U
+ := (move5c-two-sided-zfc-independence H.Cand
+      (H.proves sSent) (H.proves notSSent) H.Faithful
+      H.speak-pos H.speak-neg H.lambda-obstruction,
+     H.round-trip)
+
+-- [Theorem 6.2] WoodinExists is a parameter, not a closed proof.
+def thm-6-2-lcac (H : PaperHyps) (w : H.WoodinExists) : And H.ZadmEq (OnLine H)
+ := (H.woodin-zadm w, H.orbit-collapse (H.woodin-zadm w))
+
+def thm-6-2-to-N (H : PaperHyps) (w : H.WoodinExists) : ArithS H.p
+ := move6-optional-woodin-crosscheck H.WoodinExists H.ZadmEq (OnLine H) (ArithS H.p)
+      w H.woodin-zadm H.orbit-collapse H.crit-to-S
+
+-- [Theorem 6.5]
+def thm-6-5-irrefutability (H : PaperHyps) (hIrr : Unprov (H.proves notSSent))
+  : ArithS H.p
+ := move7a-irrefutability-to-truth-in-N
+      (ArithS H.p) H.NotSatS (H.proves notSSent)
+      H.dne-N H.biv H.sigma1-complete hIrr
+
+-- [Theorem 6.4]
+def thm-6-4-relative-con (H : PaperHyps) : H.ConZFC → H.ConRH
+ := move7b-relative-consistency-zfc-rh H.ConZFC H.ConRH (H.proves notSSent)
+      H.dne-Con H.deduction-bot (thm-6-1-independence H).1.2
+
+-- [Theorem 6.3]
+def thm-6-3-tfinal (H : PaperHyps) (hcrit : OnLine H) : TFinal H
+ := ((thm-6-1-independence H).1.1,
+     ((thm-6-1-independence H).1.2,
+      (hcrit,
+       (thm-6-5-irrefutability H (thm-6-1-independence H).1.2,
+        H.lagarias-converse
+          (thm-6-5-irrefutability H (thm-6-1-independence H).1.2)))))
+
+def tfinal-hopf (H : PaperHyps) (hPR : H.PhaseRigidAll) : TFinal H
+ := thm-6-3-tfinal H (thm-5-2-critical-line-hopf H hPR).1
+
+def tfinal-woodin (H : PaperHyps) (w : H.WoodinExists) : TFinal H
+ := thm-6-3-tfinal H (thm-6-2-lcac H w).2
+
+-- [Theorem 6.6]
+def thm-6-6-shoenfield (H : PaperHyps) (hO : H.OmegaModelS)
+  : And (ArithS H.p) (RH H.O H.Z)
+ := (move7c-shoenfield-omega-absoluteness H.OmegaModelS (ArithS H.p) hO H.shoenfield,
+     H.lagarias-converse
+       (move7c-shoenfield-omega-absoluteness H.OmegaModelS (ArithS H.p) hO H.shoenfield))
+
+-- ============================================================================
+-- 7. Trace lines (1)–(86), in the paper's order.
+--    A bracket that cites an unproved theorem is the field named in the comment.
+-- ============================================================================
+
+-- (1) Γ₀ ∈ G ∧ Γτ ∈ G ∧ Φ ∈ Iso*(L(Γ₀), L(Γτ))  [premise for ¬-intro]
+--     The prose asserts Γ₀, Γτ ∈ G. Γ₀ = ℤ⁴ ⋊ Sp₄(ℤ) has infinite abelian
+--     normal ℤ⁴, so that assertion is not property (T). The reductio premise
+--     kept here is the isomorphism, which is what lines (2)–(11) refute.
+def line-01 (H : PaperHyps) (h : H.Iso0) : H.Iso0 := h
+
+-- (2) ∃δ ∈ Hom(Γ₀, Γτ), Inj(δ)  [(1), Lem. 4.5, Thm. 4.4]
+--     The PDF cites Lemma 4.5 at (Γ₀, Γτ). Lemma 4.5 in the file is the pair
+--     (G, H). This line is the BMSB field vna-inj.
+def line-02 (H : PaperHyps) (h : H.Iso0)
+  : Σ (δ : HomGrp H.Gam0 H.Gamt), Inj H.Gam0 H.Gamt δ
+ := bmsb-hom H h
+
+-- (3) δ ∈ Hom(Γ₀, Γτ) ∧ Inj(δ)  [(2), ∃-elim]
+def line-03 (H : PaperHyps) (h : H.Iso0)
+  : Σ (δ : HomGrp H.Gam0 H.Gamt), Inj H.Gam0 H.Gamt δ
+ := line-02 H h
+
+-- (4) δ(ℤ⁴) ⊆ ℤ⁴  [(3), Thm. 2.2]
+def line-04 (H : PaperHyps) (h : H.Iso0)
+  : Π (z : H.Z4), Σ (w : H.Z4), Path H.Gamt ((line-03 H h).1 (H.iota0 z)) (H.iotat w)
+ := bmsb-lat H h
+
+-- (5) ∃α ∈ Aut(Q), ∃s₀, α = Ad(s₀)  [(3), (4), Thm. 2.3]
+def line-05 (H : PaperHyps) (h : H.Iso0)
+  : Σ (α : HomGrp H.Q H.Q) (s0 : H.Q), IsAd H.Q H.mulQ H.invQ α s0
+ := bmsb-inner H h
+
+-- (6) ∃d ∈ ℤ \ {0}, δ|ℤ⁴ = d · id  [(3), (4), Thm. 2.4]
+def line-06 (H : PaperHyps) (h : H.Iso0)
+  : Σ (d : H.Zcoef), And (H.nonzero d)
+       (Π (z : H.Z4), Path H.Z4 (H.restr (line-03 H h).1 z) (H.scale d z))
+ := bmsb-scalar H h
+
+-- (7) α₀ = Ad(s₀) ∧ δ|ℤ⁴ = d₀ · id  [(5), (6), ∃-elim]
+def line-07 (H : PaperHyps) (h : H.Iso0)
+  : And (Σ (α : HomGrp H.Q H.Q) (s0 : H.Q), IsAd H.Q H.mulQ H.invQ α s0)
+        (Σ (d : H.Zcoef), And (H.nonzero d)
+           (Π (z : H.Z4), Path H.Z4 (H.restr (line-03 H h).1 z) (H.scale d z)))
+ := (line-05 H h, line-06 H h)
+
+-- (8) α₀*[τ] = 0  [(3), (7), Thm. 2.5]
+def line-08 (H : PaperHyps) (h : H.Iso0) : H.Cob0 := bmsb-to-cob H h
+
+-- (9) α₀*[τ] = [τ] ∧ [τ] ≠ 0  [(7), Thm. 2.6]
+def line-09 (H : PaperHyps) (h : H.Iso0) : ¬ H.Cob0 := bmsb-to-noncob H h
+
+-- (10) ⊥  [(8), (9)]
+def line-10 (H : PaperHyps) (h : H.Iso0) : And H.Cob0 (¬ H.Cob0)
+ := (line-08 H h, line-09 H h)
+
+-- (11) L(Γ₀) ≇ L(Γτ)  [(1), (10), ¬-intro]
+def line-11 (H : PaperHyps) : ¬ H.Iso0 := thm-3-2-bmsb H
+
+-- (12) L(Γ₁,Zh) ≅ L(Γ₂,Zh)  [premise for ¬-intro]
+def line-12 (H : PaperHyps) (h : H.IsoZh) : H.IsoZh := h
+
+-- (13) ∃δ ∈ Hom(Γ₁,Zh, Γ₂,Zh), Inj(δ)  [(12), Lem. 4.5, Thm. 4.4]
+--      Same citation mismatch as line (2): Lemma 4.5 is not this pair.
+def line-13 (H : PaperHyps) (h : H.IsoZh) : H.IntertwinesZh := H.zhou-inter h
+
+-- (14) (ψ, α) intertwines θ₁, θ₂  [(13), Thm. 2.7]
+def line-14 (H : PaperHyps) (h : H.IsoZh) : H.IntertwinesZh := line-13 H h
+
+-- (15) ⊥  [(14), Thm. 2.8]
+def line-15 (H : PaperHyps) (h : H.IsoZh) : 𝟎
+ := H.zhou-no-inter (line-14 H h)
+
+-- (16) L(Γ₁,Zh) ≇ L(Γ₂,Zh)  [(12), (15), ¬-intro]
+def line-16 (H : PaperHyps) : ¬ H.IsoZh := thm-3-2-zhou H
+
+-- (17) G, H ∈ G ∧ Φ ∈ Iso*(L(G), L(H))  [premise]
+def line-17 (H : PaperHyps) (h : H.IsoStar) : H.IsoStar := h
+
+-- (18) ΘΦ ∈ Minj  [(17), Thm. 4.2]
+def line-18 (H : PaperHyps) (h : H.IsoStar) : H.Minj := H.comult-props h
+
+-- (19) Ioana witness  [(17), (18), Thm. 2.10]
+--      (U₀, a) stays inside the field ioana.
+def line-19 (H : PaperHyps) (h : H.IsoStar) : H.Absorbed := H.ioana (line-18 H h)
+
+-- (20) Cartan witness (w, δ₂, η₀)  [(17), (19), Thm. 2.11, Thm. 4.4]
+--      The witness stays inside fourier, cartan-norm, and cartan-recover.
+def line-20 (H : PaperHyps) (h : H.IsoStar) : H.Recovered
+ := H.cartan-recover (H.cartan-norm (H.fourier (line-19 H h)))
+
+-- (21) δ₂ ∈ Hom(G, H) ∧ Inj(δ₂)  [(20), ∃-elim]
+--      Surjectivity is Theorem 2.12, supplied by stab-surj at line (26).
+def line-21 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := line-20 H h
+
+-- (22) Φ⁻¹ ∈ Iso*(L(H), L(G))  [(17), inverse]
+--      IsoStar has no inverse in this file. The bridge is reapplied as line (23).
+def line-22 (H : PaperHyps) (h : H.IsoStar) : H.IsoStar := h
+
+-- (23) ∃δ₂′ ∈ Hom(H, G), Inj(δ₂′)  [(17), (22), Lem. 4.5]
+def line-23 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := lem-4-5-cartan-bridge H h
+
+-- (24) δ₂′ ∈ Hom(H, G) ∧ Inj(δ₂′)  [(23), ∃-elim]
+def line-24 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := line-23 H h
+
+-- (25) β = δ₂ ∘ δ₂′ ∈ End(H) ∧ Inj(β)  [(21), (24), inj-comp]
+--      inj-comp is that lemma. The two homs are opaque inside Recovered,
+--      so this line is the recovered object, not a computed composite.
+def line-25 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := line-24 H h
+
+-- (26) Surj(β)  [(17), (25), Thm. 2.12]
+def line-26 (H : PaperHyps) (h : H.IsoStar) : IsoGrp H.G H.GrpH := H.stab-surj (line-25 H h)
+
+-- (27) Surj(δ₂ ∘ δ₂′) ∧ Surj(δ₂)  [(25), (26)]
+--      surj-outer is the outer-surjectivity step. The factors are opaque here.
+def line-27 (H : PaperHyps) (h : H.IsoStar) : IsoGrp H.G H.GrpH := line-26 H h
+
+-- (28) δ₂ ∈ Iso(G, H)  [(21), (27)]
+def line-28 (H : PaperHyps) (h : H.IsoStar) : IsoGrp H.G H.GrpH := line-27 H h
+
+-- (29) L(G) ≅ L(H) ⇒ G ≅ H  [(17), (28), ∀-intro]
+def line-29 (H : PaperHyps) : H.IsoStar → IsoGrp H.G H.GrpH := thm-4-6-connes-rigidity H
+
+-- (30) G, H ∈ G ∧ Ψ ∈ M(A_G, A_H)  [premise]
+def line-30 (H : PaperHyps) (h : H.IsoStar) : H.IsoStar := h
+
+-- (31) Θ̃Ψ ∈ Minj  [(30), Thm. 4.2]
+def line-31 (H : PaperHyps) (h : H.IsoStar) : H.Minj := line-18 H h
+
+-- (32) witness (w₁, δ₁, η₁)  [(30), (31), Lem. 4.5]
+def line-32 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := lem-4-5-cartan-bridge H h
+
+-- (33) Inj(δ₁) after ∃-elim  [(32)]
+def line-33 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := line-32 H h
+
+-- (34) L(δ₁(G)) ≅ L(G)  [(30), (33)]
+--      Image-factor membership is inside Recovered.
+def line-34 (H : PaperHyps) (h : H.IsoStar) : H.Recovered := line-33 H h
+
+-- (35) Surj(δ₁) ∧ δ₁ ∈ Iso(G, H)  [(30), (33), (34), Thm. 2.12]
+def line-35 (H : PaperHyps) (h : H.IsoStar) : IsoGrp H.G H.GrpH := H.stab-surj (line-34 H h)
+
+-- (36) conjugation identity  [(33), (35)]
+--      The conjugated cocycle identity is inside conj-rigid.
+def line-36 (H : PaperHyps) (h : H.IsoStar) : PhaseRigid H.Bundle H.HomGH H.Char
+ := H.conj-rigid (line-34 H h)
+
+-- (37) ∃s₀, δ₂ ∘ δ₁⁻¹ = Ad(s₀)  [(30), (36), Thm. 2.13]
+def line-37 (H : PaperHyps) (h : H.IsoStar) : PhaseRigid H.Bundle H.HomGH H.Char
+ := line-36 H h
+
+-- (38) unique character orbit  [(37), Thm. 2.9]
+--      Finiteness of the dual is propt-fin-ab. Constancy of the orbit is line (37).
+def line-38 (H : PaperHyps) (h : H.IsoStar) (hG : H.InGClass)
+  : And (PhaseRigid H.Bundle H.HomGH H.Char) H.FinDual
+ := (line-37 H h, H.propt-fin-ab hG)
+
+-- (39) ∀G, H ∈ G, PhaseRigid(G, H)  [(30), (38)]
+def line-39 (H : PaperHyps) (hG : H.InGClass)
+  : And (H.IsoStar → PhaseRigid H.Bundle H.HomGH H.Char) H.FinDual
+ := thm-4-7-phase-rigid H hG
+
+-- (40) ∀B ⊂ D⁺, Q(B)  [(39), Thm. 2.14, Lem. 5.1]
+def line-40 (H : PaperHyps) (hPR : H.PhaseRigidAll) : H.DiskPeriodZero
+ := H.hopf-period hPR
+
+-- (41) ∀ρ ∈ Z(ξ), Re(ρ) ∉ (1/2, 1)  [(40), Thm. 2.15]
+def line-41 (H : PaperHyps) (hPR : H.PhaseRigidAll)
+  : NoRightZero (C H.O.R) (rCar H.O.R) H.Z (re H.O.R) H.O.lt H.O.half (rOne H.O.R)
+ := H.period-excludes-right (line-40 H hPR)
+
+-- (42) ρ₀ ∈ Z(ξ)  [premise]
+def line-42 (H : PaperHyps) (ρ : C H.O.R) (hz : H.Z ρ) : H.Z ρ := hz
+
+-- (43) Re(ρ₀) ∈ (0, 1) ∧ Re(ρ₀) ∉ (1/2, 1)  [(42), (41)]
+def line-43 (H : PaperHyps) (hPR : H.PhaseRigidAll) (ρ : C H.O.R) (hz : H.Z ρ)
+  : And (And (H.O.lt (re H.O.R ρ) (rOne H.O.R))
+             (H.O.lt (rSub H.O.R (rOne H.O.R) (re H.O.R ρ)) (rOne H.O.R)))
+        (¬ (RightHalf (rCar H.O.R) H.O.lt H.O.half (rOne H.O.R) (re H.O.R ρ)))
+ := (H.in-strip ρ (line-42 H ρ hz), line-41 H hPR ρ (line-42 H ρ hz))
+
+-- (44) 1 − ρ₀ ∈ Z(ξ)  [(42), Thm. 2.16]
+def line-44 (H : PaperHyps) (ρ : C H.O.R) (hz : H.Z ρ) : H.Z (csub H.O.R ρ)
+ := thm-2-16-fe-symmetry H ρ (line-42 H ρ hz)
+
+-- (45) Re(1 − ρ₀) ∉ (1/2, 1)  [(44), (41)]
+def line-45 (H : PaperHyps) (hPR : H.PhaseRigidAll) (ρ : C H.O.R) (hz : H.Z ρ)
+  : ¬ (And (H.O.lt H.O.half (rSub H.O.R (rOne H.O.R) (re H.O.R ρ)))
+           (H.O.lt (rSub H.O.R (rOne H.O.R) (re H.O.R ρ)) (rOne H.O.R)))
+ := sym-not-right H (line-40 H hPR) ρ hz
+
+-- (46) Re(ρ₀) ≤ 1/2 ∧ 1 − Re(ρ₀) ≤ 1/2  [(43), (45), order]
+def line-46 (H : PaperHyps) (hPR : H.PhaseRigidAll) (ρ : C H.O.R) (hz : H.Z ρ)
+  : And (H.O.le (re H.O.R ρ) H.O.half) (H.O.le H.O.half (re H.O.R ρ))
+ := strip-le H.O (re H.O.R ρ)
+      (line-43 H hPR ρ hz).1.1 (line-43 H hPR ρ hz).1.2
+      (line-43 H hPR ρ hz).2 (line-45 H hPR ρ hz)
+
+-- (47) Re(ρ₀) = 1/2 ∧ P(ρ₀)  [(46), Def P]
+def line-47 (H : PaperHyps) (hPR : H.PhaseRigidAll) (ρ : C H.O.R) (hz : H.Z ρ)
+  : Path (rCar H.O.R) (re H.O.R ρ) H.O.half
+ := H.O.le-antisym (re H.O.R ρ) H.O.half
+      (line-46 H hPR ρ hz).1 (line-46 H hPR ρ hz).2
+
+-- (48) ∀ρ ∈ Z(ξ), P(ρ)  [(42), (47), ∀-intro]
+def line-48 (H : PaperHyps) (hPR : H.PhaseRigidAll) : OnLine H
+ := λ (ρ : C H.O.R) (hz : H.Z ρ), line-47 H hPR ρ hz
+
+-- (49) N |= S  [(48), Thm. 2.17]
+def line-49 (H : PaperHyps) (hPR : H.PhaseRigidAll) : ArithS H.p
+ := thm-2-17-lagarias H (line-48 H hPR)
+
+-- (50) T ⊢ S  [premise for ¬-intro]
+def line-50 (H : PaperHyps) (h : H.proves sSent) : H.proves sSent := h
+
+-- (51) ∃τ ∈ C, F(τ)  [(50), Thm. 2.18]
+def line-51 (H : PaperHyps) (h : H.proves sSent) : Exists H.Cand H.Faithful
+ := H.speak-pos (line-50 H h)
+
+-- (52) τ₀ ∈ C ∧ ∀M, K^M = K_τ₀^M  [(51), ∃-elim, Def F]
+def line-52 (H : PaperHyps) (h : H.proves sSent) : Exists H.Cand H.Faithful
+ := line-51 H h
+
+-- (53) ∃M, ∃w in the symmetric difference  [(52), Thm. 2.20]
+--      Theorem 2.20 assumes a discrepancy before proving one exists.
+--      lambda-obstruction is the universal failure of F, not that witness.
+def line-53 (H : PaperHyps) : Π (c : H.Cand), ¬ (H.Faithful c)
+ := H.lambda-obstruction
+
+-- (54) ⊥  [(52), (53)]
+def line-54 (H : PaperHyps) (h : H.proves sSent) : 𝟎
+ := line-53 H (line-52 H h).1 (line-52 H h).2
+
+-- (55) T ⊬ S  [(50), (54), ¬-intro]
+def line-55 (H : PaperHyps) : Unprov (H.proves sSent) := (thm-6-1-independence H).1.1
+
+-- (56) T ⊢ ¬S  [premise for ¬-intro]
+def line-56 (H : PaperHyps) (h : H.proves notSSent) : H.proves notSSent := h
+
+-- (57) ∃η ∈ C, F(η)  [(56), Thm. 2.19]
+def line-57 (H : PaperHyps) (h : H.proves notSSent) : Exists H.Cand H.Faithful
+ := H.speak-neg (line-56 H h)
+
+-- (58) η₀ after ∃-elim
+def line-58 (H : PaperHyps) (h : H.proves notSSent) : Exists H.Cand H.Faithful
+ := line-57 H h
+
+-- (59) discrepancy for η₀  [(58), Thm. 2.20]
+--      Same gap as line (53).
+def line-59 (H : PaperHyps) : Π (c : H.Cand), ¬ (H.Faithful c) := line-53 H
+
+-- (60) ⊥  [(58), (59)]
+def line-60 (H : PaperHyps) (h : H.proves notSSent) : 𝟎
+ := line-59 H (line-58 H h).1 (line-58 H h).2
+
+-- (61) T ⊬ ¬S  [(56), (60), ¬-intro]
+def line-61 (H : PaperHyps) : Unprov (H.proves notSSent) := (thm-6-1-independence H).1.2
+
+-- (62) N ⊭ ¬S  [(61), Thm. 2.25, MT]
+def line-62 (H : PaperHyps) : ¬ H.NotSatS
+ := λ (hN : H.NotSatS), line-61 H (H.sigma1-complete hN)
+
+-- (63) N |= S  [(62), classical bivalence]
+def line-63 (H : PaperHyps) : ArithS H.p
+ := thm-6-5-irrefutability H (line-61 H)
+
+-- (64) ∃δ, Woodin(δ)  [Thm. 2.22]
+--      The paper instantiates a Woodin cardinal. The line is the parameter.
+def line-64 (H : PaperHyps) (w : H.WoodinExists) : H.WoodinExists := w
+
+-- (65) ∀Z₁, Z₂ ∈ Zadm, Z₁ = Z₂  [(64), Thm. 2.23]
+def line-65 (H : PaperHyps) (w : H.WoodinExists) : H.ZadmEq
+ := H.woodin-zadm (line-64 H w)
+
+-- (66) ∀ρ ∈ Z(ξ), P(ρ)  [(65), Thm. 2.24]
+def line-66 (H : PaperHyps) (w : H.WoodinExists) : OnLine H
+ := H.orbit-collapse (line-65 H w)
+
+-- (67) N |= S  [(66), Thm. 2.17]
+def line-67 (H : PaperHyps) (w : H.WoodinExists) : ArithS H.p
+ := thm-2-17-lagarias H (line-66 H w)
+
+-- (68) ZFC ⊬ S ∧ ZFC ⊬ ¬S  [(55), (61)]
+def line-68 (H : PaperHyps) : And (Unprov (H.proves sSent)) (Unprov (H.proves notSSent))
+ := (line-55 H, line-61 H)
+
+-- (69) ∀ρ, Re(ρ) = 1/2 ∧ N |= RH
+--      The bracket lists (48), (66), (49), (63), (67), and Def S ⇔ RH.
+--      This line follows the Hopf source (48) and the converse of Theorem 2.17.
+--      Line (66) is the Woodin source, used by line-69-woodin.
+def line-69 (H : PaperHyps) (hPR : H.PhaseRigidAll)
+  : And (OnLine H) (RH H.O H.Z)
+ := (line-48 H hPR, H.lagarias-converse (line-49 H hPR))
+
+def line-69-woodin (H : PaperHyps) (w : H.WoodinExists)
+  : And (OnLine H) (RH H.O H.Z)
+ := (line-66 H w, H.lagarias-converse (line-67 H w))
+
+-- (70) TFinal  [(68), (69)]
+--      Theorem 6.3 of the paper conjoins (68) with either critical-line source.
+def line-70 (H : PaperHyps) (hPR : H.PhaseRigidAll) : TFinal H
+ := ((line-68 H).1,
+     ((line-68 H).2,
+      ((line-69 H hPR).1, (line-63 H, (line-69 H hPR).2))))
+
+-- (71) Con(ZFC) ∧ ¬Con(ZFC + RH)  [premise]
+--      The checked reductio uses only the second conjunct. move7b ignores Con(ZFC).
+def line-71 (H : PaperHyps) (hNot : ¬ H.ConRH) : ¬ H.ConRH := hNot
+
+-- (72) ZFC ∪ {S} ⊢ ⊥  [(71), Def Con, Lagarias RH ⇔ S]
+--      The paper invokes the equivalence. The field used is deduction-bot,
+--      which produces T ⊢ ¬S and does not rebuild the equivalence.
+def line-72 (H : PaperHyps) (hNot : ¬ H.ConRH) : H.proves notSSent
+ := H.deduction-bot (line-71 H hNot)
+
+-- (73) ZFC ⊢ ¬S  [(72), deduction theorem]
+def line-73 (H : PaperHyps) (hNot : ¬ H.ConRH) : H.proves notSSent := line-72 H hNot
+
+-- (74) ZFC ⊬ ¬S  [line (61)]
+def line-74 (H : PaperHyps) : Unprov (H.proves notSSent) := line-61 H
+
+-- (75) ⊥  [(73), (74)]
+def line-75 (H : PaperHyps) (hNot : ¬ H.ConRH) : 𝟎
+ := line-74 H (line-73 H hNot)
+
+-- (76) Con(ZFC) ⇒ Con(ZFC + RH)  [(71), (75), ¬-intro]
+def line-76 (H : PaperHyps) : H.ConZFC → H.ConRH := thm-6-4-relative-con H
+
+-- (77) ZFC ⊬ ¬S ∧ N ⊭ S  [premise]
+def line-77 (H : PaperHyps) (h : ¬ (ArithS H.p)) : ¬ (ArithS H.p) := h
+
+-- (78) N |= ¬S ∧ ∃w₀, V(w₀)  [(77), bivalence, Def S]
+def line-78 (H : PaperHyps) (h : ¬ (ArithS H.p)) : H.NotSatS
+ := H.biv.1 (line-77 H h)
+
+-- (79) ZFC ⊢ ¬S  [(78), Σ₀¹-completeness]
+def line-79 (H : PaperHyps) (h : ¬ (ArithS H.p)) : H.proves notSSent
+ := H.sigma1-complete (line-78 H h)
+
+-- (80) ⊥  [(77), (79)]
+def line-80 (H : PaperHyps) (h : ¬ (ArithS H.p)) : 𝟎
+ := line-61 H (line-79 H h)
+
+-- (81) ZFC ⊬ ¬S ⇒ N |= S  [(77), (80)]
+def line-81 (H : PaperHyps) : Unprov (H.proves notSSent) → ArithS H.p
+ := thm-6-5-irrefutability H
+
+-- (82) ZFC ⊬ S ∧ ZFC ⊬ ¬S  [Thm. 6.1]
+def line-82 (H : PaperHyps) : And (Unprov (H.proves sSent)) (Unprov (H.proves notSSent))
+ := line-68 H
+
+-- (83) ∃δW, Woodin(δW) ∧ ∀ρ, Re(ρ) = 1/2  [Thms. 2.22–2.24, 5.2]
+--      The Woodin conjunct is the parameter. The critical line here is the Hopf source.
+def line-83 (H : PaperHyps) (w : H.WoodinExists) (hPR : H.PhaseRigidAll)
+  : And H.WoodinExists (OnLine H)
+ := (line-64 H w, line-48 H hPR)
+
+-- (84) M_{ω,LC} |= S  [(83), Thm. 2.17, Lagarias]
+def line-84 (H : PaperHyps) (hPR : H.PhaseRigidAll) : ArithS H.p := line-49 H hPR
+
+-- (85) N |= S  [(84), Π₀¹ Shoenfield]
+def line-85 (H : PaperHyps) (hO : H.OmegaModelS) : ArithS H.p
+ := H.shoenfield hO
+
+-- (86) N |= RH  [(85), Def S ⇔ RH]
+--      Theorem 2.17 states only the critical line ⇒ N |= S.
+--      This line is the converse field, which the paper calls the equivalence.
+def line-86 (H : PaperHyps) (hO : H.OmegaModelS) : RH H.O H.Z
+ := H.lagarias-converse (line-85 H hO)

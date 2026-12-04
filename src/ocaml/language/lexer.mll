@@ -97,7 +97,7 @@ rule main = parse
   | "W"          -> W        | "sup"             -> SUP
   | "coequ"      -> COEQU    | "\xCE\xB9\xE2\x82\x82" -> IOTA2
   | "resp"       -> RESP     | "coequ-ind"       -> INDCOEQU
-  | "disc"       -> DISC     | "base"            -> BASE
+  | "hsDisc"     -> DISC     | "base"            -> BASE
   | "hub"        -> HUB      | "spoke"           -> SPOKE
   | "disc-ind"   -> INDDISC
   | "__nat"      -> NAT      | "__zero"          -> ZERO

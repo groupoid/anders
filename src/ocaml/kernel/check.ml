@@ -365,15 +365,15 @@ and transport_internal i p phi u0 = match p, phi, u0 with
 
     let res = match !e0, !e1 with
       | Some f0, Some f1 ->
-        let (_, ei0) = eta f0 in let (f0, _) = eta ei0 in
-        let (_, ei1) = eta f1 in let (_, w1) = eta ei1 in
+        let f0 = vfst (vsnd f0) in
+        let w1 = vsnd (vsnd f1) in
         let mid = transport i a phi (app (f0, u0)) in
         Some (vfst (vfst (app (w1, mid))))
       | Some f0, None ->
-        let (_, ei0) = eta f0 in let (f0, _) = eta ei0 in
+        let f0 = vfst (vsnd f0) in
         Some (transport i a phi (app (f0, u0)))
       | None, Some f1 ->
-        let (_, ei1) = eta f1 in let (_, w1) = eta ei1 in
+        let w1 = vsnd (vsnd f1) in
         Some (vfst (vfst (app (w1, transport i a phi u0))))
       | None, None -> None
     in
@@ -646,6 +646,27 @@ and idtoeqv i e =
   burn ();
   if not (mem i e) then idEquiv e else
   let a_base = act0 i vzero e in
+  let make_idtoeqv () =
+    let d = !ivar_depth in
+    let supp_e = lazy (IdentSet.remove i (get_support e)) in
+    let full = lazy (at_depth d (fun () -> transport i (equiv a_base e) vzero (idEquiv a_base))) in
+    let fwd = VLam (a_base, (freshName "x", fun x -> transport i e vzero x)) in
+    let iseq = lazy (
+      VLam (act0 i vone e, (freshName "y", fun y ->
+        let supp_y = lazy (IdentSet.union (Lazy.force supp_e) (get_support y)) in
+        let ctr =
+          VLazySnd (ref None,
+            transport i (act0 i (VNeg (dim i)) e) vzero y,
+            lazy (at_depth d (fun () -> vsnd (vfst (app (vsnd (Lazy.force full), y))))),
+            supp_y)
+        in
+        VLazySnd (ref None,
+          ctr,
+          lazy (at_depth d (fun () -> vsnd (app (vsnd (Lazy.force full), y)))),
+          supp_y))))
+    in
+    VLazySnd (ref None, fwd, iseq, supp_e)
+  in
   match e with
   | VPLam (VLam (_, (_, f))) -> idtoeqv i (f (Var (i, VI)))
   | VAppFormula (f, _) -> idtoeqv i f
@@ -672,13 +693,13 @@ and idtoeqv i e =
     | Some v0, None when not (mem i a) -> vsnd v0
     | Some v0, Some v1 when not (mem i a) && is_idEquiv a (vsnd v1) -> vsnd v0
     | None, Some v1 when not (mem i a) && is_idEquiv a (vsnd v1) -> vsnd v1
-    | _, _ -> transport i (equiv a_base e) vzero (idEquiv a_base)
+    | _, _ -> make_idtoeqv ()
   end
   | VKan _ -> idEquiv e
   | VCoequ (a, b, f, g) ->
     if not (mem i a) && not (mem i b) && not (mem i f) && not (mem i g) then idEquiv e
-    else transport i (equiv a_base e) vzero (idEquiv a_base)
-  | _ -> transport i (equiv a_base e) vzero (idEquiv a_base)
+    else make_idtoeqv ()
+  | _ -> make_idtoeqv ()
   in
   idtoeqv_cache.(h) <- (i, e, res);
   res

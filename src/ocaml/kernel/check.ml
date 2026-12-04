@@ -294,21 +294,31 @@ and transport i p phi u0 =
     | VApp (VApp (VGlue a, _), VSystem s) when orEq phi vzero ->
       let e0 = ref None in
       let e1 = ref None in
+      let has_other = ref false in
       System.iter (fun mu e ->
         if Env.cardinal mu = 1 then
           match Env.find_opt i mu with
           | Some Zero -> e0 := Some (force_face e)
           | Some One  -> e1 := Some (force_face e)
-          | None -> ()
+          | None -> has_other := true
+        else ()
       ) s;
-      begin match !e0, !e1 with
+      let use_fast = match !e0, !e1 with
+        | Some _, Some f1 when !has_other && is_idEquiv a (vsnd f1) -> false
+        | None, Some f1 when !has_other && is_idEquiv a (vsnd f1) -> false
+        | _ -> true
+      in
+      begin match (if use_fast then (!e0, !e1) else (None, None)) with
       | Some f0, Some f1 ->
         let mid = transport i a vzero (app (vfst (vsnd f0), u0)) in
-        vfst (vfst (app (vsnd (vsnd f1), mid)))
+        if is_idEquiv a (vsnd f1) then mid
+        else vfst (vfst (app (vsnd (vsnd f1), mid)))
       | Some f0, None ->
         transport i a vzero (app (vfst (vsnd f0), u0))
       | None, Some f1 ->
-        vfst (vfst (app (vsnd (vsnd f1), transport i a vzero u0)))
+        let mid = transport i a vzero u0 in
+        if is_idEquiv a (vsnd f1) then mid
+        else vfst (vfst (app (vsnd (vsnd f1), mid)))
       | None, None ->
         if not (mem i p) then u0 else
         let i_can = Ident ("$i", 0L) in
@@ -351,6 +361,7 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     let e1 = ref None in
     let d1 = if d0 = Zero then One else Zero in
 
+    let has_other = ref false in
     begin match sys with
     | VSystem s ->
       System.iter (fun mu e ->
@@ -358,49 +369,86 @@ and transport_internal i p phi u0 = match p, phi, u0 with
         | Some d ->
           if d = d0 then e0 := Some (force_face e)
           else if d = d1 then e1 := Some (force_face e)
-        | None -> ()
+        | None -> has_other := true
       ) s
     | _ -> ()
     end;
 
-    let res = match !e0, !e1 with
+    let use_fast = match !e0, !e1 with
+      | Some _, Some f1 when orEq phi vzero && !has_other && is_idEquiv a (vsnd f1) -> false
+      | None, Some f1 when orEq phi vzero && !has_other && is_idEquiv a (vsnd f1) -> false
+      | _ -> true
+    in
+    let res = match (if use_fast then (!e0, !e1) else (None, None)) with
       | Some f0, Some f1 ->
         let f0 = vfst (vsnd f0) in
-        let w1 = vsnd (vsnd f1) in
         let mid = transport i a phi (app (f0, u0)) in
-        Some (vfst (vfst (app (w1, mid))))
+        if is_idEquiv a (vsnd f1) then Some mid
+        else Some (vfst (vfst (app (vsnd (vsnd f1), mid))))
       | Some f0, None ->
         let f0 = vfst (vsnd f0) in
         Some (transport i a phi (app (f0, u0)))
       | None, Some f1 ->
-        let w1 = vsnd (vsnd f1) in
-        Some (vfst (vfst (app (w1, transport i a phi u0))))
+        let mid = transport i a phi u0 in
+        if is_idEquiv a (vsnd f1) then Some mid
+        else Some (vfst (vfst (app (vsnd (vsnd f1), mid))))
       | None, None -> None
     in
 
     begin match res with
     | Some v -> v
     | None ->
-    let u = match sys with VSystem s -> System.map force_face s | _ -> System.empty in
-    let u' = System.map eta (forall i u) in let psi' = getFormulaV u' in
-    let t1 = System.map (fun u -> transFill i (fst u) phi u0 vone) u' in
-    let ts = System.map (fun u -> app (vfst (snd u), transFill i (fst u) phi u0 (dim i))) u' in
-    let uj k = bimap (fun j -> if i = j then k else dim j) upd u in
-    let uzero = uj vzero in let a0 = unglue (getFormulaV uzero) (VSystem (lift uzero)) u0 in
+    let s = match sys with VSystem s -> s | _ -> System.empty in
+    let s' = forall i s in let psi' = getFormulaV s' in
+    let d_cur = !ivar_depth in
+    let base_supp = IdentSet.union (get_support phi) (get_support u0) in
+    let ts_lazy = System.mapi (fun _ (supp, lz) ->
+      (IdentSet.union (IdentSet.add i supp) base_supp,
+       lazy (at_depth d_cur (fun () ->
+         let v = Lazy.force lz in
+         app (vfst (vsnd v), transFill i (vfst v) phi u0 (dim i)))))) s' in
+    let sj k = bimap (fun j -> if i = j then k else dim j) (fun nu (supp, lz) ->
+      (drop_face nu supp, lazy (at_depth d_cur (fun () -> upd nu (Lazy.force lz))))) s in
+    let szero = sj vzero in
+    let a0 = unglue (getFormulaV szero) (VSystem szero) u0 in
     let phi1 = solve phi One in let ksi = orFormula (phi, psi') in
-    let a1 = comp (fun j -> act0 i j a) ksi i (VSystem (unionSystem (border phi1 a0) (lift ts))) a0 in
-    let fib = System.map (fun x -> VPair (ref None, x, idp a1))
-      (unionSystem (System.map force_face (border phi1 u0)) t1) in
-    let b = act0 i vone p in
-    let u1 = System.map eta (uj vone) in
-    let fib' = System.map (fun (t, w) ->
-      (t, w, contr (fiber b t (vfst w) a1) (app (vsnd w, a1)) ksi fib)) u1 in
-    let chi = getFormulaV u1 in
+    let a1 = comp (fun j -> act0 i j a) ksi i (VSystem (unionSystem (border phi1 a0) ts_lazy)) a0 in
+    let b = act0 i vone a in
+    let s1 = sj vone in
+    if System.mem Env.empty s1 then
+      let (t, w) = eta (force_face (System.find Env.empty s1)) in
+      if is_idEquiv b w then a1
+      else if orEq ksi vzero then vfst (vfst (app (vsnd w, a1)))
+      else
+        let t1 = System.map (fun (_, lz) ->
+          let v = Lazy.force lz in transFill i (vfst v) phi u0 vone) s' in
+        let fib = System.map (fun x -> VPair (ref None, x, idp a1))
+          (unionSystem (System.map force_face (border phi1 u0)) t1) in
+        vfst (contr (fiber b t (vfst w) a1) (app (vsnd w, a1)) ksi fib)
+    else
+    let fib_lazy = lazy (at_depth d_cur (fun () ->
+      let t1 = System.map (fun (_, lz) ->
+        let v = Lazy.force lz in transFill i (vfst v) phi u0 vone) s' in
+      System.map (fun x -> VPair (ref None, x, idp a1))
+        (unionSystem (System.map force_face (border phi1 u0)) t1))) in
+    let chi = getFormulaV s1 in
+    let extra_supp = IdentSet.union (get_support b) (IdentSet.union (get_support a1) (IdentSet.union (get_support ksi) base_supp)) in
+    let fib_entries = System.mapi (fun _ (supp, lz) ->
+      let full_supp = IdentSet.union supp extra_supp in
+      let entry = lazy (at_depth d_cur (fun () ->
+        let (t, w) = eta (Lazy.force lz) in
+        let w_iseq = if is_idEquiv b w then vsnd (idEquiv b) else vsnd w in
+        (t, w, contr (fiber b t (vfst w) a1) (app (w_iseq, a1)) ksi (Lazy.force fib_lazy)))) in
+      (full_supp, entry)) s1 in
+    let a1'_faces = System.mapi (fun _ (supp, entry) ->
+      (IdentSet.add i supp, lazy (at_depth d_cur (fun () ->
+        let (_, _, p) = Lazy.force entry in appFormula (vsnd p) (dim i))))) fib_entries in
     let a1' = homcom b (orFormula (chi, phi)) i
-      (VSystem (unionSystem (lift (System.map (fun (_, _, p) ->
-        appFormula (vsnd p) (dim i)) fib')) (border phi1 a1))) a1 in
-    glue chi (VSystem (lift (System.map (fun p -> let (t, w, u) = p in
-      pairv t (pairv w (vfst u))) fib'))) a1'
+      (VSystem (unionSystem a1'_faces (border phi1 a1))) a1 in
+    let glue_faces = System.mapi (fun _ (supp, entry) ->
+      (supp, lazy (at_depth d_cur (fun () ->
+        let (t, w, u) = Lazy.force entry in pairv t (pairv w (vfst u)))))) fib_entries in
+    glue chi (VSystem glue_faces) a1'
     end
 
   (* transpⁱ (Coequ A B f g) φ (ι₂ b) = ι₂ (transpⁱ B φ b) *)
@@ -828,7 +876,7 @@ and homcom t r i u u0 =
     end
   | VKan _, r, u, u0 ->
     if is_constant_path i u then u0 else
-    app (VApp (VGlue u0, r), VSystem (walk ~eager:true (fun e ->
+    app (VApp (VGlue u0, r), VSystem (walk (fun e ->
       if is_constant_path i e then pairv e (idEquiv e)
       else pairv (act0 i vone e) (idtoeqv i (act0 i (VNeg (dim i)) e))) r u))
 
@@ -931,8 +979,8 @@ and homcom t r i u u0 =
 
   (* hcompⁱ (Coequ A B f g) [φ ↦ ι₂ u] (ι₂ u₀) = ι₂ (hcompⁱ B [φ ↦ u] u₀) *)
 
-  | VCoequ (a, b, f, g), _, VSystem u, VIota2 (_, _, _, _, u0) ->
-    let sys = map_face (fun v -> match v with VIota2 (_, _, _, _, b0) -> b0 | VAppFormula (VResp (_, _, _, _, a0), _) -> app (f, a0) | _ -> v) u in
+  | VCoequ (a, b, f, g), _, VSystem u, VIota2 (_, _, _, _, u0) when System.for_all (fun _ f -> isIota2 (force_face f)) u ->
+    let sys = map_face (fun v -> match v with VIota2 (_, _, _, _, b0) -> b0 | _ -> v) u in
     VIota2 (a, b, f, g, homcom b r i (VSystem sys) u0)
 
   (* hcompⁱ (Coequ A B f g) [φ ↦ resp a j] (resp a₀ j) = resp (hcompⁱ A [φ ↦ a] a₀) j *)
@@ -984,7 +1032,8 @@ and comp t r i u u0 =
   let j = freshName "ι" in
   let tj = t (dim j) in
   if not (mem j tj) then homcom (t vone) r i u u0 else
-  homcom (t vone) r i (VSystem (walk ~eager:true (transport j (t (orFormula (dim i, dim j))) (dim i)) r u))
+  let extra = IdentSet.add i (IdentSet.remove j (get_support tj)) in
+  homcom (t vone) r i (VSystem (walk ~extra (transport j (t (orFormula (dim i, dim j))) (dim i)) r u))
     (transport j (t (dim j)) vzero u0)
 
 and hfill t r i u u0 =
@@ -1015,7 +1064,10 @@ and closByVal ctx p t e =
   let ctx' = match v with
   | Var (x, vt) -> if ctx_mem x ctx then ctx else upLocal ctx x vt v
   | _           -> ctx in
-  let d = match t, v with VI, Var (_, VI) -> captured + 1 | _ -> captured in
+  let d = match t, v with
+    | VI, Var (_, VI) -> max !ivar_depth (captured + 1)
+    | VI, VDir _ -> captured
+    | _ -> max !ivar_depth captured in
   at_depth d (fun () -> eval (upLocal ctx' p t v) e)
 
 and app (v, x) =
@@ -1096,7 +1148,7 @@ and app (v, x) =
     let kappa = freshName "kappa" in
     let tj = if is_constant_motive c then let v = app (c, VZero) in fun _ -> v
              else fun j -> app (c, hfill t r iota (app (sys, dim iota)) u0 j) in
-    comp tj r kappa (VSystem (walk ~eager:true g_ind r (app (sys, dim kappa)))) (g_ind u0)
+    comp tj r kappa (VSystem (walk ~extra:(get_support ind) g_ind r (app (sys, dim kappa)))) (g_ind u0)
 
   (* coequ-ind A B f g X i rho (ι₂ b) ~> i b *)
 
@@ -1118,7 +1170,7 @@ and app (v, x) =
     let kappa = freshName "kappa" in
     let tj = if is_constant_motive x then let v = app (x, VHole) in fun _ -> v
              else fun j -> app (x, hfill t r iota (app (sys, dim iota)) u0 j) in
-    comp tj r kappa (VSystem (walk ~eager:true g_ind r (app (sys, dim kappa)))) (g_ind u0)
+    comp tj r kappa (VSystem (walk ~extra:(get_support ind) g_ind r (app (sys, dim kappa)))) (g_ind u0)
 
   | VIndDisc (_, _, _, nc, _, _), VBase (_, _, v) -> app (nc, v)
 
@@ -1140,7 +1192,7 @@ and app (v, x) =
     let kappa = freshName "kappa" in
     let tj = if is_constant_motive x' then let v = app (x', VHole) in fun _ -> v
              else fun j -> app (x', hfill t r iota (app (sys, dim iota)) u0 j) in
-    comp tj r kappa (VSystem (walk ~eager:true g_ind r (app (sys, dim kappa)))) (g_ind u0)
+    comp tj r kappa (VSystem (walk ~extra:(get_support ind) g_ind r (app (sys, dim kappa)))) (g_ind u0)
 
   | f, x -> VApp (f, x) end in
   app_cache.(h1) <- app_cache.(h0);
@@ -1314,7 +1366,7 @@ and mk_acted_clos t x rho b =
   | VI ->
     let captured = !ivar_depth in
     (x, fun x_val ->
-      let d = match x_val with Var (_, VI) -> captured + 1 | _ -> captured in
+      let d = match x_val with VDir _ -> captured | _ -> max !ivar_depth (captured + 1) in
       at_depth d (fun () -> act (Env.add x x_val rho) (b x_val)))
   | _ -> (x, fun x_val -> act (Env.add x x_val rho) (b x_val))
 

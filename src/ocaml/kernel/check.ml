@@ -21,11 +21,17 @@ let c_trans_glue_full = ref 0
 let c_contr = ref 0
 let c_homcom = ref 0
 let c_idtoeqv = ref 0
+let c_eval_sup = ref 0
+let c_homcom_sup = ref 0
+let c_path_body = ref 0
+let c_path_body_sup = ref 0
 let reset_fuel () =
   startTime := Unix.gettimeofday ();
   fuel := 5000000;
   ivar_depth := 0;
-  c_eval := 0; c_trans_glue := 0; c_trans_glue_full := 0; c_contr := 0; c_homcom := 0; c_idtoeqv := 0
+  c_eval := 0; c_trans_glue := 0; c_trans_glue_full := 0; c_contr := 0; c_homcom := 0; c_idtoeqv := 0;
+  c_eval_sup := 0; c_homcom_sup := 0; c_path_body := 0; c_path_body_sup := 0;
+  Term.c_sup_hit := 0; Term.c_sup_miss := 0; Term.c_sup_lam := 0
 
 (* Restore the interval depth captured when a closure was built.
    A free VI binder increments it; instantiating that binder to 0 or 1 does not. *)
@@ -98,8 +104,8 @@ let burn () =
   fuel := !fuel - 1;
   if !fuel <= 0 then (
     if Unix.gettimeofday () -. !startTime > timeout then (
-      Printf.eprintf "STATS eval=%d glue=%d glue_full=%d contr=%d homcom=%d idtoeqv=%d app=%d/%d trans=%d/%d\n%!"
-        !c_eval !c_trans_glue !c_trans_glue_full !c_contr !c_homcom !c_idtoeqv !app_hits !app_misses !trans_hits !trans_misses;
+      Printf.eprintf "STATS eval=%d eval_sup=%d glue=%d glue_full=%d contr=%d homcom=%d homcom_sup=%d path_body=%d/%d idtoeqv=%d app=%d/%d trans=%d/%d sup=%d/%d lam=%d\n%!"
+        !c_eval !c_eval_sup !c_trans_glue !c_trans_glue_full !c_contr !c_homcom !c_homcom_sup !c_path_body_sup !c_path_body !c_idtoeqv !app_hits !app_misses !trans_hits !trans_misses !Term.c_sup_hit !Term.c_sup_miss !Term.c_sup_lam;
       failwith "Termination limit reached"
     );
     fuel := 500000
@@ -134,9 +140,7 @@ let rec getRho ctx x = match ctx_find_opt x ctx with
   | Some (_, _, _, Exp e)   -> eval ctx e
   | None                    -> Var (x, VHole)
 
-and eval ctx e0 = incr c_eval; burn ();
-  if !c_eval = 1000000 then
-    Printf.eprintf "EVAL#1M stack:\n%s\n%!" (Printexc.raw_backtrace_to_string (Printexc.get_callstack 25));
+and eval ctx e0 = incr c_eval; if !Term.in_support > 0 then incr c_eval_sup; burn ();
   traceEval e0; match e0 with
   | EPre u               -> VPre u
   | EKan u               -> VKan u
@@ -453,7 +457,7 @@ and transport_internal i p phi u0 = match p, phi, u0 with
       let full_supp = IdentSet.union supp extra_supp in
       let entry = lazy (at_depth d_cur (fun () ->
         let (t, w) = eta (Lazy.force lz) in
-        let w_iseq = if is_idEquiv b w then (Printf.eprintf "GLUE440 idEquiv=true\n%!"; vsnd (idEquiv b)) else (Printf.eprintf "GLUE440 idEquiv=false\n%!"; vsnd w) in
+        let w_iseq = if is_idEquiv b w then vsnd (idEquiv b) else vsnd w in
         (t, w, contr (fiber b t (vfst w) a1) (app (w_iseq, a1)) ksi (Lazy.force fib_lazy)))) in
       (full_supp, entry)) s1 in
     let a1'_faces = System.mapi (fun _ (supp, entry) ->
@@ -663,12 +667,9 @@ and squeeze i a phi u =
 and hcomp t r u u0 = let i = freshName "ι" in homcom t r i (app (u, dim i)) u0
 
 and contr t p r ts = incr c_contr;
-  let h0 = !c_homcom in
   let i = freshName "ι" in let g = vsnd p in
   let ts' = System.mapi (fun mu u -> strict_face (appFormula (app (upd mu g, u)) (dim i))) ts in
-  let res = homcom t r i (VSystem ts') (vfst p) in
-  Printf.eprintf "CONTR #%d done: homcom +%d\n%!" !c_contr (!c_homcom - h0);
-  res
+  homcom t r i (VSystem ts') (vfst p)
 
 and idEquiv t =
   pairv (idfun t) (VLam (t, (freshName "y", fun y ->
@@ -832,6 +833,7 @@ and structural_homcom motive r_comp i u_comp u0_comp t =
     let j = freshName "ι" in
     let walked = walk (fun v' -> v') r_comp u_comp in
     VPLam (VLam (VI, (j, fun j ->
+      incr c_path_body; if !Term.in_support > 0 then incr c_path_body_sup;
       homcom (appFormula t' j) (orFormula (r_comp, orFormula (j, negFormula j))) i
           (VSystem (unionSystem (map_face (flip appFormula j) walked)
                    (unionSystem (border (solve j One)  w)
@@ -840,21 +842,8 @@ and structural_homcom motive r_comp i u_comp u0_comp t =
 
   | _ -> VHComp (t, r_comp, VLam (VI, (i, fun j -> VSystem (walk ~extra:(get_support j) (act0 i j) r_comp u_comp))), u0_comp)
 
-and val_tag = function
-  | VPi _ -> "VPi" | VSig _ -> "VSig" | VPathP _ -> "VPathP" | VGlue _ -> "VGlue"
-  | VCoequ _ -> "VCoequ" | VDisc _ -> "VDisc" | VKan _ -> "VKan" | VNat -> "VNat"
-  | VBool -> "VBool" | VUnit -> "VUnit" | VApp (VApp (VGlue _, _), _) -> "VGlueApp"
-  | VApp (VApp (VPathP _, _), _) -> "VPathPApp" | VLam _ -> "VLam"
-  | VIndCoequ _ -> "VIndCoequ" | VIndDisc _ -> "VIndDisc" | VIndNat _ -> "VIndNat"
-  | VIndBool _ -> "VIndBool" | VHComp _ -> "VHComp" | VTransp _ -> "VTransp"
-  | VApp _ -> "VApp" | Var _ -> "Var" | _ -> "Other"
-
 and homcom t r i u u0 =
-  incr c_homcom;
-  if !c_homcom = 1000 then
-    Printf.eprintf "HOMCOM#1000 t=%s cap=%s stack:\n%s\n%!" (val_tag t) (val_tag u0)
-      (Printexc.raw_backtrace_to_string (Printexc.get_callstack 25));
-
+  incr c_homcom; if !Term.in_support > 0 then incr c_homcom_sup;
   match r with
   | r when orEq r vone -> app (act0 i vone u, VRef vone)
   | _ ->
@@ -894,6 +883,7 @@ and homcom t r i u u0 =
     let j = freshName "ι" in
     let walked = walk (fun v -> v) r u in
     VPLam (VLam (VI, (j, fun j ->
+      incr c_path_body; if !Term.in_support > 0 then incr c_path_body_sup;
       homcom (appFormula t j) (orFormula (r, orFormula (j, negFormula j))) i
           (VSystem (unionSystem (map_face (flip appFormula j) walked)
                    (unionSystem (border (solve j One)  w)

@@ -168,6 +168,10 @@ let closed_tbl : unit PhysTbl.t = PhysTbl.create 4096
 let support_cache_size = 131072
 let support_cache = Array.make support_cache_size (VHole, IdentSet.empty)
 let support_cache_idx = ref 0
+let in_support = ref 0
+let c_sup_hit = ref 0
+let c_sup_miss = ref 0
+let c_sup_lam = ref 0
 
 let rec mark_closed v =
   if not (PhysTbl.mem closed_tbl v) then begin
@@ -185,9 +189,9 @@ let rec get_support v =
   | _ ->
   let h = (val_hash v) land (support_cache_size - 1) in
   let (v', s) = support_cache.(h) in
-  if v == v' then s else
-  if PhysTbl.mem closed_tbl v then (support_cache.(h) <- (v, IdentSet.empty); IdentSet.empty) else
-  let s = support v in
+  if v == v' then (incr c_sup_hit; s) else
+  if PhysTbl.mem closed_tbl v then (incr c_sup_miss; support_cache.(h) <- (v, IdentSet.empty); IdentSet.empty) else
+  let s = (incr c_sup_miss; support v) in
   support_cache.(h) <- (v, s);
   s
 
@@ -196,7 +200,10 @@ and support = function
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | Var (x, t) -> IdentSet.add x (get_support t)
   | VPi (t, (x, g)) | VLam (t, (x, g)) | VSig (t, (x, g)) | W (t, (x, g)) ->
-    IdentSet.union (get_support t) (IdentSet.remove x (get_support (g (Var (x, t)))))
+    incr c_sup_lam;
+    incr in_support;
+    let body = Fun.protect ~finally:(fun () -> decr in_support) (fun () -> g (Var (x, t))) in
+    IdentSet.union (get_support t) (IdentSet.remove x (get_support body))
   | VApp (f, x) | VPair (_, f, x) | VPartialP (f, x) | VAppFormula (f, x)
   | VTransp (f, x) | VAnd (f, x) | VOr (f, x) | VInc (f, x) | VSup (f, x)
   | VIndIm (f, x) | VIndFla (f, x) -> IdentSet.union (get_support f) (get_support x)

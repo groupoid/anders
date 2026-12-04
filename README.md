@@ -325,7 +325,7 @@ anders.groupoid.space/mathematics/
     │   ├── cartan.anders
     │   ├── derham.anders
     │   ├── etale.anders
-    │   ├── formalDisc.anders
+    │   ├── disc.anders
     │   ├── krein.anders
     │   └── manifold.anders
     └── homotopy

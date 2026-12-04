@@ -4,6 +4,7 @@ open Term
 let rec rbV v = (*traceRbV v;*) match v with
   | VLam (t, g)          -> rbVTele eLam t g
   | VPair (r, u, v)      -> EPair (r, rbV u, rbV v)
+  | VLazySnd (r, u, v, _) -> EPair (r, rbV u, rbV (Lazy.force v))
   | VKan u               -> EKan u
   | VPi (t, g)           -> rbVTele ePi t g
   | VSig (t, g)          -> rbVTele eSig t g

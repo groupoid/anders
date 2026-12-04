@@ -8,7 +8,7 @@ type value =
   | VKan of Z.t | VPre of Z.t
   | Var of ident * value | VHole
   | VPi of value * clos | VLam of value * clos | VApp of value * value
-  | VSig of value * clos | VPair of tag * value * value | VFst of value | VSnd of value
+  | VSig of value * clos | VPair of tag * value * value | VLazySnd of tag * value * value Lazy.t * IdentSet.t Lazy.t | VFst of value | VSnd of value
   | VId of value | VRef of value | VJ of value
   | VPathP of value | VPLam of value | VAppFormula of value * value
   | VI | VDir of dir | VAnd of value * value | VOr of value * value | VNeg of value
@@ -93,6 +93,9 @@ let rec val_hash_d depth = function
   | VPair (_, a, b) ->
     if depth <= 0 then 10
     else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 10
+  | VLazySnd (_, a, lz, _) ->
+    if depth <= 0 then 10
+    else ((val_hash_d (depth - 1) a) * 31) lxor (thunk_hash lz) lxor 10
   | VFst v -> if depth <= 0 then 11 else (val_hash_d (depth - 1) v) * 31 + 11
   | VSnd v -> if depth <= 0 then 12 else (val_hash_d (depth - 1) v) * 31 + 12
   | VAppFormula (f, x) ->
@@ -171,6 +174,7 @@ let rec mark_closed v =
     PhysTbl.add closed_tbl v ();
     match v with
     | VPair (_, a, b) -> mark_closed a; mark_closed b
+    | VLazySnd (_, a, _, _) -> mark_closed a
     | _ -> ()
   end
 
@@ -192,13 +196,14 @@ and support = function
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | Var (x, t) -> IdentSet.add x (get_support t)
   | VPi (t, (x, g)) | VLam (t, (x, g)) | VSig (t, (x, g)) | W (t, (x, g)) ->
-    IdentSet.union (get_support t) (IdentSet.remove x (get_support (g (Var (x, VI)))))
+    IdentSet.union (get_support t) (IdentSet.remove x (get_support (g (Var (x, t)))))
   | VApp (f, x) | VPair (_, f, x) | VPartialP (f, x) | VAppFormula (f, x)
   | VTransp (f, x) | VAnd (f, x) | VOr (f, x) | VInc (f, x) | VSup (f, x)
   | VIndIm (f, x) | VIndFla (f, x) -> IdentSet.union (get_support f) (get_support x)
   | VFst v | VSnd v | VId v | VRef v | VJ v | VPathP v | VPLam v
   | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VPred v | VIm v | VInf v
   | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v -> get_support v
+  | VLazySnd (_, a, _, s2) -> IdentSet.union (get_support a) (Lazy.force s2)
   | VSystem ts -> System.fold (fun mu (supp, _) acc ->
     let acc = Env.fold (fun x _ s -> IdentSet.add x s) mu acc in
     IdentSet.union acc supp) ts IdentSet.empty

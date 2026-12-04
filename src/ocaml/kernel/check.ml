@@ -132,7 +132,11 @@ and eval ctx e0 = burn (); traceEval e0; match e0 with
   | ESig (a, (p, b))     -> let t = eval ctx a in VSig (t, (fresh p, closByVal ctx p t b))
   | ELam (a, (p, b))     -> let t = eval ctx a in VLam (t, (fresh p, closByVal ctx p t b))
   | EApp (f, x)          -> app (eval ctx f, eval ctx x)
-  | EPair (r, e1, e2)    -> VPair (r, eval ctx e1, eval ctx e2)
+  | EPair (r, e1, e2)    ->
+    let d = !ivar_depth in
+    VLazySnd (r, eval ctx e1,
+      lazy (at_depth d (fun () -> eval ctx e2)),
+      lazy (fst (delay_eval ctx e2)))
   | EFst e               -> vfst (eval ctx e)
   | ESnd e               -> vsnd (eval ctx e)
   | EField (e, p)        -> evalField p (eval ctx e)
@@ -202,6 +206,38 @@ and appFormula v x = match v with
     if orEq x vzero then VHub (s, a, f) else
     if orEq x vone then app (f, y) else
     VAppFormula (v, x)
+  | VApp (VTransp (VPLam (VLam (VI, (_, g))), phi), u0) ->
+    let i' = freshName "ι" in
+    begin match g (Var (i', VI)) with
+    | VApp (VApp (VPathP p, v0), w0) ->
+      if orEq phi vone then appFormula u0 x else
+      if orEq x vzero then act0 i' vone v0 else
+      if orEq x vone then act0 i' vone w0 else
+      let k = freshName "κ" in
+      let uj = appFormula u0 x in
+      let r = orFormula (phi, orFormula (x, negFormula x)) in
+      comp (fun k -> appFormula (act0 i' k p) x) r k
+        (VSystem (unionSystem (border (solve phi One) uj)
+                 (unionSystem (border (solve x Zero) (swap i' k v0))
+                               (border (solve x One)  (swap i' k w0))))) uj
+    | _ ->
+      begin try
+        let (_, u0, u1) = extPathP (inferV v) in
+        if orEq x vzero then u0 else if orEq x vone then u1 else VAppFormula (v, x)
+      with _ -> VAppFormula (v, x)
+      end
+    end
+  | VHComp (VApp (VApp (VPathP t, v0), w0), r, u, u0) ->
+    if orEq r vone then appFormula (app (app (u, vone), VRef vone)) x else
+    if orEq x vzero then v0 else
+    if orEq x vone then w0 else
+    let i = freshName "ι" in
+    let walked = walk (fun v' -> v') r (app (u, dim i)) in
+    homcom (appFormula t x) (orFormula (r, orFormula (x, negFormula x))) i
+      (VSystem (unionSystem (map_face (flip appFormula x) walked)
+               (unionSystem (border (solve x One)  w0)
+                            (border (solve x Zero) v0))))
+      (appFormula u0 x)
   | _       ->
     begin try
       let (_, u0, u1) = extPathP (inferV v) in
@@ -505,35 +541,39 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     else
     if not (mem i t) then
       let v1 = vfst u0 in
-      VPair (ref None, v1, transport i (b v1) phi (vsnd u0))
+      let d = !ivar_depth in
+      VLazySnd (ref None, v1,
+        lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))),
+        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
     else
       let j = freshName "ι" in let k = freshName "κ" in
       let v1 = transFill j (swap i j t) phi (vfst u0) in
-      let v2 = transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0) in
-      VPair (ref None, v1 vone, v2)
+      let d = !ivar_depth in
+      VLazySnd (ref None, v1 vone,
+        lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))),
+        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
 
   (* transpⁱ (Σ (x : A), B) φ u₀ = (transpⁱ A φ (u₀.1), transpⁱ B(x/v) φ(u₀.2)), v = transp-Fillⁱ A φ u₀.1 *)
 
   | VSig (t, (_, b)), phi, u0 ->
     if not (mem i t) then
       let v1 = vfst u0 in
-      VPair (ref None, v1, transport i (b v1) phi (vsnd u0))
+      let d = !ivar_depth in
+      VLazySnd (ref None, v1,
+        lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))),
+        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
     else
       let j = freshName "ι" in let k = freshName "κ" in
       let v1 = transFill j (swap i j t) phi (vfst u0) in
-      let v2 = transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0) in
-      VPair (ref None, v1 vone, v2)
+      let d = !ivar_depth in
+      VLazySnd (ref None, v1 vone,
+        lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))),
+        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
 
-  (* transpⁱ (Pathʲ A v w) φ u₀ = 〈j〉 compⁱ A [φ ↦ u₀ j, (j=0) ↦ v, (j=1) ↦ w] (u₀ j) *)
+  (* transpⁱ (Pathʲ A v w) φ u₀ stays deferred until applied in appFormula *)
 
-  | VApp (VApp (VPathP p, v), w), _, _ ->
-    let j = freshName "ι" in let k = freshName "κ" in
-    VPLam (VLam (VI, (j, fun j ->
-      let uj = appFormula u0 j in let r = orFormula (phi, orFormula (j, negFormula j)) in
-      comp (fun k -> appFormula (act0 i k p) j) r k
-        (VSystem (unionSystem (border (solve phi One) uj)
-                 (unionSystem (border (solve j Zero) (swap i k v))
-                               (border (solve j One)  (swap i k w))))) uj)))
+  | VApp (VApp (VPathP _, _), _), _, _ ->
+    VApp (VTransp (VPLam (VLam (VI, (i, fun j -> act0 i j p))), phi), u0)
 
   (* transpⁱ (W (x : A), B) φ (sup a f) = sup (transpⁱ A φ a) (transpⁱ (B(v) → W) φ f), v = transp-Fillⁱ A φ a *)
 
@@ -629,9 +669,10 @@ and idtoeqv i e =
       invEquiv (vfst v1) a (vsnd v1)
     | None, Some v1 when not (mem i a) && not (is_idEquiv a (vsnd v1)) ->
       invEquiv (vfst v1) a (vsnd v1)
-    | Some v0, _ -> vsnd v0
-    | None, Some v1 -> vsnd v1
-    | None, None -> transport i (equiv a_base e) vzero (idEquiv a_base)
+    | Some v0, None when not (mem i a) -> vsnd v0
+    | Some v0, Some v1 when not (mem i a) && is_idEquiv a (vsnd v1) -> vsnd v0
+    | None, Some v1 when not (mem i a) && is_idEquiv a (vsnd v1) -> vsnd v1
+    | _, _ -> transport i (equiv a_base e) vzero (idEquiv a_base)
   end
   | VKan _ -> idEquiv e
   | VCoequ (a, b, f, g) ->
@@ -683,16 +724,19 @@ and structural_homcom motive r_comp i u_comp u0_comp t =
     VLam (t', (fresh p', fun y -> homcom (b' y) r_comp i
     (VSystem (map_face (fun v -> app (v, y)) walked)) (app (u0_comp, y))))
 
-  | VSig (t', (_, b')) ->
-    let base1 = vfst u0_comp in let base2 = vsnd u0_comp in
-    if !ivar_depth = 0 && discrete_constant t' base1 && discrete_constant (b' base1) base2 then
-      VPair (ref None, base1, base2)
+  | VSig (t', (_, b')) as t_sig ->
+    let base1 = vfst u0_comp in
+    if !ivar_depth = 0 && discrete_constant t' base1 && discrete_constant (b' base1) (vsnd u0_comp) then
+      VPair (ref None, base1, vsnd u0_comp)
     else let k = freshName "κ" in
     let sys1 = walk ~extra:(IdentSet.singleton k) (vfst >> act0 i (dim k)) r_comp u_comp in
     let v1 = hfill t' r_comp k (VSystem sys1) base1 in
-    let sys2 = walk vsnd r_comp u_comp in
-    let v2 = comp (v1 >> b') r_comp i (VSystem sys2) base2 in
-    VPair (ref None, v1 vone, v2)
+    let d = !ivar_depth in
+    VLazySnd (ref None, v1 vone,
+      lazy (at_depth d (fun () ->
+        let sys2 = walk vsnd r_comp u_comp in
+        comp (v1 >> b') r_comp i (VSystem sys2) (vsnd u0_comp))),
+      lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r_comp) (IdentSet.union (IdentSet.remove i (get_support u_comp)) (get_support u0_comp)))))
 
   | VApp (VApp (VPathP t', v), w) ->
     let j = freshName "ι" in
@@ -725,20 +769,23 @@ and homcom t r i u u0 =
      hfill A φ (λ (k : I), [(r = 1) → (u k 1=1).1]) u₀.1 1, comp (λ i, B (hfill A φ (λ (k : I), [(r = 1) → (u k 1=1).1]) u₀.1 i)) φ
                (λ (k : I), [(r = 1) → (u k 1=1).2]) u₀.2 *)
 
-  | VSig (t, (_, b)), _, _, _ ->
-    let base1 = vfst u0 in let base2 = vsnd u0 in
+  | VSig (t', (_, b)) as t_sig, _, _, _ ->
+    let base1 = vfst u0 in
     (* Closed ℤ is a pair of a boolean and a numeral. Both hfill and the
        second comp would walk every face before trusting that pair. *)
-    if !ivar_depth = 0 && discrete_constant t base1 && discrete_constant (b base1) base2 then
-      VPair (ref None, base1, base2)
+    if !ivar_depth = 0 && discrete_constant t' base1 && discrete_constant (b base1) (vsnd u0) then
+      VPair (ref None, base1, vsnd u0)
     else let k = freshName "κ" in
     let sys1 = walk ~extra:(IdentSet.singleton k) (vfst >> act0 i (dim k)) r u in
-    let v1 = hfill t r k (VSystem sys1) base1 in
-    let sys2 = walk vsnd r u in
-    let v2 = comp (v1 >> b) r i (VSystem sys2) base2 in
-    VPair (ref None, v1 vone, v2)
+    let v1 = hfill t' r k (VSystem sys1) base1 in
+    let d = !ivar_depth in
+    VLazySnd (ref None, v1 vone,
+      lazy (at_depth d (fun () ->
+        let sys2 = walk vsnd r u in
+        comp (v1 >> b) r i (VSystem sys2) (vsnd u0))),
+      lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r) (IdentSet.union (IdentSet.remove i (get_support u)) (get_support u0)))))
 
-  (* hcomp (PathP A v w) φ u u₀ ~> <j> hcomp (A @ j) (λ (i : I), [(r = 1) → u i 1=1 @ j, (j = 0) → v, (j = 1) → w]) (u₀ @ j) *)
+  (* hcomp (PathP A v w) φ u u₀ stays deferred until applied in appFormula *)
 
   | VApp (VApp (VPathP t, v), w), _, _, _ ->
     let j = freshName "ι" in
@@ -1168,7 +1215,7 @@ and inferV v = traceInferV v; match v with
     let p = VPLam (VLam (VI, (freshName "i", fun _ -> t))) in
     VApp (VApp (VPathP p, VHub (s, a, f)), app (f, y))
   | VIndDisc (s, a, x, _, _, _) -> VPi (VDisc (s, a), (freshName "z", fun z -> app (x, z)))
-  | VPLam _ | VPair _ | VHole -> raise (Internal (InferError (rbV v)))
+  | VPLam _ | VPair _ | VLazySnd _ | VHole -> raise (Internal (InferError (rbV v)))
 
 and inferVTele g t x f =
   let run () = g (inferV t) (inferV (f (Var (x, t)))) in
@@ -1279,6 +1326,12 @@ and act_internal rho v = match v with
   | VPair (r, u, v')     ->
     let u' = act rho u in let v'' = act rho v' in
     if u == u' && v' == v'' then v else VPair (r, u', v'')
+  | VLazySnd (r, u, v', s2) ->
+    let u' = act rho u in
+    let d = !ivar_depth in
+    VLazySnd (r, u',
+      lazy (at_depth d (fun () -> act rho (Lazy.force v'))),
+      lazy (act_support rho (Lazy.force s2)))
   | VKan u               -> VKan u
   | VPi (t, ((x, b) as c)) as v' ->
     let t' = act rho t in
@@ -1466,10 +1519,12 @@ and conv_internal v1 v2 =
   if convWithSystem (v1, v2) then true else
   let res =
     match v1, v2 with
-    | VPair (_, a, b), VPair (_, c, d) -> conv a c && conv b d
-    | VPair (_, a, b), v | v, VPair (_, a, b) ->
-      let v1' = vfst v in let v2' = vsnd v in
-      conv a v1' && conv b v2'
+    | (VPair _ | VLazySnd _), (VPair _ | VLazySnd _) ->
+      conv (vfst v1) (vfst v2) && conv (vsnd v1) (vsnd v2)
+    | (VPair _ | VLazySnd _), v ->
+      conv (vfst v1) (vfst v) && conv (vsnd v1) (vsnd v)
+    | v, (VPair _ | VLazySnd _) ->
+      conv (vfst v) (vfst v2) && conv (vsnd v) (vsnd v2)
     | VKan u, VKan v -> ieq u v
     | VPi  (a, (_, f)), VPi  (b, (_, g))
     | VSig (a, (_, f)), VSig (b, (_, g))
@@ -1563,7 +1618,20 @@ and conv_internal v1 v2 =
     | VGlueElem (r, u, a), v | v, VGlueElem (r, u, a) -> conv a (unglue r u v)
     | _, _ -> false
   in
-  if res then true else convProofIrrel v1 v2
+  if res then true else
+  let is_deferred_path = function
+    | VApp (VTransp (VPLam (VLam (VI, (_, g))), _), _) ->
+      let i' = freshName "ι" in
+      (match g (Var (i', VI)) with VApp (VApp (VPathP _, _), _) -> true | _ -> false)
+    | VHComp (VApp (VApp (VPathP _, _), _), _, _, _) -> true
+    | _ -> false
+  in
+  if is_deferred_path v1 || is_deferred_path v2 then
+    (incr conv_depth;
+     let d = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in
+     let r = at_depth (!ivar_depth + 1) (fun () -> conv (appFormula v1 d) (appFormula v2 d)) in
+     decr conv_depth; r)
+  else convProofIrrel v1 v2
 
 and convWithSystem = function
   | v, VApp (VSystem ts, _) | VApp (VSystem ts, _), v ->
@@ -1572,8 +1640,8 @@ and convWithSystem = function
 
 and convProofIrrel v1 v2 =
   match v1, v2 with
-  | (VPair _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _), _
-  | _, (VPair _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _) -> false
+  | (VPair _ | VLazySnd _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _), _
+  | _, (VPair _ | VLazySnd _ | VPLam _ | VHole | VLam _ | VPi _ | VSig _ | W _ | VKan _ | VPre _ | VSystem _) -> false
   | _ ->
   try match inferV v1, inferV v2 with
     (* Id A a b is proof-irrelevant *)

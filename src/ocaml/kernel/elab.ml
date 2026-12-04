@@ -188,10 +188,12 @@ let freshDim () = let i = freshName "ι" in (i, EVar i, Var (i, VI))
 
 let vfst : value -> value = function
   | VPair (_, u, _) -> u
+  | VLazySnd (_, u, _, _) -> u
   | v               -> VFst v
 
 let vsnd : value -> value = function
   | VPair (_, _, u) -> u
+  | VLazySnd (_, _, u, _) -> Lazy.force u
   | v               -> VSnd v
 
 let eta v = (vfst v, vsnd v)
@@ -201,6 +203,11 @@ let rec extByTag p : value -> value option = function
   begin match !t with
     | Some q -> if p = q then Some fst else extByTag p snd
     | _      -> extByTag p snd
+  end
+  | VLazySnd (t, fst, snd, _) ->
+  begin match !t with
+    | Some q -> if p = q then Some fst else extByTag p (Lazy.force snd)
+    | _      -> extByTag p (Lazy.force snd)
   end
   | _ -> None
 
@@ -290,6 +297,9 @@ let freshExp = salt Env.empty
 let rec swap i j = function
   | VLam (t, (x, g))     -> VLam (swap i j t, (x, g >> swap i j))
   | VPair (r, u, v)      -> VPair (r, swap i j u, swap i j v)
+  | VLazySnd (r, u, v, s2) ->
+    let rename x = if x = i then j else if x = j then i else x in
+    VLazySnd (r, swap i j u, lazy (swap i j (Lazy.force v)), lazy (IdentSet.map rename (Lazy.force s2)))
   | VKan u               -> VKan u
   | VPi (t, (x, g))      -> VPi (swap i j t, (x, g >> swap i j))
   | VSig (t, (x, g))     -> VSig (swap i j t, (x, g >> swap i j))

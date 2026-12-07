@@ -80,8 +80,6 @@ exports.tex = function (block) {
 
 exports.highlight = function (block) {
     return renderPug(block)
-        .replace(/([(){}→=]+|:|:=)/g,
-            '<span class="h__symbol">$1</span>')
-        .replace(/\b(∀|Π|Σ|W|λ|glue|unglue|Glue|transp|Path|Id|refl|ref|idp|hcomp|where|def|definition|begin|end|module|import|option|false|true|indᵂ|sup|.1|.2|𝟎|𝟏|𝟐|ind₂|ind₁|ind₀|★|0₂|1₂|PathP|PartialP|inc|ouc|axiom|theorem|U|V)\b(?!:)/g,
-            '<span class="h__keyword">$1</span>');
+        .replace(/(^|[\s(\[.,:])(module|where|import|option|plugin|def|definition|theorem|lemma|corollary|proposition|axiom|postulate|begin|end|forall|summa|Π|Σ|λ|W|sup|Id|ref|PathP|PartialP|Partial|Glue|glue|unglue|transp|hcomp|inc|ouc|coequ-ind|coequ|resp|ι₂|hsDisc|disc-ind|hub|spoke|base|ind-W|indᵂ|ind-empty|ind₀|ind-unit|ind₁|ind-bool|ind₂|__nat|__zero|__succ|__ind_nat|U[₀-₉]*|V[₀-₉]*)(?=$|[\s)\].,:])/g,
+            '$1<span class="h__keyword">$2</span>');
 }

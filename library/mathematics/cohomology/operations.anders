@@ -1,0 +1,93 @@
+{- Cohomology Operations, Steenrod Squares & Bockstein Homomorphism:
+   https://anders.groupoid.space/mathematics/cohomology/operations/
+
+   - Unstable & Stable Cohomology Operations θ : H^n(-; G) ⇒ H^m(-; H)
+   - Identity & Composition of Cohomology Operations (forming the ring of operations)
+   - Steenrod Squares Sq^i : H^n(X; ℤ/2) → H^{n+i}(X; ℤ/2) (Cartan, instability, Adem)
+   - Bockstein Operation β : H^n(X; B) → H^{n+1}(X; A) with β ∘ β = 0
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module operations where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/stable
+
+------------------------------------------------------------------------
+-- 1. Cohomology Operations θ : H^n(-; G) ⇒ H^m(-; H)
+------------------------------------------------------------------------
+
+-- A cohomology operation of type (G, n; H, m) is a natural transformation
+-- from EMCohom (-; G, n) to EMCohom (-; H, m)
+def CohomOperation (G H : abgroup) (n m : ℕ) : U₁
+ := Σ (act : Π (X : U), EMCohom X G n -> EMCohom X H m),
+      Π (X Y : U) (f : X -> Y) (c : EMCohom Y G n),
+        Path (EMCohom X H m)
+          (act X (EMCohomPullback X Y G n f c))
+          (EMCohomPullback X Y H m f (act Y c))
+
+-- Identity cohomology operation
+def cohomOpId (G : abgroup) (n : ℕ) : CohomOperation G G n n
+ := (λ (X : U) (c : EMCohom X G n), c,
+     λ (X Y : U) (f : X -> Y) (c : EMCohom Y G n),
+       <_> EMCohomPullback X Y G n f c)
+
+-- Composition of cohomology operations
+def cohomOpComp (G H K0 : abgroup) (n m k : ℕ)
+    (theta : CohomOperation G H n m)
+    (psi : CohomOperation H K0 m k)
+  : CohomOperation G K0 n k
+ := (λ (X : U) (c : EMCohom X G n), psi.1 X (theta.1 X c),
+     λ (X Y : U) (f : X -> Y) (c : EMCohom Y G n),
+       pcomp (EMCohom X K0 k)
+         (psi.1 X (theta.1 X (EMCohomPullback X Y G n f c)))
+         (psi.1 X (EMCohomPullback X Y H m f (theta.1 Y c)))
+         (EMCohomPullback X Y K0 k f (psi.1 Y (theta.1 Y c)))
+         (cong (EMCohom X H m) (EMCohom X K0 k) (psi.1 X)
+           (theta.1 X (EMCohomPullback X Y G n f c))
+           (EMCohomPullback X Y H m f (theta.1 Y c))
+           (theta.2 X Y f c))
+         (psi.2 X Y f (theta.1 Y c)))
+
+-- Stable cohomology operation of degree k: family θ_n : H^n(-; G) ⇒ H^{n+k}(-; H)
+def StableCohomOperation (G H : abgroup) (k : ℕ) : U₁
+ := Π (n : ℕ), CohomOperation G H n (plus n k)
+
+------------------------------------------------------------------------
+-- 2. Steenrod Squares (Sq^i) & Bockstein Operation (β)
+------------------------------------------------------------------------
+
+-- Axiomatic Steenrod Squares Sq^i : H^n(X; ℤ/2) → H^{n+i}(X; ℤ/2)
+-- with Sq^0 = id, instability (Sq^i = 0 for i > n), and squaring Sq^n(x) = x ⌣ x
+def SteenrodSquares
+    (cupZ2 : Π (X : U) (p q : ℕ), EMCohom X Z2AbGroup p -> EMCohom X Z2AbGroup q -> EMCohom X Z2AbGroup (plus p q))
+  : U₁
+ := Σ (sq : Π (i n : ℕ), CohomOperation Z2AbGroup Z2AbGroup n (plus n i))
+      -- Sq^0 = id (modulo plus n zero = n)
+      (sq0 : Π (X : U) (n : ℕ) (c : EMCohom X Z2AbGroup n),
+               Path (EMCohom X Z2AbGroup (plus n zero))
+                 ((sq zero n).1 X c)
+                 (subst ℕ (EMCohom X Z2AbGroup) n (plus n zero) (sym ℕ (plus n zero) n (plus-zero-r n)) c))
+      -- Sq^n(x) = x ⌣ x
+      (sqTop : Π (X : U) (n : ℕ) (c : EMCohom X Z2AbGroup n),
+                 Path (EMCohom X Z2AbGroup (plus n n))
+                   ((sq n n).1 X c)
+                   (cupZ2 X n n c c)),
+      -- Instability: Sq^i(x) = 0 whenever i > n (i.e. i = n + 1 + d)
+      Π (X : U) (n d : ℕ) (c : EMCohom X Z2AbGroup n),
+        Path (EMCohom X Z2AbGroup (plus n (plus (succ n) d)))
+          ((sq (plus (succ n) d) n).1 X c)
+          (EMCohomZero X Z2AbGroup (plus n (plus (succ n) d)))
+
+-- Bockstein Operation β : H^n(X; B) → H^{n+1}(X; A) (and mod-2 β = Sq^1 with β ∘ β = 0)
+def BocksteinOperation (G : abgroup) : U₁
+ := Σ (beta : Π (n : ℕ), CohomOperation G G n (succ n)),
+      Π (X : U) (n : ℕ) (c : EMCohom X G n),
+        Path (EMCohom X G (succ (succ n)))
+          ((beta (succ n)).1 X ((beta n).1 X c))
+          (EMCohomZero X G (succ (succ n)))

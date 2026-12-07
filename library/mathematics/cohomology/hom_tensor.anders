@@ -1,0 +1,248 @@
+{- Hom, Tensor Product & Tensor-Hom Adjunction:
+   https://anders.groupoid.space/mathematics/cohomology/hom_tensor/
+
+   - Module homomorphisms Hom_R(M, N) as an abelian group (pointwise addition, zero, negation)
+   - Bilinear maps M × N → P over a commutative ring R
+   - Universal property of Tensor Product M ⊗_R N
+   - Constructive Tensor-Hom Adjunction: Hom_R(M ⊗_R N, P) ≃ Bilin_R(M, N; P)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module hom_tensor where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+------------------------------------------------------------------------
+-- 1. Hom_R(M, N) as a Set and Abelian Group
+------------------------------------------------------------------------
+
+def isLModuleHomIsProp (R : ring) (M N : lmodule R) (f : M.1.1.1 -> N.1.1.1)
+  : isProp (isLModuleHom R M N f)
+ := propSig (isAbGroupHom M.1 N.1 f)
+      (λ (_ : isAbGroupHom M.1 N.1 f),
+        Π (r : R.1.1) (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+      (propPi M.1.1.1
+        (λ (x : M.1.1.1), Π (y : M.1.1.1), Path N.1.1.1 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))
+        (λ (x : M.1.1.1), propPi M.1.1.1
+          (λ (y : M.1.1.1), Path N.1.1.1 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))
+          (λ (y : M.1.1.1), N.1.1.2 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))))
+      (λ (_ : isAbGroupHom M.1 N.1 f),
+        propPi R.1.1
+          (λ (r : R.1.1), Π (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+          (λ (r : R.1.1), propPi M.1.1.1
+            (λ (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+            (λ (x : M.1.1.1), N.1.1.2 (f (modAct R M r x)) (modAct R N r (f x)))))
+
+def lmodulehomIsSet (R : ring) (M N : lmodule R) : isSet (lmodulehom R M N)
+ := subSetIsSet (M.1.1.1 -> N.1.1.1) (isLModuleHom R M N)
+      (setFun M.1.1.1 N.1.1.1 N.1.1.2) (isLModuleHomIsProp R M N)
+
+def lmodulehomEq (R : ring) (M N : lmodule R) (f g : lmodulehom R M N)
+    (p : Path (M.1.1.1 -> N.1.1.1) f.1 g.1) : Path (lmodulehom R M N) f g
+ := lemSig (M.1.1.1 -> N.1.1.1) (isLModuleHom R M N) (isLModuleHomIsProp R M N) f g p
+
+-- Helper: (a + b) + (c + d) = (a + c) + (b + d) in any abelian group
+def abFourSwap (G : abgroup) (a b c d : G.1.1)
+  : Path G.1.1 (opCGroup G (opCGroup G a b) (opCGroup G c d)) (opCGroup G (opCGroup G a c) (opCGroup G b d))
+ := pcomp G.1.1
+      (opCGroup G (opCGroup G a b) (opCGroup G c d))
+      (opCGroup G a (opCGroup G (opCGroup G c b) d))
+      (opCGroup G (opCGroup G a c) (opCGroup G b d))
+      (pcomp G.1.1
+        (opCGroup G (opCGroup G a b) (opCGroup G c d))
+        (opCGroup G a (opCGroup G b (opCGroup G c d)))
+        (opCGroup G a (opCGroup G (opCGroup G c b) d))
+        (sym G.1.1 (opCGroup G a (opCGroup G b (opCGroup G c d))) (opCGroup G (opCGroup G a b) (opCGroup G c d))
+          (isAssocCGroup G a b (opCGroup G c d)))
+        (cong G.1.1 G.1.1 (opCGroup G a) (opCGroup G b (opCGroup G c d)) (opCGroup G (opCGroup G c b) d)
+          (pcomp G.1.1 (opCGroup G b (opCGroup G c d)) (opCGroup G (opCGroup G b c) d) (opCGroup G (opCGroup G c b) d)
+            (isAssocCGroup G b c d)
+            (cong G.1.1 G.1.1 (λ (z : G.1.1), opCGroup G z d) (opCGroup G b c) (opCGroup G c b) (isCommCGroup G b c)))))
+      (pcomp G.1.1
+        (opCGroup G a (opCGroup G (opCGroup G c b) d))
+        (opCGroup G a (opCGroup G c (opCGroup G b d)))
+        (opCGroup G (opCGroup G a c) (opCGroup G b d))
+        (cong G.1.1 G.1.1 (opCGroup G a) (opCGroup G (opCGroup G c b) d) (opCGroup G c (opCGroup G b d))
+          (sym G.1.1 (opCGroup G c (opCGroup G b d)) (opCGroup G (opCGroup G c b) d) (isAssocCGroup G c b d)))
+        (isAssocCGroup G a c (opCGroup G b d)))
+
+-- Pointwise addition of R-module homomorphisms
+def lmodHomAdd (R : ring) (M N : lmodule R) (f g : lmodulehom R M N) : lmodulehom R M N
+ := (λ (x : M.1.1.1), modAdd R N (f.1 x) (g.1 x),
+     (λ (x y : M.1.1.1),
+        pcomp N.1.1.1
+          (modAdd R N (f.1 (modAdd R M x y)) (g.1 (modAdd R M x y)))
+          (modAdd R N (modAdd R N (f.1 x) (f.1 y)) (modAdd R N (g.1 x) (g.1 y)))
+          (modAdd R N (modAdd R N (f.1 x) (g.1 x)) (modAdd R N (f.1 y) (g.1 y)))
+          (<i> modAdd R N (f.2.1 x y @ i) (g.2.1 x y @ i))
+          (abFourSwap N.1 (f.1 x) (f.1 y) (g.1 x) (g.1 y)),
+      λ (r : R.1.1) (x : M.1.1.1),
+        pcomp N.1.1.1
+          (modAdd R N (f.1 (modAct R M r x)) (g.1 (modAct R M r x)))
+          (modAdd R N (modAct R N r (f.1 x)) (modAct R N r (g.1 x)))
+          (modAct R N r (modAdd R N (f.1 x) (g.1 x)))
+          (<i> modAdd R N (f.2.2 r x @ i) (g.2.2 r x @ i))
+          (sym N.1.1.1 (modAct R N r (modAdd R N (f.1 x) (g.1 x)))
+            (modAdd R N (modAct R N r (f.1 x)) (modAct R N r (g.1 x)))
+            (N.2.2.1 r (f.1 x) (g.1 x)))))
+
+-- Scalar action preserves zero: r · 0 = 0
+def homModActZero (R : ring) (N : lmodule R) (r : R.1.1)
+  : Path N.1.1.1 (modAct R N r (modZero R N)) (modZero R N)
+ := groupCancelL (abgroup' N.1) (modAct R N r (modZero R N)) (modAct R N r (modZero R N)) (modZero R N)
+      (pcomp N.1.1.1
+        (modAdd R N (modAct R N r (modZero R N)) (modAct R N r (modZero R N)))
+        (modAct R N r (modAdd R N (modZero R N) (modZero R N)))
+        (modAdd R N (modAct R N r (modZero R N)) (modZero R N))
+        (sym N.1.1.1 (modAct R N r (modAdd R N (modZero R N) (modZero R N)))
+          (modAdd R N (modAct R N r (modZero R N)) (modAct R N r (modZero R N)))
+          (N.2.2.1 r (modZero R N) (modZero R N)))
+        (pcomp N.1.1.1
+          (modAct R N r (modAdd R N (modZero R N) (modZero R N)))
+          (modAct R N r (modZero R N))
+          (modAdd R N (modAct R N r (modZero R N)) (modZero R N))
+          (cong N.1.1.1 N.1.1.1 (modAct R N r) (modAdd R N (modZero R N) (modZero R N)) (modZero R N)
+            ((hasIdCGroup N.1).1 (modZero R N)))
+          (sym N.1.1.1 (modAdd R N (modAct R N r (modZero R N)) (modZero R N)) (modAct R N r (modZero R N))
+            ((hasIdCGroup N.1).2 (modAct R N r (modZero R N))))))
+
+def lmodHomZero (R : ring) (M N : lmodule R) : lmodulehom R M N
+ := (λ (_ : M.1.1.1), modZero R N,
+     (λ (_ _ : M.1.1.1), sym N.1.1.1 (modAdd R N (modZero R N) (modZero R N)) (modZero R N) ((hasIdCGroup N.1).1 (modZero R N)),
+      λ (r : R.1.1) (_ : M.1.1.1), sym N.1.1.1 (modAct R N r (modZero R N)) (modZero R N) (homModActZero R N r)))
+
+-- Scalar action preserves negation: r · (-x) = -(r · x)
+def homModActNeg (R : ring) (N : lmodule R) (r : R.1.1) (x : N.1.1.1)
+  : Path N.1.1.1 (modAct R N r (modNeg R N x)) (modNeg R N (modAct R N r x))
+ := groupInvUnique (abgroup' N.1) (modAct R N r x) (modAct R N r (modNeg R N x))
+      (pcomp N.1.1.1
+        (modAdd R N (modAct R N r x) (modAct R N r (modNeg R N x)))
+        (modAct R N r (modAdd R N x (modNeg R N x)))
+        (modZero R N)
+        (sym N.1.1.1 (modAct R N r (modAdd R N x (modNeg R N x)))
+          (modAdd R N (modAct R N r x) (modAct R N r (modNeg R N x)))
+          (N.2.2.1 r x (modNeg R N x)))
+        (pcomp N.1.1.1 (modAct R N r (modAdd R N x (modNeg R N x))) (modAct R N r (modZero R N)) (modZero R N)
+          (cong N.1.1.1 N.1.1.1 (modAct R N r) (modAdd R N x (modNeg R N x)) (modZero R N) ((hasInvCGroup N.1).2 x))
+          (homModActZero R N r)))
+
+def lmodHomNeg (R : ring) (M N : lmodule R) (f : lmodulehom R M N) : lmodulehom R M N
+ := (λ (x : M.1.1.1), modNeg R N (f.1 x),
+     (λ (x y : M.1.1.1),
+        pcomp N.1.1.1
+          (modNeg R N (f.1 (modAdd R M x y)))
+          (modNeg R N (modAdd R N (f.1 x) (f.1 y)))
+          (modAdd R N (modNeg R N (f.1 x)) (modNeg R N (f.1 y)))
+          (cong N.1.1.1 N.1.1.1 (modNeg R N) (f.1 (modAdd R M x y)) (modAdd R N (f.1 x) (f.1 y)) (f.2.1 x y))
+          (pcomp N.1.1.1
+            (modNeg R N (modAdd R N (f.1 x) (f.1 y)))
+            (modAdd R N (modNeg R N (f.1 y)) (modNeg R N (f.1 x)))
+            (modAdd R N (modNeg R N (f.1 x)) (modNeg R N (f.1 y)))
+            (groupInvOp (abgroup' N.1) (f.1 x) (f.1 y))
+            (isCommCGroup N.1 (modNeg R N (f.1 y)) (modNeg R N (f.1 x)))),
+      λ (r : R.1.1) (x : M.1.1.1),
+        pcomp N.1.1.1
+          (modNeg R N (f.1 (modAct R M r x)))
+          (modNeg R N (modAct R N r (f.1 x)))
+          (modAct R N r (modNeg R N (f.1 x)))
+          (cong N.1.1.1 N.1.1.1 (modNeg R N) (f.1 (modAct R M r x)) (modAct R N r (f.1 x)) (f.2.2 r x))
+          (sym N.1.1.1 (modAct R N r (modNeg R N (f.1 x))) (modNeg R N (modAct R N r (f.1 x)))
+            (homModActNeg R N r (f.1 x)))))
+
+-- Abelian group Hom_R(M, N)
+def ModHomAbGroup (R : ring) (M N : lmodule R) : abgroup
+ := ((lmodulehom R M N, lmodulehomIsSet R M N),
+     (((lmodHomAdd R M N,
+         λ (f g h : lmodulehom R M N),
+           lmodulehomEq R M N (lmodHomAdd R M N f (lmodHomAdd R M N g h)) (lmodHomAdd R M N (lmodHomAdd R M N f g) h)
+             (<i> λ (x : M.1.1.1), isAssocCGroup N.1 (f.1 x) (g.1 x) (h.1 x) @ i),
+         lmodHomZero R M N,
+         (λ (f : lmodulehom R M N),
+            lmodulehomEq R M N (lmodHomAdd R M N (lmodHomZero R M N) f) f
+              (<i> λ (x : M.1.1.1), (hasIdCGroup N.1).1 (f.1 x) @ i),
+          λ (f : lmodulehom R M N),
+            lmodulehomEq R M N (lmodHomAdd R M N f (lmodHomZero R M N)) f
+              (<i> λ (x : M.1.1.1), (hasIdCGroup N.1).2 (f.1 x) @ i))),
+        (lmodHomNeg R M N,
+         (λ (f : lmodulehom R M N),
+            lmodulehomEq R M N (lmodHomAdd R M N (lmodHomNeg R M N f) f) (lmodHomZero R M N)
+              (<i> λ (x : M.1.1.1), (hasInvCGroup N.1).1 (f.1 x) @ i),
+          λ (f : lmodulehom R M N),
+            lmodulehomEq R M N (lmodHomAdd R M N f (lmodHomNeg R M N f)) (lmodHomZero R M N)
+              (<i> λ (x : M.1.1.1), (hasInvCGroup N.1).2 (f.1 x) @ i)))),
+       λ (f g : lmodulehom R M N),
+         lmodulehomEq R M N (lmodHomAdd R M N f g) (lmodHomAdd R M N g f)
+           (<i> λ (x : M.1.1.1), isCommCGroup N.1 (f.1 x) (g.1 x) @ i)))
+
+------------------------------------------------------------------------
+-- 2. R-Bilinear Maps, Universal Tensor Product & Tensor-Hom Adjunction
+------------------------------------------------------------------------
+
+def isBilinearMap (R : abring) (M N P : lmodule (abring' R))
+    (b : M.1.1.1 -> N.1.1.1 -> P.1.1.1) : U
+ := Σ (addL : Π (x1 x2 : M.1.1.1) (y : N.1.1.1),
+                Path P.1.1.1 (b (modAdd (abring' R) M x1 x2) y) (modAdd (abring' R) P (b x1 y) (b x2 y)))
+      (addR : Π (x : M.1.1.1) (y1 y2 : N.1.1.1),
+                Path P.1.1.1 (b x (modAdd (abring' R) N y1 y2)) (modAdd (abring' R) P (b x y1) (b x y2)))
+      (actL : Π (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1),
+                Path P.1.1.1 (b (modAct (abring' R) M r x) y) (modAct (abring' R) P r (b x y))),
+      Π (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1),
+        Path P.1.1.1 (b x (modAct (abring' R) N r y)) (modAct (abring' R) P r (b x y))
+
+def BilinearMap (R : abring) (M N P : lmodule (abring' R)) : U
+ := Σ (b : M.1.1.1 -> N.1.1.1 -> P.1.1.1), isBilinearMap R M N P b
+
+-- Universal property of the Tensor Product M ⊗_R N
+def TensorProduct (R : abring) (M N : lmodule (abring' R)) : U₁
+ := Σ (MN : lmodule (abring' R))
+      (bilin : BilinearMap R M N MN),
+      Π (P : lmodule (abring' R)) (b : BilinearMap R M N P),
+        isContr (Σ (f : lmodulehom (abring' R) MN P),
+                   Π (x : M.1.1.1) (y : N.1.1.1), Path P.1.1.1 (f.1 (bilin.1 x y)) (b.1 x y))
+
+-- Tensor-Hom Adjunction (Currying): Bilin_R(M, N; P) ≃ Hom_R(M ⊗_R N, P)
+-- Every bilinear map factors uniquely through M ⊗_R N, and conversely every
+-- f : M ⊗_R N → P restricts along ⊗ to a bilinear map!
+def tensorHomPullback (R : abring) (M N P : lmodule (abring' R))
+    (T : TensorProduct R M N) (f : lmodulehom (abring' R) T.1 P)
+  : BilinearMap R M N P
+ := (λ (x : M.1.1.1) (y : N.1.1.1), f.1 (T.2.1.1 x y),
+     (λ (x1 x2 : M.1.1.1) (y : N.1.1.1),
+        pcomp P.1.1.1 (f.1 (T.2.1.1 (modAdd (abring' R) M x1 x2) y))
+          (f.1 (modAdd (abring' R) T.1 (T.2.1.1 x1 y) (T.2.1.1 x2 y)))
+          (modAdd (abring' R) P (f.1 (T.2.1.1 x1 y)) (f.1 (T.2.1.1 x2 y)))
+          (cong T.1.1.1.1 P.1.1.1 f.1 (T.2.1.1 (modAdd (abring' R) M x1 x2) y)
+            (modAdd (abring' R) T.1 (T.2.1.1 x1 y) (T.2.1.1 x2 y)) (T.2.1.2.1 x1 x2 y))
+          (f.2.1 (T.2.1.1 x1 y) (T.2.1.1 x2 y)),
+      λ (x : M.1.1.1) (y1 y2 : N.1.1.1),
+        pcomp P.1.1.1 (f.1 (T.2.1.1 x (modAdd (abring' R) N y1 y2)))
+          (f.1 (modAdd (abring' R) T.1 (T.2.1.1 x y1) (T.2.1.1 x y2)))
+          (modAdd (abring' R) P (f.1 (T.2.1.1 x y1)) (f.1 (T.2.1.1 x y2)))
+          (cong T.1.1.1.1 P.1.1.1 f.1 (T.2.1.1 x (modAdd (abring' R) N y1 y2))
+            (modAdd (abring' R) T.1 (T.2.1.1 x y1) (T.2.1.1 x y2)) (T.2.1.2.2.1 x y1 y2))
+          (f.2.1 (T.2.1.1 x y1) (T.2.1.1 x y2)),
+      λ (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1),
+        pcomp P.1.1.1 (f.1 (T.2.1.1 (modAct (abring' R) M r x) y))
+          (f.1 (modAct (abring' R) T.1 r (T.2.1.1 x y)))
+          (modAct (abring' R) P r (f.1 (T.2.1.1 x y)))
+          (cong T.1.1.1.1 P.1.1.1 f.1 (T.2.1.1 (modAct (abring' R) M r x) y)
+            (modAct (abring' R) T.1 r (T.2.1.1 x y)) (T.2.1.2.2.2.1 r x y))
+          (f.2.2 r (T.2.1.1 x y)),
+      λ (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1),
+        pcomp P.1.1.1 (f.1 (T.2.1.1 x (modAct (abring' R) N r y)))
+          (f.1 (modAct (abring' R) T.1 r (T.2.1.1 x y)))
+          (modAct (abring' R) P r (f.1 (T.2.1.1 x y)))
+          (cong T.1.1.1.1 P.1.1.1 f.1 (T.2.1.1 x (modAct (abring' R) N r y))
+            (modAct (abring' R) T.1 r (T.2.1.1 x y)) (T.2.1.2.2.2.2 r x y))
+          (f.2.2 r (T.2.1.1 x y))))
+
+def tensorHomLift (R : abring) (M N P : lmodule (abring' R))
+    (T : TensorProduct R M N) (b : BilinearMap R M N P)
+  : lmodulehom (abring' R) T.1 P
+ := (T.2.2 P b).1.1

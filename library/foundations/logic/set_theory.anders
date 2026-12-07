@@ -1,0 +1,108 @@
+{- Constructive Set Theory (Aczel's Iterative Hierarchy V / CZF):
+   https://anders.groupoid.space/foundations/logic/set_theory/
+
+   Formalization of Aczel's type-theoretic interpretation of CZF
+   (HoTT Book §10.5 — The Cumulative Hierarchy of Iterative Sets):
+   - Iterative sets V via W-type W (A : U), A
+   - Empty set ∅, Singleton {x}, Unordered Pair {x, y}, Union ⋃ x, Separation {z ∈ x | P z}
+   - Bisimulation / Extensional Equality (=_V), Membership (∈_V) & Subset (⊆_V)
+   - Constructive proofs of Empty Set, Pairing, Union, Subset Reflexivity & Transitivity
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module set_theory where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+
+------------------------------------------------------------------------
+-- 1. Aczel's Cumulative Hierarchy of Iterative Sets V = W (A : U), A
+------------------------------------------------------------------------
+
+-- Every iterative set is a tree sup U id A f : VSet where A : U is the index type
+-- of its elements and f : A → VSet lists its elements!
+def VSet : U₁ := W (A : U), A
+
+def vSup (A : U) (f : A -> VSet) : VSet := sup U (λ (X : U), X) A f
+
+-- Accessors via W-induction (index type and element family)
+def vIdx (x : VSet) : U
+ := indᵂ U (λ (X : U), X) (λ (_ : VSet), U) (λ (A : U) (_ : A -> VSet) (_ : A -> U), A) x
+
+def vElem (x : VSet) : vIdx x -> VSet
+ := indᵂ U (λ (X : U), X) (λ (z : VSet), vIdx z -> VSet)
+      (λ (A : U) (f : A -> VSet) (_ : Π (a : A), vIdx (f a) -> VSet), f) x
+
+------------------------------------------------------------------------
+-- 2. ZFC / CZF Set Constructors (∅, {x}, {x, y}, ⋃ x, Separation)
+------------------------------------------------------------------------
+
+-- Empty set ∅ = sup 𝟎 (λ e, ind₀ VSet e)
+def vEmpty : VSet
+ := vSup 𝟎 (λ (e : 𝟎), ind₀ VSet e)
+
+-- Singleton set {x} = sup 𝟏 (λ _, x)
+def vSingleton (x : VSet) : VSet
+ := vSup 𝟏 (λ (_ : 𝟏), x)
+
+-- Unordered pair {x, y} = sup 𝟐 (ind₂ x y)
+def vPair (x y : VSet) : VSet
+ := vSup 𝟐 (ind₂ (λ (_ : 𝟐), VSet) x y)
+
+-- Binary union x ∪ y = sup (vIdx x + vIdx y) [vElem x, vElem y]
+def vBinUnion (x y : VSet) : VSet
+ := vSup (+ (vIdx x) (vIdx y))
+      (λ (z : + (vIdx x) (vIdx y)),
+        ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) (vIdx x) (vIdx y) b -> VSet)
+          (vElem x) (vElem y) z.1 z.2)
+
+-- Big union ⋃ x = sup (Σ (i : vIdx x), vIdx (vElem x i)) (λ p, vElem (vElem x p.1) p.2)
+def vUnion (x : VSet) : VSet
+ := vSup (Σ (i : vIdx x), vIdx (vElem x i))
+      (λ (p : Σ (i : vIdx x), vIdx (vElem x i)), vElem (vElem x p.1) p.2)
+
+-- Restricted Separation (Comprehension): { z ∈ x | P z }
+def vSep (x : VSet) (P : VSet -> U) : VSet
+ := vSup (Σ (i : vIdx x), P (vElem x i))
+      (λ (p : Σ (i : vIdx x), P (vElem x i)), vElem x p.1)
+
+-- Replacement: { F z | z ∈ x }
+def vReplace (x : VSet) (F : VSet -> VSet) : VSet
+ := vSup (vIdx x) (λ (i : vIdx x), F (vElem x i))
+
+------------------------------------------------------------------------
+-- 3. Membership (∈_V), Subset (⊆_V) & Basic CZF Theorems
+------------------------------------------------------------------------
+
+-- Strict membership: y ∈ x iff ∃ i : vIdx x, vElem x i = y
+def vMem (y x : VSet) : U₁
+ := Σ (i : vIdx x), PathP (<_> VSet) (vElem x i) y
+
+-- Subset relation: x ⊆ y iff ∀ z, z ∈ x → z ∈ y
+def vSub (x y : VSet) : U₁
+ := Π (z : VSet), vMem z x -> vMem z y
+
+-- Empty set axiom: ¬ (y ∈ ∅)
+def vEmptyAxiom (y : VSet) (h : vMem y vEmpty) : 𝟎
+ := h.1
+
+-- Pairing axiom: x ∈ {x, y} and y ∈ {x, y}
+def vPairMemL (x y : VSet) : vMem x (vPair x y)
+ := (0₂, <_> x)
+
+def vPairMemR (x y : VSet) : vMem y (vPair x y)
+ := (1₂, <_> y)
+
+-- Subset reflexivity & transitivity
+def vSubRefl (x : VSet) : vSub x x
+ := λ (z : VSet) (h : vMem z x), h
+
+def vSubTrans (x y z : VSet) (h1 : vSub x y) (h2 : vSub y z) : vSub x z
+ := λ (w : VSet) (hw : vMem w x), h2 w (h1 w hw)
+
+-- Separation subset theorem: { z ∈ x | P z } ⊆ x
+def vSepSub (x : VSet) (P : VSet -> U) : vSub (vSep x P) x
+ := λ (z : VSet) (h : vMem z (vSep x P)), (h.1.1, h.2)

@@ -1,0 +1,136 @@
+{- Monoidal, Symmetric Monoidal & Enriched Categories:
+   https://anders.groupoid.space/mathematics/categories/monoidal/
+
+   - Monoidal Category (tensor ⊗, unit I, associator α, unitors λ, ρ, pentagon & triangle)
+   - Braided & Symmetric Monoidal Category (braiding β with β ∘ β = id)
+   - Monoid Object in a Monoidal Category
+   - V-Enriched Category, V-Functor & V-Natural Transformation (Kelly 1982)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module monoidal where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+
+------------------------------------------------------------------------
+-- 1. Monoidal & Symmetric Monoidal Categories
+------------------------------------------------------------------------
+
+def MonoidalStructure (C : precategory) : U
+ := Σ (tensOb : C.1.1 -> C.1.1 -> C.1.1)
+      (tensMor : Π (A A' B B' : C.1.1), C.1.2 A A' -> C.1.2 B B' -> C.1.2 (tensOb A B) (tensOb A' B'))
+      (unitObj : C.1.1)
+      (assoc : Π (A B D : C.1.1), isoCat C (tensOb (tensOb A B) D) (tensOb A (tensOb B D)))
+      (leftUnitor : Π (A : C.1.1), isoCat C (tensOb unitObj A) A)
+      (rightUnitor : Π (A : C.1.1), isoCat C (tensOb A unitObj) A)
+      -- Triangle coherence: α_{A,I,B} ; (id_A ⊗ λ_B) = ρ_A ⊗ id_B
+      (triangle : Π (A B : C.1.1),
+                    Path (C.1.2 (tensOb (tensOb A unitObj) B) (tensOb A B))
+                      (C.2.∘ (tensOb (tensOb A unitObj) B) (tensOb A (tensOb unitObj B)) (tensOb A B)
+                        (assoc A unitObj B).1
+                        (tensMor A A (tensOb unitObj B) B (C.2.id A) (leftUnitor B).1))
+                      (tensMor (tensOb A unitObj) A B B (rightUnitor A).1 (C.2.id B))),
+      -- Pentagon coherence
+      Π (A B D E : C.1.1),
+        Path (C.1.2 (tensOb (tensOb (tensOb A B) D) E) (tensOb A (tensOb B (tensOb D E))))
+          (C.2.∘ (tensOb (tensOb (tensOb A B) D) E)
+                 (tensOb (tensOb A B) (tensOb D E))
+                 (tensOb A (tensOb B (tensOb D E)))
+            (assoc (tensOb A B) D E).1
+            (assoc A B (tensOb D E)).1)
+          (C.2.∘ (tensOb (tensOb (tensOb A B) D) E)
+                 (tensOb (tensOb A (tensOb B D)) E)
+                 (tensOb A (tensOb B (tensOb D E)))
+            (tensMor (tensOb (tensOb A B) D) (tensOb A (tensOb B D)) E E (assoc A B D).1 (C.2.id E))
+            (C.2.∘ (tensOb (tensOb A (tensOb B D)) E)
+                   (tensOb A (tensOb (tensOb B D) E))
+                   (tensOb A (tensOb B (tensOb D E)))
+              (assoc A (tensOb B D) E).1
+              (tensMor A A (tensOb (tensOb B D) E) (tensOb B (tensOb D E)) (C.2.id A) (assoc B D E).1)))
+
+def MonoidalCategory : U₁ := Σ (C : precategory), MonoidalStructure C
+
+def SymmetricMonoidalStructure (C : precategory) (M : MonoidalStructure C) : U
+ := Σ (braid : Π (A B : C.1.1), C.1.2 (M.1 A B) (M.1 B A)),
+      Π (A B : C.1.1),
+        Path (C.1.2 (M.1 A B) (M.1 A B))
+          (C.2.∘ (M.1 A B) (M.1 B A) (M.1 A B) (braid A B) (braid B A))
+          (C.2.id (M.1 A B))
+
+def SymmetricMonoidalCategory : U₁
+ := Σ (M : MonoidalCategory), SymmetricMonoidalStructure M.1 M.2
+
+-- Monoid object (A, μ : A ⊗ A → A, η : I → A) inside a monoidal category
+def MonoidObject (M : MonoidalCategory) : U
+ := Σ (A : M.1.1.1)
+      (mu : M.1.1.2 (M.2.1 A A) A)
+      (eta : M.1.1.2 M.2.2.2.1 A)
+      (assocEq : Path (M.1.1.2 (M.2.1 (M.2.1 A A) A) A)
+                   (M.1.2.∘ (M.2.1 (M.2.1 A A) A) (M.2.1 A A) A
+                     (M.2.2.1 (M.2.1 A A) A A A mu (M.1.2.id A)) mu)
+                   (M.1.2.∘ (M.2.1 (M.2.1 A A) A) (M.2.1 A (M.2.1 A A)) A
+                     (M.2.2.2.2.1 A A A).1
+                     (M.1.2.∘ (M.2.1 A (M.2.1 A A)) (M.2.1 A A) A
+                       (M.2.2.1 A A (M.2.1 A A) A (M.1.2.id A) mu) mu))),
+      prod
+        (Path (M.1.1.2 (M.2.1 M.2.2.2.1 A) A)
+          (M.1.2.∘ (M.2.1 M.2.2.2.1 A) (M.2.1 A A) A
+            (M.2.2.1 M.2.2.2.1 A A A eta (M.1.2.id A)) mu)
+          (M.2.2.2.2.2.1 A).1)
+        (Path (M.1.1.2 (M.2.1 A M.2.2.2.1) A)
+          (M.1.2.∘ (M.2.1 A M.2.2.2.1) (M.2.1 A A) A
+            (M.2.2.1 A A M.2.2.2.1 A (M.1.2.id A) eta) mu)
+          (M.2.2.2.2.2.2.1 A).1)
+
+------------------------------------------------------------------------
+-- 2. V-Enriched Categories, V-Functors & V-Natural Transformations
+------------------------------------------------------------------------
+
+def EnrichedCategory (V0 : MonoidalCategory) : U₁
+ := Σ (Ob : U)
+      (Hom : Ob -> Ob -> V0.1.1.1)
+      (idE : Π (X : Ob), V0.1.1.2 V0.2.2.2.1 (Hom X X))
+      (compE : Π (X Y Z : Ob), V0.1.1.2 (V0.2.1 (Hom X Y) (Hom Y Z)) (Hom X Z))
+      -- Left & right identity laws in V0
+      (idL : Π (X Y : Ob),
+               Path (V0.1.1.2 (V0.2.1 V0.2.2.2.1 (Hom X Y)) (Hom X Y))
+                 (V0.1.2.∘ (V0.2.1 V0.2.2.2.1 (Hom X Y)) (V0.2.1 (Hom X X) (Hom X Y)) (Hom X Y)
+                   (V0.2.2.1 V0.2.2.2.1 (Hom X X) (Hom X Y) (Hom X Y) (idE X) (V0.1.2.id (Hom X Y)))
+                   (compE X X Y))
+                 (V0.2.2.2.2.2.1 (Hom X Y)).1)
+      (idR : Π (X Y : Ob),
+               Path (V0.1.1.2 (V0.2.1 (Hom X Y) V0.2.2.2.1) (Hom X Y))
+                 (V0.1.2.∘ (V0.2.1 (Hom X Y) V0.2.2.2.1) (V0.2.1 (Hom X Y) (Hom Y Y)) (Hom X Y)
+                   (V0.2.2.1 (Hom X Y) (Hom X Y) V0.2.2.2.1 (Hom Y Y) (V0.1.2.id (Hom X Y)) (idE Y))
+                   (compE X Y Y))
+                 (V0.2.2.2.2.2.2.1 (Hom X Y)).1),
+      -- Associativity in V0
+      Π (X Y Z W0 : Ob),
+        Path (V0.1.1.2 (V0.2.1 (V0.2.1 (Hom X Y) (Hom Y Z)) (Hom Z W0)) (Hom X W0))
+          (V0.1.2.∘ (V0.2.1 (V0.2.1 (Hom X Y) (Hom Y Z)) (Hom Z W0)) (V0.2.1 (Hom X Z) (Hom Z W0)) (Hom X W0)
+            (V0.2.2.1 (V0.2.1 (Hom X Y) (Hom Y Z)) (Hom X Z) (Hom Z W0) (Hom Z W0) (compE X Y Z) (V0.1.2.id (Hom Z W0)))
+            (compE X Z W0))
+          (V0.1.2.∘ (V0.2.1 (V0.2.1 (Hom X Y) (Hom Y Z)) (Hom Z W0)) (V0.2.1 (Hom X Y) (V0.2.1 (Hom Y Z) (Hom Z W0))) (Hom X W0)
+            (V0.2.2.2.2.1 (Hom X Y) (Hom Y Z) (Hom Z W0)).1
+            (V0.1.2.∘ (V0.2.1 (Hom X Y) (V0.2.1 (Hom Y Z) (Hom Z W0))) (V0.2.1 (Hom X Y) (Hom Y W0)) (Hom X W0)
+              (V0.2.2.1 (Hom X Y) (Hom X Y) (V0.2.1 (Hom Y Z) (Hom Z W0)) (Hom Y W0) (V0.1.2.id (Hom X Y)) (compE Y Z W0))
+              (compE X Y W0)))
+
+def EnrichedFunctor (V0 : MonoidalCategory) (A B : EnrichedCategory V0) : U
+ := Σ (ob : A.1 -> B.1)
+      (mor : Π (X Y : A.1), V0.1.1.2 (A.2.1 X Y) (B.2.1 (ob X) (ob Y)))
+      (presId : Π (X : A.1),
+                  Path (V0.1.1.2 V0.2.2.2.1 (B.2.1 (ob X) (ob X)))
+                    (V0.1.2.∘ V0.2.2.2.1 (A.2.1 X X) (B.2.1 (ob X) (ob X)) (A.2.2.1 X) (mor X X))
+                    (B.2.2.1 (ob X))),
+      Π (X Y Z : A.1),
+        Path (V0.1.1.2 (V0.2.1 (A.2.1 X Y) (A.2.1 Y Z)) (B.2.1 (ob X) (ob Z)))
+          (V0.1.2.∘ (V0.2.1 (A.2.1 X Y) (A.2.1 Y Z)) (A.2.1 X Z) (B.2.1 (ob X) (ob Z))
+            (A.2.2.2.1 X Y Z) (mor X Z))
+          (V0.1.2.∘ (V0.2.1 (A.2.1 X Y) (A.2.1 Y Z)) (V0.2.1 (B.2.1 (ob X) (ob Y)) (B.2.1 (ob Y) (ob Z))) (B.2.1 (ob X) (ob Z))
+            (V0.2.2.1 (A.2.1 X Y) (B.2.1 (ob X) (ob Y)) (A.2.1 Y Z) (B.2.1 (ob Y) (ob Z)) (mor X Y) (mor Y Z))
+            (B.2.2.2.1 (ob X) (ob Y) (ob Z)))

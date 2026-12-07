@@ -1,0 +1,136 @@
+{- Resolutions, Derived Categories, Derived Functors, Tor, Ext & Local Cohomology:
+   https://anders.groupoid.space/mathematics/cohomology/derived/
+
+   - Projective & Injective R-modules
+   - Projective & Injective Resolutions of an R-module M
+   - Quasi-isomorphisms of cochain complexes & Derived Category D(Ab)
+   - Left & Right Derived Functors (L_n F, R^n F)
+   - Tor_n^R(M, N), Ext^n_R(M, N), and Grothendieck Local Cohomology H^i_I(M)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module derived where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/hom_tensor
+
+------------------------------------------------------------------------
+-- 1. Projective & Injective Modules and Resolutions
+------------------------------------------------------------------------
+
+def isSurjModHom (R : ring) (A B : lmodule R) (p : lmodulehom R A B) : U
+ := Π (b : B.1.1.1), Σ (a : A.1.1.1), Path B.1.1.1 (p.1 a) b
+
+def isInjModHom (R : ring) (A B : lmodule R) (i : lmodulehom R A B) : U
+ := Π (a1 a2 : A.1.1.1), Path B.1.1.1 (i.1 a1) (i.1 a2) -> Path A.1.1.1 a1 a2
+
+-- Projective R-module: lifting property against all surjective module homomorphisms
+def isProjectiveMod (R : ring) (P : lmodule R) : U₁
+ := Π (A B : lmodule R) (p : lmodulehom R A B),
+      isSurjModHom R A B p ->
+      (Π (f : lmodulehom R P B),
+        Σ (ftilde : lmodulehom R P A),
+          Π (x : P.1.1.1), Path B.1.1.1 (p.1 (ftilde.1 x)) (f.1 x))
+
+-- Injective R-module: extension property along all injective module homomorphisms
+def isInjectiveMod (R : ring) (E : lmodule R) : U₁
+ := Π (A B : lmodule R) (i : lmodulehom R A B),
+      isInjModHom R A B i ->
+      (Π (f : lmodulehom R A E),
+        Σ (ftilde : lmodulehom R B E),
+          Π (x : A.1.1.1), Path E.1.1.1 (ftilde.1 (i.1 x)) (f.1 x))
+
+-- Exactness at degree n of a chain of R-modules P_{n+1} -> P_n -> P_{n-1}
+def isExactModPair (R : ring) (A B C : lmodule R)
+    (f : lmodulehom R A B) (g : lmodulehom R B C) : U
+ := Σ (compZero : Π (a : A.1.1.1), Path C.1.1.1 (g.1 (f.1 a)) (modZero R C)),
+      Π (b : B.1.1.1), Path C.1.1.1 (g.1 b) (modZero R C) ->
+        (Σ (a : A.1.1.1), Path B.1.1.1 (f.1 a) b)
+
+-- Projective Resolution: ... -> P_2 -> P_1 -> P_0 -> M -> 0
+def ProjectiveResolution (R : ring) (M : lmodule R) : U₁
+ := Σ (P : ℕ -> lmodule R)
+      (isProj : Π (n : ℕ), isProjectiveMod R (P n))
+      (aug : lmodulehom R (P zero) M)
+      (augSurj : isSurjModHom R (P zero) M aug)
+      (diff : Π (n : ℕ), lmodulehom R (P (succ n)) (P n))
+      (exact0 : isExactModPair R (P one) (P zero) M (diff zero) aug),
+      Π (n : ℕ), isExactModPair R (P (succ (succ n))) (P (succ n)) (P n) (diff (succ n)) (diff n)
+
+-- Injective Resolution: 0 -> M -> I^0 -> I^1 -> I^2 -> ...
+def InjectiveResolution (R : ring) (M : lmodule R) : U₁
+ := Σ (E : ℕ -> lmodule R)
+      (isInj : Π (n : ℕ), isInjectiveMod R (E n))
+      (coaug : lmodulehom R M (E zero))
+      (coaugInj : isInjModHom R M (E zero) coaug)
+      (diff : Π (n : ℕ), lmodulehom R (E n) (E (succ n)))
+      (exact0 : isExactModPair R M (E zero) (E one) coaug (diff zero)),
+      Π (n : ℕ), isExactModPair R (E n) (E (succ n)) (E (succ (succ n))) (diff n) (diff (succ n))
+
+------------------------------------------------------------------------
+-- 2. Quasi-Isomorphisms & Derived Category D(Ab)
+------------------------------------------------------------------------
+
+-- Quasi-isomorphism: cochain map inducing an equivalence on cohomology H^n(C) ≃ H^n(D)
+def isQuasiIso (C D : cochainComplex) (f : cochainMap C D) : U
+ := Π (n : ℕ),
+      Σ (indMap : (Cohom C n).1.1 -> (Cohom D n).1.1), isEquiv (Cohom C n).1.1 (Cohom D n).1.1 indMap
+
+-- Derived Category D(Ab) localization interface:
+-- Universal functor Q : Ch(Ab) -> D(Ab) inverting all quasi-isomorphisms
+def DerivedCategoryData : U₂
+ := Σ (Obj : U₁)
+      (Hom : Obj -> Obj -> U)
+      (locOb : cochainComplex -> Obj)
+      (locMor : Π (C D : cochainComplex), cochainMap C D -> Hom (locOb C) (locOb D))
+      (invQiso : Π (C D : cochainComplex) (f : cochainMap C D),
+                   isQuasiIso C D f ->
+                   (Σ (finv : Hom (locOb D) (locOb C)), 𝟏)),
+      𝟏
+
+------------------------------------------------------------------------
+-- 3. Derived Functors: Tor_n^R(M, N), Ext^n_R(M, N) & Local Cohomology
+------------------------------------------------------------------------
+
+-- Right Derived Functor R^n F(M) computed via an injective resolution of M
+def RightDerivedFunctor (R : ring) (F : lmodule R -> abgroup) : U₁
+ := Π (M : lmodule R) (res : InjectiveResolution R M) (n : ℕ),
+      Σ (RnFM : abgroup), 𝟏
+
+-- Left Derived Functor L_n F(M) computed via a projective resolution of M
+def LeftDerivedFunctor (R : ring) (F : lmodule R -> abgroup) : U₁
+ := Π (M : lmodule R) (res : ProjectiveResolution R M) (n : ℕ),
+      Σ (LnFM : abgroup), 𝟏
+
+-- Ext^n_R(M, N): right derived functor of Hom_R(M, -) (or Hom_R(-, N))
+def ExtData (R : ring) (M N : lmodule R) : U₁
+ := Σ (res : ProjectiveResolution R M)
+      (extComplex : cochainComplex)
+      (degMatch : Π (n : ℕ), equiv (extComplex.1 n).1.1 (lmodulehom R (res.1 n) N)),
+      Π (n : ℕ), U
+
+-- Tor_n^R(M, N): left derived functor of (- ⊗_R N), with Tor_0^R(M, N) ≃ M ⊗_R N
+def TorData (R : abring) (M N : lmodule (abring' R)) : U₁
+ := Σ (res : ProjectiveResolution (abring' R) M)
+      (tens : Π (n : ℕ), TensorProduct R (res.1 n) N)
+      (torGroups : ℕ -> abgroup),
+      Π (T : TensorProduct R M N), equiv (torGroups zero).1.1 T.1.1.1.1
+
+-- Grothendieck Local Cohomology H^i_I(M) = R^i Γ_I(M)
+-- (i-th right derived functor of the I-torsion section functor Γ_I(M))
+def isITorsion (R : abring) (J : idealProp (abring' R)) (M : lmodule (abring' R)) (x : M.1.1.1) : U
+ := Π (a : R.1.1), J.1.1 a -> Path M.1.1.1 (modAct (abring' R) M a x) (modZero (abring' R) M)
+
+def LocalCohomologyData (R : abring) (J : idealProp (abring' R)) (M : lmodule (abring' R)) : U₁
+ := Σ (res : InjectiveResolution (abring' R) M)
+      (locComplex : cochainComplex)
+      (torsion0 : Π (x : (locComplex.1 zero).1.1),
+                    Σ (y : (res.1 zero).1.1.1), isITorsion R J (res.1 zero) y),
+      Π (i : ℕ), U

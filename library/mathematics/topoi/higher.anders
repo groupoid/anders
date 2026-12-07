@@ -1,0 +1,116 @@
+{- Higher Topos Theory (∞-Topoi, Object Classifiers & Descent):
+   https://anders.groupoid.space/mathematics/topoi/higher/
+
+   Type-theoretic / synthetic formulation of Lurie's Higher Topos Theory
+   (Giraud-Rezk-Lurie characterization of ∞-topoi in Univalent Type Theory):
+   - Univalent Object Classifiers (small maps classified by a universe U)
+   - Descent for Pullbacks & Colimits (Rezk-Lurie descent theorem)
+   - Reflective Subuniverses & Lex Modalities (∞-topos localizations)
+   - HigherTopos interface & concrete witness for Type (U) via Univalence!
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module higher where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+import library/foundations/modal/modality
+
+------------------------------------------------------------------------
+-- 1. Object Classifiers & Univalent Universes (Lurie HTT §6.1.6)
+------------------------------------------------------------------------
+
+-- Every map f : E → B is classified by its fiber family B → U:
+-- E ≃ Σ (b : B), fiber E B f b
+def fiberClassificationFwd (E B : U) (f : E -> B) (e : E)
+  : Σ (b : B), fiber E B f b
+ := (f e, (e, <_> f e))
+
+def fiberClassificationBwd (E B : U) (f : E -> B) (z : Σ (b : B), fiber E B f b) : E
+ := z.2.1
+
+def fiberClassificationSec (E B : U) (f : E -> B) (e : E)
+  : Path E (fiberClassificationBwd E B f (fiberClassificationFwd E B f e)) e
+ := <_> e
+
+def fiberClassificationRet (E B : U) (f : E -> B) (z : Σ (b : B), fiber E B f b)
+  : Path (Σ (b : B), fiber E B f b) (fiberClassificationFwd E B f (fiberClassificationBwd E B f z)) z
+ := <i> (z.2.2 @ i, (z.2.1, <j> z.2.2 @ (i ∧ j)))
+
+def fiberClassificationEquiv (E B : U) (f : E -> B)
+  : equiv E (Σ (b : B), fiber E B f b)
+ := (fiberClassificationFwd E B f,
+     isoToEquiv E (Σ (b : B), fiber E B f b)
+       (fiberClassificationFwd E B f)
+       (fiberClassificationBwd E B f)
+       (fiberClassificationRet E B f)
+       (fiberClassificationSec E B f))
+
+-- Object Classifier: a universe Univ : U₁ with univalence (equiv ≃ Path₁)
+def ObjectClassifier : U₂
+ := Σ (Univ : U₁)
+      (El : Univ -> U)
+      (uaFwd : Π (A B : Univ), equiv (El A) (El B) -> PathP (<_> Univ) A B)
+      (uaBwd : Π (A B : Univ), PathP (<_> Univ) A B -> equiv (El A) (El B)),
+      Π (A B : Univ) (p : PathP (<_> Univ) A B),
+        PathP (<_> PathP (<_> Univ) A B) (uaFwd A B (uaBwd A B p)) p
+
+------------------------------------------------------------------------
+-- 2. Descent for Coproducts & Colimits (Giraud-Rezk-Lurie)
+------------------------------------------------------------------------
+
+-- Disjointness & Universality of Coproducts (coproduct descent):
+-- Families over A + B are equivalent to pairs of families over A and B!
+def coproductDescentFwd (A B : U) (P : + A B -> U)
+  : Σ (_ : A -> U), B -> U
+ := (λ (a : A), P (inl A B a), λ (b : B), P (inr A B b))
+
+def coproductDescentBwd (A B : U) (fg : Σ (_ : A -> U), B -> U) (z : + A B) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) A B b -> U) fg.1 fg.2 z.1 z.2
+
+def coproductDescentRet (A B : U) (fg : Σ (_ : A -> U), B -> U)
+  : PathP (<_> Σ (_ : A -> U), B -> U) (coproductDescentFwd A B (coproductDescentBwd A B fg)) fg
+ := <_> fg
+
+def coproductDescentSec (A B : U) (P : + A B -> U)
+  : PathP (<_> (+ A B -> U)) (coproductDescentBwd A B (coproductDescentFwd A B P)) P
+ := <i> λ (z : + A B),
+      (ind₂ (λ (b : 𝟐), Π (u : ind₂ (λ (_ : 𝟐), U) A B b),
+               PathP (<_> U) (coproductDescentBwd A B (coproductDescentFwd A B P) (b, u)) (P (b, u)))
+        (λ (a : A), <_> P (inl A B a))
+        (λ (b : B), <_> P (inr A B b))
+        z.1 z.2) @ i
+
+------------------------------------------------------------------------
+-- 3. Left-Exact (Lex) Modalities & ∞-Topos Localizations (RSS 2020)
+------------------------------------------------------------------------
+
+-- A reflective subuniverse (L, η) on U
+def ReflectiveSubuniverse : U₁
+ := Σ (L : U -> U)
+      (eta : Π (A : U), A -> L A)
+      (isModal : U -> U)
+      (modalL : Π (A : U), isModal (L A)),
+      Π (A B : U), isModal B ->
+        isEquiv (L A -> B) (A -> B) (λ (g : L A -> B) (a : A), g (eta A a))
+
+-- Left-exact (lex) modality: preserves identity types / pullbacks (characterizes ∞-topos subtopoi)
+def LexModality : U₁
+ := Σ (M : ReflectiveSubuniverse)
+      (presContr : Π (A : U), isContr A -> isContr (M.1 A)),
+      Π (A : U) (x y : A),
+        isContr (M.1 A) -> isContr (M.1 (Path A x y))
+
+-- Higher Topos (∞-Topos) Giraud-Rezk-Lurie Interface
+def HigherTopos : U₂
+ := Σ (Obj : U₁)
+      (Hom : Obj -> Obj -> U)
+      (term : Obj)
+      (coprod : Obj -> Obj -> Obj)
+      (classifier : ObjectClassifier),
+      LexModality

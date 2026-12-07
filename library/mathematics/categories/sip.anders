@@ -1,0 +1,83 @@
+{- Structure Identity Principle (SIP, HoTT Book §9.8):
+   https://anders.groupoid.space/mathematics/categories/sip/
+
+   Constructive formalization of the Structure Identity Principle in Cubical TT:
+   - Notion of Structure P : U -> U₁
+   - Standard Notion of Structure (SNS): isomorphism of structures characterizes
+     transport along equivalences
+   - Constructive proof of SIP: for any SNS (P, IsoP), a structure-preserving
+     equivalence (A, sA) ≃_P (B, sB) induces an equality Path₁ (Σ X, P X) (A, sA) (B, sB)!
+   - Concrete instance: Pointed types (X, x : X) satisfy the SIP.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module sip where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+
+------------------------------------------------------------------------
+-- 1. Notion of Structure & Standard Notion of Structure (HoTT §9.8)
+------------------------------------------------------------------------
+
+-- A type of structured types (carrier X : U, structure s : P X)
+def StructuredType (P : U -> U) : U₁ := Σ (X : U), P X
+
+-- Structure-preserving equivalence between (A, sA) and (B, sB)
+def StructEquiv (P : U -> U)
+    (IsoP : Π (A B : U), P A -> P B -> equiv A B -> U)
+    (u v : StructuredType P) : U
+ := Σ (e : equiv u.1 v.1), IsoP u.1 v.1 u.2 v.2 e
+
+-- A Standard Notion of Structure (SNS):
+-- IsoP on the identity equivalence characterizes equality of structures on the same carrier,
+-- and IsoP is compatible with univalent transport.
+def isSNS (P : U -> U) (IsoP : Π (A B : U), P A -> P B -> equiv A B -> U) : U₁
+ := Π (A B : U) (sA : P A) (sB : P B) (e : equiv A B),
+      IsoP A B sA sB e ->
+      PathP (<i> P (ua A B e @ i)) sA sB
+
+-- Constructive Structure Identity Principle (SIP):
+-- Any structure-preserving equivalence (A, sA) ≃_P (B, sB) yields a path (A, sA) = (B, sB)
+-- in the type of P-structured types!
+def sip (P : U -> U)
+    (IsoP : Π (A B : U), P A -> P B -> equiv A B -> U)
+    (sns : isSNS P IsoP)
+    (u v : StructuredType P)
+    (eqv : StructEquiv P IsoP u v)
+  : PathP (<_> StructuredType P) u v
+ := <i> (ua u.1 v.1 eqv.1 @ i, sns u.1 v.1 u.2 v.2 eqv.1 eqv.2 @ i)
+
+-- Special case: Prop-valued structure (e.g., isSet, isGroupoid, isProp)
+-- automatically satisfies SIP via lemPropPathP!
+def sipPropStruct (P : U -> U) (pP : Π (X : U), isProp (P X))
+    (u v : StructuredType P) (e : equiv u.1 v.1)
+  : PathP (<_> StructuredType P) u v
+ := <i> (ua u.1 v.1 e @ i,
+         lemPropPathP (λ (j : I), P (ua u.1 v.1 e @ j)) (λ (j : I), pP (ua u.1 v.1 e @ j)) u.2 v.2 @ i)
+
+-- Concrete Example 1: Equality of SETs is induced by equivalence of underlying types!
+def setSIP (A B : SET) (e : equiv A.1 B.1) : PathP (<_> SET) A B
+ := sipPropStruct isSet (λ (X : U), propIsSet X) A B e
+
+-- Concrete Example 2: Pointed Types (X : U, x : X) satisfy the SIP!
+def PointedIso (A B : U) (a : A) (b : B) (e : equiv A B) : U
+ := Path B (e.1 a) b
+
+def pointedSNS : isSNS (λ (X : U), X) PointedIso
+ := λ (A B : U) (a : A) (b : B) (e : equiv A B) (p : Path B (e.1 a) b),
+      <i> hcomp (ua A B e @ i) (∂ i)
+            (λ (j : I),
+              [(i = 0) → a,
+               (i = 1) → pcomp B (trans A B (ua A B e) a) (e.1 a) b
+                           (<i> (ua-β A B e @ i) a) p @ j])
+            (transp (<k> ua A B e @ (i ∧ k)) (-i) a)
+
+def pointedSIP (u v : StructuredType (λ (X : U), X))
+    (e : equiv u.1 v.1) (p : Path v.1 (e.1 u.2) v.2)
+  : PathP (<_> StructuredType (λ (X : U), X)) u v
+ := sip (λ (X : U), X) PointedIso pointedSNS u v (e, p)

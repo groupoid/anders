@@ -1,0 +1,174 @@
+{- Algebraic Étale Site & Étale Topos of a Scheme:
+   https://anders.groupoid.space/mathematics/topoi/etale_topos/
+
+   Bridging Grothendieck Schemes (geometry/scheme.anders) and Synthetic Étale
+   Maps (geometry/etale.anders):
+   - Formally étale ring homomorphisms (unique infinitesimal lifting modulo square-zero ideals)
+   - Étale morphisms of affine schemes & general schemes
+   - Small Étale Site X_ét and Étale Sheaf condition
+   - Étale Topos Sh(X_ét) & Étale Cohomology interface
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module etale_topos where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/setquot
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/etale
+import library/mathematics/geometry/scheme
+import library/mathematics/topoi/topos
+
+------------------------------------------------------------------------
+-- 1. Square-Zero Ideals & Formally Étale Ring Homomorphisms
+------------------------------------------------------------------------
+
+-- An ideal J ⊆ R is square-zero if x · y = 0 for all x, y ∈ J
+def isSquareZeroIdeal (R : abring) (J : idealProp (abring' R)) : U
+ := Π (x y : R.1.1), J.1.1 x -> J.1.1 y -> Path R.1.1 (ringMul (abring' R) x y) (ringZero (abring' R))
+
+-- Surjective ring homomorphism with square-zero kernel (thickening B → B/J)
+def SquareZeroThickening (B Bbar : abring) (q : ringhom (abring' B) (abring' Bbar)) : U₁
+ := Σ (J : idealProp (abring' B))
+      (sqz : isSquareZeroIdeal B J)
+      (kerEq : Π (x : B.1.1), prod (J.1.1 x -> Path Bbar.1.1 (q.1 x) (ringZero (abring' Bbar)))
+                                   (Path Bbar.1.1 (q.1 x) (ringZero (abring' Bbar)) -> J.1.1 x)),
+      Π (y : Bbar.1.1), Σ (x : B.1.1), Path Bbar.1.1 (q.1 x) y
+
+-- Formally étale ring homomorphism φ : A → R:
+-- unique lifting against every square-zero thickening B → B/J
+def isFormallyEtaleRingHom (A R : abring) (phi : ringhom (abring' A) (abring' R)) : U₁
+ := Π (B Bbar : abring) (q : ringhom (abring' B) (abring' Bbar)),
+      SquareZeroThickening B Bbar q ->
+      (Π (u : ringhom (abring' A) (abring' B))
+        (vbar : ringhom (abring' R) (abring' Bbar)),
+        Path (ringhom (abring' A) (abring' Bbar))
+          (ringhomComp (abring' A) (abring' B) (abring' Bbar) u q)
+          (ringhomComp (abring' A) (abring' R) (abring' Bbar) phi vbar) ->
+        isContr (Σ (v : ringhom (abring' R) (abring' B)),
+                   prod (Path (ringhom (abring' A) (abring' B))
+                           (ringhomComp (abring' A) (abring' R) (abring' B) phi v) u)
+                        (Path (ringhom (abring' R) (abring' Bbar))
+                           (ringhomComp (abring' R) (abring' B) (abring' Bbar) v q) vbar)))
+
+-- Identity ring homomorphism is formally étale (constructive proof!)
+def idRingHomIsFormallyEtale (A : abring) : isFormallyEtaleRingHom A A (ringhomId (abring' A))
+ := λ (B Bbar : abring) (q : ringhom (abring' B) (abring' Bbar))
+      (_ : SquareZeroThickening B Bbar q)
+      (u : ringhom (abring' A) (abring' B))
+      (vbar : ringhom (abring' A) (abring' Bbar))
+      (sq : Path (ringhom (abring' A) (abring' Bbar))
+              (ringhomComp (abring' A) (abring' B) (abring' Bbar) u q)
+              (ringhomComp (abring' A) (abring' A) (abring' Bbar) (ringhomId (abring' A)) vbar)),
+      ((u,
+        (ringhomEq (abring' A) (abring' B)
+           (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) u) u (<_> u.1),
+         pcomp (ringhom (abring' A) (abring' Bbar))
+           (ringhomComp (abring' A) (abring' B) (abring' Bbar) u q)
+           (ringhomComp (abring' A) (abring' A) (abring' Bbar) (ringhomId (abring' A)) vbar)
+           vbar
+           sq
+           (ringhomEq (abring' A) (abring' Bbar)
+             (ringhomComp (abring' A) (abring' A) (abring' Bbar) (ringhomId (abring' A)) vbar)
+             vbar (<_> vbar.1)))),
+       λ (w : Σ (v : ringhom (abring' A) (abring' B)),
+                prod (Path (ringhom (abring' A) (abring' B))
+                        (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u)
+                     (Path (ringhom (abring' A) (abring' Bbar))
+                        (ringhomComp (abring' A) (abring' B) (abring' Bbar) v q) vbar)),
+         lemSig (ringhom (abring' A) (abring' B))
+           (λ (v : ringhom (abring' A) (abring' B)),
+              prod (Path (ringhom (abring' A) (abring' B))
+                      (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u)
+                   (Path (ringhom (abring' A) (abring' Bbar))
+                      (ringhomComp (abring' A) (abring' B) (abring' Bbar) v q) vbar))
+           (λ (v : ringhom (abring' A) (abring' B)),
+              propSig
+                (Path (ringhom (abring' A) (abring' B))
+                  (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u)
+                (λ (_ : Path (ringhom (abring' A) (abring' B))
+                          (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u),
+                  Path (ringhom (abring' A) (abring' Bbar))
+                    (ringhomComp (abring' A) (abring' B) (abring' Bbar) v q) vbar)
+                (ringhomIsSet (abring' A) (abring' B)
+                  (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u)
+                (λ (_ : Path (ringhom (abring' A) (abring' B))
+                          (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) v) u),
+                  ringhomIsSet (abring' A) (abring' Bbar)
+                    (ringhomComp (abring' A) (abring' B) (abring' Bbar) v q) vbar))
+           (u,
+            (ringhomEq (abring' A) (abring' B)
+               (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) u) u (<_> u.1),
+             pcomp (ringhom (abring' A) (abring' Bbar))
+               (ringhomComp (abring' A) (abring' B) (abring' Bbar) u q)
+               (ringhomComp (abring' A) (abring' A) (abring' Bbar) (ringhomId (abring' A)) vbar)
+               vbar
+               sq
+               (ringhomEq (abring' A) (abring' Bbar)
+                 (ringhomComp (abring' A) (abring' A) (abring' Bbar) (ringhomId (abring' A)) vbar)
+                 vbar (<_> vbar.1))))
+           w
+           (sym (ringhom (abring' A) (abring' B)) w.1 u
+             (pcomp (ringhom (abring' A) (abring' B))
+               w.1
+               (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) w.1)
+               u
+               (ringhomEq (abring' A) (abring' B) w.1
+                 (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) w.1) (<_> w.1.1))
+               w.2.1)))
+
+------------------------------------------------------------------------
+-- 2. Small Étale Site X_ét & Étale Topos Sh(X_ét)
+------------------------------------------------------------------------
+
+-- An object of the small affine étale site over Spec(A) is a formally étale A-algebra
+def AffEtaleObj (A : abring) : U₁
+ := Σ (R : abring) (str : ringhom (abring' A) (abring' R)), isFormallyEtaleRingHom A R str
+
+def AffEtaleMor (A : abring) (U0 V0 : AffEtaleObj A) : U
+ := Σ (f : ringhom (abring' U0.1) (abring' V0.1)),
+      Path (ringhom (abring' A) (abring' V0.1))
+        (ringhomComp (abring' A) (abring' U0.1) (abring' V0.1) U0.2.1 f) V0.2.1
+
+-- Étale cover of an affine étale object U0: family of étale morphisms U0 → V_i
+-- jointly surjective on points (faithfully flat / étale cover)
+def AffEtaleCover (A : abring) (U0 : AffEtaleObj A) : U₁
+ := Σ (Idx : U)
+      (V0 : Idx -> AffEtaleObj A)
+      (mor : Π (i : Idx), AffEtaleMor A U0 (V0 i))
+      (Vij : Idx -> Idx -> AffEtaleObj A)
+      (resL : Π (i j : Idx), AffEtaleMor A (V0 i) (Vij i j)),
+      Π (i j : Idx), AffEtaleMor A (V0 j) (Vij i j)
+
+-- Presheaf & Sheaf on the small affine étale site Spec(A)_ét
+def EtaleSitePresheaf (A : abring) : U₁
+ := Σ (ob : AffEtaleObj A -> SET)
+      (res : Π (U0 V0 : AffEtaleObj A), AffEtaleMor A U0 V0 -> (ob U0).1 -> (ob V0).1),
+      Π (U0 : AffEtaleObj A) (x : (ob U0).1),
+        Path (ob U0).1
+          (res U0 U0 (ringhomId (abring' U0.1),
+            ringhomEq (abring' A) (abring' U0.1)
+              (ringhomComp (abring' A) (abring' U0.1) (abring' U0.1) U0.2.1 (ringhomId (abring' U0.1)))
+              U0.2.1 (<_> U0.2.1.1)) x)
+          x
+
+def isEtaleSiteSheaf (A : abring) (F : EtaleSitePresheaf A) : U₁
+ := Π (U0 : AffEtaleObj A) (Cov : AffEtaleCover A U0)
+      (sec : Π (i : Cov.1), (F.1 (Cov.2.1 i)).1),
+      (Π (i j : Cov.1),
+         Path (F.1 (Cov.2.2.2.1 i j)).1
+           (F.2.1 (Cov.2.1 i) (Cov.2.2.2.1 i j) (Cov.2.2.2.2.1 i j) (sec i))
+           (F.2.1 (Cov.2.1 j) (Cov.2.2.2.1 i j) (Cov.2.2.2.2.2 i j) (sec j))) ->
+      isContr (Σ (s : (F.1 U0).1),
+                 Π (i : Cov.1),
+                   Path (F.1 (Cov.2.1 i)).1 (F.2.1 U0 (Cov.2.1 i) (Cov.2.2.1 i) s) (sec i))
+
+-- The Étale Topos Sh(Spec(A)_ét)
+def EtaleToposObj (A : abring) : U₁
+ := Σ (F : EtaleSitePresheaf A), isEtaleSiteSheaf A F

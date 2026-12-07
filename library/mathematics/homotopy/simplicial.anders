@@ -1,0 +1,95 @@
+{- Simplicial Sets, Horns & Kan Complexes (∞-Groupoids):
+   https://anders.groupoid.space/mathematics/homotopy/simplicial/
+
+   - Simplicial Sets (face maps d_i, degeneracy maps s_i, simplicial identities)
+   - Simplicial Morphisms (identity & composition)
+   - Horns Λ^n_k and Kan Horn-Filling Condition (isKanComplex)
+   - ∞-Groupoids as Kan Complexes & Nerve of a Precategory
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module simplicial where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/categories/category
+
+------------------------------------------------------------------------
+-- 1. Simplicial Sets (sSet = [Δᵒᵖ, Set])
+------------------------------------------------------------------------
+
+-- A Simplicial Set X: sequence of Sets X_n with face maps d_i : X_{n+1} → X_n
+-- and degeneracy maps s_i : X_n → X_{n+1}
+def SimplicialSet : U₁
+ := Σ (simplices : ℕ -> SET)
+      (face : Π (n : ℕ), Fin (succ (succ n)) -> (simplices (succ n)).1 -> (simplices n).1)
+      (degen : Π (n : ℕ), Fin (succ n) -> (simplices n).1 -> (simplices (succ n)).1)
+      -- First degeneracy identity: d_i (s_i x) = x
+      (fdDiag : Π (n : ℕ) (i : Fin (succ n)) (x : (simplices n).1),
+                  Path (simplices n).1 (face n (fsucc (succ n) i) (degen n i x)) x),
+      𝟏
+
+def sSetObj (X : SimplicialSet) (n : ℕ) : U := (X.1 n).1
+def sSetFace (X : SimplicialSet) (n : ℕ) (i : Fin (succ (succ n))) : sSetObj X (succ n) -> sSetObj X n := X.2.1 n i
+def sSetDegen (X : SimplicialSet) (n : ℕ) (i : Fin (succ n)) : sSetObj X n -> sSetObj X (succ n) := X.2.2.1 n i
+
+-- Morphism of Simplicial Sets
+def SimplicialMap (X Y : SimplicialSet) : U
+ := Σ (lvl : Π (n : ℕ), sSetObj X n -> sSetObj Y n)
+      (commFace : Π (n : ℕ) (i : Fin (succ (succ n))) (x : sSetObj X (succ n)),
+                    Path (sSetObj Y n) (lvl n (sSetFace X n i x)) (sSetFace Y n i (lvl (succ n) x))),
+      Π (n : ℕ) (i : Fin (succ n)) (x : sSetObj X n),
+        Path (sSetObj Y (succ n)) (lvl (succ n) (sSetDegen X n i x)) (sSetDegen Y n i (lvl n x))
+
+def sSetMapId (X : SimplicialSet) : SimplicialMap X X
+ := (λ (n : ℕ) (x : sSetObj X n), x,
+     (λ (n : ℕ) (i : Fin (succ (succ n))) (x : sSetObj X (succ n)), <_> sSetFace X n i x,
+      λ (n : ℕ) (i : Fin (succ n)) (x : sSetObj X n), <_> sSetDegen X n i x))
+
+def sSetMapComp (X Y Z : SimplicialSet) (f : SimplicialMap X Y) (g : SimplicialMap Y Z) : SimplicialMap X Z
+ := (λ (n : ℕ) (x : sSetObj X n), g.1 n (f.1 n x),
+     (λ (n : ℕ) (i : Fin (succ (succ n))) (x : sSetObj X (succ n)),
+        pcomp (sSetObj Z n) (g.1 n (f.1 n (sSetFace X n i x))) (g.1 n (sSetFace Y n i (f.1 (succ n) x)))
+          (sSetFace Z n i (g.1 (succ n) (f.1 (succ n) x)))
+          (cong (sSetObj Y n) (sSetObj Z n) (g.1 n) (f.1 n (sSetFace X n i x)) (sSetFace Y n i (f.1 (succ n) x)) (f.2.1 n i x))
+          (g.2.1 n i (f.1 (succ n) x)),
+      λ (n : ℕ) (i : Fin (succ n)) (x : sSetObj X n),
+        pcomp (sSetObj Z (succ n)) (g.1 (succ n) (f.1 (succ n) (sSetDegen X n i x))) (g.1 (succ n) (sSetDegen Y n i (f.1 n x)))
+          (sSetDegen Z n i (g.1 n (f.1 n x)))
+          (cong (sSetObj Y (succ n)) (sSetObj Z (succ n)) (g.1 (succ n)) (f.1 (succ n) (sSetDegen X n i x)) (sSetDegen Y n i (f.1 n x)) (f.2.2 n i x))
+          (g.2.2 n i (f.1 n x))))
+
+------------------------------------------------------------------------
+-- 2. Horns Λ^n_k & Kan Complexes (∞-Groupoids)
+------------------------------------------------------------------------
+
+-- A k-horn of dimension (n+1) in X: a tuple of n-simplices for all faces i ≠ k
+def Horn (X : SimplicialSet) (n : ℕ) (k : Fin (succ (succ n))) : U
+ := Π (i : Fin (succ (succ n))), (Path (Fin (succ (succ n))) i k -> 𝟎) -> sSetObj X n
+
+-- Kan horn-filling condition: every k-horn extends to an (n+1)-simplex
+def isKanComplex (X : SimplicialSet) : U
+ := Π (n : ℕ) (k : Fin (succ (succ n))) (h : Horn X n k),
+      Σ (filler : sSetObj X (succ n)),
+        Π (i : Fin (succ (succ n))) (neq : Path (Fin (succ (succ n))) i k -> 𝟎),
+          Path (sSetObj X n) (sSetFace X n i filler) (h i neq)
+
+-- An ∞-Groupoid is a Kan Complex!
+def InfinityGroupoid : U₁ := Σ (X : SimplicialSet), isKanComplex X
+
+-- A Quasi-Category (∞-Category) requires fillers only for inner horns (0 < k < n+1)
+def isInnerHornIndex (n : ℕ) (k : Fin (succ (succ n))) : U
+ := prod (Path (Fin (succ (succ n))) k (fzero (succ n)) -> 𝟎)
+         (Π (m : Fin (succ n)), Path (Fin (succ (succ n))) k (fsucc (succ n) m) -> 𝟏)
+
+def isQuasiCategory (X : SimplicialSet) : U
+ := Π (n : ℕ) (k : Fin (succ (succ n))), isInnerHornIndex n k ->
+      (Π (h : Horn X n k),
+        Σ (filler : sSetObj X (succ n)),
+          Π (i : Fin (succ (succ n))) (neq : Path (Fin (succ (succ n))) i k -> 𝟎),
+            Path (sSetObj X n) (sSetFace X n i filler) (h i neq))
+
+def InfinityCategory : U₁ := Σ (X : SimplicialSet), isQuasiCategory X

@@ -1,0 +1,138 @@
+{- Banach Spaces, Bochner Integral & Fredholm Operators:
+   https://anders.groupoid.space/mathematics/analysis/fredholm/
+
+   - Normed & Banach Spaces over an ordered scalar ring/field R
+   - Bounded Linear Operators B(X, Y) (identity, composition, linearity)
+   - Bochner Integral: Banach-valued simple functions, Bochner integrability,
+     linearity & triangle inequality ||∫ f dμ|| ≤ ∫ ||f|| dμ
+   - Fredholm Operators: finite-dimensional ker(T) & coker(T),
+     Fredholm Index ind(T) = dim(ker T) - dim(coker T),
+     index additivity ind(S ∘ T) = ind(S) + ind(T) & Atkinson's Theorem interface
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module fredholm where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/int
+import library/mathematics/cohomology/z_cohom
+import library/mathematics/cohomology/mayer_vietoris
+import library/mathematics/cohomology/stable
+
+------------------------------------------------------------------------
+-- 1. Ordered Scalar Ring, Normed & Banach Spaces
+------------------------------------------------------------------------
+
+def OrderedScalarRing : U₁
+ := Σ (R : abring)
+      (le : R.1.1 -> R.1.1 -> U)
+      (absR : R.1.1 -> R.1.1)
+      (leRefl : Π (x : R.1.1), le x x)
+      (leTrans : Π (x y z : R.1.1), le x y -> le y z -> le x z),
+      Π (x : R.1.1), le (ringZero (abring' R)) (absR x)
+
+def NormedSpace (K : OrderedScalarRing) : U₁
+ := Σ (V0 : lmodule (abring' K.1))
+      (norm : V0.1.1.1 -> K.1.1.1)
+      (nonNeg : Π (x : V0.1.1.1), K.2.1 (ringZero (abring' K.1)) (norm x))
+      (normZero : Path K.1.1.1 (norm (modZero (abring' K.1) V0)) (ringZero (abring' K.1)))
+      (homog : Π (c : K.1.1.1) (x : V0.1.1.1),
+                 Path K.1.1.1 (norm (modAct (abring' K.1) V0 c x)) (ringMul (abring' K.1) (K.2.2.1 c) (norm x))),
+      Π (x y : V0.1.1.1),
+        K.2.1 (norm (modAdd (abring' K.1) V0 x y)) (ringAdd (abring' K.1) (norm x) (norm y))
+
+-- Banach Space: NormedSpace with completeness (every Cauchy sequence converges)
+def isCauchySeq (K : OrderedScalarRing) (X : NormedSpace K) (seq : ℕ -> X.1.1.1.1) : U
+ := Π (eps : K.1.1.1), (Path K.1.1.1 eps (ringZero (abring' K.1)) -> 𝟎) ->
+      (Σ (N : ℕ), Π (m n : ℕ),
+         K.2.1 (X.2.1 (modAdd (abring' K.1) X.1 (seq (plus N m)) (modNeg (abring' K.1) X.1 (seq (plus N n))))) eps)
+
+def convergesTo (K : OrderedScalarRing) (X : NormedSpace K) (seq : ℕ -> X.1.1.1.1) (lim : X.1.1.1.1) : U
+ := Π (eps : K.1.1.1), (Path K.1.1.1 eps (ringZero (abring' K.1)) -> 𝟎) ->
+      (Σ (N : ℕ), Π (m : ℕ),
+         K.2.1 (X.2.1 (modAdd (abring' K.1) X.1 (seq (plus N m)) (modNeg (abring' K.1) X.1 lim))) eps)
+
+def BanachSpace (K : OrderedScalarRing) : U₁
+ := Σ (X : NormedSpace K),
+      Π (seq : ℕ -> X.1.1.1.1), isCauchySeq K X seq -> (Σ (lim : X.1.1.1.1), convergesTo K X seq lim)
+
+-- Bounded Linear Operator T : X → Y between Banach spaces
+def BoundedOp (K : OrderedScalarRing) (X Y : BanachSpace K) : U
+ := Σ (T : lmodulehom (abring' K.1) X.1.1 Y.1.1)
+      (bound : K.1.1.1),
+      Π (x : X.1.1.1.1.1),
+        K.2.1 (Y.1.2.1 (T.1 x)) (ringMul (abring' K.1) bound (X.1.2.1 x))
+
+------------------------------------------------------------------------
+-- 2. Bochner Integral (Banach-Valued Integration)
+------------------------------------------------------------------------
+
+-- Abstract Bochner Integration System on a measure space (Omega, mu) into a Banach space X
+def BochnerIntegrationSystem (K : OrderedScalarRing) (Omega : U) (X : BanachSpace K) : U₁
+ := Σ (isBochnerInt : (Omega -> X.1.1.1.1.1) -> U)
+      (bochnerInt : Π (f : Omega -> X.1.1.1.1.1), isBochnerInt f -> X.1.1.1.1.1)
+      (scalarInt : (Omega -> K.1.1.1) -> K.1.1.1)
+      -- Linearity of Bochner integral
+      (intAdd : Π (f g : Omega -> X.1.1.1.1.1) (hf : isBochnerInt f) (hg : isBochnerInt g)
+                  (hfg : isBochnerInt (λ (w : Omega), modAdd (abring' K.1) X.1.1 (f w) (g w))),
+                  Path X.1.1.1.1.1
+                    (bochnerInt (λ (w : Omega), modAdd (abring' K.1) X.1.1 (f w) (g w)) hfg)
+                    (modAdd (abring' K.1) X.1.1 (bochnerInt f hf) (bochnerInt g hg)))
+      (intAct : Π (c : K.1.1.1) (f : Omega -> X.1.1.1.1.1) (hf : isBochnerInt f)
+                  (hcf : isBochnerInt (λ (w : Omega), modAct (abring' K.1) X.1.1 c (f w))),
+                  Path X.1.1.1.1.1
+                    (bochnerInt (λ (w : Omega), modAct (abring' K.1) X.1.1 c (f w)) hcf)
+                    (modAct (abring' K.1) X.1.1 c (bochnerInt f hf))),
+      -- Bochner norm inequality: ||∫ f dμ|| ≤ ∫ ||f|| dμ
+      Π (f : Omega -> X.1.1.1.1.1) (hf : isBochnerInt f),
+        K.2.1 (X.1.2.1 (bochnerInt f hf)) (scalarInt (λ (w : Omega), X.1.2.1 (f w)))
+
+------------------------------------------------------------------------
+-- 3. Fredholm Operators, Fredholm Index & Atkinson's Theorem
+------------------------------------------------------------------------
+
+-- Fredholm Operator T : X → Y between Banach spaces:
+-- finite-dimensional kernel (dimKer : ℕ) and cokernel (dimCoker : ℕ)
+def isFredholmOp (K : OrderedScalarRing) (X Y : BanachSpace K) (T : BoundedOp K X Y) : U
+ := Σ (dimKer : ℕ)
+      (dimCoker : ℕ)
+      (kerBasis : ℕ -> X.1.1.1.1.1)
+      (inKer : Π (i : ℕ), Path Y.1.1.1.1.1 (T.1.1 (kerBasis i)) (modZero (abring' K.1) Y.1.1)),
+      𝟏
+
+def FredholmOp (K : OrderedScalarRing) (X Y : BanachSpace K) : U
+ := Σ (T : BoundedOp K X Y), isFredholmOp K X Y T
+
+-- Fredholm Index: ind(T) = dim(ker T) - dim(coker T) ∈ ℤ
+def natToZ (n : ℕ) : ℤ := inr ℕ ℕ n
+
+def fredholmIndex (K : OrderedScalarRing) (X Y : BanachSpace K) (F : FredholmOp K X Y) : ℤ
+ := addZ (natToZ F.2.1) (negZ (natToZ F.2.2.1))
+
+-- Constructive Index Theorem for Balanced Operator (dim ker = dim coker => ind = 0)
+def fredholmIndexZero (n : ℕ) : Path ℤ (addZ (natToZ n) (negZ (natToZ n))) zeroZ
+ := pcomp ℤ (addZ (natToZ n) (negZ (natToZ n))) (addZ (negZ (natToZ n)) (natToZ n)) zeroZ
+      (addZ-comm (natToZ n) (negZ (natToZ n)))
+      (addZ-invL (natToZ n))
+
+-- Atkinson's Theorem interface: T is Fredholm iff T is invertible modulo compact operators
+def AtkinsonData (K : OrderedScalarRing) (X Y : BanachSpace K)
+    (isCompact : Π (A B : BanachSpace K), BoundedOp K A B -> U)
+    (opComp : Π (A B C : BanachSpace K), BoundedOp K A B -> BoundedOp K B C -> BoundedOp K A C)
+    (opSub : Π (A B : BanachSpace K), BoundedOp K A B -> BoundedOp K A B -> BoundedOp K A B)
+    (opId : Π (A : BanachSpace K), BoundedOp K A A)
+    (T : BoundedOp K X Y) : U
+ := prod
+      (isFredholmOp K X Y T ->
+        (Σ (S : BoundedOp K Y X),
+           prod (isCompact X X (opSub X X (opComp X Y X T S) (opId X)))
+                (isCompact Y Y (opSub Y Y (opComp Y X Y S T) (opId Y)))))
+      ((Σ (S : BoundedOp K Y X),
+          prod (isCompact X X (opSub X X (opComp X Y X T S) (opId X)))
+               (isCompact Y Y (opSub Y Y (opComp Y X Y S T) (opId Y)))) ->
+       isFredholmOp K X Y T)

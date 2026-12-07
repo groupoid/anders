@@ -1,0 +1,117 @@
+{- Covering Spaces, Path Lifting & Galois Correspondence:
+   https://anders.groupoid.space/mathematics/topoi/covering/
+
+   Synthetic/HoTT Covering Space Theory:
+   - Covering space over B as a Set-valued fibration P : B -> SET
+   - Total space E = Σ (b : B), (P b).1 & projection π : E -> B
+   - Unique Path Lifting Property (proved constructively from cubical transport!)
+   - Monodromy action of the loop group Ω(B, b₀) on the fiber P(b₀)
+   - Covering morphisms & equivalence with Π₁(B)-Sets (Galois Correspondence)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module covering where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/loop
+
+------------------------------------------------------------------------
+-- 1. Covering Spaces & Total Space
+------------------------------------------------------------------------
+
+-- A covering space over B is a family of Sets P : B → SET (discrete fibers)
+def CoveringSpace (B : U) : U₁ := B -> SET
+
+def covFiber (B : U) (P : CoveringSpace B) (b : B) : U := (P b).1
+def covFiberSet (B : U) (P : CoveringSpace B) (b : B) : isSet (covFiber B P b) := (P b).2
+
+def covTotal (B : U) (P : CoveringSpace B) : U := Σ (b : B), covFiber B P b
+def covProj (B : U) (P : CoveringSpace B) (e : covTotal B P) : B := e.1
+
+-- Morphism of covering spaces over B (fiberwise map)
+def CoveringMor (B : U) (P Q : CoveringSpace B) : U
+ := Π (b : B), covFiber B P b -> covFiber B Q b
+
+def covMorId (B : U) (P : CoveringSpace B) : CoveringMor B P P
+ := λ (b : B) (x : covFiber B P b), x
+
+def covMorComp (B : U) (P Q R : CoveringSpace B)
+    (f : CoveringMor B P Q) (g : CoveringMor B Q R) : CoveringMor B P R
+ := λ (b : B) (x : covFiber B P b), g b (f b x)
+
+------------------------------------------------------------------------
+-- 2. Unique Path Lifting Property (Constructive Proof)
+------------------------------------------------------------------------
+
+-- Transport of a fiber point along a path p : b₀ = b₁ in the base B
+def covLiftEnd (B : U) (P : CoveringSpace B) (b0 b1 : B)
+    (p : Path B b0 b1) (x0 : covFiber B P b0) : covFiber B P b1
+ := transp (<i> covFiber B P (p @ i)) 0 x0
+
+-- Lifted path in the total space E = Σ (b : B), P b lying over p
+def covLiftPath (B : U) (P : CoveringSpace B) (b0 b1 : B)
+    (p : Path B b0 b1) (x0 : covFiber B P b0)
+  : Path (covTotal B P) (b0, x0) (b1, covLiftEnd B P b0 b1 p x0)
+ := <i> (p @ i, transp (<j> covFiber B P (p @ (i ∧ j))) (-i) x0)
+
+-- The lifted path projects strictly (definitionally!) to p
+def covLiftProj (B : U) (P : CoveringSpace B) (b0 b1 : B)
+    (p : Path B b0 b1) (x0 : covFiber B P b0)
+  : Path (Path B b0 b1) (<i> covProj B P (covLiftPath B P b0 b1 p x0 @ i)) p
+ := <_> p
+
+-- Uniqueness of path lifting: any two lifts of p starting at x0 have the same endpoint
+def covLiftEndpointUnique (B : U) (P : CoveringSpace B) (b0 b1 : B)
+    (p : Path B b0 b1) (x0 : covFiber B P b0)
+    (x1 : covFiber B P b1) (q : PathP (<i> covFiber B P (p @ i)) x0 x1)
+  : Path (covFiber B P b1) (covLiftEnd B P b0 b1 p x0) x1
+ := <i> transp (<j> covFiber B P (p @ (i ∨ j))) i (q @ i)
+
+-- Monodromy action of a loop l : Ω(B, b0) on the fiber P(b0)
+def monodromy (B : U) (P : CoveringSpace B) (b0 : B)
+    (l : Path B b0 b0) (x : covFiber B P b0) : covFiber B P b0
+ := covLiftEnd B P b0 b0 l x
+
+-- Monodromy preserves trivial loop (idp)
+def monodromyId (B : U) (P : CoveringSpace B) (b0 : B) (x : covFiber B P b0)
+  : Path (covFiber B P b0) (monodromy B P b0 (idp B b0) x) x
+ := <i> transp (<_> covFiber B P b0) i x
+
+-- Monodromy is equivariant with respect to covering morphisms!
+def covMorMonodromy (B : U) (P Q : CoveringSpace B) (f : CoveringMor B P Q)
+    (b0 : B) (l : Path B b0 b0) (x : covFiber B P b0)
+  : Path (covFiber B Q b0)
+      (f b0 (monodromy B P b0 l x))
+      (monodromy B Q b0 l (f b0 x))
+ := sym (covFiber B Q b0)
+      (monodromy B Q b0 l (f b0 x))
+      (f b0 (monodromy B P b0 l x))
+      (covLiftEndpointUnique B Q b0 b0 l (f b0 x) (f b0 (monodromy B P b0 l x))
+        (<i> f (l @ i) (transp (<j> covFiber B P (l @ (i ∧ j))) (-i) x)))
+
+------------------------------------------------------------------------
+-- 3. G-Sets & Galois Correspondence with Covering Spaces
+------------------------------------------------------------------------
+
+-- Right action of a group G on a Set X (G-set)
+def GSet (G : group) : U₁
+ := Σ (X : SET)
+      (act : X.1 -> G.1.1 -> X.1)
+      (actId : Π (x : X.1), Path X.1 (act x (idGroup G)) x),
+      Π (x : X.1) (g h : G.1.1), Path X.1 (act (act x g) h) (act x (opGroup G g h))
+
+def GSetMor (G : group) (X Y : GSet G) : U
+ := Σ (f : X.1.1 -> Y.1.1),
+      Π (x : X.1.1) (g : G.1.1), Path Y.1.1 (f (X.2.1 x g)) (Y.2.1 (f x) g)
+
+-- Galois Correspondence interface: Cov(B) ≃ π₁(B, b₀)-Set for connected B
+def GaloisCorrespondence (B : U) (b0 : B) (Pi1 : group) : U₁
+ := Σ (fiberFun : CoveringSpace B -> GSet Pi1)
+      (classify : GSet Pi1 -> CoveringSpace B)
+      (fibMor : Π (P Q : CoveringSpace B), CoveringMor B P Q -> GSetMor Pi1 (fiberFun P) (fiberFun Q)),
+      Π (P : CoveringSpace B) (b : B), equiv (covFiber B (classify (fiberFun P)) b) (covFiber B P b)

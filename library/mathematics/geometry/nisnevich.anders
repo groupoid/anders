@@ -1,0 +1,130 @@
+{- Noetherian Schemes, Nisnevich Site & A¹-Homotopy Theory (Morel-Voevodsky):
+   https://anders.groupoid.space/mathematics/geometry/nisnevich/
+
+   - Ascending Chain Condition (ACC) on ideals: Noetherian rings & Noetherian schemes
+   - Elementary Nisnevich distinguished squares (open immersion + étale isomorphism on complement)
+   - Nisnevich sheaf condition (excision on Nisnevich squares)
+   - A¹-Homotopy Theory: A¹-invariance F(X) ≃ F(X × 𝔸¹), A¹-local sheaves & Motivic Spaces
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module nisnevich where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/setquot
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/scheme
+import library/mathematics/topoi/etale_topos
+
+------------------------------------------------------------------------
+-- 1. Noetherian Rings & Noetherian Schemes
+------------------------------------------------------------------------
+
+def idealLe (R : abring) (J1 J2 : idealProp (abring' R)) : U
+ := Π (x : R.1.1), J1.1.1 x -> J2.1.1 x
+
+def idealEq (R : abring) (J1 J2 : idealProp (abring' R)) : U
+ := prod (idealLe R J1 J2) (idealLe R J2 J1)
+
+-- Ascending Chain Condition (ACC): every ascending chain of ideals stabilizes
+def isNoetherianRing (R : abring) : U₁
+ := Π (chain : ℕ -> idealProp (abring' R)),
+      (Π (n : ℕ), idealLe R (chain n) (chain (succ n))) ->
+      (Σ (N : ℕ), Π (k : ℕ), idealEq R (chain N) (chain (plus N k)))
+
+def NoetherianRing : U₁ := Σ (R : abring), isNoetherianRing R
+
+-- Locally Noetherian & Noetherian Scheme (admitting a finite affine cover by Noetherian rings)
+def isNoetherianScheme (X : Scheme) : U₁
+ := Σ (n : ℕ)
+      (ringAt : ℕ -> NoetherianRing)
+      (chart : Π (i : ℕ), AffNat (Spec (ringAt i).1) X.1),
+      Π (i : ℕ), isOpenImmersion (Spec (ringAt i).1) X.1 (chart i)
+
+def NoetherianScheme : U₁ := Σ (X : Scheme), isNoetherianScheme X
+
+------------------------------------------------------------------------
+-- 2. Nisnevich Distinguished Squares & Nisnevich Sheaves
+------------------------------------------------------------------------
+
+-- Elementary Nisnevich Distinguished Square (Morel-Voevodsky 1999):
+--   W  -->  V
+--   |       | p (étale)
+--   v       v
+--   U  ↪->  X   (j open immersion, p⁻¹(X \ U) ≃ X \ U)
+def NisnevichSquare : U₁
+ := Σ (X U0 V0 W0 : Scheme)
+      (j : SchemeMor U0 X)
+      (p : SchemeMor V0 X)
+      (jOpen : isOpenImmersion U0.1 X.1 j)
+      (pW : SchemeMor W0 V0)
+      (jW : SchemeMor W0 U0),
+      Π (B : abring) (w : (W0.1.1 B).1),
+        Path (X.1.1 B).1 (j.1 B (jW.1 B w)) (p.1 B (pW.1 B w))
+
+-- Nisnevich Sheaf (Brown-Gersten / Morel-Voevodsky excision):
+-- F turns every elementary Nisnevich square into a pullback square of sets!
+def isNisnevichSheaf (F : AffFunctor) : U₁
+ := Π (Sq : NisnevichSquare)
+      (B : abring)
+      (sU : (Sq.2.1.1.1 B).1 -> (F.1 B).1)
+      (sV : (Sq.2.2.1.1.1 B).1 -> (F.1 B).1),
+      (Π (w : (Sq.2.2.2.1.1.1 B).1),
+         Path (F.1 B).1 (sU (Sq.2.2.2.2.2.2.2.2.1.1 B w)) (sV (Sq.2.2.2.2.2.2.2.1.1 B w))) ->
+      isContr (Σ (sX : (Sq.1.1.1 B).1 -> (F.1 B).1),
+                 prod (Π (u : (Sq.2.1.1.1 B).1), Path (F.1 B).1 (sX (Sq.2.2.2.2.1.1 B u)) (sU u))
+                      (Π (v : (Sq.2.2.1.1.1 B).1), Path (F.1 B).1 (sX (Sq.2.2.2.2.2.1.1 B v)) (sV v)))
+
+def NisnevichSheaf : U₁ := Σ (F : AffFunctor), isNisnevichSheaf F
+
+------------------------------------------------------------------------
+-- 3. A¹-Homotopy Theory (Morel-Voevodsky)
+------------------------------------------------------------------------
+
+-- Product functor F × G on Aff
+def affFunctorProd (F G : AffFunctor) : AffFunctor
+ := (λ (B : abring),
+       (prod (F.1 B).1 (G.1 B).1,
+        SetSigma (F.1 B).1 (λ (_ : (F.1 B).1), (G.1 B).1) (F.1 B).2 (λ (_ : (F.1 B).1), (G.1 B).2)),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (xy : prod (F.1 A).1 (G.1 A).1),
+       (F.2.1 A B f xy.1, G.2.1 A B f xy.2),
+     λ (A : abring) (xy : prod (F.1 A).1 (G.1 A).1),
+       <i> (F.2.2.1 A xy.1 @ i, G.2.2.1 A xy.2 @ i),
+     λ (A B C : abring) (f : ringhom (abring' A) (abring' B))
+       (g : ringhom (abring' B) (abring' C)) (xy : prod (F.1 A).1 (G.1 A).1),
+       <i> (F.2.2.2 A B C f g xy.1 @ i, G.2.2.2 A B C f g xy.2 @ i))
+
+-- Projection X × 𝔸¹ → X
+def a1Proj (X : AffFunctor) : AffNat (affFunctorProd X affineLineFunctor) X
+ := (λ (B : abring) (xt : prod (X.1 B).1 B.1.1), xt.1,
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (xt : prod (X.1 A).1 A.1.1),
+       <_> X.2.1 A B f xt.1)
+
+-- Zero and one sections i₀, i₁ : X → X × 𝔸¹
+def a1ZeroSec (X : AffFunctor) : AffNat X (affFunctorProd X affineLineFunctor)
+ := (λ (B : abring) (x : (X.1 B).1), (x, ringZero (abring' B)),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (X.1 A).1),
+       <i> (X.2.1 A B f x, sym B.1.1 (f.1 (ringZero (abring' A))) (ringZero (abring' B)) (ringHomPresZero (abring' A) (abring' B) f) @ i))
+
+def a1OneSec (X : AffFunctor) : AffNat X (affFunctorProd X affineLineFunctor)
+ := (λ (B : abring) (x : (X.1 B).1), (x, ringOne (abring' B)),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (X.1 A).1),
+       <i> (X.2.1 A B f x, sym B.1.1 (f.1 (ringOne (abring' A))) (ringOne (abring' B)) f.2.2.2 @ i))
+
+-- Elementary 𝔸¹-homotopy between morphisms f, g : X → Y
+def A1Homotopy (X Y : AffFunctor) (f g : AffNat X Y) : U₁
+ := Σ (H : AffNat (affFunctorProd X affineLineFunctor) Y)
+      (at0 : Π (B : abring) (x : (X.1 B).1), Path (Y.1 B).1 (H.1 B (x, ringZero (abring' B))) (f.1 B x)),
+      Π (B : abring) (x : (X.1 B).1), Path (Y.1 B).1 (H.1 B (x, ringOne (abring' B))) (g.1 B x)
+
+-- 𝔸¹-Invariant functor: F(X) ≃ F(X × 𝔸¹) via pullback along projection X × 𝔸¹ → X
+def isA1Invariant (F : AffFunctor -> SET)
+    (pull : Π (X Y : AffFunctor), AffNat X Y -> (F Y).1 -> (F X).1) : U₁
+ := Π (X : AffFunctor), isEquiv (F X).1 (F (affFunctorProd X affineLineFunctor)).1 (pull (affFunctorProd X affineLineFunctor) X (a1Proj X))

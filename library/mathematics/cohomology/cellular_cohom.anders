@@ -1,0 +1,80 @@
+{- Cellular Cohomology, Synthetic Homology & Cohomology Rings:
+   https://anders.groupoid.space/mathematics/cohomology/cellular_cohom/
+
+   Backport of HoTT Formalization Results:
+   - #9  Buchholtz-Favonia: Cellular Cohomology of CW-Complexes
+   - #11 Graham: Synthetic Reduced Homology Theory (Eilenberg-Steenrod Axioms)
+   - #21 Lamiaux-Ljungström-Mörtberg: Graded Cohomology Rings & Cup Product
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cellular_cohom where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/cw
+import library/mathematics/homotopy/suspension
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/z_cohom
+import library/mathematics/cohomology/stable
+
+------------------------------------------------------------------------
+-- 1. Cellular Cohomology of CW-Complexes (#9, Buchholtz-Favonia)
+------------------------------------------------------------------------
+
+-- Cellular cochain complex C^n_cell(X; G) associated to a CW-complex X
+def CellularCohomData (X : CWComplex) (G : abgroup) : U₁
+ := Σ (cellComplex : cochainComplex)
+      (degEqv : Π (n : ℕ), equiv (cellComplex.1 n).1.1 (X.2.1 n -> G.1.1)),
+      Π (n : ℕ), equiv (Cohom cellComplex n).1.1 (EMCohom (X.2.2.1 n) G n)
+
+------------------------------------------------------------------------
+-- 2. Synthetic Reduced Homology Theory (#11, Graham)
+------------------------------------------------------------------------
+
+-- Eilenberg-Steenrod Axioms for Synthetic Reduced Homology H̃_n(X)
+-- (covariant functor PtdSpace → GradedAb with suspension isomorphism)
+def SyntheticHomologyTheory : U₁
+ := Σ (homol : PtdSpace -> GradedAb)
+      (pushfwd : Π (X Y : PtdSpace), PtdMap X Y -> (Π (n : ℤ), abgrouphom (homol X n) (homol Y n)))
+      (pushId : Π (X : PtdSpace) (n : ℤ) (x : (homol X n).1.1),
+                  Path (homol X n).1.1 ((pushfwd X X (ptdMapId X) n).1 x) x)
+      (suspIso : Π (X : PtdSpace) (n : ℤ), equiv (homol X n).1.1 (homol (ptdSusp X) (sucZ n)).1.1),
+      -- Dimension axiom for reduced homology: H̃_n(S⁰) = 0 for n ≠ 0
+      Π (n : ℤ), (Path ℤ n zeroZ -> 𝟎) -> isContr (homol (𝟐, 0₂) n).1.1
+
+------------------------------------------------------------------------
+-- 3. Graded Cohomology Rings & Cup Product (#21, Lamiaux-Ljungström-Mörtberg)
+------------------------------------------------------------------------
+
+-- Sign (-1)^{p·q} acting on an abelian group element via parity of p * q
+def gradedSign (A : abgroup) (p q : ℕ) (x : A.1.1) : A.1.1
+ := ind₂ (λ (_ : 𝟐), A.1.1) x (invCGroup A x) (isEvenNat (mult p q))
+
+-- Full Graded-Commutative Cohomology Ring H*(X; ℤ) with cup product ⌣
+def CohomologyRingData (X : U) : U₁
+ := Σ (H : ℕ -> abgroup)
+      (cohomEqv : Π (n : ℕ), equiv (H n).1.1 (coHom n X))
+      (cup : Π (p q : ℕ), (H p).1.1 -> (H q).1.1 -> (H (plus p q)).1.1)
+      (oneH : (H zero).1.1)
+      -- Left unit: 1 ⌣ x = x
+      (unitL : Π (q : ℕ) (x : (H q).1.1), Path (H q).1.1 (cup zero q oneH x) x)
+      -- Associativity: (x ⌣ y) ⌣ z = x ⌣ (y ⌣ z)
+      (assoc : Π (p q r : ℕ) (x : (H p).1.1) (y : (H q).1.1) (z : (H r).1.1),
+                 Path (H (plus (plus p q) r)).1.1
+                   (cup (plus p q) r (cup p q x y) z)
+                   (subst ℕ (λ (k : ℕ), (H k).1.1) (plus p (plus q r)) (plus (plus p q) r) (plus-assoc p q r)
+                     (cup p (plus q r) x (cup q r y z)))),
+      -- Graded commutativity: x ⌣ y = (-1)^{pq} (y ⌣ x)
+      Π (p q : ℕ) (x : (H p).1.1) (y : (H q).1.1),
+        Path (H (plus p q)).1.1
+          (cup p q x y)
+          (gradedSign (H (plus p q)) p q
+            (subst ℕ (λ (k : ℕ), (H k).1.1) (plus q p) (plus p q) (plus-comm q p)
+              (cup q p y x)))

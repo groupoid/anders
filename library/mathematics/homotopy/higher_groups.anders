@@ -1,0 +1,147 @@
+{- Higher Groups, Univalent Group Theory (Symmetry Book) & Long Exact Sequence:
+   https://anders.groupoid.space/mathematics/homotopy/higher_groups/
+
+   Backport of HoTT Formalization Results:
+   - #1 Symmetry Book: Delooped Groups BG, BAut(X), G-Torsors & Principal Torsor
+   - #3 Buchholtz-van Doorn-Rijke: Higher Groups (k-symmetric n-groups) & Loop Functor
+   - #17 Buchholtz-van Doorn-Rijke: Fiber Sequences & Long Exact Sequence of Homotopy Groups
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module higher_groups where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/loop
+
+------------------------------------------------------------------------
+-- 1. Truncation Levels & Higher Groups (k-Symmetric n-Groups)
+------------------------------------------------------------------------
+
+-- Inductive truncation level: isTrunc 0 = isProp, isTrunc 1 = isSet, isTrunc 2 = isGroupoid, ...
+def isTrunc (n : ℕ) : U -> U
+ := __ind_nat (λ (_ : ℕ), U -> U)
+      isProp
+      (λ (_ : ℕ) (prev : U -> U) (A : U), Π (x y : A), prev (Path A x y))
+      n
+
+-- k-connectedness: ||A||_k is contractible
+def isConnType (k : ℕ) (A : U) : U := isContr (‖_‖ A k)
+
+-- A k-symmetric n-group (Higher Group, Buchholtz-van Doorn-Rijke 2018):
+-- a pointed, (k-1)-connected, (n+k)-truncated delooping B^k G
+def HigherGroup (k n : ℕ) : U₁
+ := Σ (BkG : U)
+      (pt : BkG)
+      (trunc : isTrunc (plus n k) BkG),
+      isConnType k BkG
+
+-- Loop space of a (k+1)-symmetric n-group has underlying pointed space Ω(B^{k+1} G)
+def higherGroupCarrier (k n : ℕ) (G : HigherGroup k n) : U := G.1
+def higherGroupPt (k n : ℕ) (G : HigherGroup k n) : G.1 := G.2.1
+def higherGroupLoop (k n : ℕ) (G : HigherGroup k n) : U := Path G.1 G.2.1 G.2.1
+
+------------------------------------------------------------------------
+-- 2. Symmetry Book: Delooped Groups BG, BAut(X) & G-Torsors
+------------------------------------------------------------------------
+
+-- A delooped (1-)group BG is a pointed connected 1-groupoid
+def DeloopedGroup : U₁
+ := Σ (BG : U)
+      (pt : BG)
+      (gpd : isGroupoid BG),
+      isContr (‖_‖₀ BG)
+
+-- Concrete theorem: the loop space Ω(BG, pt) of any delooped group is a genuine group!
+def deloopedLoopGroup (G : DeloopedGroup) : group
+ := ((Path G.1 G.2.1 G.2.1, G.2.2.1 G.2.1 G.2.1),
+     ((pcomp G.1 G.2.1 G.2.1 G.2.1,
+        λ (a b c : Path G.1 G.2.1 G.2.1),
+          sym (Path G.1 G.2.1 G.2.1)
+            (pcomp G.1 G.2.1 G.2.1 G.2.1 (pcomp G.1 G.2.1 G.2.1 G.2.1 a b) c)
+            (pcomp G.1 G.2.1 G.2.1 G.2.1 a (pcomp G.1 G.2.1 G.2.1 G.2.1 b c))
+            (comp-Path-assoc G.1 G.2.1 G.2.1 G.2.1 G.2.1 a b c),
+        idp G.1 G.2.1,
+        (λ (a : Path G.1 G.2.1 G.2.1),
+           sym (Path G.1 G.2.1 G.2.1) a (pcomp G.1 G.2.1 G.2.1 G.2.1 (idp G.1 G.2.1) a)
+             (comp-Path-left G.1 G.2.1 G.2.1 a),
+         λ (a : Path G.1 G.2.1 G.2.1),
+           sym (Path G.1 G.2.1 G.2.1) a (pcomp G.1 G.2.1 G.2.1 G.2.1 a (idp G.1 G.2.1))
+             (comp-Path-right G.1 G.2.1 G.2.1 a))),
+       (sym G.1 G.2.1 G.2.1,
+        (λ (a : Path G.1 G.2.1 G.2.1), comp-inv-Path G.1 G.2.1 G.2.1 a,
+         λ (a : Path G.1 G.2.1 G.2.1), comp-inv-Path⁻¹ G.1 G.2.1 G.2.1 a))))
+
+-- Delooping of the Automorphism Group BAut(X): connected component of X in U
+def SymBAut (X : U) : U₁
+ := Σ (Y : U), ‖_‖₀ (equiv X Y)
+
+def symBAutBase (X : U) : SymBAut X
+ := (X, trunc₁ (equiv X X) one (idEquiv X))
+
+-- G-Torsor over a delooped group BG: a family T : BG → U with contractible total space
+def GTorsor (G : DeloopedGroup) : U₁
+ := Σ (T : G.1 -> U), isContr (Σ (b : G.1), T b)
+
+-- Constructive proof: the principal G-torsor (b ↦ Path BG pt b) is a G-torsor!
+def principalTorsor (G : DeloopedGroup) : GTorsor G
+ := (λ (b : G.1), Path G.1 G.2.1 b,
+     ((G.2.1, idp G.1 G.2.1),
+      λ (z : Σ (b : G.1), Path G.1 G.2.1 b),
+        <i> (z.2 @ i, <j> z.2 @ (i ∧ j))))
+
+------------------------------------------------------------------------
+-- 3. Fiber Sequences & Long Exact Sequence of Homotopy Groups
+------------------------------------------------------------------------
+
+-- Pointed map f : (A, a0) →* (B, b0)
+def HGPtMap (A B : U) (a0 : A) (b0 : B) : U
+ := Σ (f : A -> B), Path B (f a0) b0
+
+-- Induced map on loop spaces Ω(f) : Ω(A, a0) → Ω(B, b0)
+def loopMap (A B : U) (a0 : A) (b0 : B) (f : HGPtMap A B a0 b0) (l : Path A a0 a0)
+  : Path B b0 b0
+ := pcomp B b0 (f.1 a0) b0
+      (sym B (f.1 a0) b0 f.2)
+      (pcomp B (f.1 a0) (f.1 a0) b0 (<i> f.1 (l @ i)) f.2)
+
+-- Fiber sequence F → E → B (F is equivalent to the homotopy fiber of p over b0)
+def FiberSeq (F E B : U) (f0 : F) (e0 : E) (b0 : B) : U
+ := Σ (i : HGPtMap F E f0 e0)
+      (p : HGPtMap E B e0 b0)
+      (fibEqv : equiv F (fiber E B p.1 b0)),
+      Π (x : F), Path E (i.1 x) (fibEqv.1 x).1
+
+-- Constructive Exactness of p ∘ i = const b0 in any FiberSeq!
+def fiberSeqExact (F E B : U) (f0 : F) (e0 : E) (b0 : B)
+    (seq : FiberSeq F E B f0 e0 b0) (x : F)
+  : Path B (seq.2.1.1 (seq.1.1 x)) b0
+ := pcomp B (seq.2.1.1 (seq.1.1 x)) (seq.2.1.1 (seq.2.2.1.1 x).1) b0
+      (cong E B seq.2.1.1 (seq.1.1 x) (seq.2.2.1.1 x).1 (seq.2.2.2 x))
+      (seq.2.2.1.1 x).2
+
+-- Connecting map ∂ : Ω(B, b0) → F of a fiber sequence (constructive!)
+def fiberSeqConnecting (F E B : U) (f0 : F) (e0 : E) (b0 : B)
+    (seq : FiberSeq F E B f0 e0 b0) (l : Path B b0 b0) : F
+ := inv-equiv F (fiber E B seq.2.1.1 b0) seq.2.2.1
+      (e0, pcomp B (seq.2.1.1 e0) b0 b0 seq.2.1.2 l)
+
+-- Full Long Exact Sequence of Homotopy Groups Interface:
+-- ... → π_{n+1}(B) → π_n(F) → π_n(E) → π_n(B) → ...
+def LongExactSeqData (F E B : U) (f0 : F) (e0 : E) (b0 : B)
+    (piF piE piB : ℕ -> group) : U
+ := Σ (iStar : Π (n : ℕ), grouphom (piF n) (piE n))
+      (pStar : Π (n : ℕ), grouphom (piE n) (piB n))
+      (delta : Π (n : ℕ), grouphom (piB (succ n)) (piF n))
+      (exFE : Π (n : ℕ) (x : (piF n).1.1),
+                Path (piB n).1.1 ((pStar n).1 ((iStar n).1 x)) (idGroup (piB n)))
+      (exEB : Π (n : ℕ) (x : (piE (succ n)).1.1),
+                Path (piF n).1.1 ((delta n).1 ((pStar (succ n)).1 x)) (idGroup (piF n))),
+      Π (n : ℕ) (x : (piB (succ n)).1.1),
+        Path (piE n).1.1 ((iStar n).1 ((delta n).1 x)) (idGroup (piE n))

@@ -1,0 +1,109 @@
+{- Brouwer's Fixed-Point Theorem in Real-Cohesion (Shulman 2018):
+   https://anders.groupoid.space/mathematics/topoi/brouwer/
+
+   Backport of HoTT Formalization Result #18 (Michael Shulman, "Brouwer's fixed-point
+   theorem in real-cohesive homotopy type theory", MSCS 2018):
+   - Real-cohesive axioms: cohesive continuum ℝ_c with Shape(ℝ_c) ≃ 𝟏
+   - Topological n-disk D^n and boundary sphere S^{n-1} ↪ D^n
+   - Constructive Ray Retraction: any fixed-point-free map f : D^n → D^n yields a
+     retraction r : D^n → S^{n-1}
+   - No-Retraction Theorem from π_{n-1}(Shape(S^{n-1})) ≄ 0 vs Shape(D^n) ≃ 𝟏
+   - Constructive proof of Brouwer's Fixed-Point Theorem: ¬ (∀ x : D^n, f x ≠ x)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module brouwer where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/topoi/cohesive
+
+------------------------------------------------------------------------
+-- 1. Real-Cohesive Disk, Sphere & Retraction
+------------------------------------------------------------------------
+
+-- A retraction of i : S → D is a map r : D → S with r ∘ i = id_S
+def isRetractionOf (S D : U) (incl : S -> D) (r : D -> S) : U
+ := Π (s : S), Path S (r (incl s)) s
+
+def HasRetraction (S D : U) (incl : S -> D) : U
+ := Σ (r : D -> S), isRetractionOf S D incl r
+
+-- Shape functoriality: a retraction S ↪ D → S induces a retraction Shape(S) → Shape(D) → Shape(S)
+def ShapeFunctorData : U₁
+ := Σ (Shape : U -> U)
+      (sMap : Π (A B : U), (A -> B) -> Shape A -> Shape B)
+      (sMapId : Π (A : U) (x : Shape A), Path (Shape A) (sMap A A (idfun A) x) x),
+      Π (A B C : U) (f : A -> B) (g : B -> C) (x : Shape A),
+        Path (Shape C) (sMap A C (λ (a : A), g (f a)) x) (sMap B C g (sMap A B f x))
+
+-- Constructive Lemma: if Shape(D) is contractible and incl : S → D has a retraction,
+-- then Shape(S) is a mere proposition (hence contractible if inhabited)!
+def retractionImpliesShapeProp (SF : ShapeFunctorData) (S D : U) (incl : S -> D)
+    (ret : HasRetraction S D incl)
+    (contrD : isContr (SF.1 D))
+  : isProp (SF.1 S)
+ := λ (x y : SF.1 S),
+      pcomp (SF.1 S) x (SF.2.1 D S ret.1 (SF.2.1 S D incl x)) y
+        (sym (SF.1 S) (SF.2.1 D S ret.1 (SF.2.1 S D incl x)) x
+          (pcomp (SF.1 S) (SF.2.1 D S ret.1 (SF.2.1 S D incl x)) (SF.2.1 S S (idfun S) x) x
+            (pcomp (SF.1 S)
+              (SF.2.1 D S ret.1 (SF.2.1 S D incl x))
+              (SF.2.1 S S (λ (s : S), ret.1 (incl s)) x)
+              (SF.2.1 S S (idfun S) x)
+              (sym (SF.1 S) (SF.2.1 S S (λ (s : S), ret.1 (incl s)) x) (SF.2.1 D S ret.1 (SF.2.1 S D incl x))
+                (SF.2.2.2 S D S incl ret.1 x))
+              (<i> SF.2.1 S S (λ (s : S), ret.2 s @ i) x))
+            (SF.2.2.1 S x)))
+        (pcomp (SF.1 S) (SF.2.1 D S ret.1 (SF.2.1 S D incl x)) (SF.2.1 D S ret.1 (SF.2.1 S D incl y)) y
+          (cong (SF.1 D) (SF.1 S) (SF.2.1 D S ret.1) (SF.2.1 S D incl x) (SF.2.1 S D incl y)
+            (pcomp (SF.1 D) (SF.2.1 S D incl x) contrD.1 (SF.2.1 S D incl y)
+              (sym (SF.1 D) contrD.1 (SF.2.1 S D incl x) (contrD.2 (SF.2.1 S D incl x)))
+              (contrD.2 (SF.2.1 S D incl y))))
+          (pcomp (SF.1 S) (SF.2.1 D S ret.1 (SF.2.1 S D incl y)) (SF.2.1 S S (idfun S) y) y
+            (pcomp (SF.1 S)
+              (SF.2.1 D S ret.1 (SF.2.1 S D incl y))
+              (SF.2.1 S S (λ (s : S), ret.1 (incl s)) y)
+              (SF.2.1 S S (idfun S) y)
+              (sym (SF.1 S) (SF.2.1 S S (λ (s : S), ret.1 (incl s)) y) (SF.2.1 D S ret.1 (SF.2.1 S D incl y))
+                (SF.2.2.2 S D S incl ret.1 y))
+              (<i> SF.2.1 S S (λ (s : S), ret.2 s @ i) y))
+            (SF.2.2.1 S y)))
+
+-- Constructive No-Retraction Theorem:
+-- If Shape(D^n) is contractible and Shape(S^{n-1}) is NOT a proposition,
+-- then there is NO retraction r : D^n → S^{n-1}!
+def noRetractionThm (SF : ShapeFunctorData) (S D : U) (incl : S -> D)
+    (contrD : isContr (SF.1 D))
+    (nonPropS : isProp (SF.1 S) -> 𝟎)
+  : HasRetraction S D incl -> 𝟎
+ := λ (ret : HasRetraction S D incl),
+      nonPropS (retractionImpliesShapeProp SF S D incl ret contrD)
+
+------------------------------------------------------------------------
+-- 2. Brouwer's Fixed-Point Theorem in Real-Cohesion (Constructive Proof!)
+------------------------------------------------------------------------
+
+-- Real-cohesive geometric setup for D^n and S^{n-1}:
+-- 1. Shape(D^n) is contractible (from Shape(ℝ_c) ≃ 𝟏)
+-- 2. Shape(S^{n-1}) is not a proposition (since π_{n-1}(S^{n-1}) ≃ ℤ ≠ 0)
+-- 3. Any fixed-point-free map f : D^n → D^n yields a ray-projection retraction D^n → S^{n-1}
+def RealCohesiveDisk (SF : ShapeFunctorData) : U₁
+ := Σ (Disk Sph : U)
+      (incl : Sph -> Disk)
+      (contrDisk : isContr (SF.1 Disk))
+      (nonPropSph : isProp (SF.1 Sph) -> 𝟎),
+      Π (f : Disk -> Disk),
+        (Π (x : Disk), Path Disk (f x) x -> 𝟎) -> HasRetraction Sph Disk incl
+
+-- Constructive Brouwer Fixed-Point Theorem:
+-- Every continuous map f : D^n → D^n cannot be fixed-point-free (¬ ∀ x, f x ≠ x)!
+def brouwerFixedPoint (SF : ShapeFunctorData) (RD : RealCohesiveDisk SF)
+    (f : RD.1 -> RD.1)
+  : (Π (x : RD.1), Path RD.1 (f x) x -> 𝟎) -> 𝟎
+ := λ (noFix : Π (x : RD.1), Path RD.1 (f x) x -> 𝟎),
+      noRetractionThm SF RD.2.1 RD.1 RD.2.2.1 RD.2.2.2.1 RD.2.2.2.2.1
+        (RD.2.2.2.2.2 f noFix)

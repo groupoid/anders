@@ -1,0 +1,147 @@
+{- Localization, L-Separated Types, Nilpotent Types & Fracture Squares:
+   https://anders.groupoid.space/mathematics/homotopy/localization/
+
+   Backport of HoTT Formalization Results:
+   - #5  Christensen-Opie-Rijke-Scoccola: Localization & L-Separated Types
+         (with constructive proofs that contractible types, Π-types, and Path-types
+         preserve f-locality!)
+   - #14 Scoccola: Nilpotent Types & Arithmetic/Chromatic Fracture Squares
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module localization where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/pullback
+
+------------------------------------------------------------------------
+-- 1. f-Local Types & Constructive Closure Theorems (#5)
+------------------------------------------------------------------------
+
+-- A type X is local at f : A → B if precomposition (- ∘ f) : (B → X) → (A → X) is an equivalence
+def precompMap (A B X : U) (f : A -> B) (g : B -> X) : A -> X
+ := λ (a : A), g (f a)
+
+def isLocalAt (A B X : U) (f : A -> B) : U
+ := isEquiv (B -> X) (A -> X) (precompMap A B X f)
+
+-- Theorem 1: Every contractible type is f-local (constructive proof!)
+def isContrIsLocal (A B X : U) (f : A -> B) (cX : isContr X) : isLocalAt A B X f
+ := isoToEquiv (B -> X) (A -> X)
+      (precompMap A B X f)
+      (λ (_ : A -> X) (_ : B), cX.1)
+      (λ (h : A -> X), <i> λ (a : A), cX.2 (h a) @ i)
+      (λ (g : B -> X), <i> λ (b : B), cX.2 (g b) @ i)
+
+-- Theorem 2: Dependent products Π (i : Idx), X i of f-local types are f-local (constructive!)
+def isLocalPi (A B Idx : U) (X : Idx -> U) (f : A -> B)
+    (locX : Π (i : Idx), isLocalAt A B (X i) f)
+  : isLocalAt A B (Π (i : Idx), X i) f
+ := isoToEquiv (B -> (Π (i : Idx), X i)) (A -> (Π (i : Idx), X i))
+      (precompMap A B (Π (i : Idx), X i) f)
+      (λ (h : A -> (Π (i : Idx), X i)) (b : B) (i : Idx),
+         inv-equiv (B -> X i) (A -> X i) (precompMap A B (X i) f, locX i) (λ (a : A), h a i) b)
+      (λ (h : A -> (Π (i : Idx), X i)),
+         <i> λ (a : A) (j : Idx),
+           (ret-equiv (B -> X j) (A -> X j) (precompMap A B (X j) f, locX j) (λ (a0 : A), h a0 j) @ i) a)
+      (λ (g : B -> (Π (i : Idx), X i)),
+         <i> λ (b : B) (j : Idx),
+           (sec-equiv (B -> X j) (A -> X j) (precompMap A B (X j) f, locX j) (λ (b0 : B), g b0 j) @ i) b)
+
+-- Helper: Every equivalence is an embedding (induces an equivalence on Path types via univalence)
+def equivIsEmbedding (P Q : U) (e : equiv P Q) (u v : P)
+  : isEquiv (Path P u v) (Path Q (e.1 u) (e.1 v)) (cong P Q e.1 u v)
+ := subst (P -> Q)
+      (λ (F : P -> Q), isEquiv (Path P u v) (Path Q (F u) (F v)) (cong P Q F u v))
+      (trans P Q (ua P Q e))
+      e.1
+      (ua-β P Q e)
+      (transp
+        (<i> isEquiv (Path P u v)
+               (Path (ua P Q e @ i)
+                 (transp (<j> ua P Q e @ (i ∧ j)) (-i) u)
+                 (transp (<j> ua P Q e @ (i ∧ j)) (-i) v))
+               (cong P (ua P Q e @ i) (λ (x : P), transp (<j> ua P Q e @ (i ∧ j)) (-i) x) u v))
+        0
+        (idIsEquiv (Path P u v)))
+
+-- Theorem 3: Path types (Path X x y) of f-local types are f-local (constructive!)
+def isLocalPath (A B X : U) (f : A -> B) (locX : isLocalAt A B X f) (x y : X)
+  : isLocalAt A B (Path X x y) f
+ := isoToEquiv (B -> Path X x y) (A -> Path X x y)
+      (precompMap A B (Path X x y) f)
+      (λ (h : A -> Path X x y) (b : B),
+         <i> (inv-equiv (Path (B -> X) (λ (_ : B), x) (λ (_ : B), y))
+                        (Path (A -> X) (λ (_ : A), x) (λ (_ : A), y))
+               (cong (B -> X) (A -> X) (precompMap A B X f) (λ (_ : B), x) (λ (_ : B), y),
+                equivIsEmbedding (B -> X) (A -> X) (precompMap A B X f, locX) (λ (_ : B), x) (λ (_ : B), y))
+               (<i> λ (a : A), h a @ i) @ i) b)
+      (λ (h : A -> Path X x y),
+         <k> λ (a : A), <i>
+           ((ret-equiv (Path (B -> X) (λ (_ : B), x) (λ (_ : B), y))
+                       (Path (A -> X) (λ (_ : A), x) (λ (_ : A), y))
+              (cong (B -> X) (A -> X) (precompMap A B X f) (λ (_ : B), x) (λ (_ : B), y),
+               equivIsEmbedding (B -> X) (A -> X) (precompMap A B X f, locX) (λ (_ : B), x) (λ (_ : B), y))
+              (<j> λ (a0 : A), h a0 @ j) @ k) @ i) a)
+      (λ (g : B -> Path X x y),
+         <k> λ (b : B), <i>
+           ((sec-equiv (Path (B -> X) (λ (_ : B), x) (λ (_ : B), y))
+                       (Path (A -> X) (λ (_ : A), x) (λ (_ : A), y))
+              (cong (B -> X) (A -> X) (precompMap A B X f) (λ (_ : B), x) (λ (_ : B), y),
+               equivIsEmbedding (B -> X) (A -> X) (precompMap A B X f, locX) (λ (_ : B), x) (λ (_ : B), y))
+              (<j> λ (b0 : B), g b0 @ j) @ k) @ i) b)
+
+------------------------------------------------------------------------
+-- 2. Localization Reflector & L-Separated Types (CORS 2020)
+------------------------------------------------------------------------
+
+-- Localization modality L_f at a map f : A → B
+def LocalizationData (A B : U) (f : A -> B) : U₁
+ := Σ (L : U -> U)
+      (eta : Π (X : U), X -> L X)
+      (isLocL : Π (X : U), isLocalAt A B (L X) f),
+      Π (X Y : U), isLocalAt A B Y f ->
+        isEquiv (L X -> Y) (X -> Y) (λ (g : L X -> Y) (x : X), g (eta X x))
+
+-- L-Separated type (Christensen-Opie-Rijke-Scoccola):
+-- X is L-separated iff all its path types Path X x y are L-local!
+def isLSeparated (A B : U) (f : A -> B) (X : U) : U
+ := Π (x y : X), isLocalAt A B (Path X x y) f
+
+-- Constructive Corollary: Every f-local type is automatically L-separated!
+def isLocalImpliesSeparated (A B X : U) (f : A -> B) (locX : isLocalAt A B X f)
+  : isLSeparated A B f X
+ := λ (x y : X), isLocalPath A B X f locX x y
+
+------------------------------------------------------------------------
+-- 3. Nilpotent Types & Fracture Squares (#14, Scoccola)
+------------------------------------------------------------------------
+
+-- Nilpotent group action (finite central series of length n)
+def isNilpotentAction (G : group) (M : abgroup) (act : G.1.1 -> M.1.1 -> M.1.1) : U₁
+ := Σ (len : ℕ)
+      (filt : ℕ -> M.1.1 -> U)
+      (topAll : Π (x : M.1.1), filt zero x)
+      (botZero : Π (x : M.1.1), filt len x -> Path M.1.1 x (idCGroup M)),
+      Π (k : ℕ) (g : G.1.1) (x : M.1.1),
+        filt k x -> filt (succ k) (opCGroup M (act g x) (invCGroup M x))
+
+-- Nilpotent Type: connected type whose π₁ is nilpotent and acts nilpotently on all π_n
+def NilpotentTypeData (X : U) (pi1 : group) (piN : ℕ -> abgroup)
+    (act : Π (n : ℕ), pi1.1.1 -> (piN n).1.1 -> (piN n).1.1) : U₁
+ := Π (n : ℕ), isNilpotentAction pi1 (piN n) (act n)
+
+-- Arithmetic / Chromatic Fracture Square (Scoccola 2020):
+-- X is recovered as the homotopy pullback of its localizations L₁ X → L₁₂ X ← L₂ X
+def FractureSquareData (X L1X L2X L12X : U)
+    (i1 : X -> L1X) (i2 : X -> L2X)
+    (j1 : L1X -> L12X) (j2 : L2X -> L12X)
+    (sq : Π (x : X), Path L12X (j1 (i1 x)) (j2 (i2 x))) : U
+ := isEquiv X (pullback L1X L2X L12X j1 j2) (λ (x : X), (i1 x, (i2 x, sq x)))

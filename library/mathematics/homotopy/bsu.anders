@@ -262,27 +262,112 @@ def finEmbed (n : ℕ) (i : Fin n) : Fin (succ n)
       (λ (k : ℕ) (_ : Fin k) (rec : Fin (succ k)), fsucc (succ k) rec)
       n i
 
--- Strict Semi-Simplicial Type in the exo/pretype universe V₁:
+-- Cast Fin n to ℕ (for stating i ≤ j in simplicial face identities)
+def finToNat (n : ℕ) (k : Fin n) : ℕ
+ := Fin-ind (λ (m : ℕ) (_ : Fin m), ℕ)
+      (λ (_ : ℕ), zero)
+      (λ (m : ℕ) (_ : Fin m) (rec : ℕ), succ rec)
+      n k
+
+-- Strict Semi-Simplicial Type SST(∞) in the exo/pretype universe V₁:
 -- Fibrant spaces X_n : U with face maps d_i : X_{n+1} → X_n satisfying
--- strict simplicial identities via Id in V (no infinite coherence tower!)
+-- strict simplicial identities d_i ∘ d_{j+1} =_Id d_j ∘ d_i for i ≤ j via Id in V!
 def StrictSemiSimplicialType : V₁
  := Σ (X : ℕ -> U)
       (d : Π (n : ℕ), Fin (succ (succ n)) -> X (succ n) -> X n)
-      -- Strict face identity at i = 0: d_0 (d_{j+1} x) =_Id d_j (d_0 x)
+      -- Strict face identity at i = 0 (0 ≤ j holds for all j): d_0 (d_{j+1} x) =_Id d_j (d_0 x)
       (faceId0 : Π (n : ℕ) (j : Fin (succ (succ n))) (x : X (succ (succ n))),
                    Id (X n)
                      (d n (fzero (succ n)) (d (succ n) (fsucc (succ (succ n)) j) x))
                      (d n j (d (succ n) (fzero (succ (succ n))) x))),
-      -- Strict face identity for general shifted indices: d_{i+1} (d_{j+2} x) =_Id d_{j+1} (d_{i+1} x)
-      Π (n : ℕ) (i : Fin (succ n)) (j : Fin (succ n)) (x : X (succ (succ n))),
-        Id (X n)
-          (d n (fsucc (succ n) i) (d (succ n) (fsucc (succ (succ n)) (fsucc (succ n) j)) x))
-          (d n (fsucc (succ n) j) (d (succ n) (fsucc (succ (succ n)) (finEmbed (succ n) i)) x))
+      -- Strict face identity for shifted indices i ≤ j: d_{i+1} (d_{j+2} x) =_Id d_{j+1} (d_{i+1} x)
+      Π (n : ℕ) (i j : Fin (succ n)),
+        le (finToNat (succ n) i) (finToNat (succ n) j) ->
+        (Π (x : X (succ (succ n))),
+          Id (X n)
+            (d n (fsucc (succ n) i) (d (succ n) (fsucc (succ (succ n)) (fsucc (succ n) j)) x))
+            (d n (fsucc (succ n) j) (d (succ n) (fsucc (succ (succ n)) (finEmbed (succ n) i)) x)))
 
 def sstObj (S : StrictSemiSimplicialType) (n : ℕ) : U := S.1 n
 def sstFace (S : StrictSemiSimplicialType) (n : ℕ) (i : Fin (succ (succ n)))
   : sstObj S (succ n) -> sstObj S n
  := S.2.1 n i
+
+-- Concrete Reedy-fibrant low-dimensional semi-simplicial types SST(0), SST(1), SST(2), SST(3)
+def SST0 : U₁ := U
+
+def SST1 : U₁
+ := Σ (X0 : U), X0 -> X0 -> U
+
+def SST2 : U₁
+ := Σ (X0 : U)
+      (X1 : X0 -> X0 -> U),
+      Π (a b c : X0), X1 a b -> X1 b c -> X1 a c -> U
+
+def SST3 : U₁
+ := Σ (X0 : U)
+      (X1 : X0 -> X0 -> U)
+      (X2 : Π (a b c : X0), X1 a b -> X1 b c -> X1 a c -> U),
+      Π (a b c d : X0)
+        (ab : X1 a b) (bc : X1 b c) (cd : X1 c d)
+        (ac : X1 a c) (bd : X1 b d) (ad : X1 a d),
+        X2 a b c ab bc ac -> X2 b c d bc cd bd ->
+        X2 a b d ab bd ad -> X2 a c d ac cd ad -> U
+
+-- Helper: k + 1 ≤ n implies k ≤ n (using le from nat.anders)
+def leSuccL (k n : ℕ) (h : le (succ k) n) : le k n
+ := (succ h.1, pcomp ℕ (plus k (succ h.1)) (succ (plus k h.1)) n (plus-succ-r k h.1) h.2)
+
+-- General n-truncated Semi-Simplicial Type SST(n) for ANY n : ℕ (in V₁ via strict Id):
+-- Fibrant types X_k : U for 0 ≤ k ≤ n, face maps d_i : X_{k+1} → X_k for k + 1 ≤ n,
+-- and strict simplicial face identities via Id in V (with definitional UIP)!
+def SST (n : ℕ) : V₁
+ := Σ (X : Π (k : ℕ), le k n -> U)
+      (d : Π (k : ℕ) (hk : le (succ k) n),
+             Fin (succ (succ k)) -> X (succ k) hk -> X k (leSuccL k n hk))
+      (faceId0 : Π (k : ℕ) (hk : le (succ (succ k)) n)
+                   (j : Fin (succ (succ k))) (x : X (succ (succ k)) hk),
+                   Id (X k (leSuccL k n (leSuccL (succ k) n hk)))
+                     (d k (leSuccL (succ k) n hk) (fzero (succ k))
+                       (d (succ k) hk (fsucc (succ (succ k)) j) x))
+                     (d k (leSuccL (succ k) n hk) j
+                       (d (succ k) hk (fzero (succ (succ k))) x))),
+      Π (k : ℕ) (hk : le (succ (succ k)) n)
+        (i j : Fin (succ k)),
+        le (finToNat (succ k) i) (finToNat (succ k) j) ->
+        (Π (x : X (succ (succ k)) hk),
+          Id (X k (leSuccL k n (leSuccL (succ k) n hk)))
+            (d k (leSuccL (succ k) n hk) (fsucc (succ k) i)
+              (d (succ k) hk (fsucc (succ (succ k)) (fsucc (succ k) j)) x))
+            (d k (leSuccL (succ k) n hk) (fsucc (succ k) j)
+              (d (succ k) hk (fsucc (succ (succ k)) (finEmbed (succ k) i)) x)))
+
+-- Truncation of any infinite StrictSemiSimplicialType to SST(n)
+def sstTrunc (n : ℕ) (S : StrictSemiSimplicialType) : SST n
+ := (λ (k : ℕ) (_ : le k n), sstObj S k,
+     (λ (k : ℕ) (_ : le (succ k) n), sstFace S k,
+      (λ (k : ℕ) (_ : le (succ (succ k)) n), S.2.2.1 k,
+       λ (k : ℕ) (_ : le (succ (succ k)) n), S.2.2.2 k)))
+
+-- Matching object (boundary ∂Δ^{n+2}) of a strict semi-simplicial type S at level n+2
+def sstBoundary (S : StrictSemiSimplicialType) (n : ℕ) : V
+ := Σ (faces : Fin (succ (succ (succ n))) -> sstObj S (succ n))
+      (compat0 : Π (j : Fin (succ (succ n))),
+                   Id (sstObj S n)
+                     (sstFace S n (fzero (succ n)) (faces (fsucc (succ (succ n)) j)))
+                     (sstFace S n j (faces (fzero (succ (succ n)))))),
+      Π (i j : Fin (succ n)),
+        le (finToNat (succ n) i) (finToNat (succ n) j) ->
+        Id (sstObj S n)
+          (sstFace S n (fsucc (succ n) i) (faces (fsucc (succ (succ n)) (fsucc (succ n) j))))
+          (sstFace S n (fsucc (succ n) j) (faces (fsucc (succ (succ n)) (finEmbed (succ n) i))))
+
+-- Canonical matching map X_{n+2} → ∂Δ^{n+2}(S)
+def sstMatchMap (S : StrictSemiSimplicialType) (n : ℕ) (x : sstObj S (succ (succ n)))
+  : sstBoundary S n
+ := (λ (i : Fin (succ (succ (succ n)))), sstFace S (succ n) i x,
+     (λ (j : Fin (succ (succ n))), S.2.2.1 n j x,
+      λ (i j : Fin (succ n)) (hij : le (finToNat (succ n) i) (finToNat (succ n) j)), S.2.2.2 n i j hij x))
 
 -- Spine edge extraction: extract the k-th 1-simplex (edge k → k+1) from an n-simplex
 -- For n = 2: spine2(σ) = (d_2 σ, d_0 σ) ∈ X_1 × X_1

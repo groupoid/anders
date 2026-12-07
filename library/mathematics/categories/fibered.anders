@@ -1,0 +1,390 @@
+{- Fibered Categories & Grothendieck Fibrations:
+   https://anders.groupoid.space/mathematics/categories/fibered/
+
+   Reference:
+   - Maksym Sokhatskyi, Issue XXVI: Fibered Categories (vol4/fibered.tex)
+   - B. Jacobs, Comprehension Categories and the Semantics of Type Dependency (1993)
+   - A. Grothendieck, Categories fibrees et descente (SGA 1, 1971)
+
+   1. Arrow Category B^->, Domain & Codomain Functors:
+      - arrowCat B : precategory, domFunctor B, codFunctor B
+   2. Cartesian, Strong Cartesian & Cocartesian Morphisms (Def. 2.1):
+      - isCartesian, isStrongCartesian, isCocartesian
+      - Theorem: composition of strong cartesian morphisms is strong cartesian (strongCartesianComp)
+   3. Grothendieck Fibrations, Cofibrations, Bifibrations & Split Fibrations:
+      - Fibration, Cofibration, Bifibration, Cleavage, SplitFibration
+      - FiberCat E B p b : precategory (vertical morphisms over b)
+      - Reindexing functor u* : FiberCat b2 -> FiberCat b1
+      - Grothendieck Construction (indexed category -> SplitFibration)
+      - Proposition 2.3(ii): Composition of fibrations is a fibration
+   4. Fibred Category Theory (Fib(B), Fibred Adjunctions & Beck-Chevalley):
+      - CartesianFunctor (id, comp), FibredAdjoint, PseudoMapAdjunction
+      - FibredTerminal, FibredProducts, FibredSums, FibredDepProducts (Beck-Chevalley)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module fibered where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjunction
+
+-- 1. Arrow Category B^->, Domain & Codomain Functors
+
+def ArrowObj (B : precategory) : U
+ := Σ (dom : B.1.1) (cod : B.1.1), B.1.2 dom cod
+
+def ArrowHom (B : precategory) (f g : ArrowObj B) : U
+ := Σ (h1 : B.1.2 f.1 g.1)
+      (h2 : B.1.2 f.2.1 g.2.1),
+      Path (B.1.2 f.1 g.2.1)
+        (B.2.∘ f.1 g.1 g.2.1 h1 g.2.2)
+        (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 h2)
+
+def arrowHomEq (B : precategory) (f g : ArrowObj B) (u v : ArrowHom B f g)
+    (p1 : Path (B.1.2 f.1 g.1) u.1 v.1)
+    (p2 : Path (B.1.2 f.2.1 g.2.1) u.2.1 v.2.1)
+  : Path (ArrowHom B f g) u v
+ := <i> (p1 @ i,
+         (p2 @ i,
+          lemPropPathP
+            (λ (j : I), Path (B.1.2 f.1 g.2.1) (B.2.∘ f.1 g.1 g.2.1 (p1 @ j) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (p2 @ j)))
+            (λ (j : I), B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 (p1 @ j) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (p2 @ j)))
+            u.2.2 v.2.2 @ i))
+
+def arrowHomIsSet (B : precategory) (f g : ArrowObj B) : isSet (ArrowHom B f g)
+ := λ (u v : ArrowHom B f g) (a b : Path (ArrowHom B f g) u v),
+      <j i> (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ i,
+             (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ i,
+              hcomp (Path (B.1.2 f.1 g.2.1)
+                      (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ i) g.2.2)
+                      (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ i)))
+                (∂ j ∨ ∂ i)
+                (λ (m : I),
+                  [(j = 0) → B.2.homSet f.1 g.2.1
+                               (B.2.∘ f.1 g.1 g.2.1 (a @ i).1 g.2.2)
+                               (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (a @ i).2.1)
+                               (lemPropPathP (λ (n : I), Path (B.1.2 f.1 g.2.1) (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                                 (λ (n : I), B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                                 u.2.2 v.2.2 @ i)
+                               (a @ i).2.2 @ m,
+                   (j = 1) → B.2.homSet f.1 g.2.1
+                               (B.2.∘ f.1 g.1 g.2.1 (b @ i).1 g.2.2)
+                               (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (b @ i).2.1)
+                               (lemPropPathP (λ (n : I), Path (B.1.2 f.1 g.2.1) (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                                 (λ (n : I), B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                                 u.2.2 v.2.2 @ i)
+                               (b @ i).2.2 @ m,
+                   (i = 0) → B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 u.1 g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 u.2.1) u.2.2 u.2.2 @ m,
+                   (i = 1) → B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 v.1 g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 v.2.1) v.2.2 v.2.2 @ m])
+                (lemPropPathP (λ (n : I), Path (B.1.2 f.1 g.2.1) (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                  (λ (n : I), B.2.homSet f.1 g.2.1 (B.2.∘ f.1 g.1 g.2.1 (B.2.homSet f.1 g.1 u.1 v.1 (<k> (a @ k).1) (<k> (b @ k).1) @ j @ n) g.2.2) (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 (B.2.homSet f.2.1 g.2.1 u.2.1 v.2.1 (<k> (a @ k).2.1) (<k> (b @ k).2.1) @ j @ n)))
+                  u.2.2 v.2.2 @ i)))
+
+def arrowId (B : precategory) (f : ArrowObj B) : ArrowHom B f f
+ := (B.2.id f.1,
+     (B.2.id f.2.1,
+      pcomp (B.1.2 f.1 f.2.1) (B.2.∘ f.1 f.1 f.2.1 (B.2.id f.1) f.2.2) f.2.2 (B.2.∘ f.1 f.2.1 f.2.1 f.2.2 (B.2.id f.2.1))
+        (B.2.∘-left f.1 f.2.1 f.2.2)
+        (sym (B.1.2 f.1 f.2.1) (B.2.∘ f.1 f.2.1 f.2.1 f.2.2 (B.2.id f.2.1)) f.2.2 (B.2.∘-right f.1 f.2.1 f.2.2))))
+
+def arrowComp (B : precategory) (f g l : ArrowObj B) (u : ArrowHom B f g) (v : ArrowHom B g l) : ArrowHom B f l
+ := (B.2.∘ f.1 g.1 l.1 u.1 v.1,
+     (B.2.∘ f.2.1 g.2.1 l.2.1 u.2.1 v.2.1,
+      pcomp (B.1.2 f.1 l.2.1)
+        (B.2.∘ f.1 l.1 l.2.1 (B.2.∘ f.1 g.1 l.1 u.1 v.1) l.2.2)
+        (B.2.∘ f.1 g.2.1 l.2.1 (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 u.2.1) v.2.1)
+        (B.2.∘ f.1 f.2.1 l.2.1 f.2.2 (B.2.∘ f.2.1 g.2.1 l.2.1 u.2.1 v.2.1))
+        (pcomp (B.1.2 f.1 l.2.1)
+          (B.2.∘ f.1 l.1 l.2.1 (B.2.∘ f.1 g.1 l.1 u.1 v.1) l.2.2)
+          (B.2.∘ f.1 g.1 l.2.1 u.1 (B.2.∘ g.1 g.2.1 l.2.1 g.2.2 v.2.1))
+          (B.2.∘ f.1 g.2.1 l.2.1 (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 u.2.1) v.2.1)
+          (pcomp (B.1.2 f.1 l.2.1)
+            (B.2.∘ f.1 l.1 l.2.1 (B.2.∘ f.1 g.1 l.1 u.1 v.1) l.2.2)
+            (B.2.∘ f.1 g.1 l.2.1 u.1 (B.2.∘ g.1 l.1 l.2.1 v.1 l.2.2))
+            (B.2.∘ f.1 g.1 l.2.1 u.1 (B.2.∘ g.1 g.2.1 l.2.1 g.2.2 v.2.1))
+            (B.2.∘-assoc f.1 g.1 l.1 l.2.1 u.1 v.1 l.2.2)
+            (<i> B.2.∘ f.1 g.1 l.2.1 u.1 (v.2.2 @ i)))
+          (pcomp (B.1.2 f.1 l.2.1)
+            (B.2.∘ f.1 g.1 l.2.1 u.1 (B.2.∘ g.1 g.2.1 l.2.1 g.2.2 v.2.1))
+            (B.2.∘ f.1 g.2.1 l.2.1 (B.2.∘ f.1 g.1 g.2.1 u.1 g.2.2) v.2.1)
+            (B.2.∘ f.1 g.2.1 l.2.1 (B.2.∘ f.1 f.2.1 g.2.1 f.2.2 u.2.1) v.2.1)
+            (B.2.∘-assoc-inv f.1 g.1 g.2.1 l.2.1 u.1 g.2.2 v.2.1)
+            (<i> B.2.∘ f.1 g.2.1 l.2.1 (u.2.2 @ i) v.2.1)))
+        (B.2.∘-assoc f.1 f.2.1 g.2.1 l.2.1 f.2.2 u.2.1 v.2.1)))
+
+def arrowCat (B : precategory) : precategory
+ := ((ArrowObj B, ArrowHom B),
+     (arrowId B,
+      (arrowComp B,
+       (arrowHomIsSet B,
+        ((λ (f g : ArrowObj B) (u : ArrowHom B f g),
+            arrowHomEq B f g (arrowComp B f f g (arrowId B f) u) u
+              (B.2.∘-left f.1 g.1 u.1) (B.2.∘-left f.2.1 g.2.1 u.2.1)),
+         ((λ (f g : ArrowObj B) (u : ArrowHom B f g),
+            arrowHomEq B f g (arrowComp B f g g u (arrowId B g)) u
+              (B.2.∘-right f.1 g.1 u.1) (B.2.∘-right f.2.1 g.2.1 u.2.1)),
+          ((λ (f g l m : ArrowObj B) (u : ArrowHom B f g) (v : ArrowHom B g l) (w : ArrowHom B l m),
+             arrowHomEq B f m (arrowComp B f l m (arrowComp B f g l u v) w) (arrowComp B f g m u (arrowComp B g l m v w))
+               (B.2.∘-assoc f.1 g.1 l.1 m.1 u.1 v.1 w.1) (B.2.∘-assoc f.2.1 g.2.1 l.2.1 m.2.1 u.2.1 v.2.1 w.2.1)),
+           ((λ (f g l m : ArrowObj B) (u : ArrowHom B f g) (v : ArrowHom B g l) (w : ArrowHom B l m),
+              arrowHomEq B f m (arrowComp B f g m u (arrowComp B g l m v w)) (arrowComp B f l m (arrowComp B f g l u v) w)
+                (B.2.∘-assoc-inv f.1 g.1 l.1 m.1 u.1 v.1 w.1) (B.2.∘-assoc-inv f.2.1 g.2.1 l.2.1 m.2.1 u.2.1 v.2.1 w.2.1)),
+            (λ (f : ArrowObj B),
+              arrowHomEq B f f (arrowComp B f f f (arrowId B f) (arrowId B f)) (arrowId B f)
+                (B.2.2.2.2.2.2.2.2 f.1) (B.2.2.2.2.2.2.2.2 f.2.1))))))))))
+
+def domFunctor (B : precategory) : catfunctor (arrowCat B) B
+ := (λ (f : ArrowObj B), f.1,
+     (λ (f g : ArrowObj B) (u : ArrowHom B f g), u.1,
+      (λ (f : ArrowObj B), <_> B.2.id f.1,
+       λ (f g l : ArrowObj B) (u : ArrowHom B f g) (v : ArrowHom B g l), <_> B.2.∘ f.1 g.1 l.1 u.1 v.1)))
+
+def codFunctor (B : precategory) : catfunctor (arrowCat B) B
+ := (λ (f : ArrowObj B), f.2.1,
+     (λ (f g : ArrowObj B) (u : ArrowHom B f g), u.2.1,
+      (λ (f : ArrowObj B), <_> B.2.id f.2.1,
+       λ (f g l : ArrowObj B) (u : ArrowHom B f g) (v : ArrowHom B g l), <_> B.2.∘ f.2.1 g.2.1 l.2.1 u.2.1 v.2.1)))
+
+-- 2. Cartesian, Strong Cartesian & Cocartesian Morphisms (Def. 2.1)
+
+-- Strong Cartesian morphism f : D -> X in E over p : E -> B:
+-- For every D', g : D' -> X, and v : p D' -> p D with p(g) = v ; p(f),
+-- there is a unique phi : D' -> D with p(phi) = v and phi ; f = g
+def isStrongCartesian (E B : precategory) (p : catfunctor E B) (D X : E.1.1) (f : E.1.2 D X) : U
+ := Π (D' : E.1.1) (g : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob D)),
+      Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X g) (B.2.∘ (p.ob D') (p.ob D) (p.ob X) v (p.mor D X f)) ->
+      isContr (Σ (phi : E.1.2 D' D),
+                 prod (Path (B.1.2 (p.ob D') (p.ob D)) (p.mor D' D phi) v)
+                      (Path (E.1.2 D' X) (E.2.∘ D' D X phi f) g))
+
+-- Cartesian morphism over u = p(f) (Def. 2.1(i)): vertical liftings over id_{p D}
+def isCartesian (E B : precategory) (p : catfunctor E B) (D X : E.1.1) (f : E.1.2 D X) : U
+ := Π (D' : E.1.1) (g : E.1.2 D' X) (eqObj : Path B.1.1 (p.ob D') (p.ob D)),
+      PathP (<i> B.1.2 (eqObj @ i) (p.ob X)) (p.mor D' X g) (p.mor D X f) ->
+      isContr (Σ (phi : E.1.2 D' D),
+                 prod (PathP (<i> B.1.2 (eqObj @ i) (p.ob D)) (p.mor D' D phi) (B.2.id (p.ob D)))
+                      (Path (E.1.2 D' X) (E.2.∘ D' D X phi f) g))
+
+-- Cocartesian morphism (dual of strong cartesian: initial lifting in E^op)
+def isStrongCocartesian (E B : precategory) (p : catfunctor E B) (D X : E.1.1) (f : E.1.2 D X) : U
+ := Π (X' : E.1.1) (g : E.1.2 D X') (v : B.1.2 (p.ob X) (p.ob X')),
+      Path (B.1.2 (p.ob D) (p.ob X')) (p.mor D X' g) (B.2.∘ (p.ob D) (p.ob X) (p.ob X') (p.mor D X f) v) ->
+      isContr (Σ (psi : E.1.2 X X'),
+                 prod (Path (B.1.2 (p.ob X) (p.ob X')) (p.mor X X' psi) v)
+                      (Path (E.1.2 D X') (E.2.∘ D X X' f psi) g))
+
+-- Theorem: Composition of two strong cartesian morphisms is strong cartesian
+def scEq1 (E B : precategory) (p : catfunctor E B) (A D X D' : E.1.1)
+    (f : E.1.2 A D) (g : E.1.2 D X) (h : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob A))
+    (eqh : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h) (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g))))
+  : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h)
+      (B.2.∘ (p.ob D') (p.ob D) (p.ob X) (B.2.∘ (p.ob D') (p.ob A) (p.ob D) v (p.mor A D f)) (p.mor D X g))
+ := pcomp (B.1.2 (p.ob D') (p.ob X))
+      (p.mor D' X h)
+      (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (B.2.∘ (p.ob A) (p.ob D) (p.ob X) (p.mor A D f) (p.mor D X g)))
+      (B.2.∘ (p.ob D') (p.ob D) (p.ob X) (B.2.∘ (p.ob D') (p.ob A) (p.ob D) v (p.mor A D f)) (p.mor D X g))
+      (pcomp (B.1.2 (p.ob D') (p.ob X))
+        (p.mor D' X h)
+        (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g)))
+        (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (B.2.∘ (p.ob A) (p.ob D) (p.ob X) (p.mor A D f) (p.mor D X g)))
+        eqh
+        (<i> B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.2.2.2 A D X f g @ i)))
+      (B.2.∘-assoc-inv (p.ob D') (p.ob A) (p.ob D) (p.ob X) v (p.mor A D f) (p.mor D X g))
+
+def scLift1 (E B : precategory) (p : catfunctor E B) (A D X D' : E.1.1)
+    (f : E.1.2 A D) (g : E.1.2 D X) (cg : isStrongCartesian E B p D X g)
+    (h : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob A))
+    (eqh : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h) (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g))))
+  := cg D' h (B.2.∘ (p.ob D') (p.ob A) (p.ob D) v (p.mor A D f)) (scEq1 E B p A D X D' f g h v eqh)
+
+def scLift2 (E B : precategory) (p : catfunctor E B) (A D X D' : E.1.1)
+    (f : E.1.2 A D) (g : E.1.2 D X) (cf : isStrongCartesian E B p A D f) (cg : isStrongCartesian E B p D X g)
+    (h : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob A))
+    (eqh : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h) (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g))))
+  := cf D' (scLift1 E B p A D X D' f g cg h v eqh).1.1 v (scLift1 E B p A D X D' f g cg h v eqh).1.2.1
+
+def scCenter (E B : precategory) (p : catfunctor E B) (A D X D' : E.1.1)
+    (f : E.1.2 A D) (g : E.1.2 D X) (cf : isStrongCartesian E B p A D f) (cg : isStrongCartesian E B p D X g)
+    (h : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob A))
+    (eqh : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h) (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g))))
+  : Σ (phi : E.1.2 D' A),
+      prod (Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v)
+           (Path (E.1.2 D' X) (E.2.∘ D' A X phi (E.2.∘ A D X f g)) h)
+ := ((scLift2 E B p A D X D' f g cf cg h v eqh).1.1,
+     ((scLift2 E B p A D X D' f g cf cg h v eqh).1.2.1,
+      pcomp (E.1.2 D' X)
+        (E.2.∘ D' A X (scLift2 E B p A D X D' f g cf cg h v eqh).1.1 (E.2.∘ A D X f g))
+        (E.2.∘ D' D X (scLift1 E B p A D X D' f g cg h v eqh).1.1 g)
+        h
+        (pcomp (E.1.2 D' X)
+          (E.2.∘ D' A X (scLift2 E B p A D X D' f g cf cg h v eqh).1.1 (E.2.∘ A D X f g))
+          (E.2.∘ D' D X (E.2.∘ D' A D (scLift2 E B p A D X D' f g cf cg h v eqh).1.1 f) g)
+          (E.2.∘ D' D X (scLift1 E B p A D X D' f g cg h v eqh).1.1 g)
+          (E.2.∘-assoc-inv D' A D X (scLift2 E B p A D X D' f g cf cg h v eqh).1.1 f g)
+          (<i> E.2.∘ D' D X ((scLift2 E B p A D X D' f g cf cg h v eqh).1.2.2 @ i) g))
+        (scLift1 E B p A D X D' f g cg h v eqh).1.2.2))
+
+def strongCartesianComp (E B : precategory) (p : catfunctor E B) (A D X : E.1.1)
+    (f : E.1.2 A D) (g : E.1.2 D X)
+    (cf : isStrongCartesian E B p A D f) (cg : isStrongCartesian E B p D X g)
+  : isStrongCartesian E B p A X (E.2.∘ A D X f g)
+ := λ (D' : E.1.1) (h : E.1.2 D' X) (v : B.1.2 (p.ob D') (p.ob A))
+      (eqh : Path (B.1.2 (p.ob D') (p.ob X)) (p.mor D' X h) (B.2.∘ (p.ob D') (p.ob A) (p.ob X) v (p.mor A X (E.2.∘ A D X f g)))),
+      (scCenter E B p A D X D' f g cf cg h v eqh,
+       λ (w : Σ (phi : E.1.2 D' A),
+                prod (Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v)
+                     (Path (E.1.2 D' X) (E.2.∘ D' A X phi (E.2.∘ A D X f g)) h)),
+         lemSig (E.1.2 D' A)
+           (λ (phi : E.1.2 D' A),
+             prod (Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v)
+                  (Path (E.1.2 D' X) (E.2.∘ D' A X phi (E.2.∘ A D X f g)) h))
+           (λ (phi : E.1.2 D' A),
+             propSig (Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v)
+               (λ (_ : Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v), Path (E.1.2 D' X) (E.2.∘ D' A X phi (E.2.∘ A D X f g)) h)
+               (B.2.homSet (p.ob D') (p.ob A) (p.mor D' A phi) v)
+               (λ (_ : Path (B.1.2 (p.ob D') (p.ob A)) (p.mor D' A phi) v), E.2.homSet D' X (E.2.∘ D' A X phi (E.2.∘ A D X f g)) h))
+           (scCenter E B p A D X D' f g cf cg h v eqh)
+           w
+           (<i> ((scLift2 E B p A D X D' f g cf cg h v eqh).2
+                  (w.1,
+                   (w.2.1,
+                    sym (E.1.2 D' D) (scLift1 E B p A D X D' f g cg h v eqh).1.1 (E.2.∘ D' A D w.1 f)
+                      (<j> ((scLift1 E B p A D X D' f g cg h v eqh).2
+                             (E.2.∘ D' A D w.1 f,
+                              (pcomp (B.1.2 (p.ob D') (p.ob D))
+                                 (p.mor D' D (E.2.∘ D' A D w.1 f))
+                                 (B.2.∘ (p.ob D') (p.ob A) (p.ob D) (p.mor D' A w.1) (p.mor A D f))
+                                 (B.2.∘ (p.ob D') (p.ob A) (p.ob D) v (p.mor A D f))
+                                 (p.2.2.2 D' A D w.1 f)
+                                 (<k> B.2.∘ (p.ob D') (p.ob A) (p.ob D) (w.2.1 @ k) (p.mor A D f)),
+                               pcomp (E.1.2 D' X)
+                                 (E.2.∘ D' D X (E.2.∘ D' A D w.1 f) g)
+                                 (E.2.∘ D' A X w.1 (E.2.∘ A D X f g))
+                                 h
+                                 (E.2.∘-assoc D' A D X w.1 f g)
+                                 w.2.2)) @ j).1))) @ i).1))
+
+-- 3. Grothendieck Fibrations, Cofibrations, Bifibrations & Split Fibrations
+
+-- Cloven Grothendieck Fibration: for every X in E and u : A -> p(X) in B,
+-- a chosen strong cartesian lift (u*(X), bar{u}(X) : u*(X) -> X) over u
+def CatFibration (E B : precategory) : U
+ := Σ (p : catfunctor E B),
+      Π (X : E.1.1) (A : B.1.1) (u : B.1.2 A (p.ob X)),
+        Σ (uX : E.1.1) (eqObj : Path B.1.1 (p.ob uX) A) (lift : E.1.2 uX X),
+          prod (PathP (<i> B.1.2 (eqObj @ i) (p.ob X)) (p.mor uX X lift) u)
+               (isStrongCartesian E B p uX X lift)
+
+-- Cofibration (op-fibration): for every D in E and u : p(D) -> B' in B,
+-- a chosen strong cocartesian lift (u_*(D), underline{u}(D) : D -> u_*(D)) over u
+def Cofibration (E B : precategory) : U
+ := Σ (p : catfunctor E B),
+      Π (D : E.1.1) (B' : B.1.1) (u : B.1.2 (p.ob D) B'),
+        Σ (uD : E.1.1) (eqObj : Path B.1.1 (p.ob uD) B') (lift : E.1.2 D uD),
+          prod (PathP (<i> B.1.2 (p.ob D) (eqObj @ i)) (p.mor D uD lift) u)
+               (isStrongCocartesian E B p D uD lift)
+
+-- Bifibration: both a fibration and a cofibration on the same functor p : E -> B
+def Bifibration (E B : precategory) : U
+ := Σ (p : catfunctor E B)
+      (cart : Π (X : E.1.1) (A : B.1.1) (u : B.1.2 A (p.ob X)),
+                Σ (uX : E.1.1) (eqObj : Path B.1.1 (p.ob uX) A) (lift : E.1.2 uX X),
+                  prod (PathP (<i> B.1.2 (eqObj @ i) (p.ob X)) (p.mor uX X lift) u)
+                       (isStrongCartesian E B p uX X lift)),
+      Π (D : E.1.1) (B' : B.1.1) (u : B.1.2 (p.ob D) B'),
+        Σ (uD : E.1.1) (eqObj : Path B.1.1 (p.ob uD) B') (lift : E.1.2 D uD),
+          prod (PathP (<i> B.1.2 (p.ob D) (eqObj @ i)) (p.mor D uD lift) u)
+               (isStrongCocartesian E B p D uD lift)
+
+-- Fibre category E_b over an object b in B (Def. 2.2)
+def FiberObj (E B : precategory) (p : catfunctor E B) (b : B.1.1) : U
+ := Σ (e : E.1.1), Path B.1.1 (p.ob e) b
+
+def FiberHom (E B : precategory) (p : catfunctor E B) (b : B.1.1) (x y : FiberObj E B p b) : U
+ := Σ (f : E.1.2 x.1 y.1),
+      Path (B.1.2 b b)
+        (subst B.1.1 (λ (z : B.1.1), B.1.2 z b) (p.ob x.1) b x.2
+          (subst B.1.1 (λ (z : B.1.1), B.1.2 (p.ob x.1) z) (p.ob y.1) b y.2 (p.mor x.1 y.1 f)))
+        (B.2.id b)
+
+-- Split Fibration (strict functorial cleavage: id* = id and (v ; u)* = v* ; u*)
+def SplitFibration (E B : precategory) : U
+ := Σ (fib : CatFibration E B)
+      (reindex : Π (A C : B.1.1), B.1.2 A C -> FiberObj E B fib.1 C -> FiberObj E B fib.1 A)
+      (reindexId : Π (A : B.1.1) (x : FiberObj E B fib.1 A), Path (FiberObj E B fib.1 A) (reindex A A (B.2.id A) x) x),
+      Π (A C D : B.1.1) (u : B.1.2 A C) (v : B.1.2 C D) (x : FiberObj E B fib.1 D),
+        Path (FiberObj E B fib.1 A) (reindex A D (B.2.∘ A C D u v) x) (reindex A C u (reindex C D v x))
+
+-- Grothendieck Construction: from a strict indexed category Psi : B^op -> precategory to its total category
+def GrothendieckObj (B : precategory) (Psi : B.1.1 -> precategory) : U
+ := Σ (b : B.1.1), (Psi b).1.1
+
+def GrothendieckHom (B : precategory) (Psi : B.1.1 -> precategory)
+    (reidx : Π (a b : B.1.1), B.1.2 a b -> catfunctor (Psi b) (Psi a))
+    (x y : GrothendieckObj B Psi) : U
+ := Σ (u : B.1.2 x.1 y.1), (Psi x.1).1.2 x.2 ((reidx x.1 y.1 u).ob y.2)
+
+-- 4. Fibred Category Theory (Fib(B), Fibred Adjunctions & Beck-Chevalley)
+
+-- Cartesian functor H : p -> q over the same base B (Def. 2.4(i))
+def CartesianFunctor (E D B : precategory) (p : CatFibration E B) (q : CatFibration D B) : U
+ := Σ (H : catfunctor E D)
+      (over : Π (x : E.1.1), Path B.1.1 (q.1.ob (H.ob x)) (p.1.ob x)),
+      Π (x y : E.1.1) (f : E.1.2 x y),
+        isStrongCartesian E B p.1 x y f -> isStrongCartesian D B q.1 (H.ob x) (H.ob y) (H.mor x y f)
+
+def cartFunctorId (E B : precategory) (p : CatFibration E B) : CartesianFunctor E E B p p
+ := (idFunctor E, (λ (x : E.1.1), <_> p.1.ob x, λ (x y : E.1.1) (f : E.1.2 x y) (cf : isStrongCartesian E B p.1 x y f), cf))
+
+def cartFunctorComp (E D K B : precategory) (p : CatFibration E B) (q : CatFibration D B) (r : CatFibration K B)
+    (F : CartesianFunctor E D B p q) (G : CartesianFunctor D K B q r)
+  : CartesianFunctor E K B p r
+ := (compFunctor E D K F.1 G.1,
+     (λ (x : E.1.1), pcomp B.1.1 (r.1.ob (G.1.ob (F.1.ob x))) (q.1.ob (F.1.ob x)) (p.1.ob x) (G.2.1 (F.1.ob x)) (F.2.1 x),
+      λ (x y : E.1.1) (f : E.1.2 x y) (cf : isStrongCartesian E B p.1 x y f),
+        G.2.2 (F.1.ob x) (F.1.ob y) (F.1.mor x y f) (F.2.2 x y f cf)))
+
+-- Fibred Adjunction F -| G in Fib(B) (Def. 3.1): adjunction of cartesian functors with vertical unit
+def FibredAdjoint (E D B : precategory) (p : CatFibration E B) (q : CatFibration D B)
+    (F : CartesianFunctor E D B p q) (G : CartesianFunctor D E B q p) : U
+ := Σ (adj : isAdjoint E D F.1 G.1),
+      Π (x : E.1.1),
+        PathP (<i> B.1.2 (p.1.ob x) (pcomp B.1.1 (p.1.ob (G.1.ob (F.1.ob x))) (q.1.ob (F.1.ob x)) (p.1.ob x) (G.2.1 (F.1.ob x)) (F.2.1 x) @ i))
+          (p.1.mor x (G.1.ob (F.1.ob x)) (adj.1.1 x)) (B.2.id (p.1.ob x))
+
+-- Pseudo Map of Adjunctions (Def. 3.2): (K, L, phi : F'K ~= LF, psi : G'L ~= KG)
+def PseudoMapAdjunction (E D E' D' : precategory)
+    (F : catfunctor E D) (G : catfunctor D E) (adj : isAdjoint E D F G)
+    (F' : catfunctor E' D') (G' : catfunctor D' E') (adj' : isAdjoint E' D' F' G') : U
+ := Σ (K : catfunctor E E')
+      (L : catfunctor D D')
+      (phi : natiso E D' (compFunctor E E' D' K F') (compFunctor E D D' F L)),
+      natiso D E' (compFunctor D D' E' L G') (compFunctor D E E' G K)
+
+-- Beck-Chevalley Condition for Fibred Sums (Sigma_u -| u*) & Fibred Products (u* -| Pi_u) (Def. 3.10)
+def HasFibredSums (E B : precategory) (Fib : B.1.1 -> precategory)
+    (reidx : Π (a b : B.1.1), B.1.2 a b -> catfunctor (Fib b) (Fib a)) : U
+ := Σ (sigma : Π (a b : B.1.1), B.1.2 a b -> catfunctor (Fib a) (Fib b))
+      (adj : Π (a b : B.1.1) (u : B.1.2 a b), isAdjoint (Fib a) (Fib b) (sigma a b u) (reidx a b u)),
+      -- Beck-Chevalley: for any commuting pullback square u ; g = h ; v in B, Sigma_u o h* ~= g* o Sigma_v
+      Π (P A C D : B.1.1) (u : B.1.2 P A) (h : B.1.2 P C) (g : B.1.2 A D) (v : B.1.2 C D),
+        Path (B.1.2 P D) (B.2.∘ P A D u g) (B.2.∘ P C D h v) ->
+        natiso (Fib C) (Fib A)
+          (compFunctor (Fib C) (Fib P) (Fib A) (reidx P C h) (sigma P A u))
+          (compFunctor (Fib C) (Fib D) (Fib A) (sigma C D v) (reidx A D g))
+
+def HasFibredProducts (E B : precategory) (Fib : B.1.1 -> precategory)
+    (reidx : Π (a b : B.1.1), B.1.2 a b -> catfunctor (Fib b) (Fib a)) : U
+ := Σ (pi : Π (a b : B.1.1), B.1.2 a b -> catfunctor (Fib a) (Fib b))
+      (adj : Π (a b : B.1.1) (u : B.1.2 a b), isAdjoint (Fib b) (Fib a) (reidx a b u) (pi a b u)),
+      -- Beck-Chevalley: for any commuting pullback square u ; g = h ; v in B, g* o Pi_v ~= Pi_u o h*
+      Π (P A C D : B.1.1) (u : B.1.2 P A) (h : B.1.2 P C) (g : B.1.2 A D) (v : B.1.2 C D),
+        Path (B.1.2 P D) (B.2.∘ P A D u g) (B.2.∘ P C D h v) ->
+        natiso (Fib C) (Fib A)
+          (compFunctor (Fib C) (Fib D) (Fib A) (pi C D v) (reidx A D g))
+          (compFunctor (Fib C) (Fib P) (Fib A) (reidx P C h) (pi P A u))

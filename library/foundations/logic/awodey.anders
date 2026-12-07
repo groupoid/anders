@@ -54,8 +54,201 @@ def 𝟙-condition (n: 𝟙'): isProp₁ (is-𝟙 n)
 def 𝟙-set : isSet 𝟏 := propSet 𝟏 (λ (a b : 𝟏), pcomp 𝟏 a ★ b (𝟏-contr a) (sym 𝟏 b ★ (𝟏-contr b)))
 def 𝟙-β (C: U) (s: isSet C) (c: C): Path C (𝟙-rec C s c 𝟙-★) c := idp C c
 
-{-
-def 𝟙-η (z: 𝟙): Path 𝟙 𝟙-★ z
- := lemSig 𝟙' is-𝟙 𝟙-condition 𝟙-★ z (<i> λ (X : U) (sX : isSet X) (x : X), (z.2 𝟏 X 𝟙-set sX (λ (_ : 𝟏), x) @ i) ★)
-def 𝟙-ind (P: 𝟙 -> U) (a: 𝟙): P 𝟙-★ -> P a := subst 𝟙 P 𝟙-★ a (𝟙-η a)
--}
+def lemPropPathP₁ (P : I -> U₁) (p : Π (i : I), isProp₁ (P i)) (a : P 0) (b : P 1) : PathP (<i> P i) a b
+ := <i> p i (transp (<j> P (i ∧ j)) (-i) a) (transp (<j> P (i ∨ -j)) i b) @ i
+
+def lemSig₁ (A : U₁) (B : A -> U₁) (pB : Π (x : A), isProp₁ (B x))
+    (u v : Σ (x : A), B x) (p : Path₁ A u.1 v.1) : Path₁ (Σ (x : A), B x) u v
+ := <i> (p @ i, lemPropPathP₁ (λ (j : I), B (p @ j)) (λ (j : I), pB (p @ j)) u.2 v.2 @ i)
+
+def 𝟙-η (z : 𝟙) : Path₁ 𝟙 𝟙-★ z
+ := lemSig₁ 𝟙' is-𝟙 𝟙-condition 𝟙-★ z
+      (<i> λ (X : U) (sX : isSet X) (x : X), (z.2 𝟏 X 𝟙-set sX (λ (_ : 𝟏), x) @ i) ★)
+
+def 𝟙-isProp : isProp₁ 𝟙
+ := λ (a b : 𝟙),
+      <i> hcomp 𝟙 (∂ i)
+            (λ (j : I), [(i = 0) → 𝟙-η a @ j, (i = 1) → 𝟙-η b @ j])
+            𝟙-★
+
+def 𝟙-ind (P : 𝟙 -> U) (a : 𝟙) : P 𝟙-★ -> P a
+ := λ (h : P 𝟙-★), transp (<i> P (𝟙-η a @ i)) 0 h
+
+def 𝟙-ind₁ (P : 𝟙 -> U₁) (a : 𝟙) : P 𝟙-★ -> P a
+ := λ (h : P 𝟙-★), transp (<i> P (𝟙-η a @ i)) 0 h
+
+------------------------------------------------------------------------
+-- Impredicative Encoding of S¹ (Awodey-Frey-Speight, 1-groupoid level)
+------------------------------------------------------------------------
+
+def S1-raw : U₁
+ := Π (X : U) (_ : isGroupoid X) (x : X), Path X x x -> X
+
+def S1-nat (a : S1-raw) : U₁
+ := Π (X Y : U) (gX : isGroupoid X) (gY : isGroupoid Y)
+      (x : X) (l : Path X x x) (f : X -> Y),
+      Path Y (f (a X gX x l)) (a Y gY (f x) (<i> f (l @ i)))
+
+-- 2-coherence for naturality in 1-groupoids (identity & composition laws)
+def S1-coh (a : S1-raw) (nat : S1-nat a) : U₁
+ := Σ (cohId : Π (X : U) (gX : isGroupoid X) (x : X) (l : Path X x x),
+                 Path (Path X (a X gX x l) (a X gX x l))
+                   (nat X X gX gX x l (idfun X))
+                   (idp X (a X gX x l))),
+      Π (X Y Z : U) (gX : isGroupoid X) (gY : isGroupoid Y) (gZ : isGroupoid Z)
+        (x : X) (l : Path X x x) (f : X -> Y) (g : Y -> Z),
+        Path (Path Z (g (f (a X gX x l))) (a Z gZ (g (f x)) (<i> g (f (l @ i)))))
+          (nat X Z gX gZ x l (∘ X Y Z g f))
+          (pcomp Z
+            (g (f (a X gX x l)))
+            (g (a Y gY (f x) (<i> f (l @ i))))
+            (a Z gZ (g (f x)) (<i> g (f (l @ i))))
+            (<i> g (nat X Y gX gY x l f @ i))
+            (nat Y Z gY gZ (f x) (<i> f (l @ i)) g))
+
+def S1-aw : U₁
+ := Σ (a : S1-raw) (nat : S1-nat a), S1-coh a nat
+
+def S1-aw-pt (i : I) : S1-raw
+ := λ (X : U) (_ : isGroupoid X) (x : X) (l : Path X x x), l @ i
+
+def S1-aw-pt-nat (i : I) : S1-nat (S1-aw-pt i)
+ := λ (X Y : U) (_ : isGroupoid X) (_ : isGroupoid Y)
+      (x : X) (l : Path X x x) (f : X -> Y),
+      idp Y (f (l @ i))
+
+def S1-aw-pt-coh (i : I) : S1-coh (S1-aw-pt i) (S1-aw-pt-nat i)
+ := (λ (X : U) (_ : isGroupoid X) (x : X) (l : Path X x x),
+       <_> idp X (l @ i),
+     λ (X Y Z : U) (_ : isGroupoid X) (_ : isGroupoid Y) (_ : isGroupoid Z)
+       (x : X) (l : Path X x x) (f : X -> Y) (g : Y -> Z),
+       sym (Path Z (g (f (l @ i))) (g (f (l @ i))))
+         (pcomp Z (g (f (l @ i))) (g (f (l @ i))) (g (f (l @ i)))
+           (idp Z (g (f (l @ i)))) (idp Z (g (f (l @ i)))))
+         (idp Z (g (f (l @ i))))
+         (comp-Path-id-id Z (g (f (l @ i)))))
+
+-- Constructors: base and loop
+def S1-aw-base : S1-aw
+ := (S1-aw-pt 0, (S1-aw-pt-nat 0, S1-aw-pt-coh 0))
+
+def S1-aw-loop : Path₁ S1-aw S1-aw-base S1-aw-base
+ := <i> (S1-aw-pt i, (S1-aw-pt-nat i, S1-aw-pt-coh i))
+
+-- Non-dependent recursor into any 1-groupoid C : U, with definitional β-rules
+def S1-aw-rec (C : U) (gC : isGroupoid C) (b : C) (l : Path C b b) : S1-aw -> C
+ := λ (z : S1-aw), z.1 C gC b l
+
+def S1-aw-β-base (C : U) (gC : isGroupoid C) (b : C) (l : Path C b b)
+  : Path C (S1-aw-rec C gC b l S1-aw-base) b
+ := <_> b
+
+def S1-aw-β-loop (C : U) (gC : isGroupoid C) (b : C) (l : Path C b b)
+  : Path (Path C b b) (<i> S1-aw-rec C gC b l (S1-aw-loop @ i)) l
+ := <_> l
+
+------------------------------------------------------------------------
+-- Impredicative Encoding of Homotopy Coequalizer (1-groupoid level)
+------------------------------------------------------------------------
+
+def Coeq-raw (A B : U) (f g : A -> B) : U₁
+ := Π (X : U) (_ : isGroupoid X) (q : B -> X),
+      (Π (a : A), Path X (q (f a)) (q (g a))) -> X
+
+def Coeq-nat (A B : U) (f g : A -> B) (c : Coeq-raw A B f g) : U₁
+ := Π (X Y : U) (gX : isGroupoid X) (gY : isGroupoid Y)
+      (q : B -> X) (r : Π (a : A), Path X (q (f a)) (q (g a)))
+      (h : X -> Y),
+      Path Y
+        (h (c X gX q r))
+        (c Y gY (∘ B X Y h q) (λ (a : A), <i> h (r a @ i)))
+
+def Coeq-coh (A B : U) (f g : A -> B) (c : Coeq-raw A B f g) (nat : Coeq-nat A B f g c) : U₁
+ := Σ (cohId : Π (X : U) (gX : isGroupoid X) (q : B -> X)
+                 (r : Π (a : A), Path X (q (f a)) (q (g a))),
+                 Path (Path X (c X gX q r) (c X gX q r))
+                   (nat X X gX gX q r (idfun X))
+                   (idp X (c X gX q r))),
+      Π (X Y Z : U) (gX : isGroupoid X) (gY : isGroupoid Y) (gZ : isGroupoid Z)
+        (q : B -> X) (r : Π (a : A), Path X (q (f a)) (q (g a)))
+        (h : X -> Y) (k : Y -> Z),
+        Path (Path Z (k (h (c X gX q r))) (c Z gZ (∘ B X Z (∘ X Y Z k h) q) (λ (a : A), <i> k (h (r a @ i)))))
+          (nat X Z gX gZ q r (∘ X Y Z k h))
+          (pcomp Z
+            (k (h (c X gX q r)))
+            (k (c Y gY (∘ B X Y h q) (λ (a : A), <i> h (r a @ i))))
+            (c Z gZ (∘ B X Z (∘ X Y Z k h) q) (λ (a : A), <i> k (h (r a @ i))))
+            (<i> k (nat X Y gX gY q r h @ i))
+            (nat Y Z gY gZ (∘ B X Y h q) (λ (a : A), <i> h (r a @ i)) k))
+
+def Coeq-aw (A B : U) (f g : A -> B) : U₁
+ := Σ (c : Coeq-raw A B f g) (nat : Coeq-nat A B f g c), Coeq-coh A B f g c nat
+
+-- Point constructor: inc : B → Coeq-aw A B f g
+def Coeq-aw-inc-raw (A B : U) (f g : A -> B) (b : B) : Coeq-raw A B f g
+ := λ (X : U) (_ : isGroupoid X) (q : B -> X) (_ : Π (a : A), Path X (q (f a)) (q (g a))), q b
+
+def Coeq-aw-inc-nat (A B : U) (f g : A -> B) (b : B)
+  : Coeq-nat A B f g (Coeq-aw-inc-raw A B f g b)
+ := λ (X Y : U) (_ : isGroupoid X) (_ : isGroupoid Y)
+      (q : B -> X) (_ : Π (a : A), Path X (q (f a)) (q (g a))) (h : X -> Y),
+      idp Y (h (q b))
+
+def Coeq-aw-inc-coh (A B : U) (f g : A -> B) (b : B)
+  : Coeq-coh A B f g (Coeq-aw-inc-raw A B f g b) (Coeq-aw-inc-nat A B f g b)
+ := (λ (X : U) (_ : isGroupoid X) (q : B -> X) (_ : Π (a : A), Path X (q (f a)) (q (g a))),
+       <_> idp X (q b),
+     λ (X Y Z : U) (_ : isGroupoid X) (_ : isGroupoid Y) (_ : isGroupoid Z)
+       (q : B -> X) (_ : Π (a : A), Path X (q (f a)) (q (g a))) (h : X -> Y) (k : Y -> Z),
+       sym (Path Z (k (h (q b))) (k (h (q b))))
+         (pcomp Z (k (h (q b))) (k (h (q b))) (k (h (q b)))
+           (idp Z (k (h (q b)))) (idp Z (k (h (q b)))))
+         (idp Z (k (h (q b))))
+         (comp-Path-id-id Z (k (h (q b)))))
+
+def Coeq-aw-inc (A B : U) (f g : A -> B) (b : B) : Coeq-aw A B f g
+ := (Coeq-aw-inc-raw A B f g b, (Coeq-aw-inc-nat A B f g b, Coeq-aw-inc-coh A B f g b))
+
+-- Path constructor: glue : Π (a : A), Path₁ (Coeq-aw A B f g) (inc (f a)) (inc (g a))
+def Coeq-aw-glue-raw (A B : U) (f g : A -> B) (a : A) (i : I) : Coeq-raw A B f g
+ := λ (X : U) (_ : isGroupoid X) (q : B -> X) (r : Π (a0 : A), Path X (q (f a0)) (q (g a0))), r a @ i
+
+def Coeq-aw-glue-nat (A B : U) (f g : A -> B) (a : A) (i : I)
+  : Coeq-nat A B f g (Coeq-aw-glue-raw A B f g a i)
+ := λ (X Y : U) (_ : isGroupoid X) (_ : isGroupoid Y)
+      (q : B -> X) (r : Π (a0 : A), Path X (q (f a0)) (q (g a0))) (h : X -> Y),
+      idp Y (h (r a @ i))
+
+def Coeq-aw-glue-coh (A B : U) (f g : A -> B) (a : A) (i : I)
+  : Coeq-coh A B f g (Coeq-aw-glue-raw A B f g a i) (Coeq-aw-glue-nat A B f g a i)
+ := (λ (X : U) (_ : isGroupoid X) (q : B -> X) (r : Π (a0 : A), Path X (q (f a0)) (q (g a0))),
+       <_> idp X (r a @ i),
+     λ (X Y Z : U) (_ : isGroupoid X) (_ : isGroupoid Y) (_ : isGroupoid Z)
+       (q : B -> X) (r : Π (a0 : A), Path X (q (f a0)) (q (g a0))) (h : X -> Y) (k : Y -> Z),
+       sym (Path Z (k (h (r a @ i))) (k (h (r a @ i))))
+         (pcomp Z (k (h (r a @ i))) (k (h (r a @ i))) (k (h (r a @ i)))
+           (idp Z (k (h (r a @ i)))) (idp Z (k (h (r a @ i)))))
+         (idp Z (k (h (r a @ i))))
+         (comp-Path-id-id Z (k (h (r a @ i)))))
+
+def Coeq-aw-glue (A B : U) (f g : A -> B) (a : A)
+  : Path₁ (Coeq-aw A B f g) (Coeq-aw-inc A B f g (f a)) (Coeq-aw-inc A B f g (g a))
+ := <i> (Coeq-aw-glue-raw A B f g a i, (Coeq-aw-glue-nat A B f g a i, Coeq-aw-glue-coh A B f g a i))
+
+-- Non-dependent recursor into any 1-groupoid C : U, with definitional β-rules
+def Coeq-aw-rec (A B : U) (f g : A -> B) (C : U) (gC : isGroupoid C)
+    (q : B -> C) (r : Π (a : A), Path C (q (f a)) (q (g a)))
+  : Coeq-aw A B f g -> C
+ := λ (z : Coeq-aw A B f g), z.1 C gC q r
+
+def Coeq-aw-β-inc (A B : U) (f g : A -> B) (C : U) (gC : isGroupoid C)
+    (q : B -> C) (r : Π (a : A), Path C (q (f a)) (q (g a))) (b : B)
+  : Path C (Coeq-aw-rec A B f g C gC q r (Coeq-aw-inc A B f g b)) (q b)
+ := <_> q b
+
+def Coeq-aw-β-glue (A B : U) (f g : A -> B) (C : U) (gC : isGroupoid C)
+    (q : B -> C) (r : Π (a : A), Path C (q (f a)) (q (g a))) (a : A)
+  : Path (Path C (q (f a)) (q (g a)))
+      (<i> Coeq-aw-rec A B f g C gC q r (Coeq-aw-glue A B f g a @ i))
+      (r a)
+ := <_> r a

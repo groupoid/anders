@@ -1,0 +1,412 @@
+{- Grothendieck Schemes (Functor of Points):
+   https://anders.groupoid.space/mathematics/geometry/scheme/
+
+   Formalization of Vol. 4, Issue XXXIV (Grothendieck Schemes):
+   - Large Categories CRingCat and AffCat = CRingCatᵒᵖ
+   - Functors of Points (AffFunctor), Natural Transformations & Spec(A)
+   - Full Constructive Yoneda Lemma for Affine Schemes
+   - Ring Localizations A_f, Zariski Covers & Zariski Sheaves
+   - Open Subfunctors, Open Immersions & Grothendieck Schemes
+   - Concrete Functors of Points: Spec(A), 𝔸¹, 𝔸ⁿ, 𝔾_m, and Terminal Point
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module scheme where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/bool
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/setquot
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/categories/topos
+import library/mathematics/categories/spt
+
+------------------------------------------------------------------------
+-- 1. Large Categories CRingCat and AffCat = CRingCatᵒᵖ
+------------------------------------------------------------------------
+
+def isRingHomIsProp (R S : ring) (f : R.1.1 -> S.1.1) : isProp (isRingHom R S f)
+ := propSig
+      (Π (x y : R.1.1), Path S.1.1 (f (ringAdd R x y)) (ringAdd S (f x) (f y)))
+      (λ (_ : Π (x y : R.1.1), Path S.1.1 (f (ringAdd R x y)) (ringAdd S (f x) (f y))),
+        Σ (presMul : Π (x y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y))),
+          Path S.1.1 (f (ringOne R)) (ringOne S))
+      (propPi R.1.1
+        (λ (x : R.1.1), Π (y : R.1.1), Path S.1.1 (f (ringAdd R x y)) (ringAdd S (f x) (f y)))
+        (λ (x : R.1.1), propPi R.1.1
+          (λ (y : R.1.1), Path S.1.1 (f (ringAdd R x y)) (ringAdd S (f x) (f y)))
+          (λ (y : R.1.1), S.1.2 (f (ringAdd R x y)) (ringAdd S (f x) (f y)))))
+      (λ (_ : Π (x y : R.1.1), Path S.1.1 (f (ringAdd R x y)) (ringAdd S (f x) (f y))),
+        propSig
+          (Π (x y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y)))
+          (λ (_ : Π (x y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y))),
+            Path S.1.1 (f (ringOne R)) (ringOne S))
+          (propPi R.1.1
+            (λ (x : R.1.1), Π (y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y)))
+            (λ (x : R.1.1), propPi R.1.1
+              (λ (y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y)))
+              (λ (y : R.1.1), S.1.2 (f (ringMul R x y)) (ringMul S (f x) (f y)))))
+          (λ (_ : Π (x y : R.1.1), Path S.1.1 (f (ringMul R x y)) (ringMul S (f x) (f y))),
+            S.1.2 (f (ringOne R)) (ringOne S)))
+
+def ringhomIsSet (R S : ring) : isSet (ringhom R S)
+ := subSetIsSet (R.1.1 -> S.1.1) (isRingHom R S) (setFun R.1.1 S.1.1 S.1.2) (isRingHomIsProp R S)
+
+def ringhomEq (R S : ring) (f g : ringhom R S) (h : Path (R.1.1 -> S.1.1) f.1 g.1)
+  : Path (ringhom R S) f g
+ := lemSig (R.1.1 -> S.1.1) (isRingHom R S) (isRingHomIsProp R S) f g h
+
+def CRingCat : precategory1
+ := ((abring, λ (A B : abring), ringhom (abring' A) (abring' B)),
+     (λ (A : abring), ringhomId (abring' A),
+      λ (A B C : abring) (f : ringhom (abring' A) (abring' B)) (g : ringhom (abring' B) (abring' C)),
+        ringhomComp (abring' A) (abring' B) (abring' C) f g,
+      λ (A B : abring), ringhomIsSet (abring' A) (abring' B),
+      λ (A B : abring) (f : ringhom (abring' A) (abring' B)),
+        ringhomEq (abring' A) (abring' B)
+          (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) f) f (<_> f.1),
+      λ (A B : abring) (f : ringhom (abring' A) (abring' B)),
+        ringhomEq (abring' A) (abring' B)
+          (ringhomComp (abring' A) (abring' B) (abring' B) f (ringhomId (abring' B))) f (<_> f.1),
+      λ (A B C D : abring) (f : ringhom (abring' A) (abring' B))
+        (g : ringhom (abring' B) (abring' C)) (h : ringhom (abring' C) (abring' D)),
+        ringhomEq (abring' A) (abring' D)
+          (ringhomComp (abring' A) (abring' C) (abring' D) (ringhomComp (abring' A) (abring' B) (abring' C) f g) h)
+          (ringhomComp (abring' A) (abring' B) (abring' D) f (ringhomComp (abring' B) (abring' C) (abring' D) g h))
+          (<_> λ (x : A.1.1), h.1 (g.1 (f.1 x))),
+      λ (A B C D : abring) (f : ringhom (abring' A) (abring' B))
+        (g : ringhom (abring' B) (abring' C)) (h : ringhom (abring' C) (abring' D)),
+        ringhomEq (abring' A) (abring' D)
+          (ringhomComp (abring' A) (abring' B) (abring' D) f (ringhomComp (abring' B) (abring' C) (abring' D) g h))
+          (ringhomComp (abring' A) (abring' C) (abring' D) (ringhomComp (abring' A) (abring' B) (abring' C) f g) h)
+          (<_> λ (x : A.1.1), h.1 (g.1 (f.1 x))),
+      λ (A : abring),
+        ringhomEq (abring' A) (abring' A)
+          (ringhomComp (abring' A) (abring' A) (abring' A) (ringhomId (abring' A)) (ringhomId (abring' A)))
+          (ringhomId (abring' A))
+          (<_> λ (x : A.1.1), x)))
+
+-- Opposite of a large precategory
+def cat1Op (P : precategory1) : precategory1
+ := ((P.1.1, λ (A B : P.1.1), P.1.2 B A),
+     (λ (A : P.1.1), P.2.id A,
+      λ (A B C : P.1.1) (f : P.1.2 B A) (g : P.1.2 C B), P.2.∘ C B A g f,
+      λ (A B : P.1.1), P.2.homSet B A,
+      λ (A B : P.1.1) (f : P.1.2 B A), P.2.∘-right B A f,
+      λ (A B : P.1.1) (f : P.1.2 B A), P.2.∘-left B A f,
+      λ (A B C D : P.1.1) (f : P.1.2 B A) (g : P.1.2 C B) (h : P.1.2 D C), P.2.∘-assoc-inv D C B A h g f,
+      λ (A B C D : P.1.1) (f : P.1.2 B A) (g : P.1.2 C B) (h : P.1.2 D C), P.2.∘-assoc D C B A h g f,
+      λ (A : P.1.1), P.2.2.2.2.2.2.2.2 A))
+
+-- Category of Affine Schemes: Aff = CRingᵒᵖ
+def AffCat : precategory1 := cat1Op CRingCat
+
+------------------------------------------------------------------------
+-- 2. Functors of Points, Spec(A) & Constructive Yoneda Lemma
+------------------------------------------------------------------------
+
+-- A functor of points (presheaf on Aff = covariant functor CRing → Set)
+def AffFunctor : U₁
+ := Σ (ob : abring -> SET)
+      (map : Π (A B : abring), ringhom (abring' A) (abring' B) -> (ob A).1 -> (ob B).1)
+      (mapId : Π (A : abring) (x : (ob A).1),
+                 Path (ob A).1 (map A A (ringhomId (abring' A)) x) x),
+      Π (A B C : abring) (f : ringhom (abring' A) (abring' B))
+        (g : ringhom (abring' B) (abring' C)) (x : (ob A).1),
+        Path (ob C).1
+          (map A C (ringhomComp (abring' A) (abring' B) (abring' C) f g) x)
+          (map B C g (map A B f x))
+
+-- Natural transformation between functors of points
+def AffNat (F G : AffFunctor) : U₁
+ := Σ (comp : Π (A : abring), (F.1 A).1 -> (G.1 A).1),
+      Π (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (F.1 A).1),
+        Path (G.1 B).1 (comp B (F.2.1 A B f x)) (G.2.1 A B f (comp A x))
+
+def AffNatId (F : AffFunctor) : AffNat F F
+ := (λ (A : abring) (x : (F.1 A).1), x,
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (F.1 A).1),
+       <_> F.2.1 A B f x)
+
+def AffNatComp (F G H : AffFunctor) (eta : AffNat F G) (theta : AffNat G H) : AffNat F H
+ := (λ (A : abring) (x : (F.1 A).1), theta.1 A (eta.1 A x),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (F.1 A).1),
+       pcomp (H.1 B).1
+         (theta.1 B (eta.1 B (F.2.1 A B f x)))
+         (theta.1 B (G.2.1 A B f (eta.1 A x)))
+         (H.2.1 A B f (theta.1 A (eta.1 A x)))
+         (cong (G.1 B).1 (H.1 B).1 (theta.1 B)
+           (eta.1 B (F.2.1 A B f x)) (G.2.1 A B f (eta.1 A x))
+           (eta.2 A B f x))
+         (theta.2 A B f (eta.1 A x)))
+
+-- Representable affine scheme functor: Spec(A)(B) = Hom_CRing(A, B)
+def Spec (A : abring) : AffFunctor
+ := (λ (B : abring), (ringhom (abring' A) (abring' B), ringhomIsSet (abring' A) (abring' B)),
+     λ (B C : abring) (f : ringhom (abring' B) (abring' C)) (g : ringhom (abring' A) (abring' B)),
+       ringhomComp (abring' A) (abring' B) (abring' C) g f,
+     λ (B : abring) (g : ringhom (abring' A) (abring' B)),
+       ringhomEq (abring' A) (abring' B)
+         (ringhomComp (abring' A) (abring' B) (abring' B) g (ringhomId (abring' B))) g (<_> g.1),
+     λ (B C D : abring) (f : ringhom (abring' B) (abring' C))
+       (h : ringhom (abring' C) (abring' D)) (g : ringhom (abring' A) (abring' B)),
+       ringhomEq (abring' A) (abring' D)
+         (ringhomComp (abring' A) (abring' B) (abring' D) g (ringhomComp (abring' B) (abring' C) (abring' D) f h))
+         (ringhomComp (abring' A) (abring' C) (abring' D) (ringhomComp (abring' A) (abring' B) (abring' C) g f) h)
+         (<_> λ (x : A.1.1), h.1 (f.1 (g.1 x))))
+
+-- Contravariant functoriality of Spec: φ : B → A induces Spec(φ) : Spec(A) → Spec(B)
+def SpecMor (A B : abring) (phi : ringhom (abring' B) (abring' A)) : AffNat (Spec A) (Spec B)
+ := (λ (C : abring) (g : ringhom (abring' A) (abring' C)),
+       ringhomComp (abring' B) (abring' A) (abring' C) phi g,
+     λ (C D : abring) (f : ringhom (abring' C) (abring' D)) (g : ringhom (abring' A) (abring' C)),
+       ringhomEq (abring' B) (abring' D)
+         (ringhomComp (abring' B) (abring' A) (abring' D) phi (ringhomComp (abring' A) (abring' C) (abring' D) g f))
+         (ringhomComp (abring' B) (abring' C) (abring' D) (ringhomComp (abring' B) (abring' A) (abring' C) phi g) f)
+         (<_> λ (x : B.1.1), f.1 (g.1 (phi.1 x))))
+
+-- Constructive Yoneda Lemma for Affine Schemes: Nat(Spec(A), F) ≃ F(A)
+def affYonedaFwd (A : abring) (F : AffFunctor) (eta : AffNat (Spec A) F) : (F.1 A).1
+ := eta.1 A (ringhomId (abring' A))
+
+def affYonedaBwd (A : abring) (F : AffFunctor) (x : (F.1 A).1) : AffNat (Spec A) F
+ := (λ (B : abring) (phi : ringhom (abring' A) (abring' B)), F.2.1 A B phi x,
+     λ (B C : abring) (f : ringhom (abring' B) (abring' C)) (phi : ringhom (abring' A) (abring' B)),
+       F.2.2.2 A B C phi f x)
+
+def affYonedaFwdBwd (A : abring) (F : AffFunctor) (x : (F.1 A).1)
+  : Path (F.1 A).1 (affYonedaFwd A F (affYonedaBwd A F x)) x
+ := F.2.2.1 A x
+
+def affYonedaBwdFwd (A : abring) (F : AffFunctor) (eta : AffNat (Spec A) F)
+    (B : abring) (phi : ringhom (abring' A) (abring' B))
+  : Path (F.1 B).1 ((affYonedaBwd A F (affYonedaFwd A F eta)).1 B phi) (eta.1 B phi)
+ := pcomp (F.1 B).1
+      (F.2.1 A B phi (eta.1 A (ringhomId (abring' A))))
+      (eta.1 B (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) phi))
+      (eta.1 B phi)
+      (sym (F.1 B).1
+        (eta.1 B (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) phi))
+        (F.2.1 A B phi (eta.1 A (ringhomId (abring' A))))
+        (eta.2 A B phi (ringhomId (abring' A))))
+      (cong (ringhom (abring' A) (abring' B)) (F.1 B).1 (eta.1 B)
+        (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) phi)
+        phi
+        (ringhomEq (abring' A) (abring' B)
+          (ringhomComp (abring' A) (abring' A) (abring' B) (ringhomId (abring' A)) phi)
+          phi (<_> phi.1)))
+
+------------------------------------------------------------------------
+-- 3. Ring Localization, Zariski Covers & Zariski Sheaves
+------------------------------------------------------------------------
+
+-- Units in a commutative ring
+def isRingUnit (R : abring) (u : R.1.1) : U
+ := Σ (v : R.1.1), Path R.1.1 (ringMul (abring' R) u v) (ringOne (abring' R))
+
+def isRingUnitIsProp (R : abring) (u : R.1.1) : isProp (isRingUnit R u)
+ := λ (a b : isRingUnit R u),
+      lemSig R.1.1 (λ (v : R.1.1), Path R.1.1 (ringMul (abring' R) u v) (ringOne (abring' R)))
+        (λ (v : R.1.1), R.1.2 (ringMul (abring' R) u v) (ringOne (abring' R)))
+        a b
+        (pcomp R.1.1 a.1 (ringMul (abring' R) a.1 (ringOne (abring' R))) b.1
+          (sym R.1.1 (ringMul (abring' R) a.1 (ringOne (abring' R))) a.1 ((ringMulId (abring' R)).2 a.1))
+          (pcomp R.1.1 (ringMul (abring' R) a.1 (ringOne (abring' R))) (ringMul (abring' R) a.1 (ringMul (abring' R) u b.1)) b.1
+            (cong R.1.1 R.1.1 (ringMul (abring' R) a.1) (ringOne (abring' R)) (ringMul (abring' R) u b.1)
+              (sym R.1.1 (ringMul (abring' R) u b.1) (ringOne (abring' R)) b.2))
+            (pcomp R.1.1 (ringMul (abring' R) a.1 (ringMul (abring' R) u b.1)) (ringMul (abring' R) (ringMul (abring' R) a.1 u) b.1) b.1
+              (ringMulAssoc (abring' R) a.1 u b.1)
+              (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) a.1 u) b.1) (ringMul (abring' R) (ringOne (abring' R)) b.1) b.1
+                (cong R.1.1 R.1.1 (λ (z : R.1.1), ringMul (abring' R) z b.1) (ringMul (abring' R) a.1 u) (ringOne (abring' R))
+                  (pcomp R.1.1 (ringMul (abring' R) a.1 u) (ringMul (abring' R) u a.1) (ringOne (abring' R))
+                    (abringMulComm R a.1 u) a.2))
+                ((ringMulId (abring' R)).1 b.1)))))
+
+-- Universal property of ring localization A_f at an element f ∈ A
+def RingLocalization (A : abring) (f : A.1.1) : U₁
+ := Σ (Af : abring)
+      (loc : ringhom (abring' A) (abring' Af))
+      (fUnit : isRingUnit Af (loc.1 f)),
+      Π (B : abring) (g : ringhom (abring' A) (abring' B)),
+        isRingUnit B (g.1 f) ->
+        isContr (Σ (gbar : ringhom (abring' Af) (abring' B)),
+                   Path (ringhom (abring' A) (abring' B))
+                     (ringhomComp (abring' A) (abring' Af) (abring' B) loc gbar) g)
+
+-- Standard Zariski cover of Spec(A) by principal opens D(f_i) with localizations A_{f_i} and A_{f_i f_j}
+def ZariskiCover (A : abring) : U₁
+ := Σ (Idx : U)
+      (elem : Idx -> A.1.1)
+      (loc1 : Π (i : Idx), RingLocalization A (elem i))
+      (loc2 : Π (i j : Idx), RingLocalization A (ringMul (abring' A) (elem i) (elem j)))
+      (resL : Π (i j : Idx), ringhom (abring' (loc1 i).1) (abring' (loc2 i j).1))
+      (resR : Π (i j : Idx), ringhom (abring' (loc1 j).1) (abring' (loc2 i j).1))
+      (commL : Π (i j : Idx),
+                 Path (ringhom (abring' A) (abring' (loc2 i j).1))
+                   (ringhomComp (abring' A) (abring' (loc1 i).1) (abring' (loc2 i j).1) (loc1 i).2.1 (resL i j))
+                   (loc2 i j).2.1),
+      Π (i j : Idx),
+        Path (ringhom (abring' A) (abring' (loc2 i j).1))
+          (ringhomComp (abring' A) (abring' (loc1 j).1) (abring' (loc2 i j).1) (loc1 j).2.1 (resR i j))
+          (loc2 i j).2.1
+
+-- Matching family of sections of F over a Zariski cover of Spec(A)
+def ZariskiMatchingFamily (F : AffFunctor) (A : abring) (Cov : ZariskiCover A) : U
+ := Σ (sec : Π (i : Cov.1), (F.1 (Cov.2.2.1 i).1).1),
+      Π (i j : Cov.1),
+        Path (F.1 (Cov.2.2.2.1 i j).1).1
+          (F.2.1 (Cov.2.2.1 i).1 (Cov.2.2.2.1 i j).1 (Cov.2.2.2.2.1 i j) (sec i))
+          (F.2.1 (Cov.2.2.1 j).1 (Cov.2.2.2.1 i j).1 (Cov.2.2.2.2.2.1 i j) (sec j))
+
+-- Zariski Sheaf condition: every matching family glues uniquely to a global section in F(A)
+def isZariskiSheaf (F : AffFunctor) : U₁
+ := Π (A : abring) (Cov : ZariskiCover A) (m : ZariskiMatchingFamily F A Cov),
+      isContr (Σ (s : (F.1 A).1),
+                 Π (i : Cov.1),
+                   Path (F.1 (Cov.2.2.1 i).1).1
+                     (F.2.1 A (Cov.2.2.1 i).1 (Cov.2.2.1 i).2.1 s) (m.1 i))
+
+def ZariskiSheaf : U₁ := Σ (F : AffFunctor), isZariskiSheaf F
+
+------------------------------------------------------------------------
+-- 4. Open Subfunctors, Open Immersions & Grothendieck Schemes
+------------------------------------------------------------------------
+
+-- Ideal-defined open subfunctor condition for a morphism φ : A → B:
+-- φ(J) generates the unit ideal of B (witnessed by a finite sum or single unit in φ(J))
+def idealGeneratesUnit (A B : abring) (J : idealProp (abring' A))
+    (phi : ringhom (abring' A) (abring' B)) : U
+ := Σ (a : A.1.1) (ha : J.1.1 a), isRingUnit B (phi.1 a)
+
+-- Open immersion ι : U_F ↪ F (monomorphic on points and Zariski-open on every affine pullback)
+def isOpenImmersion (G F : AffFunctor) (iota : AffNat G F) : U₁
+ := Σ (mono : Π (B : abring) (x y : (G.1 B).1),
+                Path (F.1 B).1 (iota.1 B x) (iota.1 B y) -> Path (G.1 B).1 x y),
+      Π (A : abring) (p : (F.1 A).1),
+        Σ (J : idealProp (abring' A)),
+          Π (B : abring) (phi : ringhom (abring' A) (abring' B)),
+            prod (idealGeneratesUnit A B J phi ->
+                    (Σ (y : (G.1 B).1), Path (F.1 B).1 (iota.1 B y) (F.2.1 A B phi p)))
+                 ((Σ (y : (G.1 B).1), Path (F.1 B).1 (iota.1 B y) (F.2.1 A B phi p)) ->
+                    idealGeneratesUnit A B J phi)
+
+-- Affine open cover of a functor of points F
+def AffineOpenCover (F : AffFunctor) : U₁
+ := Σ (Idx : U)
+      (ringAt : Idx -> abring)
+      (chart : Π (i : Idx), AffNat (Spec (ringAt i)) F)
+      (openChart : Π (i : Idx), isOpenImmersion (Spec (ringAt i)) F (chart i)),
+      Π (B : abring) (x : (F.1 B).1),
+        Σ (Cov : ZariskiCover B),
+          Π (k : Cov.1),
+            Σ (i : Idx) (lift : ringhom (abring' (ringAt i)) (abring' (Cov.2.2.1 k).1)),
+              Path (F.1 (Cov.2.2.1 k).1).1
+                ((chart i).1 (Cov.2.2.1 k).1 lift)
+                (F.2.1 B (Cov.2.2.1 k).1 (Cov.2.2.1 k).2.1 x)
+
+-- Grothendieck Scheme: a Zariski sheaf admitting an affine open cover
+def isScheme (F : AffFunctor) : U₁
+ := Σ (_ : isZariskiSheaf F), AffineOpenCover F
+
+def Scheme : U₁ := Σ (F : AffFunctor), isScheme F
+
+-- Morphism of Schemes (natural transformation of underlying functors of points)
+def SchemeMor (X Y : Scheme) : U₁ := AffNat X.1 Y.1
+
+def SchemeMorId (X : Scheme) : SchemeMor X X := AffNatId X.1
+
+def SchemeMorComp (X Y Z : Scheme) (f : SchemeMor X Y) (g : SchemeMor Y Z) : SchemeMor X Z
+ := AffNatComp X.1 Y.1 Z.1 f g
+
+------------------------------------------------------------------------
+-- 5. Concrete Functors of Points: 𝔸¹, 𝔸ⁿ, 𝔾_m, Terminal Point & Spec
+------------------------------------------------------------------------
+
+-- Affine line: 𝔸¹(B) = B
+def affineLineFunctor : AffFunctor
+ := (λ (B : abring), B.1,
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : A.1.1), f.1 x,
+     λ (A : abring) (x : A.1.1), <_> x,
+     λ (A B C : abring) (f : ringhom (abring' A) (abring' B))
+       (g : ringhom (abring' B) (abring' C)) (x : A.1.1), <_> g.1 (f.1 x))
+
+-- Affine n-space: 𝔸ⁿ(B) = (Idx → B)
+def affineSpaceFunctor (Idx : U) : AffFunctor
+ := (λ (B : abring), (Idx -> B.1.1, setFun Idx B.1.1 B.1.2),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (v : Idx -> A.1.1) (i : Idx), f.1 (v i),
+     λ (A : abring) (v : Idx -> A.1.1), <_> v,
+     λ (A B C : abring) (f : ringhom (abring' A) (abring' B))
+       (g : ringhom (abring' B) (abring' C)) (v : Idx -> A.1.1), <_> λ (i : Idx), g.1 (f.1 (v i)))
+
+-- Multiplicative group scheme: 𝔾_m(B) = B×
+def ringUnits (B : abring) : U := Σ (u : B.1.1), isRingUnit B u
+
+def ringUnitsIsSet (B : abring) : isSet (ringUnits B)
+ := subSetIsSet B.1.1 (isRingUnit B) B.1.2 (isRingUnitIsProp B)
+
+def ringUnitsEq (B : abring) (x y : ringUnits B) (p : Path B.1.1 x.1 y.1)
+  : Path (ringUnits B) x y
+ := lemSig B.1.1 (isRingUnit B) (isRingUnitIsProp B) x y p
+
+def ringHomMapUnit (A B : abring) (f : ringhom (abring' A) (abring' B)) (u : ringUnits A)
+  : ringUnits B
+ := (f.1 u.1,
+     (f.1 u.2.1,
+      pcomp B.1.1 (ringMul (abring' B) (f.1 u.1) (f.1 u.2.1)) (f.1 (ringMul (abring' A) u.1 u.2.1)) (ringOne (abring' B))
+        (sym B.1.1 (f.1 (ringMul (abring' A) u.1 u.2.1)) (ringMul (abring' B) (f.1 u.1) (f.1 u.2.1)) (f.2.2.1 u.1 u.2.1))
+        (pcomp B.1.1 (f.1 (ringMul (abring' A) u.1 u.2.1)) (f.1 (ringOne (abring' A))) (ringOne (abring' B))
+          (cong A.1.1 B.1.1 f.1 (ringMul (abring' A) u.1 u.2.1) (ringOne (abring' A)) u.2.2)
+          f.2.2.2)))
+
+def multiplicativeGroupFunctor : AffFunctor
+ := (λ (B : abring), (ringUnits B, ringUnitsIsSet B),
+     ringHomMapUnit,
+     λ (A : abring) (u : ringUnits A),
+       ringUnitsEq A (ringHomMapUnit A A (ringhomId (abring' A)) u) u (<_> u.1),
+     λ (A B C : abring) (f : ringhom (abring' A) (abring' B))
+       (g : ringhom (abring' B) (abring' C)) (u : ringUnits A),
+       ringUnitsEq C
+         (ringHomMapUnit A C (ringhomComp (abring' A) (abring' B) (abring' C) f g) u)
+         (ringHomMapUnit B C g (ringHomMapUnit A B f u))
+         (<_> g.1 (f.1 u.1)))
+
+-- Terminal functor of points: pt(B) = 𝟏
+def pointFunctor : AffFunctor
+ := (λ (_ : abring), (𝟏, SetIsSet1),
+     λ (A B : abring) (_ : ringhom (abring' A) (abring' B)) (x : 𝟏), x,
+     λ (_ : abring) (x : 𝟏), <_> x,
+     λ (A B C : abring) (_ : ringhom (abring' A) (abring' B))
+       (_ : ringhom (abring' B) (abring' C)) (x : 𝟏), <_> x)
+
+-- Unit ideal (whole ring A) and identity open immersion Spec(A) ↪ Spec(A)
+def unitIdeal (A : abring) : idealProp (abring' A)
+ := ((λ (_ : A.1.1), 𝟏,
+      λ (_ : A.1.1), isContrProp 𝟏 (★, λ (u : 𝟏), sym 𝟏 u ★ (𝟏-contr u)),
+      ★,
+      λ (_ : A.1.1) (_ : 𝟏), ★,
+      λ (_ _ : A.1.1) (_ _ : 𝟏), ★,
+      ★),
+     (λ (_ _ : A.1.1) (_ : 𝟏), ★,
+      λ (_ _ : A.1.1) (_ : 𝟏), ★))
+
+def idIsOpenImmersion (F : AffFunctor) : isOpenImmersion F F (AffNatId F)
+ := (λ (B : abring) (x y : (F.1 B).1) (p : Path (F.1 B).1 x y), p,
+     λ (A : abring) (p : (F.1 A).1),
+       (unitIdeal A,
+        λ (B : abring) (phi : ringhom (abring' A) (abring' B)),
+          (λ (_ : idealGeneratesUnit A B (unitIdeal A) phi),
+             (F.2.1 A B phi p, <_> F.2.1 A B phi p),
+           λ (_ : Σ (y : (F.1 B).1), Path (F.1 B).1 y (F.2.1 A B phi p)),
+             (ringOne (abring' A), (★,
+               (ringOne (abring' B),
+                pcomp B.1.1
+                  (ringMul (abring' B) (phi.1 (ringOne (abring' A))) (ringOne (abring' B)))
+                  (phi.1 (ringOne (abring' A)))
+                  (ringOne (abring' B))
+                  ((ringMulId (abring' B)).2 (phi.1 (ringOne (abring' A))))
+                  phi.2.2.2))))))

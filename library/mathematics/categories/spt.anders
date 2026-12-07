@@ -1,0 +1,414 @@
+{- Structure Preserving Theorems (HPT, IIPT, Dualities):
+   https://anders.groupoid.space/mathematics/categories/spt/
+
+   Formalization of Vol. 4, Issue XXXIII (Structure Preserving Theorems):
+   - First Isomorphism Theorem for Groups (Homomorphism Preservation)
+   - Free Objects & Categorical Homomorphism Preservation (HPT)
+   - Predicative Inverse Image Lattice Preservation & Galois Connection f_! ⊣ f^*
+   - Categorical Subobjects, Inverse Image Preservation (IIPT) & Exact Pullbacks
+   - Prime Ideal Preimage Theorem for Commutative Rings (HPT ↔ IIPT Bridge)
+   - Stone Duality, Gelfand Duality & Freyd's Adjoint Functor Theorem
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module spt where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/setquot
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/analysis/topology
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/adjunction
+
+------------------------------------------------------------------------
+-- 1. First Isomorphism Theorem for Groups (Algebraic HPT)
+------------------------------------------------------------------------
+
+-- Induced homomorphism φ̄ : G / ker(φ) → H
+def firstIsoGrpHom (G H : group) (phi : grouphom G H)
+  : grouphom (factorGroup G (kerNormalSubgroup G H phi)) H
+ := factorUniversal G H (kerNormalSubgroup G H phi) phi
+      (λ (n : G.1.1) (hn : Path H.1.1 (phi.1 n) (idGroup H)), hn)
+
+-- Factorization triangle commutes definitionally: φ̄ ∘ π = φ
+def firstIsoGrpCommutes (G H : group) (phi : grouphom G H) (x : G.1.1)
+  : Path H.1.1
+      ((firstIsoGrpHom G H phi).1 ((factorProj G (kerNormalSubgroup G H phi)).1 x))
+      (phi.1 x)
+ := <_> phi.1 x
+
+-- Helper: φ(x) = φ(y) implies x · y⁻¹ ∈ ker(φ)
+def kerRdivFromEq (G H : group) (phi : grouphom G H) (x y : G.1.1)
+    (p : Path H.1.1 (phi.1 x) (phi.1 y))
+  : Path H.1.1 (phi.1 (rdiv G x y)) (idGroup H)
+ := pcomp H.1.1
+      (phi.1 (opGroup G x (invGroup G y)))
+      (opGroup H (phi.1 x) (phi.1 (invGroup G y)))
+      (idGroup H)
+      (phi.2 x (invGroup G y))
+      (pcomp H.1.1
+        (opGroup H (phi.1 x) (phi.1 (invGroup G y)))
+        (opGroup H (phi.1 y) (invGroup H (phi.1 y)))
+        (idGroup H)
+        (<i> opGroup H (p @ i) (grouphomPresInv G H phi y @ i))
+        ((hasInvGroup H).2 (phi.1 y)))
+
+-- Injectivity of φ̄ : G / ker(φ) → H
+def firstIsoGrpInjective (G H : group) (phi : grouphom G H)
+  : isInjective (factor G (kerNormalSubgroup G H phi)) H.1.1 (firstIsoGrpHom G H phi).1
+ := setQuotIndProp G.1.1 (factorProp G (kerNormalSubgroup G H phi))
+      (λ (a : factor G (kerNormalSubgroup G H phi)),
+        Π (b : factor G (kerNormalSubgroup G H phi)),
+          Path H.1.1 ((firstIsoGrpHom G H phi).1 a) ((firstIsoGrpHom G H phi).1 b) ->
+          Path (factor G (kerNormalSubgroup G H phi)) a b)
+      (λ (x : G.1.1),
+        setQuotIndProp G.1.1 (factorProp G (kerNormalSubgroup G H phi))
+          (λ (b : factor G (kerNormalSubgroup G H phi)),
+            Path H.1.1
+              ((firstIsoGrpHom G H phi).1 (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x))
+              ((firstIsoGrpHom G H phi).1 b) ->
+            Path (factor G (kerNormalSubgroup G H phi))
+              (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x) b)
+          (λ (y : G.1.1) (p : Path H.1.1 (phi.1 x) (phi.1 y)),
+            setQuotId G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x y
+              (kerRdivFromEq G H phi x y p))
+          (λ (b : factor G (kerNormalSubgroup G H phi)),
+            propPi
+              (Path H.1.1
+                ((firstIsoGrpHom G H phi).1 (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x))
+                ((firstIsoGrpHom G H phi).1 b))
+              (λ (_ : Path H.1.1
+                ((firstIsoGrpHom G H phi).1 (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x))
+                ((firstIsoGrpHom G H phi).1 b)),
+                Path (factor G (kerNormalSubgroup G H phi))
+                  (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x) b)
+              (λ (_ : Path H.1.1
+                ((firstIsoGrpHom G H phi).1 (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x))
+                ((firstIsoGrpHom G H phi).1 b)),
+                factorIsSet G (kerNormalSubgroup G H phi)
+                  (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) x) b)))
+      (λ (a : factor G (kerNormalSubgroup G H phi)),
+        propPi (factor G (kerNormalSubgroup G H phi))
+          (λ (b : factor G (kerNormalSubgroup G H phi)),
+            Path H.1.1 ((firstIsoGrpHom G H phi).1 a) ((firstIsoGrpHom G H phi).1 b) ->
+            Path (factor G (kerNormalSubgroup G H phi)) a b)
+          (λ (b : factor G (kerNormalSubgroup G H phi)),
+            propPi (Path H.1.1 ((firstIsoGrpHom G H phi).1 a) ((firstIsoGrpHom G H phi).1 b))
+              (λ (_ : Path H.1.1 ((firstIsoGrpHom G H phi).1 a) ((firstIsoGrpHom G H phi).1 b)),
+                Path (factor G (kerNormalSubgroup G H phi)) a b)
+              (λ (_ : Path H.1.1 ((firstIsoGrpHom G H phi).1 a) ((firstIsoGrpHom G H phi).1 b)),
+                factorIsSet G (kerNormalSubgroup G H phi) a b)))
+
+-- Constructive First Isomorphism Theorem:
+-- For any split-surjective group homomorphism φ : G → H, G / ker(φ) ≃ H.
+def isSplitSurjective (A B : U) (f : A -> B) : U
+ := Π (y : B), fiber A B f y
+
+def firstIsoGrpEquiv (G H : group) (phi : grouphom G H)
+    (surj : isSplitSurjective G.1.1 H.1.1 phi.1)
+  : equiv (factor G (kerNormalSubgroup G H phi)) H.1.1
+ := ((firstIsoGrpHom G H phi).1,
+     λ (y : H.1.1),
+       ((quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) (surj y).1, (surj y).2),
+        λ (u : fiber (factor G (kerNormalSubgroup G H phi)) H.1.1 (firstIsoGrpHom G H phi).1 y),
+          lemSig (factor G (kerNormalSubgroup G H phi))
+            (λ (q : factor G (kerNormalSubgroup G H phi)), Path H.1.1 ((firstIsoGrpHom G H phi).1 q) y)
+            (λ (q : factor G (kerNormalSubgroup G H phi)), H.1.2 ((firstIsoGrpHom G H phi).1 q) y)
+            (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) (surj y).1, (surj y).2)
+            u
+            (firstIsoGrpInjective G H phi
+              (quotient G.1.1 (factorProp G (kerNormalSubgroup G H phi)) (surj y).1)
+              u.1
+              (pcomp H.1.1 (phi.1 (surj y).1) y ((firstIsoGrpHom G H phi).1 u.1)
+                (surj y).2
+                (sym H.1.1 ((firstIsoGrpHom G H phi).1 u.1) y u.2)))))
+
+------------------------------------------------------------------------
+-- 2. Free Objects & Categorical Homomorphism Preservation (HPT)
+------------------------------------------------------------------------
+
+-- Universal property of a free object F(X) with respect to a forgetful functor U : C → D
+def FreeObject (C D : precategory) (Forget : catfunctor C D) (X : D.1.1) : U
+ := Σ (FX : C.1.1)
+      (eta : D.1.2 X (Forget.1 FX)),
+      Π (A : C.1.1) (f : D.1.2 X (Forget.1 A)),
+        isContr (Σ (fbar : C.1.2 FX A),
+                   Path (D.1.2 X (Forget.1 A)) (D.2.∘ X (Forget.1 FX) (Forget.1 A) eta (Forget.2.1 FX A fbar)) f)
+
+-- Categorical Homomorphism Preservation Data (HPT):
+-- Every morphism f : A → B factors canonically as A → Q ↪ B through its quotient/image.
+def catIsMonic (C : precategory) (X Y : C.1.1) (m : C.1.2 X Y) : U
+ := Π (Z : C.1.1) (g1 g2 : C.1.2 Z X),
+      Path (C.1.2 Z Y) (C.2.∘ Z X Y g1 m) (C.2.∘ Z X Y g2 m) -> Path (C.1.2 Z X) g1 g2
+
+def catIsEpic (C : precategory) (X Y : C.1.1) (e : C.1.2 X Y) : U
+ := Π (Z : C.1.1) (g1 g2 : C.1.2 Y Z),
+      Path (C.1.2 X Z) (C.2.∘ X Y Z e g1) (C.2.∘ X Y Z e g2) -> Path (C.1.2 Y Z) g1 g2
+
+def HomomorphismPreservationData (C : precategory) : U
+ := Π (A B : C.1.1) (f : C.1.2 A B),
+      Σ (Q : C.1.1)
+        (pi : C.1.2 A Q)
+        (m : C.1.2 Q B)
+        (piEpic : catIsEpic C A Q pi)
+        (mMonic : catIsMonic C Q B m),
+        Path (C.1.2 A B) (C.2.∘ A Q B pi m) f
+
+------------------------------------------------------------------------
+-- 3. Predicative Inverse Image Preservation (Set-Theoretic IIPT)
+------------------------------------------------------------------------
+
+-- Preimage f⁻¹ : Sub(Y) → Sub(X) preserves all Boolean/Heyting lattice operations
+-- and arbitrary unions & intersections, and is right adjoint to direct image f_!.
+
+def subPreimageId (X : U) (A : Sub X)
+  : subEq X (subPreimage X X (idfun X) A) A
+ := subEqRefl X A
+
+def subPreimageComp (X Y Z : U) (f : X -> Y) (g : Y -> Z) (C : Sub Z)
+  : subEq X (subPreimage X Z (λ (x : X), g (f x)) C) (subPreimage X Y f (subPreimage Y Z g C))
+ := subEqRefl X (λ (x : X), C (g (f x)))
+
+def subPreimagePresEmpty (X Y : U) (f : X -> Y)
+  : subEq X (subPreimage X Y f (subEmpty Y)) (subEmpty X)
+ := subEqRefl X (subEmpty X)
+
+def subPreimagePresTotal (X Y : U) (f : X -> Y)
+  : subEq X (subPreimage X Y f (subTotal Y)) (subTotal X)
+ := subEqRefl X (subTotal X)
+
+def subPreimagePresInter (X Y : U) (f : X -> Y) (A B : Sub Y)
+  : subEq X (subPreimage X Y f (subInter Y A B))
+            (subInter X (subPreimage X Y f A) (subPreimage X Y f B))
+ := subEqRefl X (λ (x : X), (A (f x)) × (B (f x)))
+
+def subPreimagePresUnion (X Y : U) (f : X -> Y) (A B : Sub Y)
+  : subEq X (subPreimage X Y f (subUnion Y A B))
+            (subUnion X (subPreimage X Y f A) (subPreimage X Y f B))
+ := subEqRefl X (λ (x : X), + (A (f x)) (B (f x)))
+
+def subPreimagePresCompl (X Y : U) (f : X -> Y) (A : Sub Y)
+  : subEq X (subPreimage X Y f (subCompl Y A))
+            (subCompl X (subPreimage X Y f A))
+ := subEqRefl X (λ (x : X), A (f x) -> 𝟎)
+
+def subPreimagePresBigUnion (X Y J : U) (f : X -> Y) (F : J -> Sub Y)
+  : subEq X (subPreimage X Y f (subBigUnion Y J F))
+            (subBigUnion X J (λ (j : J), subPreimage X Y f (F j)))
+ := subEqRefl X (λ (x : X), Σ (j : J), F j (f x))
+
+def subPreimagePresBigInter (X Y J : U) (f : X -> Y) (F : J -> Sub Y)
+  : subEq X (subPreimage X Y f (subBigInter Y J F))
+            (subBigInter X J (λ (j : J), subPreimage X Y f (F j)))
+ := subEqRefl X (λ (x : X), Π (j : J), F j (f x))
+
+-- Galois connection (direct image ⊣ inverse image): f_!(A) ⊆ B  ⟺  A ⊆ f⁻¹(B)
+def subImagePreimageGaloisL (X Y : U) (f : X -> Y) (A : Sub X) (B : Sub Y)
+    (h : subLe Y (subImage X Y f A) B)
+  : subLe X A (subPreimage X Y f B)
+ := λ (x : X) (ax : A x), h (f x) (x, (ax, <_> f x))
+
+def subImagePreimageGaloisR (X Y : U) (f : X -> Y) (A : Sub X) (B : Sub Y)
+    (h : subLe X A (subPreimage X Y f B))
+  : subLe Y (subImage X Y f A) B
+ := λ (y : Y) (img : Σ (x : X), (A x) × (Path Y (f x) y)),
+      subst Y B (f img.1) y img.2.2 (h img.1 img.2.1)
+
+def subImagePreimageGalois (X Y : U) (f : X -> Y) (A : Sub X) (B : Sub Y)
+  : prod (subLe Y (subImage X Y f A) B -> subLe X A (subPreimage X Y f B))
+         (subLe X A (subPreimage X Y f B) -> subLe Y (subImage X Y f A) B)
+ := (subImagePreimageGaloisL X Y f A B, subImagePreimageGaloisR X Y f A B)
+
+------------------------------------------------------------------------
+-- 4. Categorical Subobjects & Inverse Image Preservation (IIPT)
+------------------------------------------------------------------------
+
+def Subobject (C : precategory) (Y : C.1.1) : U
+ := Σ (S : C.1.1) (m : C.1.2 S Y), catIsMonic C S Y m
+
+def SubobjectLe (C : precategory) (Y : C.1.1) (S T : Subobject C Y) : U
+ := Σ (k : C.1.2 S.1 T.1), Path (C.1.2 S.1 Y) (C.2.∘ S.1 T.1 Y k T.2.1) S.2.1
+
+-- Pullback along f : X → Y induces an inverse image map f* : Sub(Y) → Sub(X)
+def InverseImagePreservationData (C : precategory) : U
+ := Σ (invImg : Π (X Y : C.1.1), C.1.2 X Y -> Subobject C Y -> Subobject C X)
+      (mono : Π (X Y : C.1.1) (f : C.1.2 X Y) (S T : Subobject C Y),
+                SubobjectLe C Y S T -> SubobjectLe C X (invImg X Y f S) (invImg X Y f T))
+      (isPb : Π (X Y : C.1.1) (f : C.1.2 X Y) (S : Subobject C Y),
+                Σ (topMap : C.1.2 (invImg X Y f S).1 S.1)
+                  (sq : Path (C.1.2 (invImg X Y f S).1 Y)
+                          (C.2.∘ (invImg X Y f S).1 X Y (invImg X Y f S).2.1 f)
+                          (C.2.∘ (invImg X Y f S).1 S.1 Y topMap S.2.1)),
+                  isPullback C (Y, ((X, f), (S.1, S.2.1)))
+                    ((invImg X Y f S).1, ((invImg X Y f S).2.1, (topMap, sq)))),
+      𝟏
+
+-- Exactness of sheaf inverse image functor f* : Sh(Y) → Sh(X)
+-- (a geometric morphism consists of f* ⊣ f_* where f* preserves finite limits)
+def GeometricMorphism (E F : precategory) : U
+ := Σ (fStar : catfunctor F E)
+      (fLower : catfunctor E F)
+      (adj : isAdjoint F E fStar fLower)
+      (presTerm : Π (t : terminal F), isTerminal E (fStar.1 t.1)),
+      Π (D : cospan F) (E0 : cospanCone F D),
+        isPullback F D E0 ->
+        isPullback E
+          (fStar.1 D.1, ((fStar.1 D.2.1.1, fStar.2.1 D.2.1.1 D.1 D.2.1.2),
+                         (fStar.1 D.2.2.1, fStar.2.1 D.2.2.1 D.1 D.2.2.2)))
+          (fStar.1 E0.1,
+            (fStar.2.1 E0.1 D.2.1.1 E0.2.1,
+             (fStar.2.1 E0.1 D.2.2.1 E0.2.2.1,
+              pcomp (E.1.2 (fStar.1 E0.1) (fStar.1 D.1))
+                (E.2.∘ (fStar.1 E0.1) (fStar.1 D.2.1.1) (fStar.1 D.1)
+                  (fStar.2.1 E0.1 D.2.1.1 E0.2.1) (fStar.2.1 D.2.1.1 D.1 D.2.1.2))
+                (fStar.2.1 E0.1 D.1 (F.2.∘ E0.1 D.2.1.1 D.1 E0.2.1 D.2.1.2))
+                (E.2.∘ (fStar.1 E0.1) (fStar.1 D.2.2.1) (fStar.1 D.1)
+                  (fStar.2.1 E0.1 D.2.2.1 E0.2.2.1) (fStar.2.1 D.2.2.1 D.1 D.2.2.2))
+                (sym (E.1.2 (fStar.1 E0.1) (fStar.1 D.1))
+                  (fStar.2.1 E0.1 D.1 (F.2.∘ E0.1 D.2.1.1 D.1 E0.2.1 D.2.1.2))
+                  (E.2.∘ (fStar.1 E0.1) (fStar.1 D.2.1.1) (fStar.1 D.1)
+                    (fStar.2.1 E0.1 D.2.1.1 E0.2.1) (fStar.2.1 D.2.1.1 D.1 D.2.1.2))
+                  (fStar.2.2.2 E0.1 D.2.1.1 D.1 E0.2.1 D.2.1.2))
+                (pcomp (E.1.2 (fStar.1 E0.1) (fStar.1 D.1))
+                  (fStar.2.1 E0.1 D.1 (F.2.∘ E0.1 D.2.1.1 D.1 E0.2.1 D.2.1.2))
+                  (fStar.2.1 E0.1 D.1 (F.2.∘ E0.1 D.2.2.1 D.1 E0.2.2.1 D.2.2.2))
+                  (E.2.∘ (fStar.1 E0.1) (fStar.1 D.2.2.1) (fStar.1 D.1)
+                    (fStar.2.1 E0.1 D.2.2.1 E0.2.2.1) (fStar.2.1 D.2.2.1 D.1 D.2.2.2))
+                  (cong (F.1.2 E0.1 D.1) (E.1.2 (fStar.1 E0.1) (fStar.1 D.1))
+                    (fStar.2.1 E0.1 D.1)
+                    (F.2.∘ E0.1 D.2.1.1 D.1 E0.2.1 D.2.1.2)
+                    (F.2.∘ E0.1 D.2.2.1 D.1 E0.2.2.1 D.2.2.2)
+                    E0.2.2.2)
+                  (fStar.2.2.2 E0.1 D.2.2.1 D.1 E0.2.2.1 D.2.2.2)))))
+
+------------------------------------------------------------------------
+-- 5. Prime Ideal Preimage Theorem (HPT ↔ IIPT Bridge for Spec)
+------------------------------------------------------------------------
+
+-- Additive group homomorphism underlying a ring homomorphism
+def ringHomAddGroupHom (R S : ring) (phi : ringhom R S)
+  : grouphom (abgroup' (ringAbGroup R)) (abgroup' (ringAbGroup S))
+ := (phi.1, phi.2.1)
+
+def ringHomPresZero (R S : ring) (phi : ringhom R S)
+  : Path S.1.1 (phi.1 (ringZero R)) (ringZero S)
+ := grouphomPresId (abgroup' (ringAbGroup R)) (abgroup' (ringAbGroup S)) (ringHomAddGroupHom R S phi)
+
+def ringHomPresNeg (R S : ring) (phi : ringhom R S) (x : R.1.1)
+  : Path S.1.1 (phi.1 (ringNeg R x)) (ringNeg S (phi.1 x))
+ := grouphomPresInv (abgroup' (ringAbGroup R)) (abgroup' (ringAbGroup S)) (ringHomAddGroupHom R S phi) x
+
+-- Preimage of an ideal under a ring homomorphism is an ideal
+def ringHomPreimageSubgroup (R S : ring) (phi : ringhom R S) (J : idealProp S)
+  : subgroupProp (abgroup' (ringAbGroup R))
+ := (λ (x : R.1.1), J.1.1 (phi.1 x),
+     λ (x : R.1.1), J.1.2.1 (phi.1 x),
+     subst S.1.1 J.1.1 (ringZero S) (phi.1 (ringZero R))
+       (sym S.1.1 (phi.1 (ringZero R)) (ringZero S) (ringHomPresZero R S phi))
+       J.1.2.2.1,
+     λ (x : R.1.1) (hx : J.1.1 (phi.1 x)),
+       subst S.1.1 J.1.1 (ringNeg S (phi.1 x)) (phi.1 (ringNeg R x))
+         (sym S.1.1 (phi.1 (ringNeg R x)) (ringNeg S (phi.1 x)) (ringHomPresNeg R S phi x))
+         (J.1.2.2.2.1 (phi.1 x) hx),
+     λ (x y : R.1.1) (hx : J.1.1 (phi.1 x)) (hy : J.1.1 (phi.1 y)),
+       subst S.1.1 J.1.1 (ringAdd S (phi.1 x) (phi.1 y)) (phi.1 (ringAdd R x y))
+         (sym S.1.1 (phi.1 (ringAdd R x y)) (ringAdd S (phi.1 x) (phi.1 y)) (phi.2.1 x y))
+         (J.1.2.2.2.2.1 (phi.1 x) (phi.1 y) hx hy),
+     ★)
+
+def ringHomPreimageIdeal (R S : ring) (phi : ringhom R S) (J : idealProp S) : idealProp R
+ := (ringHomPreimageSubgroup R S phi J,
+     (λ (r x : R.1.1) (hx : J.1.1 (phi.1 x)),
+        subst S.1.1 J.1.1 (ringMul S (phi.1 r) (phi.1 x)) (phi.1 (ringMul R r x))
+          (sym S.1.1 (phi.1 (ringMul R r x)) (ringMul S (phi.1 r) (phi.1 x)) (phi.2.2.1 r x))
+          (J.2.1 (phi.1 r) (phi.1 x) hx),
+      λ (x r : R.1.1) (hx : J.1.1 (phi.1 x)),
+        subst S.1.1 J.1.1 (ringMul S (phi.1 x) (phi.1 r)) (phi.1 (ringMul R x r))
+          (sym S.1.1 (phi.1 (ringMul R x r)) (ringMul S (phi.1 x) (phi.1 r)) (phi.2.2.1 x r))
+          (J.2.2 (phi.1 x) (phi.1 r) hx)))
+
+-- Prime ideal of a commutative ring
+def isProperIdeal (R : ring) (J : idealProp R) : U
+ := J.1.1 (ringOne R) -> 𝟎
+
+def isPrimeIdeal (R : abring) (P : idealProp (abring' R)) : U
+ := Σ (proper : isProperIdeal (abring' R) P),
+      Π (x y : R.1.1), P.1.1 (ringMul (abring' R) x y) -> + (P.1.1 x) (P.1.1 y)
+
+-- Prime Ideal Preimage Theorem:
+-- For any homomorphism φ : R → S of commutative rings and prime ideal P ⊂ S,
+-- φ⁻¹(P) is a prime ideal of R (powering the contravariant functor Spec : CRingᵒᵖ → Top).
+def ringHomPreimagePrime (R S : abring)
+    (phi : ringhom (abring' R) (abring' S))
+    (P : idealProp (abring' S))
+    (hP : isPrimeIdeal S P)
+  : isPrimeIdeal R (ringHomPreimageIdeal (abring' R) (abring' S) phi P)
+ := (λ (h1 : P.1.1 (phi.1 (ringOne (abring' R)))),
+       hP.1 (subst S.1.1 P.1.1 (phi.1 (ringOne (abring' R))) (ringOne (abring' S)) phi.2.2.2 h1),
+     λ (x y : R.1.1) (hxy : P.1.1 (phi.1 (ringMul (abring' R) x y))),
+       hP.2 (phi.1 x) (phi.1 y)
+         (subst S.1.1 P.1.1
+           (phi.1 (ringMul (abring' R) x y))
+           (ringMul (abring' S) (phi.1 x) (phi.1 y))
+           (phi.2.2.1 x y) hxy))
+
+------------------------------------------------------------------------
+-- 6. Categorical Dualities & Freyd's Adjoint Functor Theorem
+------------------------------------------------------------------------
+
+-- Boolean Algebra (for Stone Duality)
+def BooleanAlgebra : U₁
+ := Σ (B : SET)
+      (bot : B.1)
+      (top : B.1)
+      (meet : B.1 -> B.1 -> B.1)
+      (join : B.1 -> B.1 -> B.1)
+      (neg : B.1 -> B.1)
+      (meetAssoc : isAssoc B.1 meet)
+      (joinAssoc : isAssoc B.1 join)
+      (meetComm : isComm B.1 meet)
+      (joinComm : isComm B.1 join)
+      (meetId : Π (x : B.1), Path B.1 (meet x top) x)
+      (joinId : Π (x : B.1), Path B.1 (join x bot) x)
+      (meetNeg : Π (x : B.1), Path B.1 (meet x (neg x)) bot)
+      (joinNeg : Π (x : B.1), Path B.1 (join x (neg x)) top)
+      (distrMJ : isLDistr B.1 join meet),
+      isLDistr B.1 meet join
+
+-- Stone Duality interface: equivalence BoolAlgᵒᵖ ≃ Stone
+def StoneDuality (BoolAlg Stone : precategory) : U
+ := Σ (SpecB : catfunctor (catᵒᵖ BoolAlg) Stone)
+      (Clopen : catfunctor Stone (catᵒᵖ BoolAlg))
+      (adj : isAdjoint (catᵒᵖ BoolAlg) Stone SpecB Clopen),
+      prod (Π (B : BoolAlg.1.1), isoCat (catᵒᵖ BoolAlg) B (Clopen.1 (SpecB.1 B)))
+           (Π (X : Stone.1.1), isoCat Stone (SpecB.1 (Clopen.1 X)) X)
+
+-- Gelfand Duality interface: equivalence CStarCommᵒᵖ ≃ CompHaus
+def GelfandDuality (CStarComm CompHaus : precategory) : U
+ := Σ (SpecG : catfunctor (catᵒᵖ CStarComm) CompHaus)
+      (ContC : catfunctor CompHaus (catᵒᵖ CStarComm))
+      (adj : isAdjoint (catᵒᵖ CStarComm) CompHaus SpecG ContC),
+      prod (Π (A : CStarComm.1.1), isoCat (catᵒᵖ CStarComm) A (ContC.1 (SpecG.1 A)))
+           (Π (X : CompHaus.1.1), isoCat CompHaus (SpecG.1 (ContC.1 X)) X)
+
+-- Solution Set Condition for Freyd's Adjoint Functor Theorem
+def SolutionSetCondition (C D : precategory) (G : catfunctor D C) (X : C.1.1) : U₁
+ := Σ (Idx : U)
+      (obj : Idx -> D.1.1)
+      (arr : Π (i : Idx), C.1.2 X (G.1 (obj i))),
+      Π (A : D.1.1) (f : C.1.2 X (G.1 A)),
+        Σ (i : Idx) (h : D.1.2 (obj i) A),
+          Path (C.1.2 X (G.1 A)) (C.2.∘ X (G.1 (obj i)) (G.1 A) (arr i) (G.2.1 (obj i) A h)) f
+
+-- Freyd's Adjoint Functor Theorem interface
+def AdjointFunctorThmData (C D : precategory) (G : catfunctor D C) : U₁
+ := Σ (solSet : Π (X : C.1.1), SolutionSetCondition C D G X)
+      (F : catfunctor C D),
+      isAdjoint C D F G

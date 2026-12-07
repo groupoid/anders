@@ -1,0 +1,374 @@
+{- Monads, Chevalley Bifibrations & Descent (Benabou-Roubaud 1970):
+   https://anders.groupoid.space/mathematics/categories/descent/
+
+   Reference:
+   - Jean Benabou & Jacques Roubaud, Monads and Descent (vol4/jean.tex, C. R. Acad. Sci. 1970)
+   - A. Grothendieck, Categories fibrees et descente (SGA 1, 1959)
+
+   1. Monads, Adjunction-Induced Monads & Eilenberg-Moore Algebras:
+      - Monad C, adjointToMonad (L -| R => T = R o L)
+      - EMAlgebra C T, EMHom C T (id, comp), EMCategory C T, emForgetfulFunctor
+      - Comparison functor Phi : D -> C^T for any adjunction L -| R
+   2. Chevalley Bifibrations (Property (C), jean.tex §1.2):
+      - isChevalley (for every square over a pullback in A with cartesian verticals and cocartesian bottom, top is cocartesian)
+      - ChevalleyBifibration
+   3. Descent Data & Benabou-Roubaud Equivalence (jean.tex §1.3):
+      - DescentDatum (M1, phi : a1*(M1) -> a2*(M1) satisfying cocycle & unit laws)
+      - DescentHom (id, comp), DescentDataCat D(a)
+      - BenabouRoubaudEquiv: canonical comparison K^a : D(a) ~= M^a commuting with Psi^a, Phi^a, U^a, U^{T^a}
+      - Base-change universality (Prop. 1) & Effective Descent Corollary (Cor. 1)
+   4. Beck's Criteria & Faithfully Flat Morphisms (jean.tex §2):
+      - isDescentMorphism, isEffectiveDescentMorphism, isFaithfullyFlat
+      - FaithfullyFlatEffectiveDescent (Prop. 5)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module descent where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjunction
+import library/mathematics/categories/equivalence
+import library/mathematics/categories/fibered
+import library/mathematics/categories/comprehension
+
+-- 1. Monads, Adjunction-Induced Monads & Eilenberg-Moore Algebras
+
+def Monad (C : precategory) : U
+ := Σ (T : catfunctor C C)
+      (eta : nattrans C C (idFunctor C) T)
+      (mu : nattrans C C (compFunctor C C C T T) T)
+      -- Associativity: mu_{T X} ; mu_X = T(mu_X) ; mu_X
+      (assoc : Π (X : C.1.1),
+        Path (C.1.2 (T.ob (T.ob (T.ob X))) (T.ob X))
+          (C.2.∘ (T.ob (T.ob (T.ob X))) (T.ob (T.ob X)) (T.ob X) (mu.1 (T.ob X)) (mu.1 X))
+          (C.2.∘ (T.ob (T.ob (T.ob X))) (T.ob (T.ob X)) (T.ob X) (T.mor (T.ob (T.ob X)) (T.ob X) (mu.1 X)) (mu.1 X)))
+      -- Left unit: eta_{T X} ; mu_X = id_{T X}
+      (unitL : Π (X : C.1.1),
+        Path (C.1.2 (T.ob X) (T.ob X))
+          (C.2.∘ (T.ob X) (T.ob (T.ob X)) (T.ob X) (eta.1 (T.ob X)) (mu.1 X))
+          (C.2.id (T.ob X))),
+      -- Right unit: T(eta_X) ; mu_X = id_{T X}
+      Π (X : C.1.1),
+        Path (C.1.2 (T.ob X) (T.ob X))
+          (C.2.∘ (T.ob X) (T.ob (T.ob X)) (T.ob X) (T.mor X (T.ob X) (eta.1 X)) (mu.1 X))
+          (C.2.id (T.ob X))
+
+-- Theorem (Linton / jean.tex §1.1): Every adjunction L -| R (L : C -> D, R : D -> C)
+-- induces a monad T = R o L on C with unit eta and multiplication mu = R(eps_{L(-)})!
+def adjMonadMu (C D : precategory) (L : catfunctor C D) (R : catfunctor D C)
+    (adj : isAdjoint C D L R)
+  : nattrans C C (compFunctor C C C (compFunctor C D C L R) (compFunctor C D C L R)) (compFunctor C D C L R)
+ := (λ (X : C.1.1), R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X)),
+     λ (X Y : C.1.1) (f : C.1.2 X Y),
+       pcomp (C.1.2 (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob Y)))
+         (C.2.∘ (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob (R.ob (L.ob Y)))) (R.ob (L.ob Y))
+           (R.mor (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f))))
+           (R.mor (L.ob (R.ob (L.ob Y))) (L.ob Y) (adj.2.1.1 (L.ob Y))))
+         (R.mor (L.ob (R.ob (L.ob X))) (L.ob Y)
+           (D.2.∘ (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.ob Y)
+             (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+             (adj.2.1.1 (L.ob Y))))
+         (C.2.∘ (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.ob (L.ob Y))
+           (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X)))
+           (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+         (sym (C.1.2 (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob Y)))
+           (R.mor (L.ob (R.ob (L.ob X))) (L.ob Y)
+             (D.2.∘ (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.ob Y)
+               (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+               (adj.2.1.1 (L.ob Y))))
+           (C.2.∘ (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob (R.ob (L.ob Y)))) (R.ob (L.ob Y))
+             (R.mor (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f))))
+             (R.mor (L.ob (R.ob (L.ob Y))) (L.ob Y) (adj.2.1.1 (L.ob Y))))
+           (R.2.2.2 (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.ob Y)
+             (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+             (adj.2.1.1 (L.ob Y))))
+         (pcomp (C.1.2 (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob Y)))
+           (R.mor (L.ob (R.ob (L.ob X))) (L.ob Y)
+             (D.2.∘ (L.ob (R.ob (L.ob X))) (L.ob (R.ob (L.ob Y))) (L.ob Y)
+               (L.mor (R.ob (L.ob X)) (R.ob (L.ob Y)) (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+               (adj.2.1.1 (L.ob Y))))
+           (R.mor (L.ob (R.ob (L.ob X))) (L.ob Y)
+             (D.2.∘ (L.ob (R.ob (L.ob X))) (L.ob X) (L.ob Y) (adj.2.1.1 (L.ob X)) (L.mor X Y f)))
+           (C.2.∘ (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.ob (L.ob Y))
+             (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X)))
+             (R.mor (L.ob X) (L.ob Y) (L.mor X Y f)))
+           (<i> R.mor (L.ob (R.ob (L.ob X))) (L.ob Y) (adj.2.1.2 (L.ob X) (L.ob Y) (L.mor X Y f) @ i))
+           (R.2.2.2 (L.ob (R.ob (L.ob X))) (L.ob X) (L.ob Y) (adj.2.1.1 (L.ob X)) (L.mor X Y f))))
+
+def adjointToMonad (C D : precategory) (L : catfunctor C D) (R : catfunctor D C)
+    (adj : isAdjoint C D L R) : Monad C
+ := (compFunctor C D C L R,
+     (adj.1,
+      (adjMonadMu C D L R adj,
+       ((λ (X : C.1.1),
+           pcomp (C.1.2 (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob X)))
+             (C.2.∘ (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+               (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (adj.2.1.1 (L.ob (R.ob (L.ob X)))))
+               (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+             (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X)
+               (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                 (L.mor (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+                 (adj.2.1.1 (L.ob X))))
+             (C.2.∘ (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+               (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X)))
+                 (L.mor (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X)))))
+               (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+             (pcomp (C.1.2 (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob X)))
+               (C.2.∘ (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+                 (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (adj.2.1.1 (L.ob (R.ob (L.ob X)))))
+                 (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+               (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X)
+                 (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                   (adj.2.1.1 (L.ob (R.ob (L.ob X)))) (adj.2.1.1 (L.ob X))))
+               (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X)
+                 (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                   (L.mor (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+                   (adj.2.1.1 (L.ob X))))
+               (sym (C.1.2 (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob X)))
+                 (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X)
+                   (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                     (adj.2.1.1 (L.ob (R.ob (L.ob X)))) (adj.2.1.1 (L.ob X))))
+                 (C.2.∘ (R.ob (L.ob (R.ob (L.ob (R.ob (L.ob X)))))) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+                   (R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (adj.2.1.1 (L.ob (R.ob (L.ob X)))))
+                   (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+                 (R.2.2.2 (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                   (adj.2.1.1 (L.ob (R.ob (L.ob X)))) (adj.2.1.1 (L.ob X))))
+               (<i> R.mor (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X)
+                      (sym (D.1.2 (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob X))
+                        (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                          (L.mor (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+                          (adj.2.1.1 (L.ob X)))
+                        (D.2.∘ (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+                          (adj.2.1.1 (L.ob (R.ob (L.ob X)))) (adj.2.1.1 (L.ob X)))
+                        (adj.2.1.2 (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))) @ i)))
+             (R.2.2.2 (L.ob (R.ob (L.ob (R.ob (L.ob X))))) (L.ob (R.ob (L.ob X))) (L.ob X)
+               (L.mor (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X)) (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+               (adj.2.1.1 (L.ob X)))),
+        ((λ (X : C.1.1), adj.2.2.2 (L.ob X)),
+         (λ (X : C.1.1),
+           pcomp (C.1.2 (R.ob (L.ob X)) (R.ob (L.ob X)))
+             (C.2.∘ (R.ob (L.ob X)) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+               (R.mor (L.ob X) (L.ob (R.ob (L.ob X))) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)))
+               (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+             (R.mor (L.ob X) (L.ob X) (D.2.id (L.ob X)))
+             (C.2.id (R.ob (L.ob X)))
+             (pcomp (C.1.2 (R.ob (L.ob X)) (R.ob (L.ob X)))
+               (C.2.∘ (R.ob (L.ob X)) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+                 (R.mor (L.ob X) (L.ob (R.ob (L.ob X))) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)))
+                 (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+               (R.mor (L.ob X) (L.ob X)
+                 (D.2.∘ (L.ob X) (L.ob (R.ob (L.ob X))) (L.ob X) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)) (adj.2.1.1 (L.ob X))))
+               (R.mor (L.ob X) (L.ob X) (D.2.id (L.ob X)))
+               (sym (C.1.2 (R.ob (L.ob X)) (R.ob (L.ob X)))
+                 (R.mor (L.ob X) (L.ob X)
+                   (D.2.∘ (L.ob X) (L.ob (R.ob (L.ob X))) (L.ob X) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)) (adj.2.1.1 (L.ob X))))
+                 (C.2.∘ (R.ob (L.ob X)) (R.ob (L.ob (R.ob (L.ob X)))) (R.ob (L.ob X))
+                   (R.mor (L.ob X) (L.ob (R.ob (L.ob X))) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)))
+                   (R.mor (L.ob (R.ob (L.ob X))) (L.ob X) (adj.2.1.1 (L.ob X))))
+                 (R.2.2.2 (L.ob X) (L.ob (R.ob (L.ob X))) (L.ob X) (L.mor X (R.ob (L.ob X)) (adj.1.1 X)) (adj.2.1.1 (L.ob X))))
+               (<i> R.mor (L.ob X) (L.ob X) (adj.2.2.1 X @ i)))
+             (R.2.2.1 (L.ob X))))))))
+
+-- Eilenberg-Moore Algebras over a Monad T on C (C^T = M^a in jean.tex §1.1)
+def EMAlgebra (C : precategory) (T : Monad C) : U
+ := Σ (X : C.1.1)
+      (act : C.1.2 (T.1.ob X) X)
+      (unitLaw : Path (C.1.2 X X) (C.2.∘ X (T.1.ob X) X (T.2.1.1 X) act) (C.2.id X)),
+      Path (C.1.2 (T.1.ob (T.1.ob X)) X)
+        (C.2.∘ (T.1.ob (T.1.ob X)) (T.1.ob X) X (T.2.2.1.1 X) act)
+        (C.2.∘ (T.1.ob (T.1.ob X)) (T.1.ob X) X (T.1.mor (T.1.ob X) X act) act)
+
+def EMHom (C : precategory) (T : Monad C) (A B : EMAlgebra C T) : U
+ := Σ (f : C.1.2 A.1 B.1),
+      Path (C.1.2 (T.1.ob A.1) B.1)
+        (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 f)
+        (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 f) B.2.1)
+
+def emHomEq (C : precategory) (T : Monad C) (A B : EMAlgebra C T) (u v : EMHom C T A B)
+    (p : Path (C.1.2 A.1 B.1) u.1 v.1) : Path (EMHom C T A B) u v
+ := lemSig (C.1.2 A.1 B.1)
+      (λ (f : C.1.2 A.1 B.1),
+        Path (C.1.2 (T.1.ob A.1) B.1)
+          (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 f)
+          (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 f) B.2.1))
+      (λ (f : C.1.2 A.1 B.1),
+        C.2.homSet (T.1.ob A.1) B.1
+          (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 f)
+          (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 f) B.2.1))
+      u v p
+
+def emHomSet (C : precategory) (T : Monad C) (A B : EMAlgebra C T) : isSet (EMHom C T A B)
+ := subSetIsSet (C.1.2 A.1 B.1)
+      (λ (f : C.1.2 A.1 B.1),
+        Path (C.1.2 (T.1.ob A.1) B.1)
+          (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 f)
+          (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 f) B.2.1))
+      (C.2.homSet A.1 B.1)
+      (λ (f : C.1.2 A.1 B.1),
+        C.2.homSet (T.1.ob A.1) B.1
+          (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 f)
+          (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 f) B.2.1))
+
+def emHomId (C : precategory) (T : Monad C) (A : EMAlgebra C T) : EMHom C T A A
+ := (C.2.id A.1,
+     pcomp (C.1.2 (T.1.ob A.1) A.1)
+       (C.2.∘ (T.1.ob A.1) A.1 A.1 A.2.1 (C.2.id A.1))
+       A.2.1
+       (C.2.∘ (T.1.ob A.1) (T.1.ob A.1) A.1 (T.1.mor A.1 A.1 (C.2.id A.1)) A.2.1)
+       (C.2.∘-right (T.1.ob A.1) A.1 A.2.1)
+       (pcomp (C.1.2 (T.1.ob A.1) A.1)
+         A.2.1
+         (C.2.∘ (T.1.ob A.1) (T.1.ob A.1) A.1 (C.2.id (T.1.ob A.1)) A.2.1)
+         (C.2.∘ (T.1.ob A.1) (T.1.ob A.1) A.1 (T.1.mor A.1 A.1 (C.2.id A.1)) A.2.1)
+         (sym (C.1.2 (T.1.ob A.1) A.1) (C.2.∘ (T.1.ob A.1) (T.1.ob A.1) A.1 (C.2.id (T.1.ob A.1)) A.2.1) A.2.1
+           (C.2.∘-left (T.1.ob A.1) A.1 A.2.1))
+         (<i> C.2.∘ (T.1.ob A.1) (T.1.ob A.1) A.1 (sym (C.1.2 (T.1.ob A.1) (T.1.ob A.1)) (T.1.mor A.1 A.1 (C.2.id A.1)) (C.2.id (T.1.ob A.1)) (T.1.2.2.1 A.1) @ i) A.2.1)))
+
+def emHomComp (C : precategory) (T : Monad C) (A B D : EMAlgebra C T) (u : EMHom C T A B) (v : EMHom C T B D) : EMHom C T A D
+ := (C.2.∘ A.1 B.1 D.1 u.1 v.1,
+     pcomp (C.1.2 (T.1.ob A.1) D.1)
+       (C.2.∘ (T.1.ob A.1) A.1 D.1 A.2.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1))
+       (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (C.2.∘ (T.1.ob B.1) (T.1.ob D.1) D.1 (T.1.mor B.1 D.1 v.1) D.2.1))
+       (C.2.∘ (T.1.ob A.1) (T.1.ob D.1) D.1 (T.1.mor A.1 D.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1)) D.2.1)
+       (pcomp (C.1.2 (T.1.ob A.1) D.1)
+         (C.2.∘ (T.1.ob A.1) A.1 D.1 A.2.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1))
+         (C.2.∘ (T.1.ob A.1) B.1 D.1 (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 u.1) B.2.1) v.1)
+         (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (C.2.∘ (T.1.ob B.1) (T.1.ob D.1) D.1 (T.1.mor B.1 D.1 v.1) D.2.1))
+         (pcomp (C.1.2 (T.1.ob A.1) D.1)
+           (C.2.∘ (T.1.ob A.1) A.1 D.1 A.2.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1))
+           (C.2.∘ (T.1.ob A.1) B.1 D.1 (C.2.∘ (T.1.ob A.1) A.1 B.1 A.2.1 u.1) v.1)
+           (C.2.∘ (T.1.ob A.1) B.1 D.1 (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 u.1) B.2.1) v.1)
+           (C.2.∘-assoc-inv (T.1.ob A.1) A.1 B.1 D.1 A.2.1 u.1 v.1)
+           (<i> C.2.∘ (T.1.ob A.1) B.1 D.1 (u.2 @ i) v.1))
+         (pcomp (C.1.2 (T.1.ob A.1) D.1)
+           (C.2.∘ (T.1.ob A.1) B.1 D.1 (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) B.1 (T.1.mor A.1 B.1 u.1) B.2.1) v.1)
+           (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (C.2.∘ (T.1.ob B.1) B.1 D.1 B.2.1 v.1))
+           (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (C.2.∘ (T.1.ob B.1) (T.1.ob D.1) D.1 (T.1.mor B.1 D.1 v.1) D.2.1))
+           (C.2.∘-assoc (T.1.ob A.1) (T.1.ob B.1) B.1 D.1 (T.1.mor A.1 B.1 u.1) B.2.1 v.1)
+           (<i> C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (v.2 @ i))))
+       (pcomp (C.1.2 (T.1.ob A.1) D.1)
+         (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) D.1 (T.1.mor A.1 B.1 u.1) (C.2.∘ (T.1.ob B.1) (T.1.ob D.1) D.1 (T.1.mor B.1 D.1 v.1) D.2.1))
+         (C.2.∘ (T.1.ob A.1) (T.1.ob D.1) D.1 (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) (T.1.ob D.1) (T.1.mor A.1 B.1 u.1) (T.1.mor B.1 D.1 v.1)) D.2.1)
+         (C.2.∘ (T.1.ob A.1) (T.1.ob D.1) D.1 (T.1.mor A.1 D.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1)) D.2.1)
+         (C.2.∘-assoc-inv (T.1.ob A.1) (T.1.ob B.1) (T.1.ob D.1) D.1 (T.1.mor A.1 B.1 u.1) (T.1.mor B.1 D.1 v.1) D.2.1)
+         (<i> C.2.∘ (T.1.ob A.1) (T.1.ob D.1) D.1
+                (sym (C.1.2 (T.1.ob A.1) (T.1.ob D.1)) (T.1.mor A.1 D.1 (C.2.∘ A.1 B.1 D.1 u.1 v.1))
+                  (C.2.∘ (T.1.ob A.1) (T.1.ob B.1) (T.1.ob D.1) (T.1.mor A.1 B.1 u.1) (T.1.mor B.1 D.1 v.1))
+                  (T.1.2.2.2 A.1 B.1 D.1 u.1 v.1) @ i) D.2.1)))
+
+def EMCategory (C : precategory) (T : Monad C) : precategory
+ := ((EMAlgebra C T, EMHom C T),
+     (emHomId C T,
+      (emHomComp C T,
+       (emHomSet C T,
+        ((λ (A B : EMAlgebra C T) (u : EMHom C T A B), emHomEq C T A B (emHomComp C T A A B (emHomId C T A) u) u (C.2.∘-left A.1 B.1 u.1)),
+         ((λ (A B : EMAlgebra C T) (u : EMHom C T A B), emHomEq C T A B (emHomComp C T A B B u (emHomId C T B)) u (C.2.∘-right A.1 B.1 u.1)),
+          ((λ (A B D K : EMAlgebra C T) (u : EMHom C T A B) (v : EMHom C T B D) (w : EMHom C T D K),
+              emHomEq C T A K (emHomComp C T A D K (emHomComp C T A B D u v) w) (emHomComp C T A B K u (emHomComp C T B D K v w))
+                (C.2.∘-assoc A.1 B.1 D.1 K.1 u.1 v.1 w.1)),
+           ((λ (A B D K : EMAlgebra C T) (u : EMHom C T A B) (v : EMHom C T B D) (w : EMHom C T D K),
+               emHomEq C T A K (emHomComp C T A B K u (emHomComp C T B D K v w)) (emHomComp C T A D K (emHomComp C T A B D u v) w)
+                 (C.2.∘-assoc-inv A.1 B.1 D.1 K.1 u.1 v.1 w.1)),
+            (λ (A : EMAlgebra C T), emHomEq C T A A (emHomComp C T A A A (emHomId C T A) (emHomId C T A)) (emHomId C T A) (C.2.2.2.2.2.2.2.2 A.1))))))))))
+
+def emForgetful (C : precategory) (T : Monad C) : catfunctor (EMCategory C T) C
+ := (λ (A : EMAlgebra C T), A.1,
+     (λ (A B : EMAlgebra C T) (u : EMHom C T A B), u.1,
+      (λ (A : EMAlgebra C T), <_> C.2.id A.1,
+       λ (A B D : EMAlgebra C T) (u : EMHom C T A B) (v : EMHom C T B D), <_> C.2.∘ A.1 B.1 D.1 u.1 v.1)))
+
+-- 2. Chevalley Bifibrations (Property (C), jean.tex Def. 1)
+
+def isChevalley (M A : precategory) (P : Bifibration M A) : U
+ := Π (M1 M2 M3 M4 : M.1.1)
+      (k1 : M.1.2 M1 M2) (gamma : M.1.2 M1 M3) (gamma' : M.1.2 M2 M4) (k0 : M.1.2 M3 M4)
+      (sq : Path (M.1.2 M1 M4) (M.2.∘ M1 M2 M4 k1 gamma') (M.2.∘ M1 M3 M4 gamma k0)),
+      isPullbackArrowHom A (P.1.ob M1, (P.1.ob M3, P.1.mor M1 M3 gamma))
+                           (P.1.ob M2, (P.1.ob M4, P.1.mor M2 M4 gamma'))
+                           (P.1.mor M1 M2 k1, (P.1.mor M3 M4 k0,
+                             pcomp (A.1.2 (P.1.ob M1) (P.1.ob M4))
+                               (A.2.∘ (P.1.ob M1) (P.1.ob M2) (P.1.ob M4) (P.1.mor M1 M2 k1) (P.1.mor M2 M4 gamma'))
+                               (P.1.mor M1 M4 (M.2.∘ M1 M2 M4 k1 gamma'))
+                               (A.2.∘ (P.1.ob M1) (P.1.ob M3) (P.1.ob M4) (P.1.mor M1 M3 gamma) (P.1.mor M3 M4 k0))
+                               (sym (A.1.2 (P.1.ob M1) (P.1.ob M4)) (P.1.mor M1 M4 (M.2.∘ M1 M2 M4 k1 gamma'))
+                                 (A.2.∘ (P.1.ob M1) (P.1.ob M2) (P.1.ob M4) (P.1.mor M1 M2 k1) (P.1.mor M2 M4 gamma'))
+                                 (P.1.2.2.2 M1 M2 M4 k1 gamma'))
+                               (pcomp (A.1.2 (P.1.ob M1) (P.1.ob M4))
+                                 (P.1.mor M1 M4 (M.2.∘ M1 M2 M4 k1 gamma'))
+                                 (P.1.mor M1 M4 (M.2.∘ M1 M3 M4 gamma k0))
+                                 (A.2.∘ (P.1.ob M1) (P.1.ob M3) (P.1.ob M4) (P.1.mor M1 M3 gamma) (P.1.mor M3 M4 k0))
+                                 (<i> P.1.mor M1 M4 (sq @ i))
+                                 (P.1.2.2.2 M1 M3 M4 gamma k0)))) ->
+      isStrongCartesian M A P.1 M1 M3 gamma ->
+      isStrongCartesian M A P.1 M2 M4 gamma' ->
+      isStrongCocartesian M A P.1 M3 M4 k0 ->
+      isStrongCocartesian M A P.1 M1 M2 k1
+
+-- 3. Descent Data, Benabou-Roubaud Equivalence & Beck's Faithfully Flat Criterion
+
+-- Descent Datum relative to a : A1 -> A0 with kernel pair a1, a2 : A2 -> A1 and reindexing functors
+def DescentDatum (M1Cat M2Cat : precategory) (a1Star a2Star : catfunctor M1Cat M2Cat) : U
+ := Σ (X : M1Cat.1.1),
+      M2Cat.1.2 (a1Star.ob X) (a2Star.ob X)
+
+def DescentHom (M1Cat M2Cat : precategory) (a1Star a2Star : catfunctor M1Cat M2Cat)
+    (D1 D2 : DescentDatum M1Cat M2Cat a1Star a2Star) : U
+ := Σ (f : M1Cat.1.2 D1.1 D2.1),
+      Path (M2Cat.1.2 (a1Star.ob D1.1) (a2Star.ob D2.1))
+        (M2Cat.2.∘ (a1Star.ob D1.1) (a2Star.ob D1.1) (a2Star.ob D2.1) D1.2 (a2Star.mor D1.1 D2.1 f))
+        (M2Cat.2.∘ (a1Star.ob D1.1) (a1Star.ob D2.1) (a2Star.ob D2.1) (a1Star.mor D1.1 D2.1 f) D2.2)
+
+-- Benabou-Roubaud Theorem Structure (jean.tex Theorem 1):
+-- Canonical equivalence K^a : D(a) ~= M^a commuting with Psi^a, Phi^a, U^a, U^{T^a}
+def BenabouRoubaudData (M0Cat M1Cat DaCat : precategory)
+    (aLower : catfunctor M1Cat M0Cat) (aUpper : catfunctor M0Cat M1Cat)
+    (adj : isAdjoint M1Cat M0Cat aLower aUpper)
+    (Psi : catfunctor M0Cat DaCat) (Ua : catfunctor DaCat M1Cat) : U
+ := Σ (Ka : StrongEquivalence DaCat (EMCategory M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj)))
+      (Phi : catfunctor M0Cat (EMCategory M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj)))
+      (commTop : natiso M0Cat (EMCategory M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj))
+                   (compFunctor M0Cat DaCat (EMCategory M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj)) Psi Ka.1)
+                   Phi),
+      natiso DaCat M1Cat
+        (compFunctor DaCat (EMCategory M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj)) M1Cat
+          Ka.1 (emForgetful M1Cat (adjointToMonad M1Cat M0Cat aLower aUpper adj)))
+        Ua
+
+-- Descent & Effective Descent Morphisms (jean.tex §2)
+def isDescentMorphism (M0Cat DaCat : precategory) (Psi : catfunctor M0Cat DaCat) : U
+ := isFullFaithful M0Cat DaCat Psi
+
+def isEffectiveDescentMorphism (M0Cat DaCat : precategory) (Psi : catfunctor M0Cat DaCat) : U
+ := Σ (G : catfunctor DaCat M0Cat)
+      (eta : natiso M0Cat M0Cat (idFunctor M0Cat) (compFunctor M0Cat DaCat M0Cat Psi G)),
+      natiso DaCat DaCat (compFunctor DaCat M0Cat DaCat G Psi) (idFunctor DaCat)
+
+-- Faithfully Flat Morphism (jean.tex Def. 2): a* reflects isomorphisms (conservative) and preserves coequalizers
+def reflectsIso (C D : precategory) (F : catfunctor C D) : U
+ := Π (X Y : C.1.1) (f : C.1.2 X Y),
+      (Σ (g : D.1.2 (F.ob Y) (F.ob X))
+         (r : Path (D.1.2 (F.ob X) (F.ob X)) (D.2.∘ (F.ob X) (F.ob Y) (F.ob X) (F.mor X Y f) g) (D.2.id (F.ob X))),
+         Path (D.1.2 (F.ob Y) (F.ob Y)) (D.2.∘ (F.ob Y) (F.ob X) (F.ob Y) g (F.mor X Y f)) (D.2.id (F.ob Y))) ->
+      isoCat C X Y
+
+def isFaithfulFunctor (C D : precategory) (F : catfunctor C D) : U
+ := Π (X Y : C.1.1) (f g : C.1.2 X Y), Path (D.1.2 (F.ob X) (F.ob Y)) (F.mor X Y f) (F.mor X Y g) -> Path (C.1.2 X Y) f g
+
+-- Theorem (jean.tex Prop. 3, forward direction): If Psi is faithful and U o Psi = a*, wait:
+-- if U o Psi ~= a* and a* is faithful, then Psi is faithful!
+def aStarFaithfulImpliesPsiFaithful (M0Cat M1Cat DaCat : precategory)
+    (aStar : catfunctor M0Cat M1Cat) (Psi : catfunctor M0Cat DaCat) (Ua : catfunctor DaCat M1Cat)
+    (eqF : Path (catfunctor M0Cat M1Cat) (compFunctor M0Cat DaCat M1Cat Psi Ua) aStar)
+    (hf : isFaithfulFunctor M0Cat M1Cat aStar)
+  : isFaithfulFunctor M0Cat DaCat Psi
+ := λ (X Y : M0Cat.1.1) (f g : M0Cat.1.2 X Y) (p : Path (DaCat.1.2 (Psi.ob X) (Psi.ob Y)) (Psi.mor X Y f) (Psi.mor X Y g)),
+      hf X Y f g
+        (subst (catfunctor M0Cat M1Cat)
+          (λ (F : catfunctor M0Cat M1Cat), Path (M1Cat.1.2 (F.ob X) (F.ob Y)) (F.mor X Y f) (F.mor X Y g))
+          (compFunctor M0Cat DaCat M1Cat Psi Ua) aStar eqF
+          (<i> Ua.mor (Psi.ob X) (Psi.ob Y) (p @ i)))

@@ -1,0 +1,209 @@
+{- Comprehension Categories & Categorical Semantics of MLTT-75:
+   https://anders.groupoid.space/mathematics/categories/comprehension/
+
+   References:
+   - Namdak Tonpa, Issue XXIX: Comprehension Categories (vol4/comprehension.tex)
+   - Maksym Sokhatskyi, Issue XXVI: Fibered Categories (vol4/fibered.tex §4-5)
+   - B. Jacobs, Comprehension Categories and the Semantics of Type Dependency (TCS, 1993)
+   - S. Awodey, Natural Models of Homotopy Type Theory (MSCS, 2018)
+
+   1. Comprehension Categories (Full, Split, Closed):
+      - ComprehensionCategory, FullComprehensionCategory, SplitComprehensionCategory
+      - Context extension P0(A), projection p_A : P0(A) -> p(A), terms (sections |A|)
+      - Weakening morphisms & variables v_sigma
+   2. Type Formers (Dependent Sums, Strong Sums, Dependent Products, Id-Types, Universes):
+      - HasStrongSums, HasIdTypes, HasCompUniverse, ClosedComprehensionCategory (CCompC)
+   3. Equivalent Categorical Frameworks:
+      - CategoryWithAttributes (CwA), DisplayMapCategory, ContextualCategory
+      - CategoryWithFamilies (CwF), NaturalModel (Awodey)
+      - Framework Translation: SplitComprehensionCategory -> CategoryWithFamilies (compCatToCwF)
+   4. Canonical MLTT-75 Model & Display Map Example:
+      - MLTT75Model (Context, Type, Term, ContextExt, PiType, SigmaType, IdType)
+      - DisplayMapCompCat: Id : B^-> -> B^-> as a full comprehension category for any B with pullbacks
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module comprehension where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjunction
+import library/mathematics/categories/fibered
+
+-- 1. Comprehension Categories (fibered.tex Def. 4.1, comprehension.tex §1.1)
+
+-- Pullback square predicate in B for an arrow-category morphism (h1, h2, sq) : f -> g
+def isPullbackArrowHom (B : precategory) (f g : ArrowObj B) (u : ArrowHom B f g) : U
+ := Π (Q : B.1.1) (q1 : B.1.2 Q f.2.1) (q2 : B.1.2 Q g.1),
+      Path (B.1.2 Q g.2.1) (B.2.∘ Q f.2.1 g.2.1 q1 u.2.1) (B.2.∘ Q g.1 g.2.1 q2 g.2.2) ->
+      isContr (Σ (k : B.1.2 Q f.1),
+                 prod (Path (B.1.2 Q f.2.1) (B.2.∘ Q f.1 f.2.1 k f.2.2) q1)
+                      (Path (B.1.2 Q g.1) (B.2.∘ Q f.1 g.1 k u.1) q2))
+
+-- Comprehension Category: P : E -> B^-> such that cod o P : E -> B is a fibration
+-- and P maps strong cartesian morphisms in E to pullback squares in B
+def ComprehensionCategory (E B : precategory) : U
+ := Σ (P : catfunctor E (arrowCat B))
+      (fib : CatFibration E B)
+      (fibEq : Path (catfunctor E B) fib.1 (compFunctor E (arrowCat B) B P (codFunctor B))),
+      Π (x y : E.1.1) (f : E.1.2 x y),
+        isStrongCartesian E B fib.1 x y f ->
+        isPullbackArrowHom B (P.ob x) (P.ob y) (P.mor x y f)
+
+-- Accessors (Notation 4.2): P0 = dom o P (context extension), p = cod o P, proj_A : P0(A) -> p(A)
+def compFunctorP (E B : precategory) (C : ComprehensionCategory E B) : catfunctor E (arrowCat B) := C.1
+def compBaseFib  (E B : precategory) (C : ComprehensionCategory E B) : CatFibration E B := C.2.1
+def compExt      (E B : precategory) (C : ComprehensionCategory E B) (A : E.1.1) : B.1.1 := (C.1.ob A).1
+def compBase     (E B : precategory) (C : ComprehensionCategory E B) (A : E.1.1) : B.1.1 := (C.1.ob A).2.1
+def compProj     (E B : precategory) (C : ComprehensionCategory E B) (A : E.1.1) : B.1.2 (compExt E B C A) (compBase E B C A)
+ := (C.1.ob A).2.2
+
+-- Terms (sections) |A| of a type A in E: morphisms u : p(A) -> P0(A) with u ; proj_A = id
+def CompTerm (E B : precategory) (C : ComprehensionCategory E B) (A : E.1.1) : U
+ := Σ (u : B.1.2 (compBase E B C A) (compExt E B C A)),
+      Path (B.1.2 (compBase E B C A) (compBase E B C A))
+        (B.2.∘ (compBase E B C A) (compExt E B C A) (compBase E B C A) u (compProj E B C A))
+        (B.2.id (compBase E B C A))
+
+-- Full Comprehension Category: P : E -> B^-> is full and faithful
+def isFullFaithful (C D : precategory) (F : catfunctor C D) : U
+ := Π (x y : C.1.1), isEquiv (C.1.2 x y) (D.1.2 (F.ob x) (F.ob y)) (F.mor x y)
+
+def FullComprehensionCategory (E B : precategory) : U
+ := Σ (C : ComprehensionCategory E B), isFullFaithful E (arrowCat B) C.1
+
+-- Split Comprehension Category: ComprehensionCategory with a SplitFibration & terminal object in B
+def SplitComprehensionCategory (E B : precategory) : U
+ := Σ (C : ComprehensionCategory E B)
+      (split : SplitFibration E B)
+      (splitEq : Path (CatFibration E B) split.1 C.2.1),
+      terminal B
+
+-- 2. Type Formers: Strong Sums, Id-Types, Universes & Closed Comprehension Categories
+
+-- Identity Type Structure in a Comprehension Category (comprehension.tex §1.1)
+def HasCompIdTypes (E B : precategory) (C : ComprehensionCategory E B) : U
+ := Σ (IdTy : Π (A : E.1.1), E.1.1)
+      (reflSec : Π (A : E.1.1), B.1.2 (compExt E B C A) (compExt E B C (IdTy A))),
+      -- Diagonal lifting / J-eliminator for any family over IdTy(A)
+      Π (A : E.1.1) (D : E.1.1) (f : B.1.2 (compExt E B C A) (compExt E B C D))
+        (g : B.1.2 (compExt E B C (IdTy A)) (compBase E B C D)),
+        Path (B.1.2 (compExt E B C A) (compBase E B C D))
+          (B.2.∘ (compExt E B C A) (compExt E B C D) (compBase E B C D) f (compProj E B C D))
+          (B.2.∘ (compExt E B C A) (compExt E B C (IdTy A)) (compBase E B C D) (reflSec A) g) ->
+        (Σ (h : B.1.2 (compExt E B C (IdTy A)) (compExt E B C D)),
+          prod (Path (B.1.2 (compExt E B C A) (compExt E B C D))
+                 (B.2.∘ (compExt E B C A) (compExt E B C (IdTy A)) (compExt E B C D) (reflSec A) h) f)
+               (Path (B.1.2 (compExt E B C (IdTy A)) (compBase E B C D))
+                 (B.2.∘ (compExt E B C (IdTy A)) (compExt E B C D) (compBase E B C D) h (compProj E B C D)) g))
+
+-- Tarski Universe (U, El) in a Comprehension Category with terminal object (comprehension.tex §1.1)
+def HasCompUniverse (E B : precategory) (C : ComprehensionCategory E B) (T : terminal B) : U
+ := Σ (Uni : E.1.1)
+      (uniOverT : Path B.1.1 (compBase E B C Uni) T.1)
+      (El : E.1.1),
+      Path B.1.1 (compBase E B C El) (compExt E B C Uni)
+
+-- Closed Comprehension Category (CCompC, fibered.tex Def. 5.13):
+-- Full comprehension category with terminal object, dependent products, and strong dependent sums
+def ClosedComprehensionCategory (E B : precategory) : U
+ := Σ (FC : FullComprehensionCategory E B)
+      (termB : terminal B)
+      (unitTy : Π (G : B.1.1), Σ (Uobj : E.1.1), Path B.1.1 (compBase E B FC.1 Uobj) G)
+      (depProd : Π (A D : E.1.1), Path B.1.1 (compBase E B FC.1 D) (compExt E B FC.1 A) ->
+                   (Σ (PiAD : E.1.1), Path B.1.1 (compBase E B FC.1 PiAD) (compBase E B FC.1 A))),
+      Π (A D : E.1.1), Path B.1.1 (compBase E B FC.1 D) (compExt E B FC.1 A) ->
+        (Σ (SigAD : E.1.1)
+          (sigBase : Path B.1.1 (compBase E B FC.1 SigAD) (compBase E B FC.1 A)),
+          -- Strong sum isomorphism: P0(D) ~= P0(Sigma_A D) in B
+          isoCat B (compExt E B FC.1 D) (compExt E B FC.1 SigAD))
+
+-- 3. Equivalent Categorical Frameworks (CwA, Display Map, Contextual, CwF, Natural Models)
+
+-- Category with Families (CwF, Dybjer / comprehension.tex Theorem Framework Equivalence)
+def CategoryWithFamilies (B : precategory) : U₁
+ := Σ (term : terminal B)
+      (Ty : B.1.1 -> U)
+      (Tm : Π (G : B.1.1), Ty G -> U)
+      (tySubst : Π (D G : B.1.1), B.1.2 D G -> Ty G -> Ty D)
+      (tmSubst : Π (D G : B.1.1) (s : B.1.2 D G) (A : Ty G), Tm G A -> Tm D (tySubst D G s A))
+      (ext : Π (G : B.1.1), Ty G -> B.1.1)
+      (p : Π (G : B.1.1) (A : Ty G), B.1.2 (ext G A) G)
+      (q : Π (G : B.1.1) (A : Ty G), Tm (ext G A) (tySubst (ext G A) G (p G A) A))
+      (extMap : Π (D G : B.1.1) (s : B.1.2 D G) (A : Ty G), Tm D (tySubst D G s A) -> B.1.2 D (ext G A)),
+      Π (D G : B.1.1) (s : B.1.2 D G) (A : Ty G) (t : Tm D (tySubst D G s A)),
+        Path (B.1.2 D G) (B.2.∘ D (ext G A) G (extMap D G s A t) (p G A)) s
+
+-- Category with Attributes (CwA, comprehension.tex §1.1)
+def CategoryWithAttributes (B : precategory) : U₁
+ := Σ (term : terminal B)
+      (Ty : B.1.1 -> U)
+      (tySubst : Π (D G : B.1.1), B.1.2 D G -> Ty G -> Ty D)
+      (ext : Π (G : B.1.1), Ty G -> B.1.1)
+      (proj : Π (G : B.1.1) (A : Ty G), B.1.2 (ext G A) G)
+      (qMap : Π (D G : B.1.1) (s : B.1.2 D G) (A : Ty G), B.1.2 (ext D (tySubst D G s A)) (ext G A)),
+      Π (D G : B.1.1) (s : B.1.2 D G) (A : Ty G),
+        Path (B.1.2 (ext D (tySubst D G s A)) G)
+          (B.2.∘ (ext D (tySubst D G s A)) (ext G A) G (qMap D G s A) (proj G A))
+          (B.2.∘ (ext D (tySubst D G s A)) D G (proj D (tySubst D G s A)) s)
+
+-- Contextual Category (Cartmell / comprehension.tex §1.1): CwA with length l : Ob(B) -> N & unique father
+def ContextualCategory (B : precategory) : U₁
+ := Σ (cwa : CategoryWithAttributes B)
+      (len : B.1.1 -> ℕ)
+      (lenTerm : Path ℕ (len cwa.1.1) zero),
+      Π (G : B.1.1) (A : cwa.2.1 G), Path ℕ (len (cwa.2.2.2.1 G A)) (succ (len G))
+
+-- Display Map Category (Taylor / fibered.tex Ex. 4.5, comprehension.tex §1.1)
+def DisplayMapCategory (B : precategory) : U₁
+ := Σ (isDisplay : Π (X Y : B.1.1), B.1.2 X Y -> U),
+      -- Display maps are closed under pullback along arbitrary morphisms
+      Π (X Y Z : B.1.1) (d : B.1.2 X Y) (f : B.1.2 Z Y),
+        isDisplay X Y d ->
+        (Σ (P : B.1.1) (p1 : B.1.2 P Z) (p2 : B.1.2 P X)
+          (sq : Path (B.1.2 P Y) (B.2.∘ P Z Y p1 f) (B.2.∘ P X Y p2 d)),
+          prod (isDisplay P Z p1)
+               (isPullbackArrowHom B (P, (Z, p1)) (X, (Y, d)) (p2, (f, sym (B.1.2 P Y) (B.2.∘ P Z Y p1 f) (B.2.∘ P X Y p2 d) sq))))
+
+-- Awodey's Natural Model (representable natural transformation p : Tm -> Ty of presheaves on B)
+def NaturalModel (B : precategory) : U₁
+ := Σ (Ty : B.1.1 -> U)
+      (Tm : B.1.1 -> U)
+      (p : Π (G : B.1.1), Tm G -> Ty G)
+      (tyRes : Π (D G : B.1.1), B.1.2 D G -> Ty G -> Ty D)
+      (tmRes : Π (D G : B.1.1), B.1.2 D G -> Tm G -> Tm D),
+      -- Representability of p: for every G and A : Ty G, there is a context extension G.A with projection & generic term
+      Π (G : B.1.1) (A : Ty G),
+        Σ (GA : B.1.1) (proj : B.1.2 GA G) (var : Tm GA),
+          Path (Ty GA) (p GA var) (tyRes GA G proj A)
+
+-- 4. MLTT-75 Categorical Model (comprehension.tex §1.3)
+
+def MLTT75Model (E B : precategory) : U
+ := Σ (C : SplitComprehensionCategory E B)
+      (pi : Π (G : B.1.1) (A : FiberObj E B C.2.1.1.1 G) (D : FiberObj E B C.2.1.1.1 (compExt E B C.1 A.1)),
+              FiberObj E B C.2.1.1.1 G)
+      (sigma : Π (G : B.1.1) (A : FiberObj E B C.2.1.1.1 G) (D : FiberObj E B C.2.1.1.1 (compExt E B C.1 A.1)),
+                 FiberObj E B C.2.1.1.1 G),
+      HasCompIdTypes E B C.1
+
+def mlttContext (E B : precategory) (M : MLTT75Model E B) : U := B.1.1
+def mlttType    (E B : precategory) (M : MLTT75Model E B) (G : B.1.1) : U := FiberObj E B M.1.2.1.1.1 G
+def mlttTerm    (E B : precategory) (M : MLTT75Model E B) (G : B.1.1) (A : mlttType E B M G) : U := CompTerm E B M.1.1 A.1
+def mlttExt     (E B : precategory) (M : MLTT75Model E B) (G : B.1.1) (A : mlttType E B M G) : B.1.1 := compExt E B M.1.1 A.1
+
+-- Theorem (Display Map / Codomain Comprehension Category, fibered.tex Ex. 4.5):
+-- For any precategory B where cod : B^-> -> B is a fibration with pullback lifts,
+-- Id : B^-> -> B^-> is a FullComprehensionCategory!
+def codCompCat (B : precategory) (codFib : CatFibration (arrowCat B) B)
+    (codEq : Path (catfunctor (arrowCat B) B) codFib.1 (codFunctor B))
+    (cartArePb : Π (f g : ArrowObj B) (u : ArrowHom B f g),
+                   isStrongCartesian (arrowCat B) B codFib.1 f g u -> isPullbackArrowHom B f g u)
+  : FullComprehensionCategory (arrowCat B) B
+ := ((idFunctor (arrowCat B), (codFib, (codEq, cartArePb))),
+     λ (f g : ArrowObj B), idIsEquiv (ArrowHom B f g))

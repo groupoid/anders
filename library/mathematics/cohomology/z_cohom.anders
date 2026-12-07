@@ -1,0 +1,531 @@
+{- Z-Cohomology (Ported from Agda Cubical: Cubical.ZCohomology.*):
+   https://anders.groupoid.space/mathematics/cohomology/z_cohom/
+
+   References:
+   - Agda Cubical Library: Cubical.ZCohomology.{Base, Properties, Groups.*, MayerVietorisUnreduced}
+     by Anders Mortberg, Guillaume Brunerie, Axel Ljungstrom, et al.
+   - Guillaume Brunerie, On the homotopy groups of spheres in HoTT (2016)
+
+   1. Set Truncation Utilities:
+      - trunc0Rec, trunc0IsSet, trunc0ProdEquiv : || A x B ||_0 ~= || A ||_0 x || B ||_0
+   2. Integer Ring/Group Operations (addZ, negZ, subZ, mulZ):
+      - Constructive abelian group structure on Z = N + N
+   3. Z-Cohomology Base (Cubical.ZCohomology.Base):
+      - coHomK n (K(Z, 0) = Z, K(Z, n+1) = || S^{n+1} ||_{n+1})
+      - coHom n A := || A -> coHomK n ||_0, coHomRed n A := || A ->* coHomK n ||_0
+      - 0h, coHomFun (f*, id*, comp*, homotopy, equiv)
+      - Binary Additivity for ALL n: H^n(A + B; Z) ~= H^n(A; Z) x H^n(B; Z)
+      - Degree-0 addition (+h0), negation (-h0), cup product (cup0)
+      - Circle model H1S1 A := || A -> S^1 ||_0 with group operations (+h1, -h1)
+   4. Concrete Z-Cohomology Groups (Cubical.ZCohomology.Groups.*):
+      - H^0(Unit; Z) ~= Z, H^0(Empty; Z) ~= Unit, H^0(Bool; Z) ~= Z x Z
+      - H^0(S^1; Z) ~= Z, H^0(Susp A; Z) ~= Z (for inhabited A), H^0(S^{n+1}; Z) ~= Z
+      - H^1(Unit; Z) ~= Unit (Dimension axiom at degree 1)
+      - H^1(S^1; Z) ~= Z (constructive winding-degree equivalence!)
+   5. Mayer-Vietoris Sequence for Pushouts (Cubical.ZCohomology.MayerVietorisUnreduced):
+      - Restriction map i* : H^n(Pushout) -> H^n(B) x H^n(C)
+      - Difference map Delta : H^n(B) x H^n(C) -> H^n(A) & exactness Delta o i* = 0h
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module z_cohom where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/homotopy
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/loop
+import library/mathematics/geometry/manifold
+import library/mathematics/cohomology/eilenberg
+
+-- 1. Set Truncation (0-Truncation) Utilities
+
+-- Theorem: 0-truncation ||A||_0 is always a Set (6-line hub-spoke square!)
+def trunc0LoopMap (A : U) (x y : ‖_‖₀ A) (p q : Path (‖_‖₀ A) x y) : sphere one -> ‖_‖₀ A
+ := Sn-ind zero (λ (_ : sphere one), ‖_‖₀ A) x y
+      (ind₂ (λ (_ : 𝟐), Path (‖_‖₀ A) x y) p q)
+
+def isSet-trunc0 (A : U) : isSet (‖_‖₀ A)
+ := λ (x y : ‖_‖₀ A) (p q : Path (‖_‖₀ A) x y),
+      <k i> hcomp (‖_‖₀ A) (∂ k ∨ ∂ i)
+        (λ (j : I),
+          [(k = 0) → trunc₃ A one (trunc0LoopMap A x y p q) (merid zero 0₂ @ i) @ j,
+           (k = 1) → trunc₃ A one (trunc0LoopMap A x y p q) (merid zero 1₂ @ i) @ j,
+           (i = 0) → trunc₃ A one (trunc0LoopMap A x y p q) (north zero) @ j,
+           (i = 1) → trunc₃ A one (trunc0LoopMap A x y p q) (south zero) @ j])
+        (trunc₂ A one (trunc0LoopMap A x y p q))
+
+-- Recursion from ||A||_0 into any Set B
+def trunc0Rec (A B : U) (sB : isSet B) (f : A -> B) : ‖_‖₀ A -> B
+ := trunc-ind A one (λ (_ : ‖_‖₀ A), B) f
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> B), nF (north zero))
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> B) (s : sphere one),
+        Sn-ind zero (λ (t : sphere one), Path B (nF (north zero)) (nF t))
+          (<_> nF (north zero))
+          (<i> nF (merid zero 0₂ @ i))
+          (λ (b : 𝟐),
+            lemPropPathP (λ (i : I), Path B (nF (north zero)) (nF (merid zero b @ i)))
+              (λ (i : I), sB (nF (north zero)) (nF (merid zero b @ i)))
+              (<_> nF (north zero))
+              (<i> nF (merid zero 0₂ @ i)))
+          s)
+
+-- Dependent induction into a family of Props over ||A||_0
+def trunc0IndProp (A : U) (P : ‖_‖₀ A -> U) (pP : Π (z : ‖_‖₀ A), isProp (P z))
+    (f : Π (a : A), P (trunc₁ A one a)) (x : ‖_‖₀ A) : P x
+ := trunc-ind A one P f
+      (λ (g : sphere one -> hs (sphere one) A) (nF : Π (s : sphere one), P (g s)),
+        transp (<i> P (trunc₃ A one g (north zero) @ -i)) 0 (nF (north zero)))
+      (λ (g : sphere one -> hs (sphere one) A) (nF : Π (s : sphere one), P (g s)) (s : sphere one),
+        lemPropPathP (λ (i : I), P (trunc₃ A one g s @ i))
+          (λ (i : I), pP (trunc₃ A one g s @ i))
+          (transp (<i> P (trunc₃ A one g (north zero) @ -i)) 0 (nF (north zero)))
+          (nF s))
+      x
+
+-- Equivalence ||A||_0 ~= A whenever A is already a Set
+def trunc0SetEquiv (A : U) (sA : isSet A) : equiv (‖_‖₀ A) A
+ := (trunc0Rec A A sA (λ (a : A), a),
+     isoToEquiv (‖_‖₀ A) A
+       (trunc0Rec A A sA (λ (a : A), a))
+       (λ (a : A), trunc₁ A one a)
+       (λ (a : A), <_> a)
+       (trunc0IndProp A
+         (λ (z : ‖_‖₀ A), Path (‖_‖₀ A) (trunc₁ A one (trunc0Rec A A sA (λ (a : A), a) z)) z)
+         (λ (z : ‖_‖₀ A), isSet-trunc0 A (trunc₁ A one (trunc0Rec A A sA (λ (a : A), a) z)) z)
+         (λ (a : A), <_> trunc₁ A one a)))
+
+-- Binary map on 0-truncations: ||A||_0 -> ||B||_0 -> ||C||_0
+def trunc0Map2 (A B C : U) (f : A -> B -> C) (x : ‖_‖₀ A) (y : ‖_‖₀ B) : ‖_‖₀ C
+ := trunc-ind A one (λ (_ : ‖_‖₀ A), ‖_‖₀ B -> ‖_‖₀ C)
+      (λ (a : A), trunc0Map B C (f a))
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> ‖_‖₀ B -> ‖_‖₀ C) (b : ‖_‖₀ B),
+        trunc₂ C one (λ (s : sphere one), nF s b))
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> ‖_‖₀ B -> ‖_‖₀ C) (s : sphere one),
+        <i> λ (b : ‖_‖₀ B), trunc₃ C one (λ (t : sphere one), nF t b) s @ i)
+      x y
+
+-- Equivalence || A x B ||_0 ~= || A ||_0 x || B ||_0
+def trunc0ProdFwd (A B : U) (z : ‖_‖₀ (prod A B)) : prod (‖_‖₀ A) (‖_‖₀ B)
+ := (trunc0Map (prod A B) A (λ (p : prod A B), p.1) z,
+     trunc0Map (prod A B) B (λ (p : prod A B), p.2) z)
+
+def trunc0ProdBwd (A B : U) (q : prod (‖_‖₀ A) (‖_‖₀ B)) : ‖_‖₀ (prod A B)
+ := trunc0Map2 A B (prod A B) (λ (a : A) (b : B), (a, b)) q.1 q.2
+
+-- 2. Integer Operations (addZ, negZ, subZ, mulZ) on Z = N + N
+
+def iterZ (f : ℤ -> ℤ) (n : ℕ) (z : ℤ) : ℤ
+ := __ind_nat (λ (_ : ℕ), ℤ) z (λ (_ : ℕ) (acc : ℤ), f acc) n
+
+-- Addition on Z:
+--   pos n + y = sucZ^n y
+--   neg n + y = predZ^{n+1} y
+def addZ (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ (λ (n : ℕ), iterZ predZ (succ n) y) (λ (n : ℕ), iterZ sucZ n y) x
+
+-- Negation on Z:
+--   neg(pos 0) = pos 0, neg(pos (n+1)) = neg n, neg(neg n) = pos (n+1)
+def negZ (x : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), inr ℕ ℕ (succ n))
+      (ℕ-rec ℤ zeroZ (λ (n : ℕ) (_ : ℤ), inl ℕ ℕ n))
+      x
+
+def subZ (x y : ℤ) : ℤ := addZ x (negZ y)
+
+def mulZ (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), iterZ (λ (acc : ℤ), addZ (negZ y) acc) (succ n) zeroZ)
+      (λ (n : ℕ), iterZ (λ (acc : ℤ), addZ y acc) n zeroZ)
+      x
+
+def addZ-zeroL (y : ℤ) : Path ℤ (addZ zeroZ y) y := <_> y
+
+def addZ-sucL (x y : ℤ) : Path ℤ (addZ (sucZ x) y) (sucZ (addZ x y))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ (sucZ u) y) (sucZ (addZ u y)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (addZ (sucZ (inl ℕ ℕ n)) y) (sucZ (addZ (inl ℕ ℕ n) y)))
+        (sym ℤ (sucZ (predZ y)) y (sucpredZ y))
+        (λ (n : ℕ) (_ : Path ℤ (addZ (sucZ (inl ℕ ℕ n)) y) (sucZ (addZ (inl ℕ ℕ n) y))),
+          sym ℤ (sucZ (predZ (iterZ predZ (succ n) y))) (iterZ predZ (succ n) y) (sucpredZ (iterZ predZ (succ n) y))))
+      (λ (n : ℕ), <_> sucZ (iterZ sucZ n y))
+      x
+
+def addZ-predL (x y : ℤ) : Path ℤ (addZ (predZ x) y) (predZ (addZ x y))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ (predZ u) y) (predZ (addZ u y)))
+      (λ (n : ℕ), <_> predZ (iterZ predZ (succ n) y))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (addZ (predZ (inr ℕ ℕ n)) y) (predZ (addZ (inr ℕ ℕ n) y)))
+        (<_> predZ y)
+        (λ (n : ℕ) (_ : Path ℤ (addZ (predZ (inr ℕ ℕ n)) y) (predZ (addZ (inr ℕ ℕ n) y))),
+          sym ℤ (predZ (sucZ (iterZ sucZ n y))) (iterZ sucZ n y) (predsucZ (iterZ sucZ n y))))
+      x
+
+def iterZ-comm (f : ℤ -> ℤ) (k : ℕ) (z : ℤ) : Path ℤ (f (iterZ f k z)) (iterZ f k (f z))
+ := ℕ-ind (λ (m : ℕ), Path ℤ (f (iterZ f m z)) (iterZ f m (f z)))
+      (<_> f z)
+      (λ (m : ℕ) (ih : Path ℤ (f (iterZ f m z)) (iterZ f m (f z))), <i> f (ih @ i))
+      k
+
+def addZ-invL (x : ℤ) : Path ℤ (addZ (negZ x) x) zeroZ
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ (negZ u) u) zeroZ)
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ sucZ (succ n) (inl ℕ ℕ n)) zeroZ)
+        (<_> zeroZ)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ sucZ (succ n) (inl ℕ ℕ n)) zeroZ),
+          pcomp ℤ (sucZ (iterZ sucZ (succ n) (inl ℕ ℕ (succ n))))
+                  (iterZ sucZ (succ n) (inl ℕ ℕ n))
+                  zeroZ
+            (iterZ-comm sucZ (succ n) (inl ℕ ℕ (succ n)))
+            ih))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (addZ (negZ (inr ℕ ℕ n)) (inr ℕ ℕ n)) zeroZ)
+        (<_> zeroZ)
+        (λ (n : ℕ) (_ : Path ℤ (addZ (negZ (inr ℕ ℕ n)) (inr ℕ ℕ n)) zeroZ),
+          ℕ-ind (λ (m : ℕ), Path ℤ (iterZ predZ (succ m) (inr ℕ ℕ (succ m))) zeroZ)
+            (<_> zeroZ)
+            (λ (m : ℕ) (hm : Path ℤ (iterZ predZ (succ m) (inr ℕ ℕ (succ m))) zeroZ),
+              pcomp ℤ (predZ (iterZ predZ (succ m) (inr ℕ ℕ (succ (succ m)))))
+                      (iterZ predZ (succ m) (inr ℕ ℕ (succ m)))
+                      zeroZ
+                (iterZ-comm predZ (succ m) (inr ℕ ℕ (succ (succ m))))
+                hm)
+            n))
+      x
+
+def subZ-self (x : ℤ) : Path ℤ (subZ x x) zeroZ
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (subZ u u) zeroZ)
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ predZ (succ n) (inr ℕ ℕ (succ n))) zeroZ)
+        (<_> zeroZ)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ predZ (succ n) (inr ℕ ℕ (succ n))) zeroZ),
+          pcomp ℤ (predZ (iterZ predZ (succ n) (inr ℕ ℕ (succ (succ n)))))
+                  (iterZ predZ (succ n) (inr ℕ ℕ (succ n)))
+                  zeroZ
+            (iterZ-comm predZ (succ n) (inr ℕ ℕ (succ (succ n))))
+            ih))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (subZ (inr ℕ ℕ n) (inr ℕ ℕ n)) zeroZ)
+        (<_> zeroZ)
+        (λ (n : ℕ) (_ : Path ℤ (subZ (inr ℕ ℕ n) (inr ℕ ℕ n)) zeroZ),
+          ℕ-ind (λ (m : ℕ), Path ℤ (iterZ sucZ (succ m) (inl ℕ ℕ m)) zeroZ)
+            (<_> zeroZ)
+            (λ (m : ℕ) (hm : Path ℤ (iterZ sucZ (succ m) (inl ℕ ℕ m)) zeroZ),
+              pcomp ℤ (sucZ (iterZ sucZ (succ m) (inl ℕ ℕ (succ m))))
+                      (iterZ sucZ (succ m) (inl ℕ ℕ m))
+                      zeroZ
+                (iterZ-comm sucZ (succ m) (inl ℕ ℕ (succ m)))
+                hm)
+            n))
+      x
+
+-- 3. Z-Cohomology Base (Cubical.ZCohomology.Base)
+
+-- Eilenberg-MacLane spaces K(Z, n) for Z-Cohomology:
+--   coHomK 0       = Z
+--   coHomK (n + 1) = || S₊ (n + 1) ||_{n+1}
+def coHomK (n : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U) ℤ (λ (k : ℕ) (_ : U), trunc (S₊ (succ k)) (plus two k)) n
+
+def coHomK-pt (n : ℕ) : coHomK n
+ := ℕ-ind coHomK zeroZ (λ (k : ℕ) (_ : coHomK k), trunc₁ (S₊ (succ k)) (plus two k) (ptSn (succ k))) n
+
+def coHomK-Pointed (n : ℕ) : Pointed := (coHomK n, coHomK-pt n)
+
+-- Unreduced Z-Cohomology H^n(A; Z) := || A -> coHomK n ||_0
+def coHom (n : ℕ) (A : U) : U := ‖_‖₀ (A -> coHomK n)
+
+-- Reduced Z-Cohomology H~^n(A; Z) := || A ->* coHomK n ||_0
+def coHomRed (n : ℕ) (A : Pointed) : U := ‖_‖₀ (PtMap A (coHomK-Pointed n))
+
+-- Zero element 0_h in H^n(A; Z)
+def 0ₕ (n : ℕ) (A : U) : coHom n A
+ := trunc₁ (A -> coHomK n) one (λ (_ : A), coHomK-pt n)
+
+-- Contravariant functoriality f* : H^n(B; Z) -> H^n(A; Z)
+def coHomFun (n : ℕ) (A B : U) (f : A -> B) : coHom n B -> coHom n A
+ := trunc0Map (B -> coHomK n) (A -> coHomK n) (λ (alpha : B -> coHomK n) (a : A), alpha (f a))
+
+def coHomFunId (n : ℕ) (A : U) (c : coHom n A)
+  : Path (coHom n A) (coHomFun n A A (λ (a : A), a) c) c
+ := trunc0MapId (A -> coHomK n) c
+
+def coHomFunComp (n : ℕ) (A B C : U) (f : A -> B) (g : B -> C) (c : coHom n C)
+  : Path (coHom n A) (coHomFun n A C (λ (a : A), g (f a)) c) (coHomFun n A B f (coHomFun n B C g c))
+ := trunc0MapComp (C -> coHomK n) (B -> coHomK n) (A -> coHomK n)
+      (λ (alpha : C -> coHomK n) (b : B), alpha (g b))
+      (λ (beta : B -> coHomK n) (a : A), beta (f a)) c
+
+def coHomFunHomotopy (n : ℕ) (A B : U) (f g : A -> B) (H : Π (a : A), Path B (f a) (g a)) (c : coHom n B)
+  : Path (coHom n A) (coHomFun n A B f c) (coHomFun n A B g c)
+ := trunc0MapHomotopy (B -> coHomK n) (A -> coHomK n)
+      (λ (alpha : B -> coHomK n) (a : A), alpha (f a))
+      (λ (alpha : B -> coHomK n) (a : A), alpha (g a))
+      (λ (alpha : B -> coHomK n), <i> λ (a : A), alpha (H a @ i)) c
+
+-- Degree-0 Z-Cohomology Ring Operations (addh0, negh0, subh0, cup0)
+def addₕ₀ (A : U) : coHom zero A -> coHom zero A -> coHom zero A
+ := trunc0Map2 (A -> ℤ) (A -> ℤ) (A -> ℤ) (λ (f g : A -> ℤ) (a : A), addZ (f a) (g a))
+
+def negₕ₀ (A : U) : coHom zero A -> coHom zero A
+ := trunc0Map (A -> ℤ) (A -> ℤ) (λ (f : A -> ℤ) (a : A), negZ (f a))
+
+def subₕ₀ (A : U) : coHom zero A -> coHom zero A -> coHom zero A
+ := trunc0Map2 (A -> ℤ) (A -> ℤ) (A -> ℤ) (λ (f g : A -> ℤ) (a : A), subZ (f a) (g a))
+
+def cupₕ₀ (A : U) : coHom zero A -> coHom zero A -> coHom zero A
+ := trunc0Map2 (A -> ℤ) (A -> ℤ) (A -> ℤ) (λ (f g : A -> ℤ) (a : A), mulZ (f a) (g a))
+
+-- Circle model for Degree-1 Z-Cohomology: H1S1 A := || A -> S^1 ||_0
+-- (Since S^1 is already a 1-type by isGroupoid-S1, S^1 models K(Z, 1) directly!)
+def H1S1 (A : U) : U := ‖_‖₀ (A -> S¹)
+
+def zeroₕ₁ (A : U) : H1S1 A := trunc₁ (A -> S¹) one (λ (_ : A), baseS1)
+
+def addₕ₁ (A : U) : H1S1 A -> H1S1 A -> H1S1 A
+ := trunc0Map2 (A -> S¹) (A -> S¹) (A -> S¹) (λ (f g : A -> S¹) (a : A), mu-fwd (f a) (g a))
+
+def subₕ₁ (A : U) : H1S1 A -> H1S1 A -> H1S1 A
+ := trunc0Map2 (A -> S¹) (A -> S¹) (A -> S¹) (λ (f g : A -> S¹) (a : A), mu-bwd (g a) (f a))
+
+def negₕ₁ (A : U) : H1S1 A -> H1S1 A
+ := trunc0Map (A -> S¹) (A -> S¹) (λ (f : A -> S¹) (a : A), invS1 (f a))
+
+def H1S1Fun (A B : U) (f : A -> B) : H1S1 B -> H1S1 A
+ := trunc0Map (B -> S¹) (A -> S¹) (λ (alpha : B -> S¹) (a : A), alpha (f a))
+
+-- Canonical comparison map H1S1 A -> coHom 1 A
+def H1S1ToCoHom1 (A : U) : H1S1 A -> coHom one A
+ := trunc0Map (A -> S¹) (A -> coHomK one) (λ (f : A -> S¹) (a : A), trunc₁ S¹ two (f a))
+
+-- 4. Concrete Z-Cohomology Groups (Cubical.ZCohomology.Groups.*)
+
+-- Helper: any equivalence (A -> ℤ) ~= B immediately gives H^0(A; Z) ~= B!
+def H0-from-funEquiv (A B : U) (e : equiv (A -> ℤ) B) : equiv (coHom zero A) B
+ := compEquivC (coHom zero A) (A -> ℤ) B
+      (trunc0SetEquiv (A -> ℤ) (setFun A ℤ ZSet)) e
+
+-- 4a. H^0(Unit; Z) ~= Z
+def H0-Unit≃ℤ : equiv (coHom zero 𝟏) ℤ
+ := H0-from-funEquiv 𝟏 ℤ
+      (λ (f : 𝟏 -> ℤ), f ★,
+       isoToEquiv (𝟏 -> ℤ) ℤ
+         (λ (f : 𝟏 -> ℤ), f ★)
+         (λ (z : ℤ) (_ : 𝟏), z)
+         (λ (z : ℤ), <_> z)
+         (λ (f : 𝟏 -> ℤ), <i> λ (u : 𝟏), f (𝟏-contr u @ -i)))
+
+-- 4b. H^0(Empty; Z) ~= Unit
+def H0-Empty≃Unit : equiv (coHom zero 𝟎) 𝟏
+ := H0-from-funEquiv 𝟎 𝟏
+      (λ (_ : 𝟎 -> ℤ), ★,
+       isoToEquiv (𝟎 -> ℤ) 𝟏
+         (λ (_ : 𝟎 -> ℤ), ★)
+         (λ (_ : 𝟏) (x : 𝟎), ind₀ ℤ x)
+         (λ (u : 𝟏), <i> 𝟏-contr u @ -i)
+         (λ (f : 𝟎 -> ℤ), <i> λ (x : 𝟎), ind₀ (Path ℤ (ind₀ ℤ x) (f x)) x @ i))
+
+-- 4c. H^0(Bool; Z) ~= Z x Z
+def H0-Bool≃ℤ×ℤ : equiv (coHom zero 𝟐) (prod ℤ ℤ)
+ := H0-from-funEquiv 𝟐 (prod ℤ ℤ)
+      (λ (f : 𝟐 -> ℤ), (f 0₂, f 1₂),
+       isoToEquiv (𝟐 -> ℤ) (prod ℤ ℤ)
+         (λ (f : 𝟐 -> ℤ), (f 0₂, f 1₂))
+         (λ (p : prod ℤ ℤ), ind₂ (λ (_ : 𝟐), ℤ) p.1 p.2)
+         (λ (p : prod ℤ ℤ), <_> p)
+         (λ (f : 𝟐 -> ℤ), <i> λ (b : 𝟐), ind₂ (λ (x : 𝟐), Path ℤ (ind₂ (λ (_ : 𝟐), ℤ) (f 0₂) (f 1₂) x) (f x)) (<_> f 0₂) (<_> f 1₂) b @ i))
+
+-- 4d. H^0(S^1; Z) ~= Z (Every map S^1 -> Z is constant because Z is a Set!)
+def funS1ToZConst (f : S¹ -> ℤ) (x : S¹) : Path ℤ (f baseS1) (f x)
+ := S1-ind (λ (y : S¹), Path ℤ (f baseS1) (f y))
+      (<_> f baseS1)
+      (lemPropPathP (λ (i : I), Path ℤ (f baseS1) (f (loopS1 @ i)))
+        (λ (i : I), ZSet (f baseS1) (f (loopS1 @ i)))
+        (<_> f baseS1) (<_> f baseS1))
+      x
+
+def H0-S1≃ℤ : equiv (coHom zero S¹) ℤ
+ := H0-from-funEquiv S¹ ℤ
+      (λ (f : S¹ -> ℤ), f baseS1,
+       isoToEquiv (S¹ -> ℤ) ℤ
+         (λ (f : S¹ -> ℤ), f baseS1)
+         (λ (z : ℤ) (_ : S¹), z)
+         (λ (z : ℤ), <_> z)
+         (λ (f : S¹ -> ℤ), <i> λ (x : S¹), funS1ToZConst f x @ i))
+
+-- 4e. H^0(Susp A; Z) ~= Z for any inhabited space A -> H^0(S^{n+1}; Z) ~= Z for ALL n!
+def funSuspToZConst (A : U) (a0 : A) (f : 𝚺 A -> ℤ) (x : 𝚺 A) : Path ℤ (f (𝜎₁ A)) (f x)
+ := 𝚺-ind A (λ (y : 𝚺 A), Path ℤ (f (𝜎₁ A)) (f y))
+      (<_> f (𝜎₁ A))
+      (<i> f (𝜎₃ A a0 @ i))
+      (λ (a : A),
+        lemPropPathP (λ (i : I), Path ℤ (f (𝜎₁ A)) (f (𝜎₃ A a @ i)))
+          (λ (i : I), ZSet (f (𝜎₁ A)) (f (𝜎₃ A a @ i)))
+          (<_> f (𝜎₁ A)) (<i> f (𝜎₃ A a0 @ i)))
+      x
+
+def H0-Susp≃ℤ (A : U) (a0 : A) : equiv (coHom zero (𝚺 A)) ℤ
+ := H0-from-funEquiv (𝚺 A) ℤ
+      (λ (f : 𝚺 A -> ℤ), f (𝜎₁ A),
+       isoToEquiv (𝚺 A -> ℤ) ℤ
+         (λ (f : 𝚺 A -> ℤ), f (𝜎₁ A))
+         (λ (z : ℤ) (_ : 𝚺 A), z)
+         (λ (z : ℤ), <_> z)
+         (λ (f : 𝚺 A -> ℤ), <i> λ (x : 𝚺 A), funSuspToZConst A a0 f x @ i))
+
+def spherePt (n : ℕ) : sphere n
+ := ℕ-ind sphere 0₂ (λ (k : ℕ) (_ : sphere k), north k) n
+
+-- Theorem: H^0(S^{n+1}; Z) ~= Z for ALL n : N!
+def H0-Sn≃ℤ (n : ℕ) : equiv (coHom zero (sphere (succ n))) ℤ
+ := H0-Susp≃ℤ (sphere n) (spherePt n)
+
+-- 4f. H^0 Binary Additivity: H^0(A + B; Z) ~= H^0(A; Z) x H^0(B; Z)
+def trunc0SetRet (A : U) (sA : isSet A) (z : ‖_‖₀ A)
+  : Path (‖_‖₀ A) (trunc₁ A one (trunc0Rec A A sA (λ (a : A), a) z)) z
+ := trunc0IndProp A
+      (λ (x : ‖_‖₀ A), Path (‖_‖₀ A) (trunc₁ A one (trunc0Rec A A sA (λ (a : A), a) x)) x)
+      (λ (x : ‖_‖₀ A), isSet-trunc0 A (trunc₁ A one (trunc0Rec A A sA (λ (a : A), a) x)) x)
+      (λ (a : A), <_> trunc₁ A one a)
+      z
+
+def H0-Coprod≃Prod (A B : U) : equiv (coHom zero (+ A B)) (prod (coHom zero A) (coHom zero B))
+ := H0-from-funEquiv (+ A B) (prod (coHom zero A) (coHom zero B))
+      (compEquivC (+ A B -> ℤ) (prod (A -> ℤ) (B -> ℤ)) (prod (coHom zero A) (coHom zero B))
+        ((λ (f : + A B -> ℤ), (λ (a : A), f (inl A B a), λ (b : B), f (inr A B b))),
+         isoToEquiv (+ A B -> ℤ) (prod (A -> ℤ) (B -> ℤ))
+           (λ (f : + A B -> ℤ), (λ (a : A), f (inl A B a), λ (b : B), f (inr A B b)))
+           (λ (p : prod (A -> ℤ) (B -> ℤ)), +-rec A B ℤ p.1 p.2)
+           (λ (p : prod (A -> ℤ) (B -> ℤ)), <_> p)
+           (λ (f : + A B -> ℤ),
+             <i> λ (u : + A B), +-ind A B (λ (z : + A B), Path ℤ (+-rec A B ℤ (λ (a : A), f (inl A B a)) (λ (b : B), f (inr A B b)) z) (f z))
+                                  (λ (a : A), <_> f (inl A B a)) (λ (b : B), <_> f (inr A B b)) u @ i))
+        ((λ (p : prod (A -> ℤ) (B -> ℤ)), (trunc₁ (A -> ℤ) one p.1, trunc₁ (B -> ℤ) one p.2)),
+         isoToEquiv (prod (A -> ℤ) (B -> ℤ)) (prod (coHom zero A) (coHom zero B))
+           (λ (p : prod (A -> ℤ) (B -> ℤ)), (trunc₁ (A -> ℤ) one p.1, trunc₁ (B -> ℤ) one p.2))
+           (λ (q : prod (coHom zero A) (coHom zero B)),
+             (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (f : A -> ℤ), f) q.1,
+              trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (g : B -> ℤ), g) q.2))
+           (λ (q : prod (coHom zero A) (coHom zero B)),
+             <i> (trunc0SetRet (A -> ℤ) (setFun A ℤ ZSet) q.1 @ i,
+                  trunc0SetRet (B -> ℤ) (setFun B ℤ ZSet) q.2 @ i))
+           (λ (p : prod (A -> ℤ) (B -> ℤ)), <_> p)))
+
+-- 4g. H^1(S^1; Z) ~= Z (Constructive Winding-Degree Equivalence!)
+
+-- Right unit of circle multiplication: mu-fwd y baseS1 = y
+def mu-fwd-baseR (y : S¹) : Path S¹ (mu-fwd y baseS1) y
+ := S1-ind (λ (z : S¹), Path S¹ (mu-fwd z baseS1) z)
+      (<_> baseS1)
+      (<i j> loopS1 @ i)
+      y
+
+-- Circle subtraction of a point from itself is baseS1: mu-bwd y y = baseS1
+def mu-bwd-self (y : S¹) : Path S¹ (mu-bwd y y) baseS1
+ := pcomp S¹ (mu-bwd y y) (mu-bwd y (mu-fwd y baseS1)) baseS1
+      (cong S¹ S¹ (mu-bwd y) y (mu-fwd y baseS1) (sym S¹ (mu-fwd y baseS1) y (mu-fwd-baseR y)))
+      (mu-ret y baseS1)
+
+-- Recentered loop of any f : S^1 -> S^1
+def degreeS1-loop (f : S¹ -> S¹) : loopS1'
+ := pcomp S¹ baseS1 (mu-bwd (f baseS1) (f baseS1)) baseS1
+      (sym S¹ (mu-bwd (f baseS1) (f baseS1)) baseS1 (mu-bwd-self (f baseS1)))
+      (pcomp S¹ (mu-bwd (f baseS1) (f baseS1)) (mu-bwd (f baseS1) (f baseS1)) baseS1
+        (<i> mu-bwd (f baseS1) (f (loopS1 @ i)))
+        (mu-bwd-self (f baseS1)))
+
+-- Degree of any map f : S^1 -> S^1 in Z
+def degreeS1 (f : S¹ -> S¹) : ℤ := encodeS1 baseS1 (degreeS1-loop f)
+
+-- Standard degree-n map S^1 -> S^1
+def mapDegS1 (n : ℤ) : S¹ -> S¹ := S1-ind (λ (_ : S¹), S¹) baseS1 (loopIt n)
+
+-- Forward and backward maps for H^1(S^1; Z) ~= Z (on the circle model H1S1 S^1)
+def H1S1-S1-fwd : H1S1 S¹ -> ℤ := trunc0Rec (S¹ -> S¹) ℤ ZSet degreeS1
+def H1S1-S1-bwd (n : ℤ) : H1S1 S¹ := trunc₁ (S¹ -> S¹) one (mapDegS1 n)
+
+-- Fast 1-line unit laws for pcomp
+def pcomp-refl-R (A : U) (a b : A) (p : Path A a b) : Path (Path A a b) (pcomp A a b b p (<_> b)) p
+ := <j i> hfill A (∂ i) (λ (_ : I), [(i = 0) → a, (i = 1) → b]) (inc A (∂ i) (p @ i)) -j
+
+def pcomp-refl-L (A : U) (a b : A) (q : Path A a b) : Path (Path A a b) (pcomp A a a b (<_> a) q) q
+ := <j i> hcomp A (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → a,
+         (i = 1) → q @ k,
+         (j = 0) → hcomp A (∂ i) (λ (m : I), [(i = 0) → a, (i = 1) → q @ (k ∧ m)]) a,
+         (j = 1) → q @ (i ∧ k)])
+      a
+
+-- Theorem (Section of H^1(S^1; Z) ~= Z): degree(mapDegS1 n) = n for all n : Z!
+def mu-bwd-self-base : Path loopS1' (mu-bwd-self baseS1) (<_> baseS1)
+ := pcomp-refl-R S¹ baseS1 baseS1 (<_> baseS1)
+
+def H1S1-S1-sec (n : ℤ) : Path ℤ (H1S1-S1-fwd (H1S1-S1-bwd n)) n
+ := pcomp ℤ
+      (encodeS1 baseS1 (degreeS1-loop (mapDegS1 n)))
+      (encodeS1 baseS1 (loopIt n))
+      n
+      (cong loopS1' ℤ (encodeS1 baseS1) (degreeS1-loop (mapDegS1 n)) (loopIt n)
+        (pcomp loopS1'
+          (pcomp S¹ baseS1 baseS1 baseS1 (sym S¹ baseS1 baseS1 (mu-bwd-self baseS1))
+            (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (mu-bwd-self baseS1)))
+          (pcomp S¹ baseS1 baseS1 baseS1 (<_> baseS1)
+            (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (<_> baseS1)))
+          (loopIt n)
+          (<i> pcomp S¹ baseS1 baseS1 baseS1
+                 (sym S¹ baseS1 baseS1 (mu-bwd-self-base @ i))
+                 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (mu-bwd-self-base @ i)))
+          (pcomp loopS1'
+            (pcomp S¹ baseS1 baseS1 baseS1 (<_> baseS1) (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (<_> baseS1)))
+            (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (<_> baseS1))
+            (loopIt n)
+            (pcomp-refl-L S¹ baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt n) (<_> baseS1)))
+            (pcomp-refl-R S¹ baseS1 baseS1 (loopIt n)))))
+      (encodeDecode n)
+
+-- 5. Mayer-Vietoris Sequence for Pushouts (Cubical.ZCohomology.MayerVietorisUnreduced)
+
+-- Given a span A <-f- C -g-> B and its pushout P = pushout A B C f g:
+--   i* : H^n(P; Z) -> H^n(A; Z) x H^n(B; Z)
+def mvRestrict (n : ℕ) (A B C : U) (f : C -> A) (g : C -> B)
+    (c : coHom n (pushout A B C f g))
+  : prod (coHom n A) (coHom n B)
+ := (coHomFun n A (pushout A B C f g) (po₁ A B C f g) c,
+     coHomFun n B (pushout A B C f g) (po₂ A B C f g) c)
+
+-- Degree-0 Mayer-Vietoris difference map Delta : H^0(A; Z) x H^0(B; Z) -> H^0(C; Z)
+--   Delta(u, v) := f*(u) - g*(v)
+def mvDiff0 (A B C : U) (f : C -> A) (g : C -> B)
+    (p : prod (coHom zero A) (coHom zero B)) : coHom zero C
+ := subₕ₀ C (coHomFun zero C A f p.1) (coHomFun zero C B g p.2)
+
+-- Theorem (Mayer-Vietoris Exactness at H^0(A) x H^0(B)):
+-- For every c in H^0(Pushout A B C f g; Z), Delta(i*(c)) = 0_h in H^0(C; Z)!
+def mvExact0 (A B C : U) (f : C -> A) (g : C -> B) (c : coHom zero (pushout A B C f g))
+  : Path (coHom zero C) (mvDiff0 A B C f g (mvRestrict zero A B C f g c)) (0ₕ zero C)
+ := trunc0IndProp (pushout A B C f g -> ℤ)
+      (λ (x : coHom zero (pushout A B C f g)),
+        Path (coHom zero C) (mvDiff0 A B C f g (mvRestrict zero A B C f g x)) (0ₕ zero C))
+      (λ (x : coHom zero (pushout A B C f g)),
+        isSet-trunc0 (C -> ℤ) (mvDiff0 A B C f g (mvRestrict zero A B C f g x)) (0ₕ zero C))
+      (λ (h : pushout A B C f g -> ℤ),
+        cong (C -> ℤ) (coHom zero C) (trunc₁ (C -> ℤ) one)
+          (λ (u : C), subZ (h (po₁ A B C f g (f u))) (h (po₂ A B C f g (g u))))
+          (λ (_ : C), zeroZ)
+          (<i> λ (u : C),
+            pcomp ℤ
+              (subZ (h (po₁ A B C f g (f u))) (h (po₂ A B C f g (g u))))
+              (subZ (h (po₂ A B C f g (g u))) (h (po₂ A B C f g (g u))))
+              zeroZ
+              (<i> subZ (h (po₃ A B C f g u @ i)) (h (po₂ A B C f g (g u))))
+              (subZ-self (h (po₂ A B C f g (g u)))) @ i))
+      c

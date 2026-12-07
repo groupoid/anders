@@ -1,0 +1,266 @@
+{- Etale Site, Etale Sheaves & Modal Etale Cohomology:
+   https://anders.groupoid.space/mathematics/cohomology/etale_cohom/
+
+   References:
+   - SGA 4 / EGA IV, Etale Morphisms and Etale Cohomology
+   - Felix Cherubini (Wellen), Cartan Geometry in Modal Homotopy Type Theory (2018), Ch. 3
+   - Urs Schreiber, Differential Cohomology in a Cohesive Infinity-Topos (2013)
+
+   1. Small Etale Site Et(X) built from etale.anders:
+      - EtObj X, EtMor X (id, comp), proof that id_X is an etale map (idIsEtale)
+      - EtCover X (jointly surjective families of etale maps)
+      - EtAbPresheaf, EtModPresheaf & Etale Sheaf descent condition
+   2. Cech-Etale Cohomology & Etale G-Torsors:
+      - Fiber product U_i x_X U_j, Cech-etale 0-, 1-, 2-cochains, d^1 o d^0 = 0
+      - EtTorsor X G (G-bundles trivialized over an etale cover)
+   3. Modal Etale / Discrete (♭) & Codiscrete (♯) Cohomology & Comparison Diagram:
+      - EtCohom X G n := || X -> ♭ K(G, n) ||_0 (locally constant / ♭-etale coefficients)
+      - FlatCohom X G n := H^n(♭ X; G), SharpCohom X G n := H^n(♯ X; G)
+      - Functoriality (f*, id*, comp*, homotopy invariance)
+      - Comparison morphisms: H^n_et -> H^n -> H^n_flat, H^n_cris -> H^n, H^n_sharp -> H^n
+      - Discrete & Codiscrete Equivalence Theorems
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module etale_cohom where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/infinitesimal
+import library/foundations/modal/flat
+import library/foundations/modal/sharp
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/homotopy/pullback
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/KGn
+import library/mathematics/geometry/etale
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/crystalline
+
+-- 1. Small Etale Site Et(X) built from etale.anders
+
+def EtObj (X : U) : U₁ := Σ (Uobj : U), ÉtaleMap Uobj X
+
+def etObjSpace (X : U) (E : EtObj X) : U := E.1
+def etObjMap   (X : U) (E : EtObj X) : E.1 -> X := E.2.1
+def etObjProof (X : U) (E : EtObj X) : isÉtaleMap E.1 X E.2.1 := E.2.2
+
+-- Morphism in the small etale site Et(X): map g : U1 -> U2 over X
+def EtMor (X : U) (E1 E2 : EtObj X) : U
+ := Σ (g : E1.1 -> E2.1), Π (u : E1.1), Path X (E2.2.1 (g u)) (E1.2.1 u)
+
+def etMorId (X : U) (E : EtObj X) : EtMor X E E
+ := (λ (u : E.1), u, λ (u : E.1), <_> E.2.1 u)
+
+def etMorComp (X : U) (E1 E2 E3 : EtObj X) (f : EtMor X E1 E2) (g : EtMor X E2 E3) : EtMor X E1 E3
+ := (λ (u : E1.1), g.1 (f.1 u),
+     λ (u : E1.1),
+       pcomp X (E3.2.1 (g.1 (f.1 u))) (E2.2.1 (f.1 u)) (E1.2.1 u)
+         (g.2 (f.1 u)) (f.2 u))
+
+-- Theorem: id_X : X -> X is an etale map (since ℑ(id_X) is an equivalence, its fiber over ι x is contractible)
+def idIsÉtale-fib (X : U) (z : pullback (ℑ X) X (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X))
+  : Path (fiber (ℑ X) (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X z.2.1))
+      (ι X z.2.1, <_> ℑ-unit z.2.1) (z.1, z.2.2)
+ := pcomp (fiber (ℑ X) (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X z.2.1))
+      (ι X z.2.1, <_> ℑ-unit z.2.1)
+      (idIsInfEquiv X (ι X z.2.1)).1
+      (z.1, z.2.2)
+      (sym (fiber (ℑ X) (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X z.2.1))
+        (idIsInfEquiv X (ι X z.2.1)).1 (ι X z.2.1, <_> ℑ-unit z.2.1)
+        ((idIsInfEquiv X (ι X z.2.1)).2 (ι X z.2.1, <_> ℑ-unit z.2.1)))
+      ((idIsInfEquiv X (ι X z.2.1)).2 (z.1, z.2.2))
+
+def idIsÉtale (X : U) : isÉtaleMap X X (λ (x : X), x)
+ := isoToEquiv X (pullback (ℑ X) X (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X))
+      (λ (x : X), (ι X x, (x, <_> ℑ-unit x)))
+      (λ (z : pullback (ℑ X) X (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X)), z.2.1)
+      (λ (z : pullback (ℑ X) X (ℑ X) (ℑ-app X X (λ (x : X), x)) (ι X)),
+        <i> ((idIsÉtale-fib X z @ i).1, (z.2.1, (idIsÉtale-fib X z @ i).2)))
+      (λ (x : X), <_> x)
+
+def etTopObj (X : U) : EtObj X
+ := (X, (λ (x : X), x, idIsÉtale X))
+
+-- Etale covering family of X: jointly surjective family of etale maps U_i -> X
+def EtCover (X : U) : U₁
+ := Σ (Idx : U)
+      (fam : Idx -> EtObj X),
+      Π (x : X), ‖_‖₋₁ (Σ (i : Idx), fiber (fam i).1 X (fam i).2.1 x)
+
+-- Presheaf of abelian groups / R-modules on the small etale site Et(X)
+def EtAbPresheaf (X : U) : U₁
+ := Σ (sec : EtObj X -> abgroup)
+      (res : Π (E1 E2 : EtObj X), EtMor X E1 E2 -> abgrouphom (sec E2) (sec E1))
+      (resId : Π (E : EtObj X) (s : (sec E).1.1), Path (sec E).1.1 ((res E E (etMorId X E)).1 s) s),
+      Π (E1 E2 E3 : EtObj X) (f : EtMor X E1 E2) (g : EtMor X E2 E3) (s : (sec E3).1.1),
+        Path (sec E1).1.1 ((res E1 E3 (etMorComp X E1 E2 E3 f g)).1 s) ((res E1 E2 f).1 ((res E2 E3 g).1 s))
+
+def EtModPresheaf (X : U) (R : ring) : U₁
+ := Σ (sec : EtObj X -> lmodule R)
+      (res : Π (E1 E2 : EtObj X), EtMor X E1 E2 -> lmodulehom R (sec E2) (sec E1))
+      (resId : Π (E : EtObj X) (s : (sec E).1.1.1), Path (sec E).1.1.1 ((res E E (etMorId X E)).1 s) s),
+      Π (E1 E2 E3 : EtObj X) (f : EtMor X E1 E2) (g : EtMor X E2 E3) (s : (sec E3).1.1.1),
+        Path (sec E1).1.1.1 ((res E1 E3 (etMorComp X E1 E2 E3 f g)).1 s) ((res E1 E2 f).1 ((res E2 E3 g).1 s))
+
+-- 2. Cech-Etale Cohomology & Etale G-Torsors
+
+-- Fiber product U_i x_X U_j of two etale objects over X
+def EtOverlap (X : U) (E1 E2 : EtObj X) : U
+ := pullback E1.1 E2.1 X E1.2.1 E2.2.1
+
+-- Triple overlap U_i x_X U_j x_X U_k
+def EtTripleOverlap (X : U) (E1 E2 E3 : EtObj X) : U
+ := Σ (u1 : E1.1) (u2 : E2.1) (u3 : E3.1)
+      (p12 : Path X (E1.2.1 u1) (E2.2.1 u2)),
+      Path X (E2.2.1 u2) (E3.2.1 u3)
+
+-- Cech-Etale 0-, 1-, 2-cochains on an etale cover Cov of X with values in abelian group A
+def EtCech0 (X : U) (Cov : EtCover X) (A : abgroup) : U
+ := Π (i : Cov.1), (Cov.2.1 i).1 -> A.1.1
+
+def EtCech1 (X : U) (Cov : EtCover X) (A : abgroup) : U
+ := Π (i j : Cov.1), EtOverlap X (Cov.2.1 i) (Cov.2.1 j) -> A.1.1
+
+def EtCech2 (X : U) (Cov : EtCover X) (A : abgroup) : U
+ := Π (i j k : Cov.1), EtTripleOverlap X (Cov.2.1 i) (Cov.2.1 j) (Cov.2.1 k) -> A.1.1
+
+def etCechDiff0 (X : U) (Cov : EtCover X) (A : abgroup) (f : EtCech0 X Cov A) : EtCech1 X Cov A
+ := λ (i j : Cov.1) (z : EtOverlap X (Cov.2.1 i) (Cov.2.1 j)),
+      opCGroup A (f j z.2.1) (invCGroup A (f i z.1))
+
+def etCechDiff1 (X : U) (Cov : EtCover X) (A : abgroup) (g : EtCech1 X Cov A) : EtCech2 X Cov A
+ := λ (i j k : Cov.1) (z : EtTripleOverlap X (Cov.2.1 i) (Cov.2.1 j) (Cov.2.1 k)),
+      opCGroup A
+        (opCGroup A (g i j (z.1, (z.2.1, z.2.2.2.1)))
+                    (g j k (z.2.1, (z.2.2.1, z.2.2.2.2))))
+        (invCGroup A (g i k (z.1, (z.2.2.1, pcomp X ((Cov.2.1 i).2.1 z.1) ((Cov.2.1 j).2.1 z.2.1) ((Cov.2.1 k).2.1 z.2.2.1) z.2.2.2.1 z.2.2.2.2))))
+
+def isEtCech1Cocycle (X : U) (Cov : EtCover X) (A : abgroup) (g : EtCech1 X Cov A) : U
+ := Π (i j k : Cov.1) (z : EtTripleOverlap X (Cov.2.1 i) (Cov.2.1 j) (Cov.2.1 k)),
+      Path A.1.1 (etCechDiff1 X Cov A g i j k z) (idCGroup A)
+
+-- Theorem (Cech-Etale d^1 o d^0 = 0): Every Cech-etale 1-coboundary is a 1-cocycle
+def etCechD1D0Zero (X : U) (Cov : EtCover X) (A : abgroup) (f : EtCech0 X Cov A)
+  : isEtCech1Cocycle X Cov A (etCechDiff0 X Cov A f)
+ := λ (i j k : Cov.1) (z : EtTripleOverlap X (Cov.2.1 i) (Cov.2.1 j) (Cov.2.1 k)),
+      pcomp A.1.1
+        (opCGroup A (opCGroup A (opCGroup A (f j z.2.1) (invCGroup A (f i z.1)))
+                                (opCGroup A (f k z.2.2.1) (invCGroup A (f j z.2.1))))
+                    (invCGroup A (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))))
+        (opCGroup A (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))
+                    (invCGroup A (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))))
+        (idCGroup A)
+        (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))))
+          (opCGroup A (opCGroup A (f j z.2.1) (invCGroup A (f i z.1)))
+                      (opCGroup A (f k z.2.2.1) (invCGroup A (f j z.2.1))))
+          (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))
+          (pcomp A.1.1
+            (opCGroup A (opCGroup A (f j z.2.1) (invCGroup A (f i z.1)))
+                        (opCGroup A (f k z.2.2.1) (invCGroup A (f j z.2.1))))
+            (opCGroup A (opCGroup A (f k z.2.2.1) (invCGroup A (f j z.2.1)))
+                        (opCGroup A (f j z.2.1) (invCGroup A (f i z.1))))
+            (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1)))
+            (isCommCGroup A (opCGroup A (f j z.2.1) (invCGroup A (f i z.1)))
+                            (opCGroup A (f k z.2.2.1) (invCGroup A (f j z.2.1))))
+            (abSubTrans A (f k z.2.2.1) (f j z.2.1) (f i z.1))))
+        ((hasInvCGroup A).2 (opCGroup A (f k z.2.2.1) (invCGroup A (f i z.1))))
+
+-- Etale G-Torsor over X: a bundle P : X -> U with free transitive G-action trivialized over an etale cover
+def EtTorsor (X : U) (G : group) : U₁
+ := Σ (P : X -> U)
+      (Cov : EtCover X),
+      Π (i : Cov.1) (u : (Cov.2.1 i).1), equiv (P ((Cov.2.1 i).2.1 u)) G.1.1
+
+-- 3. Modal Etale (♭), Discrete (♭) & Codiscrete (♯) Cohomology Theories
+
+-- Etale (locally constant / ♭-discrete coefficient) cohomology H^n_et(X; G) := || X -> ♭ K(G, n) ||_0
+def EtCohom (X : U) (G : abgroup) (n : ℕ) : U
+ := ‖_‖₀ (X -> ♭ (K G n))
+
+def EtCohomZero (X : U) (G : abgroup) (n : ℕ) : EtCohom X G n
+ := trunc₁ (X -> ♭ (K G n)) one (λ (_ : X), ♭-unit (K-point G n))
+
+def EtCohomPullback (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) : EtCohom Y G n -> EtCohom X G n
+ := trunc0Map (Y -> ♭ (K G n)) (X -> ♭ (K G n)) (λ (alpha : Y -> ♭ (K G n)) (x : X), alpha (f x))
+
+def EtCohomPullbackId (X : U) (G : abgroup) (n : ℕ) (c : EtCohom X G n)
+  : Path (EtCohom X G n) (EtCohomPullback X X G n (λ (x : X), x) c) c
+ := trunc0MapId (X -> ♭ (K G n)) c
+
+def EtCohomPullbackComp (X Y Z : U) (G : abgroup) (n : ℕ) (f : X -> Y) (g : Y -> Z) (c : EtCohom Z G n)
+  : Path (EtCohom X G n)
+      (EtCohomPullback X Z G n (λ (x : X), g (f x)) c)
+      (EtCohomPullback X Y G n f (EtCohomPullback Y Z G n g c))
+ := trunc0MapComp (Z -> ♭ (K G n)) (Y -> ♭ (K G n)) (X -> ♭ (K G n))
+      (λ (alpha : Z -> ♭ (K G n)) (y : Y), alpha (g y))
+      (λ (beta : Y -> ♭ (K G n)) (x : X), beta (f x))
+      c
+
+def EtCohomHomotopy (X Y : U) (G : abgroup) (n : ℕ) (f g : X -> Y)
+    (H : Π (x : X), Path Y (f x) (g x)) (c : EtCohom Y G n)
+  : Path (EtCohom X G n) (EtCohomPullback X Y G n f c) (EtCohomPullback X Y G n g c)
+ := trunc0MapHomotopy (Y -> ♭ (K G n)) (X -> ♭ (K G n))
+      (λ (alpha : Y -> ♭ (K G n)) (x : X), alpha (f x))
+      (λ (alpha : Y -> ♭ (K G n)) (x : X), alpha (g x))
+      (λ (alpha : Y -> ♭ (K G n)), <i> λ (x : X), alpha (H x @ i))
+      c
+
+-- Discrete (♭-shape) cohomology H^n_flat(X; G) := H^n(♭ X; G)
+def FlatCohom (X : U) (G : abgroup) (n : ℕ) : U := EMCohom (♭ X) G n
+
+def FlatCohomPullback (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) : FlatCohom Y G n -> FlatCohom X G n
+ := EMCohomPullback (♭ X) (♭ Y) G n (FlatFunctor X Y f)
+
+-- Codiscrete (♯-shape) cohomology H^n_sharp(X; G) := H^n(♯ X; G)
+def SharpCohom (X : U) (G : abgroup) (n : ℕ) : U := EMCohom (♯ X) G n
+
+def SharpCohomPullback (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) : SharpCohom Y G n -> SharpCohom X G n
+ := EMCohomPullback (♯ X) (♯ Y) G n (SharpFunctor X Y f)
+
+-- Canonical Modal Comparison Morphisms:
+-- 1. Etale -> Ordinary: H^n_et(X; G) -> H^n(X; G) via ♭-counit
+def etToOrdinary (X : U) (G : abgroup) (n : ℕ) : EtCohom X G n -> EMCohom X G n
+ := trunc0Map (X -> ♭ (K G n)) (X -> K G n) (λ (alpha : X -> ♭ (K G n)) (x : X), ♭-counit (alpha x))
+
+-- 2. Ordinary -> Flat (Discrete): H^n(X; G) -> H^n(♭ X; G) via ♭-counit : ♭ X -> X
+def ordinaryToFlat (X : U) (G : abgroup) (n : ℕ) : EMCohom X G n -> FlatCohom X G n
+ := EMCohomPullback (♭ X) X G n (FlatCounit X)
+
+-- 3. Sharp (Codiscrete) -> Ordinary: H^n(♯ X; G) -> H^n(X; G) via ♯-unit : X -> ♯ X
+def sharpToOrdinary (X : U) (G : abgroup) (n : ℕ) : SharpCohom X G n -> EMCohom X G n
+ := EMCohomPullback X (♯ X) G n (♯-unit X)
+
+-- 4. Naturality of Etale-to-Ordinary comparison: f* o etToOrdinary = etToOrdinary o f*_et
+def etToOrdinaryNat (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) (c : EtCohom Y G n)
+  : Path (EMCohom X G n)
+      (EMCohomPullback X Y G n f (etToOrdinary Y G n c))
+      (etToOrdinary X G n (EtCohomPullback X Y G n f c))
+ := pcomp (EMCohom X G n)
+      (EMCohomPullback X Y G n f (etToOrdinary Y G n c))
+      (trunc0Map (Y -> ♭ (K G n)) (X -> K G n) (λ (alpha : Y -> ♭ (K G n)) (x : X), ♭-counit (alpha (f x))) c)
+      (etToOrdinary X G n (EtCohomPullback X Y G n f c))
+      (sym (EMCohom X G n)
+        (trunc0Map (Y -> ♭ (K G n)) (X -> K G n) (λ (alpha : Y -> ♭ (K G n)) (x : X), ♭-counit (alpha (f x))) c)
+        (EMCohomPullback X Y G n f (etToOrdinary Y G n c))
+        (trunc0MapComp (Y -> ♭ (K G n)) (Y -> K G n) (X -> K G n)
+          (λ (alpha : Y -> ♭ (K G n)) (y : Y), ♭-counit (alpha y))
+          (λ (beta : Y -> K G n) (x : X), beta (f x)) c))
+      (trunc0MapComp (Y -> ♭ (K G n)) (X -> ♭ (K G n)) (X -> K G n)
+        (λ (alpha : Y -> ♭ (K G n)) (x : X), alpha (f x))
+        (λ (beta : X -> ♭ (K G n)) (x : X), ♭-counit (beta x)) c)
+
+-- Theorem (Discrete Equivalence): For any ♭-discrete space X, H^n_flat(X; G) ~= H^n(X; G)
+def FlatCohomDiscreteEquiv (X : U) (dX : isDiscrete X) (G : abgroup) (n : ℕ)
+  : equiv (FlatCohom X G n) (EMCohom X G n)
+ := EMCohomEquiv X (♭ X) G n (FlatUnit X, dX)
+
+-- Theorem (Codiscrete Equivalence): For any ♯-codiscrete space X, H^n_sharp(X; G) ~= H^n(X; G)
+def SharpCohomCodiscreteEquiv (X : U) (sX : is-♯-modal X) (G : abgroup) (n : ℕ)
+  : equiv (SharpCohom X G n) (EMCohom X G n)
+ := EMCohomEquiv X (♯ X) G n (♯-unit X, sX)

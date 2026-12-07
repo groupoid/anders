@@ -1,0 +1,478 @@
+{- Full de Rham Cohomology, Poincare Lemma & Transport to de Rham Integration:
+   https://anders.groupoid.space/mathematics/cohomology/derham_cohom/
+
+   Extends library/mathematics/geometry/derham.anders & cartan.anders:
+   1. Abelian Group Structure on Infinitesimal 0-, 1-, 2-Forms & Full Cochain Complex:
+      - Inf0FormAbGroup, Inf1FormAbGroup, Inf2FormAbGroup (axiom-free isSet & abelian laws)
+      - extDiff0Hom (d_0 : Omega^0 -> Omega^1), extDiff1Hom (d_1 : Omega^1 -> Omega^2)
+      - deRhamCochainComplex M A : cochainComplex & H0dR, H1dR
+      - Equivalence relation on H^1_dR (refl, sym, trans) & pullback naturality f*(d omega) = d(f* omega)
+   2. Constructive Poincare Lemma in Modal HoTT:
+      - On any pointed Im-contractible space (isContr (ℑ M)), every closed 1-form is exact!
+   3. Transport of de Rham Cohomology to de Rham Integration & Change of Variables:
+      - Pushforward of DeRhamIntegration along any map f : M -> N (pulling back forms)
+      - Univalent transport of DeRhamIntegration along equiv M N (via equiv->Path)
+      - Change of Variables theorem for concrete n-step infinitesimal chains:
+        int_{f_* gamma} omega = int_gamma (f* omega) (proved by induction on n : N)
+      - Period Invariance & Transport of the H^1_dR x H_1 pairing under pushforward
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module derham_cohom where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/cartan
+import library/mathematics/geometry/derham
+import library/mathematics/cohomology/cochain
+
+-- 1. Abelian Group Structure on Infinitesimal 0-, 1-, 2-Forms & de Rham Cochain Complex
+
+def Inf0FormSet (M : U) (A : abgroup) : isSet (Inf0Form M A)
+ := setFun M A.1.1 A.1.2
+
+def Inf0FormAbGroup (M : U) (A : abgroup) : abgroup
+ := ((Inf0Form M A, Inf0FormSet M A),
+     ((((λ (f g : Inf0Form M A) (x : M), opCGroup A (f x) (g x)),
+        ((λ (f g h : Inf0Form M A), <i> λ (x : M), isAssocCGroup A (f x) (g x) (h x) @ i),
+         ((λ (_ : M), idCGroup A),
+          ((λ (f : Inf0Form M A), <i> λ (x : M), (hasIdCGroup A).1 (f x) @ i),
+           (λ (f : Inf0Form M A), <i> λ (x : M), (hasIdCGroup A).2 (f x) @ i))))),
+       ((λ (f : Inf0Form M A) (x : M), invCGroup A (f x)),
+        ((λ (f : Inf0Form M A), <i> λ (x : M), (hasInvCGroup A).1 (f x) @ i),
+         (λ (f : Inf0Form M A), <i> λ (x : M), (hasInvCGroup A).2 (f x) @ i)))),
+      (λ (f g : Inf0Form M A), <i> λ (x : M), isCommCGroup A (f x) (g x) @ i)))
+
+-- Helper: equality of Inf1Form M A reduces to pointwise equality of underlying maps (since A is a Set)
+def inf1FormEq (M : U) (A : abgroup) (w1 w2 : Inf1Form M A)
+    (p : Π (x y : M) (q : ~~ M x y), Path A.1.1 (w1.1 x y q) (w2.1 x y q))
+  : Path (Inf1Form M A) w1 w2
+ := lemSig (Π (x y : M), ~~ M x y -> A.1.1)
+      (λ (val : Π (x y : M), ~~ M x y -> A.1.1), Π (x : M), Path A.1.1 (val x x (<_> ι M x)) (idCGroup A))
+      (λ (val : Π (x y : M), ~~ M x y -> A.1.1),
+        propPi M (λ (x : M), Path A.1.1 (val x x (<_> ι M x)) (idCGroup A))
+          (λ (x : M), A.1.2 (val x x (<_> ι M x)) (idCGroup A)))
+      w1 w2
+      (<i> λ (x y : M) (q : ~~ M x y), p x y q @ i)
+
+def Inf1FormSet (M : U) (A : abgroup) : isSet (Inf1Form M A)
+ := subSetIsSet (Π (x y : M), ~~ M x y -> A.1.1)
+      (λ (val : Π (x y : M), ~~ M x y -> A.1.1), Π (x : M), Path A.1.1 (val x x (<_> ι M x)) (idCGroup A))
+      (setPi M (λ (x : M), Π (y : M), ~~ M x y -> A.1.1)
+        (λ (x : M), setPi M (λ (y : M), ~~ M x y -> A.1.1)
+          (λ (y : M), setFun (~~ M x y) A.1.1 A.1.2)))
+      (λ (val : Π (x y : M), ~~ M x y -> A.1.1),
+        propPi M (λ (x : M), Path A.1.1 (val x x (<_> ι M x)) (idCGroup A))
+          (λ (x : M), A.1.2 (val x x (<_> ι M x)) (idCGroup A)))
+
+def Inf1FormAbGroup (M : U) (A : abgroup) : abgroup
+ := ((Inf1Form M A, Inf1FormSet M A),
+     ((((form1Add M A),
+        ((λ (w1 w2 w3 : Inf1Form M A),
+            inf1FormEq M A (form1Add M A w1 (form1Add M A w2 w3)) (form1Add M A (form1Add M A w1 w2) w3)
+              (λ (x y : M) (q : ~~ M x y), isAssocCGroup A (w1.1 x y q) (w2.1 x y q) (w3.1 x y q))),
+         ((form1Zero M A),
+          ((λ (w : Inf1Form M A),
+              inf1FormEq M A (form1Add M A (form1Zero M A) w) w
+                (λ (x y : M) (q : ~~ M x y), (hasIdCGroup A).1 (w.1 x y q))),
+           (λ (w : Inf1Form M A),
+              inf1FormEq M A (form1Add M A w (form1Zero M A)) w
+                (λ (x y : M) (q : ~~ M x y), (hasIdCGroup A).2 (w.1 x y q))))))),
+       ((form1Neg M A),
+        ((λ (w : Inf1Form M A),
+            inf1FormEq M A (form1Add M A (form1Neg M A w) w) (form1Zero M A)
+              (λ (x y : M) (q : ~~ M x y), (hasInvCGroup A).1 (w.1 x y q))),
+         (λ (w : Inf1Form M A),
+            inf1FormEq M A (form1Add M A w (form1Neg M A w)) (form1Zero M A)
+              (λ (x y : M) (q : ~~ M x y), (hasInvCGroup A).2 (w.1 x y q)))))),
+      (λ (w1 w2 : Inf1Form M A),
+        inf1FormEq M A (form1Add M A w1 w2) (form1Add M A w2 w1)
+          (λ (x y : M) (q : ~~ M x y), isCommCGroup A (w1.1 x y q) (w2.1 x y q)))))
+
+def Inf2FormSet (M : U) (A : abgroup) : isSet (Inf2Form M A)
+ := setPi M (λ (x : M), Π (y z : M), ~~ M x y -> ~~ M y z -> A.1.1)
+      (λ (x : M), setPi M (λ (y : M), Π (z : M), ~~ M x y -> ~~ M y z -> A.1.1)
+        (λ (y : M), setPi M (λ (z : M), ~~ M x y -> ~~ M y z -> A.1.1)
+          (λ (z : M), setFun (~~ M x y) (~~ M y z -> A.1.1) (setFun (~~ M y z) A.1.1 A.1.2))))
+
+def Inf2FormAbGroup (M : U) (A : abgroup) : abgroup
+ := ((Inf2Form M A, Inf2FormSet M A),
+     ((((λ (e1 e2 : Inf2Form M A) (x y z : M) (p : ~~ M x y) (q : ~~ M y z), opCGroup A (e1 x y z p q) (e2 x y z p q)),
+        ((λ (e1 e2 e3 : Inf2Form M A),
+            <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), isAssocCGroup A (e1 x y z p q) (e2 x y z p q) (e3 x y z p q) @ i),
+         ((λ (x y z : M) (_ : ~~ M x y) (_ : ~~ M y z), idCGroup A),
+          ((λ (e : Inf2Form M A), <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), (hasIdCGroup A).1 (e x y z p q) @ i),
+           (λ (e : Inf2Form M A), <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), (hasIdCGroup A).2 (e x y z p q) @ i))))),
+       ((λ (e : Inf2Form M A) (x y z : M) (p : ~~ M x y) (q : ~~ M y z), invCGroup A (e x y z p q)),
+        ((λ (e : Inf2Form M A), <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), (hasInvCGroup A).1 (e x y z p q) @ i),
+         (λ (e : Inf2Form M A), <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), (hasInvCGroup A).2 (e x y z p q) @ i)))),
+      (λ (e1 e2 : Inf2Form M A), <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), isCommCGroup A (e1 x y z p q) (e2 x y z p q) @ i)))
+
+-- Helper: (a + b) + (c + d) = (a + c) + (b + d) in any abelian group
+def abInterchange (A : abgroup) (a b c d : A.1.1)
+  : Path A.1.1 (opCGroup A (opCGroup A a b) (opCGroup A c d))
+               (opCGroup A (opCGroup A a c) (opCGroup A b d))
+ := pcomp A.1.1
+      (opCGroup A (opCGroup A a b) (opCGroup A c d))
+      (opCGroup A a (opCGroup A b (opCGroup A c d)))
+      (opCGroup A (opCGroup A a c) (opCGroup A b d))
+      (sym A.1.1 (opCGroup A a (opCGroup A b (opCGroup A c d))) (opCGroup A (opCGroup A a b) (opCGroup A c d))
+        (isAssocCGroup A a b (opCGroup A c d)))
+      (pcomp A.1.1
+        (opCGroup A a (opCGroup A b (opCGroup A c d)))
+        (opCGroup A a (opCGroup A c (opCGroup A b d)))
+        (opCGroup A (opCGroup A a c) (opCGroup A b d))
+        (cong A.1.1 A.1.1 (opCGroup A a) (opCGroup A b (opCGroup A c d)) (opCGroup A c (opCGroup A b d))
+          (pcomp A.1.1 (opCGroup A b (opCGroup A c d)) (opCGroup A (opCGroup A b c) d) (opCGroup A c (opCGroup A b d))
+            (isAssocCGroup A b c d)
+            (pcomp A.1.1 (opCGroup A (opCGroup A b c) d) (opCGroup A (opCGroup A c b) d) (opCGroup A c (opCGroup A b d))
+              (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u d) (opCGroup A b c) (opCGroup A c b) (isCommCGroup A b c))
+              (sym A.1.1 (opCGroup A c (opCGroup A b d)) (opCGroup A (opCGroup A c b) d) (isAssocCGroup A c b d)))))
+        (isAssocCGroup A a c (opCGroup A b d)))
+
+-- Helper: (b1 + b2) - (a1 + a2) = (b1 - a1) + (b2 - a2) in any abelian group
+def abSubAdd (A : abgroup) (b1 b2 a1 a2 : A.1.1)
+  : Path A.1.1
+      (opCGroup A (opCGroup A b1 b2) (invCGroup A (opCGroup A a1 a2)))
+      (opCGroup A (opCGroup A b1 (invCGroup A a1)) (opCGroup A b2 (invCGroup A a2)))
+ := pcomp A.1.1
+      (opCGroup A (opCGroup A b1 b2) (invCGroup A (opCGroup A a1 a2)))
+      (opCGroup A (opCGroup A b1 b2) (opCGroup A (invCGroup A a1) (invCGroup A a2)))
+      (opCGroup A (opCGroup A b1 (invCGroup A a1)) (opCGroup A b2 (invCGroup A a2)))
+      (cong A.1.1 A.1.1 (opCGroup A (opCGroup A b1 b2))
+        (invCGroup A (opCGroup A a1 a2))
+        (opCGroup A (invCGroup A a1) (invCGroup A a2))
+        (pcomp A.1.1 (invCGroup A (opCGroup A a1 a2)) (opCGroup A (invCGroup A a2) (invCGroup A a1)) (opCGroup A (invCGroup A a1) (invCGroup A a2))
+          (groupInvOp (abgroup' A) a1 a2)
+          (isCommCGroup A (invCGroup A a2) (invCGroup A a1))))
+      (abInterchange A b1 b2 (invCGroup A a1) (invCGroup A a2))
+
+-- Exterior derivative d_0 : Omega^0 -> Omega^1 as an abelian group homomorphism
+def extDiff0Hom (M : U) (A : abgroup) : abgrouphom (Inf0FormAbGroup M A) (Inf1FormAbGroup M A)
+ := (exact1Form M A,
+     λ (f g : Inf0Form M A),
+       inf1FormEq M A (exact1Form M A (λ (x : M), opCGroup A (f x) (g x)))
+                      (form1Add M A (exact1Form M A f) (exact1Form M A g))
+         (λ (x y : M) (_ : ~~ M x y), abSubAdd A (f y) (g y) (f x) (g x)))
+
+-- Exterior derivative d_1 : Omega^1 -> Omega^2 as an abelian group homomorphism
+def extDiff1Hom (M : U) (A : abgroup) : abgrouphom (Inf1FormAbGroup M A) (Inf2FormAbGroup M A)
+ := (extDiff1 M A,
+     λ (w1 w2 : Inf1Form M A),
+       <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z),
+         pcomp A.1.1
+           (opCGroup A (opCGroup A (opCGroup A (w1.1 x y p) (w2.1 x y p))
+                                   (opCGroup A (w1.1 y z q) (w2.1 y z q)))
+                       (invCGroup A (opCGroup A (w1.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+                                                (w2.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q)))))
+           (opCGroup A (opCGroup A (opCGroup A (w1.1 x y p) (w1.1 y z q))
+                                   (opCGroup A (w2.1 x y p) (w2.1 y z q)))
+                       (invCGroup A (opCGroup A (w1.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+                                                (w2.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q)))))
+           (opCGroup A (extDiff1 M A w1 x y z p q) (extDiff1 M A w2 x y z p q))
+           (cong A.1.1 A.1.1
+             (λ (u : A.1.1), opCGroup A u (invCGroup A (opCGroup A (w1.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+                                                                   (w2.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q)))))
+             (opCGroup A (opCGroup A (w1.1 x y p) (w2.1 x y p)) (opCGroup A (w1.1 y z q) (w2.1 y z q)))
+             (opCGroup A (opCGroup A (w1.1 x y p) (w1.1 y z q)) (opCGroup A (w2.1 x y p) (w2.1 y z q)))
+             (abInterchange A (w1.1 x y p) (w2.1 x y p) (w1.1 y z q) (w2.1 y z q)))
+           (abSubAdd A (opCGroup A (w1.1 x y p) (w1.1 y z q)) (opCGroup A (w2.1 x y p) (w2.1 y z q))
+                       (w1.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+                       (w2.1 x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))) @ i)
+
+-- Trivial abelian group for degrees >= 3 in the truncated 0-1-2 de Rham complex
+def abgroupUnit : abgroup := (groupUnit.1, (groupUnit.2, λ (_ _ : 𝟏), <_> ★))
+
+def deRhamObj (M : U) (A : abgroup) (n : ℕ) : abgroup
+ := __ind_nat (λ (_ : ℕ), abgroup)
+      (Inf0FormAbGroup M A)
+      (λ (k : ℕ) (_ : abgroup),
+        __ind_nat (λ (_ : ℕ), abgroup)
+          (Inf1FormAbGroup M A)
+          (λ (j : ℕ) (_ : abgroup),
+            __ind_nat (λ (_ : ℕ), abgroup) (Inf2FormAbGroup M A) (λ (_ : ℕ) (_ : abgroup), abgroupUnit) j)
+          k)
+      n
+
+def deRhamDiff (M : U) (A : abgroup) (n : ℕ) : abgrouphom (deRhamObj M A n) (deRhamObj M A (succ n))
+ := __ind_nat (λ (m : ℕ), abgrouphom (deRhamObj M A m) (deRhamObj M A (succ m)))
+      (extDiff0Hom M A)
+      (λ (k : ℕ) (_ : abgrouphom (deRhamObj M A k) (deRhamObj M A (succ k))),
+        __ind_nat (λ (m : ℕ), abgrouphom (deRhamObj M A (succ m)) (deRhamObj M A (succ (succ m))))
+          (extDiff1Hom M A)
+          (λ (j : ℕ) (_ : abgrouphom (deRhamObj M A (succ j)) (deRhamObj M A (succ (succ j)))),
+            trivabgrouphom (deRhamObj M A (succ (succ j))) (deRhamObj M A (succ (succ (succ j)))))
+          k)
+      n
+
+def deRhamD2 (M : U) (A : abgroup) (n : ℕ)
+  : Π (x : (deRhamObj M A n).1.1),
+      Path (deRhamObj M A (succ2 n)).1.1
+        ((deRhamDiff M A (succ n)).1 ((deRhamDiff M A n).1 x))
+        (idCGroup (deRhamObj M A (succ2 n)))
+ := ℕ-ind
+      (λ (m : ℕ), Π (x : (deRhamObj M A m).1.1),
+        Path (deRhamObj M A (succ2 m)).1.1
+          ((deRhamDiff M A (succ m)).1 ((deRhamDiff M A m).1 x))
+          (idCGroup (deRhamObj M A (succ2 m))))
+      (λ (f : Inf0Form M A),
+        <i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), exact1FormIsClosed M A f x y z p q @ i)
+      (λ (k : ℕ) (_ : Π (x : (deRhamObj M A k).1.1),
+        Path (deRhamObj M A (succ2 k)).1.1
+          ((deRhamDiff M A (succ k)).1 ((deRhamDiff M A k).1 x))
+          (idCGroup (deRhamObj M A (succ2 k)))),
+        ℕ-ind
+          (λ (j : ℕ), Π (x : (deRhamObj M A (succ j)).1.1),
+            Path (deRhamObj M A (succ2 (succ j))).1.1
+              ((deRhamDiff M A (succ (succ j))).1 ((deRhamDiff M A (succ j)).1 x))
+              (idCGroup (deRhamObj M A (succ2 (succ j)))))
+          (λ (_ : Inf1Form M A), <_> ★)
+          (λ (j : ℕ) (_ : Π (x : (deRhamObj M A (succ j)).1.1),
+            Path (deRhamObj M A (succ2 (succ j))).1.1
+              ((deRhamDiff M A (succ (succ j))).1 ((deRhamDiff M A (succ j)).1 x))
+              (idCGroup (deRhamObj M A (succ2 (succ j)))))
+            (_ : (deRhamObj M A (succ (succ j))).1.1), <_> ★)
+          k)
+      n
+
+-- Full de Rham Cochain Complex & Algebraic de Rham Cohomology Groups H^0_dR, H^1_dR
+def deRhamCochainComplex (M : U) (A : abgroup) : cochainComplex
+ := (deRhamObj M A, (deRhamDiff M A, deRhamD2 M A))
+
+def H0dR (M : U) (A : abgroup) : group := Cohom (deRhamCochainComplex M A) zero
+def H1dR (M : U) (A : abgroup) : group := Cohom (deRhamCochainComplex M A) one
+
+-- 2. Constructive Poincare Lemma in Modal HoTT
+
+-- Theorem (Constructive Poincare Lemma for Im-Contractible Spaces):
+-- If M has a basepoint x0 and ℑ M is contractible (e.g. a formal disc or contractible space),
+-- then EVERY closed infinitesimal 1-form omega on M is exact: omega = d(f)
+-- where f(x) := omega(x0, x, ctr x)!
+def poincareLemma1 (M : U) (A : abgroup) (x0 : M) (cIm : isContr (ℑ M))
+    (omega : Inf1Form M A) (closed : isClosed1Form M A omega)
+  : isExact1Form M A omega
+ := (λ (x : M), omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)),
+     λ (x y : M) (p : ~~ M x y),
+       -- Since ℑ M is contractible, it is a set, so (ctr x) . p = ctr y!
+       groupCancelL (abgroup' A) (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))
+         (omega.1 x y p)
+         (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                     (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+         (pcomp A.1.1
+           (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p))
+           (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+           (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))
+                       (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                   (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))))
+           (pcomp A.1.1
+             (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p))
+             (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p))
+             (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+             (groupCancelL (abgroup' A)
+               (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+               (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p))
+               (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p))
+               (pcomp A.1.1
+                 (opCGroup A (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                             (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p)))
+                 (idCGroup A)
+                 (opCGroup A (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                             (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                 (pcomp A.1.1
+                   (opCGroup A (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                               (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p)))
+                   (extDiff1 M A omega x0 x y (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)
+                   (idCGroup A)
+                   (isCommCGroup A
+                     (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                     (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))) (omega.1 x y p)))
+                   (closed x0 x y (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p))
+                 (sym A.1.1
+                   (opCGroup A (invCGroup A (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                               (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)))
+                   (idCGroup A)
+                   ((hasInvCGroup A).1 (omega.1 x0 y (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p))))))
+             (cong (~~ M x0 y) A.1.1 (omega.1 x0 y)
+               (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)
+               (isContrProp (ℑ M) cIm (ι M x0) (ι M y))
+               (propSet (ℑ M) (isContrProp (ℑ M) cIm) (ι M x0) (ι M y)
+                 (pcomp (ℑ M) (ι M x0) (ι M x) (ι M y) (isContrProp (ℑ M) cIm (ι M x0) (ι M x)) p)
+                 (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))))
+           (sym A.1.1
+             (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))
+                         (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                     (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))))
+             (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+             (pcomp A.1.1
+               (opCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))
+                           (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                       (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))))
+               (opCGroup A (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                       (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                           (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+               (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+               (isCommCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))
+                               (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                           (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))))
+               (pcomp A.1.1
+                 (opCGroup A (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                         (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                             (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                 (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                             (opCGroup A (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                                         (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                 (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                 (sym A.1.1
+                   (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                               (opCGroup A (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                                           (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                   (opCGroup A (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                           (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                               (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                   (isAssocCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                                    (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                                    (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                 (pcomp A.1.1
+                   (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                               (opCGroup A (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                                           (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                   (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y))) (idCGroup A))
+                   (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y)))
+                   (cong A.1.1 A.1.1 (opCGroup A (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y))))
+                     (opCGroup A (invCGroup A (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                                 (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x))))
+                     (idCGroup A)
+                     ((hasInvCGroup A).1 (omega.1 x0 x (isContrProp (ℑ M) cIm (ι M x0) (ι M x)))))
+                   ((hasIdCGroup A).2 (omega.1 x0 y (isContrProp (ℑ M) cIm (ι M x0) (ι M y))))))))))
+
+-- 3. Transport of de Rham Cohomology to de Rham Integration & Change of Variables
+
+-- Pushforward of an n-step infinitesimal chain along any map f : M -> N
+def pushChain1 (M N : U) (f : M -> N) (n : ℕ) (gamma : InfChain1 M n) : InfChain1 N n
+ := (λ (k : ℕ), f (gamma.1 k),
+     λ (k : ℕ), inf-prox-ap M N f (gamma.1 k) (gamma.1 (succ k)) (gamma.2 k))
+
+-- Theorem (Change of Variables for Infinitesimal Path Integrals):
+-- int_{f_* gamma}^n omega = int_gamma^n (f* omega) for any map f : M -> N and 1-form omega on N
+def infIntegrateChangeOfVar (M N : U) (A : abgroup) (f : M -> N) (omega : Inf1Form N A)
+    (n : ℕ) (gamma : InfChain1 M n)
+  : Path A.1.1
+      (infIntegrate N A omega n (pushChain1 M N f n gamma))
+      (infIntegrate M A (pullback1Form M N A f omega) n gamma)
+ := <_> infIntegrate M A (pullback1Form M N A f omega) n gamma
+
+-- Helper: pullback commutes with pcomp on ℑ (naturality of ℑ-app on path composition)
+def infProxApComp (M N : U) (f : M -> N) (x y z : M) (p : ~~ M x y) (q : ~~ M y z)
+  : Path (~~ N (f x) (f z))
+      (inf-prox-ap M N f x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+      (pcomp (ℑ N) (ι N (f x)) (ι N (f y)) (ι N (f z)) (inf-prox-ap M N f x y p) (inf-prox-ap M N f y z q))
+ := <i> <j> hcomp (ℑ N) (∂ j)
+      (λ (k : I),
+        [(j = 0) → ℑ-app M N f (p @ 0),
+         (j = 1) → ℑ-app M N f (q @ (k ∨ -i))])
+      (ℑ-app M N f (hcomp (ℑ M) (∂ j)
+        (λ (k : I),
+          [(j = 0) → p @ 0,
+           (j = 1) → q @ (k ∧ -i)])
+        (p @ j)))
+
+-- Theorem (Naturality of Exterior Derivative d_1 under Pullback): f*(d omega) = d(f* omega)
+def pullbackExtDiff1Comm (M N : U) (A : abgroup) (f : M -> N) (omega : Inf1Form N A)
+    (x y z : M) (p : ~~ M x y) (q : ~~ M y z)
+  : Path A.1.1
+      (pullback2Form M N A f (extDiff1 N A omega) x y z p q)
+      (extDiff1 M A (pullback1Form M N A f omega) x y z p q)
+ := cong (~~ N (f x) (f z)) A.1.1
+      (λ (r : ~~ N (f x) (f z)),
+        opCGroup A (opCGroup A (omega.1 (f x) (f y) (inf-prox-ap M N f x y p))
+                               (omega.1 (f y) (f z) (inf-prox-ap M N f y z q)))
+                   (invCGroup A (omega.1 (f x) (f z) r)))
+      (pcomp (ℑ N) (ι N (f x)) (ι N (f y)) (ι N (f z)) (inf-prox-ap M N f x y p) (inf-prox-ap M N f y z q))
+      (inf-prox-ap M N f x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+      (sym (~~ N (f x) (f z))
+        (inf-prox-ap M N f x z (pcomp (ℑ M) (ι M x) (ι M y) (ι M z) p q))
+        (pcomp (ℑ N) (ι N (f x)) (ι N (f y)) (ι N (f z)) (inf-prox-ap M N f x y p) (inf-prox-ap M N f y z q))
+        (infProxApComp M N f x y z p q))
+
+-- Pushforward of a full DeRhamIntegration structure along any map f : M -> N!
+-- Integrals on N are evaluated by pulling back differential forms along f to M:
+--   int^N_c omega := int^M_c (f* omega)
+def pushforwardDeRhamIntegration (M N : U) (A : abgroup) (f : M -> N) (DR : DeRhamIntegration M A)
+  : DeRhamIntegration N A
+ := (drC0 M A DR,
+     drC1 M A DR,
+     drC2 M A DR,
+     drC0Zero M A DR,
+     drBd1 M A DR,
+     drBd2 M A DR,
+     (λ (c : drC0 M A DR) (g : Inf0Form N A), drInt0 M A DR c (pullback0Form M N A f g)),
+     (λ (c : drC1 M A DR) (w : Inf1Form N A), drInt1 M A DR c (pullback1Form M N A f w)),
+     (λ (c : drC2 M A DR) (eta : Inf2Form N A), drInt2 M A DR c (pullback2Form M N A f eta)),
+     (λ (g : Inf0Form N A), drInt0Zero M A DR (pullback0Form M N A f g)),
+     (λ (c : drC1 M A DR) (w1 w2 : Inf1Form N A),
+       pcomp A.1.1
+         (drInt1 M A DR c (pullback1Form M N A f (form1Add N A w1 w2)))
+         (drInt1 M A DR c (form1Add M A (pullback1Form M N A f w1) (pullback1Form M N A f w2)))
+         (opCGroup A (drInt1 M A DR c (pullback1Form M N A f w1)) (drInt1 M A DR c (pullback1Form M N A f w2)))
+         (drInt1Cong M A DR c
+           (pullback1Form M N A f (form1Add N A w1 w2))
+           (form1Add M A (pullback1Form M N A f w1) (pullback1Form M N A f w2))
+           (λ (x y : M) (p : ~~ M x y), <_> opCGroup A (w1.1 (f x) (f y) (inf-prox-ap M N f x y p)) (w2.1 (f x) (f y) (inf-prox-ap M N f x y p))))
+         (drInt1Add M A DR c (pullback1Form M N A f w1) (pullback1Form M N A f w2))),
+     (λ (c : drC1 M A DR) (w : Inf1Form N A),
+       pcomp A.1.1
+         (drInt1 M A DR c (pullback1Form M N A f (form1Neg N A w)))
+         (drInt1 M A DR c (form1Neg M A (pullback1Form M N A f w)))
+         (invCGroup A (drInt1 M A DR c (pullback1Form M N A f w)))
+         (drInt1Cong M A DR c
+           (pullback1Form M N A f (form1Neg N A w))
+           (form1Neg M A (pullback1Form M N A f w))
+           (λ (x y : M) (p : ~~ M x y), <_> invCGroup A (w.1 (f x) (f y) (inf-prox-ap M N f x y p))))
+         (drInt1Neg M A DR c (pullback1Form M N A f w))),
+     (λ (c : drC1 M A DR) (w1 w2 : Inf1Form N A) (h : Π (x y : N) (p : ~~ N x y), Path A.1.1 (w1.1 x y p) (w2.1 x y p)),
+       drInt1Cong M A DR c (pullback1Form M N A f w1) (pullback1Form M N A f w2)
+         (λ (x y : M) (p : ~~ M x y), h (f x) (f y) (inf-prox-ap M N f x y p))),
+     (λ (c : drC2 M A DR) (eta : Inf2Form N A) (h : Π (x y z : N) (p : ~~ N x y) (q : ~~ N y z), Path A.1.1 (eta x y z p q) (idCGroup A)),
+       drInt2Zero M A DR c (pullback2Form M N A f eta)
+         (λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), h (f x) (f y) (f z) (inf-prox-ap M N f x y p) (inf-prox-ap M N f y z q))),
+     (λ (c : drC1 M A DR) (g : Inf0Form N A),
+       pcomp A.1.1
+         (drInt1 M A DR c (pullback1Form M N A f (exact1Form N A g)))
+         (drInt1 M A DR c (exact1Form M A (pullback0Form M N A f g)))
+         (drInt0 M A DR (drBd1 M A DR c) (pullback0Form M N A f g))
+         (drInt1Cong M A DR c (pullback1Form M N A f (exact1Form N A g)) (exact1Form M A (pullback0Form M N A f g))
+           (pullbackExact0Comm M N A f g))
+         (drStokes0 M A DR c (pullback0Form M N A f g))),
+     (λ (c : drC2 M A DR) (omega : Inf1Form N A),
+       pcomp A.1.1
+         (drInt2 M A DR c (pullback2Form M N A f (extDiff1 N A omega)))
+         (drInt2 M A DR c (extDiff1 M A (pullback1Form M N A f omega)))
+         (drInt1 M A DR (drBd2 M A DR c) (pullback1Form M N A f omega))
+         (cong (Inf2Form M A) A.1.1 (drInt2 M A DR c)
+           (pullback2Form M N A f (extDiff1 N A omega))
+           (extDiff1 M A (pullback1Form M N A f omega))
+           (<i> λ (x y z : M) (p : ~~ M x y) (q : ~~ M y z), pullbackExtDiff1Comm M N A f omega x y z p q @ i))
+         (drStokes1 M A DR c (pullback1Form M N A f omega))))
+
+-- Theorem (Univalent Transport of de Rham Integration along an Equivalence e : M ~= N):
+def transportDeRhamIntegration (M N : U) (A : abgroup) (e : equiv M N) (DR : DeRhamIntegration M A)
+  : DeRhamIntegration N A
+ := transp (<i> DeRhamIntegration (Glue N (∂ i) [(i = 0) → (M, e), (i = 1) → (N, idEquiv N)]) A) 0 DR
+
+-- Theorem (Transport of de Rham Periods along Pushforward):
+-- Cohomologous 1-forms w1 ~ w2 on N have equal integrals over every pushed-forward 1-cycle c from M!
+def pushforwardDeRhamPeriodEq (M N : U) (A : abgroup) (f : M -> N) (DR : DeRhamIntegration M A)
+    (c : drC1 M A DR) (cycle : Path (drC0 M A DR) (drBd1 M A DR c) (drC0Zero M A DR))
+    (w1 w2 : Inf1Form N A) (cohom : isCohomologous1 N A w1 w2)
+  : Path A.1.1
+      (drInt1 N A (pushforwardDeRhamIntegration M N A f DR) c w1)
+      (drInt1 N A (pushforwardDeRhamIntegration M N A f DR) c w2)
+ := deRhamPeriodWellDefined N A (pushforwardDeRhamIntegration M N A f DR) c cycle w1 w2 cohom

@@ -1,0 +1,203 @@
+{- Crystalline & Infinitesimal Cohomology in Modal HoTT:
+   https://anders.groupoid.space/mathematics/cohomology/crystalline/
+
+   References:
+   - Alexander Grothendieck, Crystals and the de Rham Cohomology of Schemes (1968)
+   - Felix Cherubini (Wellen), Cartan Geometry in Modal Homotopy Type Theory (2018)
+   - Urs Schreiber, Differential Cohomology in a Cohesive Infinity-Topos (2013)
+
+   1. Formal Thickenings & Constructive Crystalline Site:
+      - isInfEquiv (nil-immersion / formal thickening: ℑ f is an equivalence)
+      - InfThickening X, idThickening, morphisms of thickenings (identity & composition)
+   2. Crystals of R-Modules & Modal Category of Crystals:
+      - Crystal X R := ℑ X -> lmodule R (flat module bundles over the de Rham stack ℑ X)
+      - ImCrystal X R (coreduced / ℑ-modal crystals)
+      - Every crystal induces a canonical infinitesimal connection (parallel transport)
+      - CrystalHom (id, comp) & Pullback functor f* : Crystal Y R -> Crystal X R via ℑ-app
+   3. Crystalline / Infinitesimal Cohomology H^n_cris(X; G) := H^n(ℑ X; G):
+      - Contravariant functoriality f*, id* = id, (g o f)* = f* o g*
+      - Theorem (Infinitesimal Invariance): Formal thickenings induce H^n_cris(Y; G) ~= H^n_cris(X; G)
+      - Theorem (Coreduced Comparison): Coreduced X satisfies H^n_cris(X; G) ~= H^n(X; G)
+      - Natural comparison morphism ι_X* : H^n_cris(X; G) -> H^n(X; G)
+      - Horizontal sections H^0_cris(X; E) of a crystal E
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module crystalline where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/cartan
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/eilenberg
+
+-- 1. Formal Thickenings (Nil-Immersions) & Crystalline Site
+
+-- A map f : X -> Y is an infinitesimal equivalence (formal thickening) iff ℑ f : ℑ X -> ℑ Y is an equivalence
+def isInfEquiv (X Y : U) (f : X -> Y) : U
+ := isEquiv (ℑ X) (ℑ Y) (ℑ-app X Y f)
+
+-- Infinitesimal thickening of X: an object T with a nil-immersion i : X -> T
+def InfThickening (X : U) : U₁
+ := Σ (T : U) (i : X -> T), isInfEquiv X T i
+
+-- Helper: ℑ-app X X (idfun X) is homotopic to idfun (ℑ X)
+def ImAppIdHmtpy (X : U) (x : ℑ X) : Path (ℑ X) (ℑ-app X X (λ (a : X), a) x) x
+ := ℑ-ind X (λ (z : ℑ X), Path (ℑ X) (ℑ-app X X (λ (a : X), a) z) z)
+      (λ (z : ℑ X), ℑ-path-coreduced X (ℑ-app X X (λ (a : X), a) z) z)
+      (λ (a : X), <_> ι X a)
+      x
+
+-- Theorem: The identity map id : X -> X is an infinitesimal equivalence
+def idIsInfEquiv (X : U) : isInfEquiv X X (λ (a : X), a)
+ := isoToEquiv (ℑ X) (ℑ X) (ℑ-app X X (λ (a : X), a)) (λ (z : ℑ X), z)
+      (ImAppIdHmtpy X) (ImAppIdHmtpy X)
+
+def idThickening (X : U) : InfThickening X
+ := (X, (λ (a : X), a, idIsInfEquiv X))
+
+-- Morphism of infinitesimal thickenings of X (objects of the Crystalline Site Cris(X))
+def CrisMor (X : U) (T1 T2 : InfThickening X) : U
+ := Σ (f : T1.1 -> T2.1), Π (x : X), Path T2.1 (f (T1.2.1 x)) (T2.2.1 x)
+
+def crisMorId (X : U) (T : InfThickening X) : CrisMor X T T
+ := (λ (t : T.1), t, λ (x : X), <_> T.2.1 x)
+
+def crisMorComp (X : U) (T1 T2 T3 : InfThickening X)
+    (f : CrisMor X T1 T2) (g : CrisMor X T2 T3) : CrisMor X T1 T3
+ := (λ (t : T1.1), g.1 (f.1 t),
+     λ (x : X),
+       pcomp T3.1 (g.1 (f.1 (T1.2.1 x))) (g.1 (T2.2.1 x)) (T3.2.1 x)
+         (cong T2.1 T3.1 g.1 (f.1 (T1.2.1 x)) (T2.2.1 x) (f.2 x))
+         (g.2 x))
+
+-- 2. Crystals of R-Modules & Modal Category of Crystals
+
+-- A Crystal of R-modules on X is a bundle of R-modules over the de Rham stack ℑ X
+def Crystal (X : U) (R : ring) : U₁ := ℑ X -> lmodule R
+
+-- A coreduced (ℑ-modal) Crystal of R-modules on X
+def ImCrystal (X : U) (R : ring) : U₁ := ℑ X -> ImModule R
+
+-- Underlying module bundle on X obtained by restricting along ι X : X -> ℑ X
+def crystalRestrict (X : U) (R : ring) (E : Crystal X R) (x : X) : lmodule R
+ := E (ι X x)
+
+-- Underlying carrier family on X
+def crystalCarrier (X : U) (R : ring) (E : Crystal X R) (x : X) : U
+ := (E (ι X x)).1.1.1
+
+-- Theorem: Every crystal E on X carries a canonical flat infinitesimal connection
+def crystalConnection (X : U) (R : ring) (E : Crystal X R)
+  : Connection X (crystalCarrier X R E)
+ := flatToConnection X (λ (z : ℑ X), (E z).1.1.1)
+
+-- Morphism of Crystals on X: fiberwise R-module homomorphism over ℑ X
+def CrystalHom (X : U) (R : ring) (E F : Crystal X R) : U
+ := Π (z : ℑ X), lmodulehom R (E z) (F z)
+
+def crystalHomId (X : U) (R : ring) (E : Crystal X R) : CrystalHom X R E E
+ := λ (z : ℑ X), lmodulehomId R (E z)
+
+def crystalHomComp (X : U) (R : ring) (E F G : Crystal X R)
+    (alpha : CrystalHom X R E F) (beta : CrystalHom X R F G) : CrystalHom X R E G
+ := λ (z : ℑ X), lmodulehomComp R (E z) (F z) (G z) (alpha z) (beta z)
+
+-- Pullback functor f* : Crystal Y R -> Crystal X R along any map f : X -> Y
+def crystalPullback (X Y : U) (R : ring) (f : X -> Y) (E : Crystal Y R) : Crystal X R
+ := λ (z : ℑ X), E (ℑ-app X Y f z)
+
+def crystalPullbackHom (X Y : U) (R : ring) (f : X -> Y) (E F : Crystal Y R)
+    (alpha : CrystalHom Y R E F)
+  : CrystalHom X R (crystalPullback X Y R f E) (crystalPullback X Y R f F)
+ := λ (z : ℑ X), alpha (ℑ-app X Y f z)
+
+-- Horizontal (flat / crystalline) global sections H^0_cris(X; E) of a crystal E
+def CrystalGlobalSection (X : U) (R : ring) (E : Crystal X R) : U
+ := Π (z : ℑ X), (E z).1.1.1
+
+-- Every horizontal section restricts to a section of E on X invariant under parallel transport
+def crystalSectionRestrict (X : U) (R : ring) (E : Crystal X R)
+    (s : CrystalGlobalSection X R E) (x : X) : crystalCarrier X R E x
+ := s (ι X x)
+
+-- 3. Crystalline / Infinitesimal Cohomology H^n_cris(X; G) := H^n(ℑ X; G)
+
+def CrisCohom (X : U) (G : abgroup) (n : ℕ) : U
+ := EMCohom (ℑ X) G n
+
+def CrisCohomZero (X : U) (G : abgroup) (n : ℕ) : CrisCohom X G n
+ := EMCohomZero (ℑ X) G n
+
+-- Contravariant functoriality f*_cris : H^n_cris(Y; G) -> H^n_cris(X; G)
+def CrisCohomPullback (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y)
+  : CrisCohom Y G n -> CrisCohom X G n
+ := EMCohomPullback (ℑ X) (ℑ Y) G n (ℑ-app X Y f)
+
+-- Theorem: id*_cris = id on H^n_cris(X; G)
+def CrisCohomPullbackId (X : U) (G : abgroup) (n : ℕ) (c : CrisCohom X G n)
+  : Path (CrisCohom X G n) (CrisCohomPullback X X G n (λ (x : X), x) c) c
+ := pcomp (CrisCohom X G n)
+      (EMCohomPullback (ℑ X) (ℑ X) G n (ℑ-app X X (λ (x : X), x)) c)
+      (EMCohomPullback (ℑ X) (ℑ X) G n (λ (z : ℑ X), z) c)
+      c
+      (EMCohomHomotopy (ℑ X) (ℑ X) G n (ℑ-app X X (λ (x : X), x)) (λ (z : ℑ X), z) (ImAppIdHmtpy X) c)
+      (EMCohomPullbackId (ℑ X) G n c)
+
+-- Theorem: (g o f)*_cris = f*_cris o g*_cris
+def CrisCohomPullbackComp (X Y Z : U) (G : abgroup) (n : ℕ) (f : X -> Y) (g : Y -> Z) (c : CrisCohom Z G n)
+  : Path (CrisCohom X G n)
+      (CrisCohomPullback X Z G n (λ (x : X), g (f x)) c)
+      (CrisCohomPullback X Y G n f (CrisCohomPullback Y Z G n g c))
+ := pcomp (CrisCohom X G n)
+      (EMCohomPullback (ℑ X) (ℑ Z) G n (ℑ-app X Z (∘ X Y Z g f)) c)
+      (EMCohomPullback (ℑ X) (ℑ Z) G n (λ (z : ℑ X), ℑ-app Y Z g (ℑ-app X Y f z)) c)
+      (EMCohomPullback (ℑ X) (ℑ Y) G n (ℑ-app X Y f) (EMCohomPullback (ℑ Y) (ℑ Z) G n (ℑ-app Y Z g) c))
+      (EMCohomHomotopy (ℑ X) (ℑ Z) G n
+        (ℑ-app X Z (∘ X Y Z g f))
+        (λ (z : ℑ X), ℑ-app Y Z g (ℑ-app X Y f z))
+        (ℑ-app-comp X Y Z g f) c)
+      (EMCohomPullbackComp (ℑ X) (ℑ Y) (ℑ Z) G n (ℑ-app X Y f) (ℑ-app Y Z g) c)
+
+-- Theorem (Infinitesimal / Nil-Invariance of Crystalline Cohomology):
+-- Any formal thickening f : X -> Y (isInfEquiv X Y f) induces an equivalence H^n_cris(Y; G) ~= H^n_cris(X; G)
+def CrisCohomInfInvariance (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) (hf : isInfEquiv X Y f)
+  : equiv (CrisCohom Y G n) (CrisCohom X G n)
+ := EMCohomEquiv (ℑ X) (ℑ Y) G n (ℑ-app X Y f, hf)
+
+-- Canonical Crystalline-to-Ordinary comparison map: ι_X* : H^n_cris(X; G) -> H^n(X; G)
+def crisToOrdinary (X : U) (G : abgroup) (n : ℕ) : CrisCohom X G n -> EMCohom X G n
+ := EMCohomPullback X (ℑ X) G n (ι X)
+
+-- Theorem (Naturality of Crystalline-to-Ordinary Comparison): f* o ι_Y* = ι_X* o f*_cris
+def crisToOrdinaryNat (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) (c : CrisCohom Y G n)
+  : Path (EMCohom X G n)
+      (EMCohomPullback X Y G n f (crisToOrdinary Y G n c))
+      (crisToOrdinary X G n (CrisCohomPullback X Y G n f c))
+ := pcomp (EMCohom X G n)
+      (EMCohomPullback X Y G n f (EMCohomPullback Y (ℑ Y) G n (ι Y) c))
+      (EMCohomPullback X (ℑ Y) G n (λ (x : X), ι Y (f x)) c)
+      (EMCohomPullback X (ℑ X) G n (ι X) (EMCohomPullback (ℑ X) (ℑ Y) G n (ℑ-app X Y f) c))
+      (sym (EMCohom X G n)
+        (EMCohomPullback X (ℑ Y) G n (λ (x : X), ι Y (f x)) c)
+        (EMCohomPullback X Y G n f (EMCohomPullback Y (ℑ Y) G n (ι Y) c))
+        (EMCohomPullbackComp X Y (ℑ Y) G n f (ι Y) c))
+      (pcomp (EMCohom X G n)
+        (EMCohomPullback X (ℑ Y) G n (λ (x : X), ι Y (f x)) c)
+        (EMCohomPullback X (ℑ Y) G n (λ (x : X), ℑ-app X Y f (ι X x)) c)
+        (EMCohomPullback X (ℑ X) G n (ι X) (EMCohomPullback (ℑ X) (ℑ Y) G n (ℑ-app X Y f) c))
+        (EMCohomHomotopy X (ℑ Y) G n (λ (x : X), ι Y (f x)) (λ (x : X), ℑ-app X Y f (ι X x))
+          (ℑ-naturality X Y f) c)
+        (EMCohomPullbackComp X (ℑ X) (ℑ Y) G n (ι X) (ℑ-app X Y f) c))
+
+-- Theorem (Coreduced Comparison): For any coreduced (ℑ-modal) space X, H^n_cris(X; G) ~= H^n(X; G)
+def CrisCohomCoreducedEquiv (X : U) (cX : is-coreduced X) (G : abgroup) (n : ℕ)
+  : equiv (CrisCohom X G n) (EMCohom X G n)
+ := EMCohomEquiv X (ℑ X) G n (ι X, cX)

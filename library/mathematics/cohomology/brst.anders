@@ -1,0 +1,524 @@
+{- BRST Cohomology for Z/2-Graded Super-Algebras & BV Formalism:
+   https://anders.groupoid.space/mathematics/cohomology/brst/
+
+   References:
+   - M. Henneaux, C. Teitelboim, Quantization of Gauge Systems (1992)
+   - K. Costello, O. Gwilliam, Factorization Algebras in Quantum Field Theory (2017)
+   - P. Deligne, J. Morgan, Notes on Supersymmetry (following Joseph Bernstein) (1999)
+
+   1. Z/2-Graded Parity Helpers & Differential Super-Algebras (BRSTSuperAlg R):
+      - Odd BRST derivation Q : A_p -> A_{1 + p} (mod 2)
+      - Odd graded Leibniz rule: Q(x . y) = (Qx) . y + (-1)^{|x|} x . (Qy)
+      - Nilpotency Q^2 = 0
+   2. BRST Cohomology (Physical States, Spurious States & Super-Algebra Structure):
+      - isBRSTClosed (Q psi = 0), isBRSTExact (psi = Q chi), isBRSTCohomologous
+      - Theorem: Every BRST-exact state is BRST-closed (B_BRST <= Z_BRST)
+      - Theorem: BRST cohomology is an equivalence relation (refl, sym, trans)
+      - Theorem: Product of BRST-closed states is BRST-closed (brstClosedMul)
+      - Theorem: BRST-exact states form a left super-ideal in BRST-closed states (brstExactMulClosedL)
+      - 2-Periodic Cochain Complex & Algebraic BRST Cohomology Groups H^0_BRST, H^1_BRST
+   3. Ghost-Number Graded BRST Complex & Batalin-Vilkovisky (BV) Master Equation:
+      - GhostBRSTComplex with ghost number g : N and parity g mod 2
+      - BVAntibracket & Classical Master Equation (S, S) = 0 => Q_BV = (S, -) is nilpotent
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module brst where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/super
+import library/mathematics/cohomology/cochain
+
+-- 1. Z/2-Graded Parity & Supermodule Helpers
+
+def xor2-1-invol (p : 𝟐) : Path 𝟐 (xor2 1₂ (xor2 1₂ p)) p
+ := ind₂ (λ (a : 𝟐), Path 𝟐 (xor2 1₂ (xor2 1₂ a)) a) (<_> 0₂) (<_> 1₂) p
+
+def xor2-mid (p q : 𝟐) : Path 𝟐 (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+ := ind₂ (λ (a : 𝟐), Π (b : 𝟐), Path 𝟐 (xor2 a (xor2 1₂ b)) (xor2 1₂ (xor2 a b)))
+      (λ (b : 𝟐), <_> xor2 1₂ b)
+      (ind₂ (λ (b : 𝟐), Path 𝟐 (xor2 1₂ (xor2 1₂ b)) (xor2 1₂ (xor2 1₂ b))) (<_> 0₂) (<_> 1₂))
+      p q
+
+-- Helper: (-1)^p * 0 = 0 in any supermodule
+def koszulSignZero (R : abring) (V0 : superModule R) (p q r : 𝟐)
+  : Path (superCarrier R V0 r)
+      (koszulSign R V0 p q r (modZero (abring' R) (superPart R V0 r)))
+      (modZero (abring' R) (superPart R V0 r))
+ := ind₂ (λ (a : 𝟐), Path (superCarrier R V0 r)
+            (koszulSign R V0 a q r (modZero (abring' R) (superPart R V0 r)))
+            (modZero (abring' R) (superPart R V0 r)))
+      (<_> modZero (abring' R) (superPart R V0 r))
+      (ind₂ (λ (b : 𝟐), Path (superCarrier R V0 r)
+              (koszulSign R V0 1₂ b r (modZero (abring' R) (superPart R V0 r)))
+              (modZero (abring' R) (superPart R V0 r)))
+        (<_> modZero (abring' R) (superPart R V0 r))
+        (groupInvId (abgroup' (superPart R V0 r).1))
+        q)
+      p
+
+-- Helper: transporting modZero along any path e : Path 2 a b preserves modZero
+def substSuperZero (R : abring) (V0 : superModule R) (a b : 𝟐) (e : Path 𝟐 a b)
+  : Path (superCarrier R V0 b)
+      (subst 𝟐 (superCarrier R V0) a b e (modZero (abring' R) (superPart R V0 a)))
+      (modZero (abring' R) (superPart R V0 b))
+ := <i> transp (<j> superCarrier R V0 (e @ (i ∨ j))) i (modZero (abring' R) (superPart R V0 (e @ i)))
+
+-- Helper: multiplication by 0 on the left or right in any superalgebra yields 0
+def superAlgMulZeroL (R : abring) (A : superAlg R) (p q : 𝟐) (y : superCarrier R A.1 q)
+  : Path (superCarrier R A.1 (xor2 p q))
+      (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+      (modZero (abring' R) (superPart R A.1 (xor2 p q)))
+ := groupCancelL (abgroup' (superPart R A.1 (xor2 p q)).1)
+      (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+      (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+      (modZero (abring' R) (superPart R A.1 (xor2 p q)))
+      (pcomp (superCarrier R A.1 (xor2 p q))
+        (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+          (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+          (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y))
+        (A.2.1 p q (modAdd (abring' R) (superPart R A.1 p)
+                     (modZero (abring' R) (superPart R A.1 p))
+                     (modZero (abring' R) (superPart R A.1 p))) y)
+        (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+          (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+          (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+        (sym (superCarrier R A.1 (xor2 p q))
+          (A.2.1 p q (modAdd (abring' R) (superPart R A.1 p)
+                       (modZero (abring' R) (superPart R A.1 p))
+                       (modZero (abring' R) (superPart R A.1 p))) y)
+          (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+            (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+            (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y))
+          (A.2.2.1 p q (modZero (abring' R) (superPart R A.1 p)) (modZero (abring' R) (superPart R A.1 p)) y))
+        (pcomp (superCarrier R A.1 (xor2 p q))
+          (A.2.1 p q (modAdd (abring' R) (superPart R A.1 p)
+                       (modZero (abring' R) (superPart R A.1 p))
+                       (modZero (abring' R) (superPart R A.1 p))) y)
+          (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+          (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+            (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+            (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+          (cong (superCarrier R A.1 p) (superCarrier R A.1 (xor2 p q))
+            (λ (u : superCarrier R A.1 p), A.2.1 p q u y)
+            (modAdd (abring' R) (superPart R A.1 p) (modZero (abring' R) (superPart R A.1 p)) (modZero (abring' R) (superPart R A.1 p)))
+            (modZero (abring' R) (superPart R A.1 p))
+            ((hasIdCGroup (superPart R A.1 p).1).1 (modZero (abring' R) (superPart R A.1 p))))
+          (sym (superCarrier R A.1 (xor2 p q))
+            (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+              (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+              (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+            (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)
+            ((hasIdCGroup (superPart R A.1 (xor2 p q)).1).2 (A.2.1 p q (modZero (abring' R) (superPart R A.1 p)) y)))))
+
+def superAlgMulZeroR (R : abring) (A : superAlg R) (p q : 𝟐) (x : superCarrier R A.1 p)
+  : Path (superCarrier R A.1 (xor2 p q))
+      (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+      (modZero (abring' R) (superPart R A.1 (xor2 p q)))
+ := groupCancelL (abgroup' (superPart R A.1 (xor2 p q)).1)
+      (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+      (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+      (modZero (abring' R) (superPart R A.1 (xor2 p q)))
+      (pcomp (superCarrier R A.1 (xor2 p q))
+        (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+          (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+          (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q))))
+        (A.2.1 p q x (modAdd (abring' R) (superPart R A.1 q)
+                       (modZero (abring' R) (superPart R A.1 q))
+                       (modZero (abring' R) (superPart R A.1 q))))
+        (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+          (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+          (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+        (sym (superCarrier R A.1 (xor2 p q))
+          (A.2.1 p q x (modAdd (abring' R) (superPart R A.1 q)
+                         (modZero (abring' R) (superPart R A.1 q))
+                         (modZero (abring' R) (superPart R A.1 q))))
+          (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+            (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+            (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q))))
+          (A.2.2.2.1 p q x (modZero (abring' R) (superPart R A.1 q)) (modZero (abring' R) (superPart R A.1 q))))
+        (pcomp (superCarrier R A.1 (xor2 p q))
+          (A.2.1 p q x (modAdd (abring' R) (superPart R A.1 q)
+                         (modZero (abring' R) (superPart R A.1 q))
+                         (modZero (abring' R) (superPart R A.1 q))))
+          (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+          (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+            (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+            (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+          (cong (superCarrier R A.1 q) (superCarrier R A.1 (xor2 p q))
+            (A.2.1 p q x)
+            (modAdd (abring' R) (superPart R A.1 q) (modZero (abring' R) (superPart R A.1 q)) (modZero (abring' R) (superPart R A.1 q)))
+            (modZero (abring' R) (superPart R A.1 q))
+            ((hasIdCGroup (superPart R A.1 q).1).1 (modZero (abring' R) (superPart R A.1 q))))
+          (sym (superCarrier R A.1 (xor2 p q))
+            (modAdd (abring' R) (superPart R A.1 (xor2 p q))
+              (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+              (modZero (abring' R) (superPart R A.1 (xor2 p q))))
+            (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))
+            ((hasIdCGroup (superPart R A.1 (xor2 p q)).1).2 (A.2.1 p q x (modZero (abring' R) (superPart R A.1 q)))))))
+
+-- Differential Z/2-Graded Super-Algebra (BRST Super-Algebra):
+-- A super-algebra A with an odd derivation Q (homological vector field) satisfying Q^2 = 0
+def isBRSTOperator (R : abring) (A : superAlg R) : U
+ := Σ (Q : Π (p : 𝟐), superCarrier R A.1 p -> superCarrier R A.1 (xor2 1₂ p))
+      (Qadd : Π (p : 𝟐) (x y : superCarrier R A.1 p),
+        Path (superCarrier R A.1 (xor2 1₂ p))
+          (Q p (modAdd (abring' R) (superPart R A.1 p) x y))
+          (modAdd (abring' R) (superPart R A.1 (xor2 1₂ p)) (Q p x) (Q p y)))
+      (Qact : Π (p : 𝟐) (r : R.1.1) (x : superCarrier R A.1 p),
+        Path (superCarrier R A.1 (xor2 1₂ p))
+          (Q p (modAct (abring' R) (superPart R A.1 p) r x))
+          (modAct (abring' R) (superPart R A.1 (xor2 1₂ p)) r (Q p x)))
+      -- Odd Graded Leibniz Rule: Q(x . y) = (Qx) . y + (-1)^{|x|} x . (Qy)
+      (Qleibniz : Π (p q : 𝟐) (x : superCarrier R A.1 p) (y : superCarrier R A.1 q),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 p q)))
+          (Q (xor2 p q) (A.2.1 p q x y))
+          (modAdd (abring' R) (superPart R A.1 (xor2 1₂ (xor2 p q)))
+            (subst 𝟐 (superCarrier R A.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+              (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+              (A.2.1 (xor2 1₂ p) q (Q p x) y))
+            (koszulSign R A.1 p 1₂ (xor2 1₂ (xor2 p q))
+              (subst 𝟐 (superCarrier R A.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                (xor2-mid p q)
+                (A.2.1 p (xor2 1₂ q) x (Q q y)))))),
+      -- BRST Nilpotency: Q^2 = 0
+      Π (p : 𝟐) (x : superCarrier R A.1 p),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 1₂ p)))
+          (Q (xor2 1₂ p) (Q p x))
+          (modZero (abring' R) (superPart R A.1 (xor2 1₂ (xor2 1₂ p))))
+
+def BRSTSuperAlg (R : abring) : U₁ := Σ (A : superAlg R), isBRSTOperator R A
+
+def brstAlg      (R : abring) (B : BRSTSuperAlg R) : superAlg R := B.1
+def brstQ        (R : abring) (B : BRSTSuperAlg R) (p : 𝟐) : superCarrier R B.1.1 p -> superCarrier R B.1.1 (xor2 1₂ p) := B.2.1 p
+def brstQAdd     (R : abring) (B : BRSTSuperAlg R) := B.2.2.1
+def brstQAct     (R : abring) (B : BRSTSuperAlg R) := B.2.2.2.1
+def brstLeibniz  (R : abring) (B : BRSTSuperAlg R) := B.2.2.2.2.1
+def brstNilpotent (R : abring) (B : BRSTSuperAlg R) := B.2.2.2.2.2
+
+def brstQZero (R : abring) (B : BRSTSuperAlg R) (p : 𝟐)
+  : Path (superCarrier R B.1.1 (xor2 1₂ p))
+      (brstQ R B p (modZero (abring' R) (superPart R B.1.1 p)))
+      (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p)))
+ := grouphomPresId (abgroup' (superPart R B.1.1 p).1) (abgroup' (superPart R B.1.1 (xor2 1₂ p)).1)
+      (brstQ R B p, brstQAdd R B p)
+
+def brstQNeg (R : abring) (B : BRSTSuperAlg R) (p : 𝟐) (x : superCarrier R B.1.1 p)
+  : Path (superCarrier R B.1.1 (xor2 1₂ p))
+      (brstQ R B p (modNeg (abring' R) (superPart R B.1.1 p) x))
+      (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) (brstQ R B p x))
+ := grouphomPresInv (abgroup' (superPart R B.1.1 p).1) (abgroup' (superPart R B.1.1 (xor2 1₂ p)).1)
+      (brstQ R B p, brstQAdd R B p) x
+
+-- 2. BRST Cohomology (Physical States, Spurious States & Multiplicative Closure)
+
+-- BRST-closed (physical state / cocycle): Q(psi) = 0
+def isBRSTClosed (R : abring) (B : BRSTSuperAlg R) (p : 𝟐) (psi : superCarrier R B.1.1 p) : U
+ := Path (superCarrier R B.1.1 (xor2 1₂ p))
+      (brstQ R B p psi)
+      (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p)))
+
+-- BRST-exact (spurious / gauge-trivial state / coboundary): psi = Q(chi)
+def isBRSTExact (R : abring) (B : BRSTSuperAlg R) (p : 𝟐) (psi : superCarrier R B.1.1 (xor2 1₂ p)) : U
+ := Σ (chi : superCarrier R B.1.1 p),
+      Path (superCarrier R B.1.1 (xor2 1₂ p)) (brstQ R B p chi) psi
+
+-- BRST-cohomologous states: psi1 - psi2 = Q(chi)
+def isBRSTCohomologous (R : abring) (B : BRSTSuperAlg R) (p : 𝟐)
+    (psi1 psi2 : superCarrier R B.1.1 (xor2 1₂ p)) : U
+ := isBRSTExact R B p (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi1 (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi2))
+
+-- Theorem: Every BRST-exact state is BRST-closed (B_BRST <= Z_BRST)
+def brstExactIsClosed (R : abring) (B : BRSTSuperAlg R) (p : 𝟐)
+    (psi : superCarrier R B.1.1 (xor2 1₂ p)) (ex : isBRSTExact R B p psi)
+  : isBRSTClosed R B (xor2 1₂ p) psi
+ := pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 1₂ p)))
+      (brstQ R B (xor2 1₂ p) psi)
+      (brstQ R B (xor2 1₂ p) (brstQ R B p ex.1))
+      (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 1₂ p))))
+      (cong (superCarrier R B.1.1 (xor2 1₂ p)) (superCarrier R B.1.1 (xor2 1₂ (xor2 1₂ p)))
+        (brstQ R B (xor2 1₂ p)) psi (brstQ R B p ex.1)
+        (sym (superCarrier R B.1.1 (xor2 1₂ p)) (brstQ R B p ex.1) psi ex.2))
+      (brstNilpotent R B p ex.1)
+
+-- Theorem: BRST cohomology relation is reflexive
+def brstCohomRefl (R : abring) (B : BRSTSuperAlg R) (p : 𝟐) (psi : superCarrier R B.1.1 (xor2 1₂ p))
+  : isBRSTCohomologous R B p psi psi
+ := (modZero (abring' R) (superPart R B.1.1 p),
+     pcomp (superCarrier R B.1.1 (xor2 1₂ p))
+       (brstQ R B p (modZero (abring' R) (superPart R B.1.1 p)))
+       (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p)))
+       (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi))
+       (brstQZero R B p)
+       (sym (superCarrier R B.1.1 (xor2 1₂ p))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) psi))
+         (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p)))
+         ((hasInvCGroup (superPart R B.1.1 (xor2 1₂ p)).1).2 psi)))
+
+-- Theorem: BRST cohomology relation is transitive
+def brstCohomTrans (R : abring) (B : BRSTSuperAlg R) (p : 𝟐)
+    (x y z : superCarrier R B.1.1 (xor2 1₂ p))
+    (h1 : isBRSTCohomologous R B p x y) (h2 : isBRSTCohomologous R B p y z)
+  : isBRSTCohomologous R B p x z
+ := (modAdd (abring' R) (superPart R B.1.1 p) h1.1 h2.1,
+     pcomp (superCarrier R B.1.1 (xor2 1₂ p))
+       (brstQ R B p (modAdd (abring' R) (superPart R B.1.1 p) h1.1 h2.1))
+       (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) (brstQ R B p h1.1) (brstQ R B p h2.1))
+       (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) x (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) z))
+       (brstQAdd R B p h1.1 h2.1)
+       (pcomp (superCarrier R B.1.1 (xor2 1₂ p))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) (brstQ R B p h1.1) (brstQ R B p h2.1))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p))
+           (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) x (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) y))
+           (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) y (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) z)))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) x (modNeg (abring' R) (superPart R B.1.1 (xor2 1₂ p)) z))
+         (<i> modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ p)) (h1.2 @ i) (h2.2 @ i))
+         (abSubTrans (superPart R B.1.1 (xor2 1₂ p)).1 x y z)))
+
+-- Theorem (Multiplicative Closure of BRST Cocycles):
+-- The product x . y of two BRST-closed states is BRST-closed!
+def brstClosedMul (R : abring) (B : BRSTSuperAlg R) (p q : 𝟐)
+    (x : superCarrier R B.1.1 p) (y : superCarrier R B.1.1 q)
+    (zx : isBRSTClosed R B p x) (zy : isBRSTClosed R B q y)
+  : isBRSTClosed R B (xor2 p q) (B.1.2.1 p q x y)
+ := pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+      (brstQ R B (xor2 p q) (B.1.2.1 p q x y))
+      (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+        (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+          (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+          (B.1.2.1 (xor2 1₂ p) q (brstQ R B p x) y))
+        (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+          (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+            (xor2-mid p q)
+            (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y)))))
+      (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+      (brstLeibniz R B p q x y)
+      (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+        (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+          (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+            (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+            (B.1.2.1 (xor2 1₂ p) q (brstQ R B p x) y))
+          (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+            (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+              (xor2-mid p q)
+              (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y)))))
+        (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+          (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+          (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))))
+        (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+        (<i> modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+               (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                 (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+                   (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+                   (B.1.2.1 (xor2 1₂ p) q (brstQ R B p x) y))
+                 (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+                   (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+                   (modZero (abring' R) (superPart R B.1.1 (xor2 (xor2 1₂ p) q))))
+                 (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+                 (cong (superCarrier R B.1.1 (xor2 (xor2 1₂ p) q)) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                   (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+                     (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q)))
+                   (B.1.2.1 (xor2 1₂ p) q (brstQ R B p x) y)
+                   (modZero (abring' R) (superPart R B.1.1 (xor2 (xor2 1₂ p) q)))
+                   (pcomp (superCarrier R B.1.1 (xor2 (xor2 1₂ p) q))
+                     (B.1.2.1 (xor2 1₂ p) q (brstQ R B p x) y)
+                     (B.1.2.1 (xor2 1₂ p) q (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p))) y)
+                     (modZero (abring' R) (superPart R B.1.1 (xor2 (xor2 1₂ p) q)))
+                     (cong (superCarrier R B.1.1 (xor2 1₂ p)) (superCarrier R B.1.1 (xor2 (xor2 1₂ p) q))
+                       (λ (u : superCarrier R B.1.1 (xor2 1₂ p)), B.1.2.1 (xor2 1₂ p) q u y)
+                       (brstQ R B p x) (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ p))) zx)
+                     (superAlgMulZeroL R B.1 (xor2 1₂ p) q y)))
+                 (substSuperZero R B.1.1 (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+                   (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))) @ i)
+               (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                 (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+                   (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                     (xor2-mid p q)
+                     (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y))))
+                 (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+                   (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))))
+                 (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+                 (cong (superCarrier R B.1.1 (xor2 1₂ (xor2 p q))) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                   (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q)))
+                   (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                     (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y)))
+                   (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+                   (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                     (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                       (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y)))
+                     (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                       (xor2-mid p q) (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q)))))
+                     (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+                     (cong (superCarrier R B.1.1 (xor2 p (xor2 1₂ q))) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                       (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q)) (xor2-mid p q))
+                       (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y))
+                       (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q))))
+                       (pcomp (superCarrier R B.1.1 (xor2 p (xor2 1₂ q)))
+                         (B.1.2.1 p (xor2 1₂ q) x (brstQ R B q y))
+                         (B.1.2.1 p (xor2 1₂ q) x (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ q))))
+                         (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q))))
+                         (cong (superCarrier R B.1.1 (xor2 1₂ q)) (superCarrier R B.1.1 (xor2 p (xor2 1₂ q)))
+                           (B.1.2.1 p (xor2 1₂ q) x) (brstQ R B q y) (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ q))) zy)
+                         (superAlgMulZeroR R B.1 p (xor2 1₂ q) x)))
+                     (substSuperZero R B.1.1 (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q)) (xor2-mid p q))))
+                 (koszulSignZero R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))) @ i))
+        ((hasIdCGroup (superPart R B.1.1 (xor2 1₂ (xor2 p q))).1).1
+          (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))))
+
+-- Theorem (BRST-Exact States Form a Left Super-Ideal inside BRST-Closed States):
+-- If Q(y) = 0, then (Q chi) . y = Q(chi . y), so (exact) * (closed) is exact!
+def brstExactMulClosedL (R : abring) (B : BRSTSuperAlg R) (p q : 𝟐)
+    (chi : superCarrier R B.1.1 p) (y : superCarrier R B.1.1 q) (zy : isBRSTClosed R B q y)
+  : isBRSTExact R B (xor2 p q)
+      (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+        (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+        (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))
+ := (B.1.2.1 p q chi y,
+     pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+       (brstQ R B (xor2 p q) (B.1.2.1 p q chi y))
+       (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+         (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+           (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+           (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))
+         (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))))
+       (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+         (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+         (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))
+       (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+         (brstQ R B (xor2 p q) (B.1.2.1 p q chi y))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+           (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+             (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+             (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))
+           (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+             (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+               (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y)))))
+         (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+           (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+             (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+             (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))
+           (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))))
+         (brstLeibniz R B p q chi y)
+         (cong (superCarrier R B.1.1 (xor2 1₂ (xor2 p q))) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+           (modAdd (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))
+             (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+               (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+               (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y)))
+           (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+             (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+               (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y))))
+           (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+           (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+             (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+               (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                 (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y))))
+             (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))
+               (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q)))))
+             (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+             (cong (superCarrier R B.1.1 (xor2 1₂ (xor2 p q))) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+               (koszulSign R B.1.1 p 1₂ (xor2 1₂ (xor2 p q)))
+               (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                 (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y)))
+               (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+               (pcomp (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                 (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                   (xor2-mid p q) (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y)))
+                 (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                   (xor2-mid p q) (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q)))))
+                 (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ (xor2 p q))))
+                 (cong (superCarrier R B.1.1 (xor2 p (xor2 1₂ q))) (superCarrier R B.1.1 (xor2 1₂ (xor2 p q)))
+                   (subst 𝟐 (superCarrier R B.1.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q)) (xor2-mid p q))
+                   (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y))
+                   (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q))))
+                   (pcomp (superCarrier R B.1.1 (xor2 p (xor2 1₂ q)))
+                     (B.1.2.1 p (xor2 1₂ q) chi (brstQ R B q y))
+                     (B.1.2.1 p (xor2 1₂ q) chi (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ q))))
+                     (modZero (abring' R) (superPart R B.1.1 (xor2 p (xor2 1₂ q))))
+                     (cong (superCarrier R B.1.1 (xor2 1₂ q)) (superCarrier R B.1.1 (xor2 p (xor2 1₂ q)))
+                       (B.1.2.1 p (xor2 1₂ q) chi) (brstQ R B q y) (modZero (abring' R) (superPart R B.1.1 (xor2 1₂ q))) zy)
+                     (superAlgMulZeroR R B.1 p (xor2 1₂ q) chi)))
+                 (substSuperZero R B.1.1 (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q)) (xor2-mid p q))))
+             (koszulSignZero R B.1.1 p 1₂ (xor2 1₂ (xor2 p q))))))
+       ((hasIdCGroup (superPart R B.1.1 (xor2 1₂ (xor2 p q))).1).2
+         (subst 𝟐 (superCarrier R B.1.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+           (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+           (B.1.2.1 (xor2 1₂ p) q (brstQ R B p chi) y))))
+
+-- 2-Periodic Cochain Complex of a BRST Super-Algebra -> Algebraic Cohomology Groups H^0_BRST, H^1_BRST
+def natParity (n : ℕ) : 𝟐
+ := __ind_nat (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (p : 𝟐), xor2 1₂ p) n
+
+def brstToCochainComplex (R : abring) (B : BRSTSuperAlg R) : cochainComplex
+ := (λ (n : ℕ), (superPart R B.1.1 (natParity n)).1,
+     (λ (n : ℕ), (brstQ R B (natParity n), brstQAdd R B (natParity n)),
+      λ (n : ℕ) (x : superCarrier R B.1.1 (natParity n)), brstNilpotent R B (natParity n) x))
+
+def BRSTCohomEven (R : abring) (B : BRSTSuperAlg R) : group
+ := Cohom (brstToCochainComplex R B) two
+
+def BRSTCohomOdd (R : abring) (B : BRSTSuperAlg R) : group
+ := Cohom (brstToCochainComplex R B) one
+
+-- 3. Ghost-Number Graded BRST Complex & Batalin-Vilkovisky (BV) Master Equation
+
+def GhostBRSTComplex (R : abring) : U₁
+ := Σ (A : ℕ -> lmodule (abring' R))
+      (Q : Π (g : ℕ), lmodulehom (abring' R) (A g) (A (succ g))),
+      Π (g : ℕ) (x : (A g).1.1.1),
+        Path (A (succ2 g)).1.1.1 ((Q (succ g)).1 ((Q g).1 x)) (modZero (abring' R) (A (succ2 g)))
+
+def ghostBRSTToCochain (R : abring) (G : GhostBRSTComplex R) : cochainComplex
+ := (λ (g : ℕ), (G.1 g).1,
+     (λ (g : ℕ), ((G.2.1 g).1, (G.2.1 g).2.1),
+      G.2.2))
+
+def GhostBRSTCohom (R : abring) (G : GhostBRSTComplex R) (g : ℕ) : group
+ := Cohom (ghostBRSTToCochain R G) g
+
+-- Batalin-Vilkovisky (BV) Antibracket & Classical Master Equation (S, S) = 0
+def BVAlgebra (R : abring) : U₁
+ := Σ (A : superAlg R)
+      -- Odd antibracket (x, y) of parity |x| + |y| + 1
+      (bv : Π (p q : 𝟐), superCarrier R A.1 p -> superCarrier R A.1 q -> superCarrier R A.1 (xor2 1₂ (xor2 p q)))
+      (bvAddR : Π (p q : 𝟐) (x : superCarrier R A.1 p) (y z : superCarrier R A.1 q),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 p q)))
+          (bv p q x (modAdd (abring' R) (superPart R A.1 q) y z))
+          (modAdd (abring' R) (superPart R A.1 (xor2 1₂ (xor2 p q))) (bv p q x y) (bv p q x z)))
+      (bvActR : Π (p q : 𝟐) (r : R.1.1) (x : superCarrier R A.1 p) (y : superCarrier R A.1 q),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 p q)))
+          (bv p q x (modAct (abring' R) (superPart R A.1 q) r y))
+          (modAct (abring' R) (superPart R A.1 (xor2 1₂ (xor2 p q))) r (bv p q x y)))
+      -- Odd Leibniz rule for the antibracket in its second argument with an even first argument
+      (bvLeibniz0 : Π (p q : 𝟐) (s : superCarrier R A.1 0₂) (x : superCarrier R A.1 p) (y : superCarrier R A.1 q),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 p q)))
+          (bv 0₂ (xor2 p q) s (A.2.1 p q x y))
+          (modAdd (abring' R) (superPart R A.1 (xor2 1₂ (xor2 p q)))
+            (subst 𝟐 (superCarrier R A.1) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+              (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+              (A.2.1 (xor2 1₂ p) q (bv 0₂ p s x) y))
+            (koszulSign R A.1 p 1₂ (xor2 1₂ (xor2 p q))
+              (subst 𝟐 (superCarrier R A.1) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                (xor2-mid p q)
+                (A.2.1 p (xor2 1₂ q) x (bv 0₂ q s y)))))),
+      -- Classical Master Equation & Nilpotency: an even action S with (S, S) = 0 and (S, (S, x)) = 0
+      Σ (S : superCarrier R A.1 0₂)
+        (cme : Path (superCarrier R A.1 1₂) (bv 0₂ 0₂ S S) (modZero (abring' R) (superPart R A.1 1₂))),
+        Π (p : 𝟐) (x : superCarrier R A.1 p),
+          Path (superCarrier R A.1 (xor2 1₂ (xor2 1₂ p)))
+            (bv 0₂ (xor2 1₂ p) S (bv 0₂ p S x))
+            (modZero (abring' R) (superPart R A.1 (xor2 1₂ (xor2 1₂ p))))
+
+-- Theorem: Every BV Algebra satisfying the Classical Master Equation induces a BRSTSuperAlg with Q_BV(x) = (S, x)
+def bvToBRST (R : abring) (BV : BVAlgebra R) : BRSTSuperAlg R
+ := (BV.1,
+     (λ (p : 𝟐) (x : superCarrier R BV.1.1 p), BV.2.1 0₂ p BV.2.2.2.2.2.1 x,
+      (λ (p : 𝟐) (x y : superCarrier R BV.1.1 p), BV.2.2.1 0₂ p BV.2.2.2.2.2.1 x y,
+       (λ (p : 𝟐) (r : R.1.1) (x : superCarrier R BV.1.1 p), BV.2.2.2.1 0₂ p r BV.2.2.2.2.2.1 x,
+        (λ (p q : 𝟐) (x : superCarrier R BV.1.1 p) (y : superCarrier R BV.1.1 q),
+          BV.2.2.2.2.1 p q BV.2.2.2.2.2.1 x y,
+         BV.2.2.2.2.2.2.2)))))

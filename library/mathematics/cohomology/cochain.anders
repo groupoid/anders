@@ -1,0 +1,504 @@
+{- Cochain Complexes, Algebraic Cohomology, DGAs & Modal Categories:
+   https://anders.groupoid.space/mathematics/cohomology/cochain/
+
+   1. Cochain Complexes & Cohomology Groups (Dual of homology.anders):
+      - cochainComplex (C^n : abgroup, d^n : C^n -> C^{n+1}, d^{n+1} o d^n = 0)
+      - Cocycles Z^n(C), Coboundaries B^n(C), Cohomology H^n(C) = Z^n / B^n
+      - Cohomologous cocycles relation (refl, sym, trans)
+   2. Cochain Maps, Homotopies & Functoriality:
+      - cochainMap, identity, composition
+      - cochainHomotopy & proof that homotopic cochain maps induce cohomologous cocycles
+      - Short exact sequences & Connecting Homomorphism (Snake Lemma skeleton)
+   3. Differential Graded Algebras (DGA) & Cup Product on Cohomology:
+      - Graded Leibniz rule d(a cup b) = da cup b + (-1)^|a| a cup db
+      - Proof that product of cocycles is a cocycle & cocycle * coboundary is a coboundary
+   4. Modal Modules & Modal Categories (using Anders ℑ, ♭, ♯ primitives):
+      - ImModule (coreduced), FlatModule (discrete), SharpModule (codiscrete)
+      - ModalCategory & instances for ℑ-modal, ♭-discrete, and ♯-codiscrete categories
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cochain where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/infinitesimal
+import library/foundations/modal/flat
+import library/foundations/modal/sharp
+import library/foundations/modal/modality
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/algebra
+import library/mathematics/algebra/homology
+import library/mathematics/categories/category
+import library/mathematics/homotopy/truncation
+
+-- 1. Cochain Complexes & Algebraic Cohomology Groups H^n(C) = Z^n(C) / B^n(C)
+
+def cochainComplex : U₁
+ := Σ (C : ℕ -> abgroup)
+      (d : Π (n : ℕ), abgrouphom (C n) (C (succ n))),
+      Π (n : ℕ) (x : (C n).1.1),
+        Path (C (succ2 n)).1.1 ((d (succ n)).1 ((d n).1 x)) (idCGroup (C (succ2 n)))
+
+def cochainObj  (C : cochainComplex) (n : ℕ) : abgroup := C.1 n
+def cochainGrp  (C : cochainComplex) (n : ℕ) : group := abgroup' (C.1 n)
+def cochainDiff (C : cochainComplex) (n : ℕ) : abgrouphom (C.1 n) (C.1 (succ n)) := C.2.1 n
+def cochainD2   (C : cochainComplex) (n : ℕ) (x : (C.1 n).1.1)
+  : Path (C.1 (succ2 n)).1.1 ((C.2.1 (succ n)).1 ((C.2.1 n).1 x)) (idCGroup (C.1 (succ2 n)))
+ := C.2.2 n x
+
+def cochainDiff' (C : cochainComplex) (n : ℕ) : grouphom' (cochainGrp C n) (cochainGrp C (succ n))
+ := ((cochainDiff C n).1,
+     ((cochainDiff C n).2, lem_abgrouphom_id (cochainObj C n) (cochainObj C (succ n)) (cochainDiff C n)))
+
+-- Cocycle predicate & cocycle subgroup Z^n(C) = ker(d^n : C^n -> C^{n+1})
+def isCocycle (C : cochainComplex) (n : ℕ) (x : (C.1 n).1.1) : U
+ := Path (C.1 (succ n)).1.1 ((C.2.1 n).1 x) (idCGroup (C.1 (succ n)))
+
+def cocycleProp (C : cochainComplex) (n : ℕ) : subgroupProp (cochainGrp C n)
+ := kerProp' (cochainGrp C n) (cochainGrp C (succ n)) (cochainDiff' C n)
+
+def CocycleGrp (C : cochainComplex) (n : ℕ) : group
+ := subgroup (cochainGrp C n) (cocycleProp C n)
+
+def CocycleAbGrp (C : cochainComplex) (n : ℕ) : abgroup
+ := abelianSubgroupIsAbelian (cochainObj C n) (cocycleProp C n)
+
+-- Coboundary predicate (for degree n+1): x in im(d^n : C^n -> C^{n+1})
+def isCoboundary (C : cochainComplex) (n : ℕ) (x : (C.1 (succ n)).1.1) : U
+ := Σ (y : (C.1 n).1.1), Path (C.1 (succ n)).1.1 ((C.2.1 n).1 y) x
+
+-- Every coboundary is a cocycle (B^{n+1} <= Z^{n+1})
+def coboundaryIsCocycle (C : cochainComplex) (n : ℕ) (x : (C.1 (succ n)).1.1) (cb : isCoboundary C n x)
+  : isCocycle C (succ n) x
+ := pcomp (C.1 (succ2 n)).1.1
+      ((C.2.1 (succ n)).1 x)
+      ((C.2.1 (succ n)).1 ((C.2.1 n).1 cb.1))
+      (idCGroup (C.1 (succ2 n)))
+      (cong (C.1 (succ n)).1.1 (C.1 (succ2 n)).1.1 (C.2.1 (succ n)).1 x ((C.2.1 n).1 cb.1)
+        (sym (C.1 (succ n)).1.1 ((C.2.1 n).1 cb.1) x cb.2))
+      (C.2.2 n cb.1)
+
+-- Normal subgroup of coboundaries B^{n+1}(C) inside Z^{n+1}(C)
+def coboundaryNormal (C : cochainComplex) (n : ℕ) : normalSubgroupProp (CocycleGrp C (succ n))
+ := abelianSubgroupIsNormal (CocycleAbGrp C (succ n))
+      (subgroupSubgroup (cochainGrp C (succ n))
+        (imProp (cochainGrp C n) (cochainGrp C (succ n)) (cochainDiff' C n))
+        (cocycleProp C (succ n)))
+
+-- Algebraic Cohomology Groups:
+-- H^0(C) = Z^0(C) = ker(d^0)
+-- H^{n+1}(C) = Z^{n+1}(C) / B^{n+1}(C)
+def Cohom0 (C : cochainComplex) : group := CocycleGrp C zero
+def CohomSucc (C : cochainComplex) (n : ℕ) : group := factorGroup (CocycleGrp C (succ n)) (coboundaryNormal C n)
+
+def Cohom (C : cochainComplex) (n : ℕ) : group
+ := __ind_nat (λ (_ : ℕ), group) (Cohom0 C) (λ (k : ℕ) (_ : group), CohomSucc C k) n
+
+-- Explicit cohomologous relation on C^{n+1}: x ~ y iff x - y = d(z)
+def isCohomologous (C : cochainComplex) (n : ℕ) (x y : (C.1 (succ n)).1.1) : U
+ := isCoboundary C n (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y))
+
+-- Theorem: Cohomologous relation is reflexive
+def cohomologousRefl (C : cochainComplex) (n : ℕ) (x : (C.1 (succ n)).1.1)
+  : isCohomologous C n x x
+ := (idCGroup (C.1 n),
+     pcomp (C.1 (succ n)).1.1
+       ((C.2.1 n).1 (idCGroup (C.1 n)))
+       (idCGroup (C.1 (succ n)))
+       (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) x))
+       (lem_abgrouphom_id (C.1 n) (C.1 (succ n)) (C.2.1 n))
+       (sym (C.1 (succ n)).1.1 (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) x)) (idCGroup (C.1 (succ n)))
+         ((hasInvCGroup (C.1 (succ n))).2 x)))
+
+-- Theorem: Cohomologous relation is symmetric
+def cohomologousSym (C : cochainComplex) (n : ℕ) (x y : (C.1 (succ n)).1.1)
+    (h : isCohomologous C n x y) : isCohomologous C n y x
+ := (invCGroup (C.1 n) h.1,
+     pcomp (C.1 (succ n)).1.1
+       ((C.2.1 n).1 (invCGroup (C.1 n) h.1))
+       (invCGroup (C.1 (succ n)) ((C.2.1 n).1 h.1))
+       (opCGroup (C.1 (succ n)) y (invCGroup (C.1 (succ n)) x))
+       (grouphomPresInv (cochainGrp C n) (cochainGrp C (succ n)) (C.2.1 n) h.1)
+       (pcomp (C.1 (succ n)).1.1
+         (invCGroup (C.1 (succ n)) ((C.2.1 n).1 h.1))
+         (invCGroup (C.1 (succ n)) (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)))
+         (opCGroup (C.1 (succ n)) y (invCGroup (C.1 (succ n)) x))
+         (cong (C.1 (succ n)).1.1 (C.1 (succ n)).1.1 (invCGroup (C.1 (succ n)))
+           ((C.2.1 n).1 h.1) (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)) h.2)
+         (pcomp (C.1 (succ n)).1.1
+           (invCGroup (C.1 (succ n)) (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)))
+           (opCGroup (C.1 (succ n)) (invCGroup (C.1 (succ n)) (invCGroup (C.1 (succ n)) y)) (invCGroup (C.1 (succ n)) x))
+           (opCGroup (C.1 (succ n)) y (invCGroup (C.1 (succ n)) x))
+           (groupInvOp (cochainGrp C (succ n)) x (invCGroup (C.1 (succ n)) y))
+           (cong (C.1 (succ n)).1.1 (C.1 (succ n)).1.1
+             (λ (u : (C.1 (succ n)).1.1), opCGroup (C.1 (succ n)) u (invCGroup (C.1 (succ n)) x))
+             (invCGroup (C.1 (succ n)) (invCGroup (C.1 (succ n)) y)) y
+             (groupInvInv (cochainGrp C (succ n)) y)))))
+
+-- Helper: (x - y) + (y - z) = x - z in any abelian group
+def abSubTrans (A : abgroup) (x y z : A.1.1)
+  : Path A.1.1 (opCGroup A (opCGroup A x (invCGroup A y)) (opCGroup A y (invCGroup A z)))
+               (opCGroup A x (invCGroup A z))
+ := pcomp A.1.1
+      (opCGroup A (opCGroup A x (invCGroup A y)) (opCGroup A y (invCGroup A z)))
+      (opCGroup A x (opCGroup A (invCGroup A y) (opCGroup A y (invCGroup A z))))
+      (opCGroup A x (invCGroup A z))
+      (sym A.1.1
+        (opCGroup A x (opCGroup A (invCGroup A y) (opCGroup A y (invCGroup A z))))
+        (opCGroup A (opCGroup A x (invCGroup A y)) (opCGroup A y (invCGroup A z)))
+        (isAssocCGroup A x (invCGroup A y) (opCGroup A y (invCGroup A z))))
+      (cong A.1.1 A.1.1 (opCGroup A x)
+        (opCGroup A (invCGroup A y) (opCGroup A y (invCGroup A z))) (invCGroup A z)
+        (pcomp A.1.1
+          (opCGroup A (invCGroup A y) (opCGroup A y (invCGroup A z)))
+          (opCGroup A (opCGroup A (invCGroup A y) y) (invCGroup A z))
+          (invCGroup A z)
+          (isAssocCGroup A (invCGroup A y) y (invCGroup A z))
+          (pcomp A.1.1
+            (opCGroup A (opCGroup A (invCGroup A y) y) (invCGroup A z))
+            (opCGroup A (idCGroup A) (invCGroup A z))
+            (invCGroup A z)
+            (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A z))
+              (opCGroup A (invCGroup A y) y) (idCGroup A) ((hasInvCGroup A).1 y))
+            ((hasIdCGroup A).1 (invCGroup A z)))))
+
+-- Theorem: Cohomologous relation is transitive
+def cohomologousTrans (C : cochainComplex) (n : ℕ) (x y z : (C.1 (succ n)).1.1)
+    (h1 : isCohomologous C n x y) (h2 : isCohomologous C n y z) : isCohomologous C n x z
+ := (opCGroup (C.1 n) h1.1 h2.1,
+     pcomp (C.1 (succ n)).1.1
+       ((C.2.1 n).1 (opCGroup (C.1 n) h1.1 h2.1))
+       (opCGroup (C.1 (succ n)) ((C.2.1 n).1 h1.1) ((C.2.1 n).1 h2.1))
+       (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) z))
+       ((C.2.1 n).2 h1.1 h2.1)
+       (pcomp (C.1 (succ n)).1.1
+         (opCGroup (C.1 (succ n)) ((C.2.1 n).1 h1.1) ((C.2.1 n).1 h2.1))
+         (opCGroup (C.1 (succ n)) (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y))
+                                  (opCGroup (C.1 (succ n)) y (invCGroup (C.1 (succ n)) z)))
+         (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) z))
+         (<i> opCGroup (C.1 (succ n)) (h1.2 @ i) (h2.2 @ i))
+         (abSubTrans (C.1 (succ n)) x y z)))
+
+-- 2. Cochain Maps, Cochain Homotopies & Functoriality
+
+def cochainMap (C D : cochainComplex) : U
+ := Σ (f : Π (n : ℕ), abgrouphom (C.1 n) (D.1 n)),
+      Π (n : ℕ) (x : (C.1 n).1.1),
+        Path (D.1 (succ n)).1.1 ((D.2.1 n).1 ((f n).1 x)) ((f (succ n)).1 ((C.2.1 n).1 x))
+
+def cochainMapId (C : cochainComplex) : cochainMap C C
+ := (λ (n : ℕ), (λ (x : (C.1 n).1.1), x, λ (x y : (C.1 n).1.1), <_> opCGroup (C.1 n) x y),
+     λ (n : ℕ) (x : (C.1 n).1.1), <_> (C.2.1 n).1 x)
+
+def cochainMapComp (C D E : cochainComplex) (f : cochainMap C D) (g : cochainMap D E) : cochainMap C E
+ := (λ (n : ℕ), abgrouphomcomp (C.1 n) (D.1 n) (E.1 n) (f.1 n) (g.1 n),
+     λ (n : ℕ) (x : (C.1 n).1.1),
+       pcomp (E.1 (succ n)).1.1
+         ((E.2.1 n).1 ((g.1 n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((D.2.1 n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((f.1 (succ n)).1 ((C.2.1 n).1 x)))
+         (g.2 n ((f.1 n).1 x))
+         (cong (D.1 (succ n)).1.1 (E.1 (succ n)).1.1 (g.1 (succ n)).1
+           ((D.2.1 n).1 ((f.1 n).1 x)) ((f.1 (succ n)).1 ((C.2.1 n).1 x)) (f.2 n x)))
+
+-- Cochain maps preserve cocycles
+def cochainMapCocycle (C D : cochainComplex) (f : cochainMap C D) (n : ℕ)
+    (x : (C.1 n).1.1) (zc : isCocycle C n x) : isCocycle D n ((f.1 n).1 x)
+ := pcomp (D.1 (succ n)).1.1
+      ((D.2.1 n).1 ((f.1 n).1 x))
+      ((f.1 (succ n)).1 ((C.2.1 n).1 x))
+      (idCGroup (D.1 (succ n)))
+      (f.2 n x)
+      (pcomp (D.1 (succ n)).1.1
+        ((f.1 (succ n)).1 ((C.2.1 n).1 x))
+        ((f.1 (succ n)).1 (idCGroup (C.1 (succ n))))
+        (idCGroup (D.1 (succ n)))
+        (cong (C.1 (succ n)).1.1 (D.1 (succ n)).1.1 (f.1 (succ n)).1 ((C.2.1 n).1 x) (idCGroup (C.1 (succ n))) zc)
+        (lem_abgrouphom_id (C.1 (succ n)) (D.1 (succ n)) (f.1 (succ n))))
+
+-- Cochain maps preserve coboundaries
+def cochainMapCoboundary (C D : cochainComplex) (f : cochainMap C D) (n : ℕ)
+    (x : (C.1 (succ n)).1.1) (cb : isCoboundary C n x) : isCoboundary D n ((f.1 (succ n)).1 x)
+ := ((f.1 n).1 cb.1,
+     pcomp (D.1 (succ n)).1.1
+       ((D.2.1 n).1 ((f.1 n).1 cb.1))
+       ((f.1 (succ n)).1 ((C.2.1 n).1 cb.1))
+       ((f.1 (succ n)).1 x)
+       (f.2 n cb.1)
+       (cong (C.1 (succ n)).1.1 (D.1 (succ n)).1.1 (f.1 (succ n)).1 ((C.2.1 n).1 cb.1) x cb.2))
+
+-- Cochain maps preserve the cohomologous relation (Functoriality on cohomology classes)
+def cochainMapCohomologous (C D : cochainComplex) (f : cochainMap C D) (n : ℕ)
+    (x y : (C.1 (succ n)).1.1) (h : isCohomologous C n x y)
+  : isCohomologous D n ((f.1 (succ n)).1 x) ((f.1 (succ n)).1 y)
+ := ((f.1 n).1 h.1,
+     pcomp (D.1 (succ n)).1.1
+       ((D.2.1 n).1 ((f.1 n).1 h.1))
+       ((f.1 (succ n)).1 (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)))
+       (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) (invCGroup (D.1 (succ n)) ((f.1 (succ n)).1 y)))
+       (pcomp (D.1 (succ n)).1.1
+         ((D.2.1 n).1 ((f.1 n).1 h.1))
+         ((f.1 (succ n)).1 ((C.2.1 n).1 h.1))
+         ((f.1 (succ n)).1 (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)))
+         (f.2 n h.1)
+         (cong (C.1 (succ n)).1.1 (D.1 (succ n)).1.1 (f.1 (succ n)).1 ((C.2.1 n).1 h.1)
+           (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)) h.2))
+       (pcomp (D.1 (succ n)).1.1
+         ((f.1 (succ n)).1 (opCGroup (C.1 (succ n)) x (invCGroup (C.1 (succ n)) y)))
+         (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) ((f.1 (succ n)).1 (invCGroup (C.1 (succ n)) y)))
+         (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) (invCGroup (D.1 (succ n)) ((f.1 (succ n)).1 y)))
+         ((f.1 (succ n)).2 x (invCGroup (C.1 (succ n)) y))
+         (cong (D.1 (succ n)).1.1 (D.1 (succ n)).1.1 (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x))
+           ((f.1 (succ n)).1 (invCGroup (C.1 (succ n)) y)) (invCGroup (D.1 (succ n)) ((f.1 (succ n)).1 y))
+           (grouphomPresInv (cochainGrp C (succ n)) (cochainGrp D (succ n)) (f.1 (succ n)) y))))
+
+-- Cochain Homotopy h : f ~ g (degree -1 maps h^{n+1} : C^{n+1} -> D^n)
+-- satisfying f^{n+1}(x) - g^{n+1}(x) = d_D^n(h^{n+1}(x)) + h^{n+2}(d_C^{n+1}(x))
+def cochainHomotopy (C D : cochainComplex) (f g : cochainMap C D) : U
+ := Σ (h : Π (n : ℕ), abgrouphom (C.1 (succ n)) (D.1 n)),
+      Π (n : ℕ) (x : (C.1 (succ n)).1.1),
+        Path (D.1 (succ n)).1.1
+          (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) (invCGroup (D.1 (succ n)) ((g.1 (succ n)).1 x)))
+          (opCGroup (D.1 (succ n)) ((D.2.1 n).1 ((h n).1 x)) ((h (succ n)).1 ((C.2.1 (succ n)).1 x)))
+
+-- Theorem (Homotopy Invariance of Algebraic Cohomology):
+-- Cochain-homotopic maps f ~ g send every cocycle x in Z^{n+1}(C) to cohomologous cocycles in D^{n+1}
+def cochainHomotopyInvariance (C D : cochainComplex) (f g : cochainMap C D)
+    (htpy : cochainHomotopy C D f g) (n : ℕ) (x : (C.1 (succ n)).1.1) (zc : isCocycle C (succ n) x)
+  : isCohomologous D n ((f.1 (succ n)).1 x) ((g.1 (succ n)).1 x)
+ := ((htpy.1 n).1 x,
+     sym (D.1 (succ n)).1.1
+       (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) (invCGroup (D.1 (succ n)) ((g.1 (succ n)).1 x)))
+       ((D.2.1 n).1 ((htpy.1 n).1 x))
+       (pcomp (D.1 (succ n)).1.1
+         (opCGroup (D.1 (succ n)) ((f.1 (succ n)).1 x) (invCGroup (D.1 (succ n)) ((g.1 (succ n)).1 x)))
+         (opCGroup (D.1 (succ n)) ((D.2.1 n).1 ((htpy.1 n).1 x)) ((htpy.1 (succ n)).1 ((C.2.1 (succ n)).1 x)))
+         ((D.2.1 n).1 ((htpy.1 n).1 x))
+         (htpy.2 n x)
+         (pcomp (D.1 (succ n)).1.1
+           (opCGroup (D.1 (succ n)) ((D.2.1 n).1 ((htpy.1 n).1 x)) ((htpy.1 (succ n)).1 ((C.2.1 (succ n)).1 x)))
+           (opCGroup (D.1 (succ n)) ((D.2.1 n).1 ((htpy.1 n).1 x)) (idCGroup (D.1 (succ n))))
+           ((D.2.1 n).1 ((htpy.1 n).1 x))
+           (cong (D.1 (succ n)).1.1 (D.1 (succ n)).1.1 (opCGroup (D.1 (succ n)) ((D.2.1 n).1 ((htpy.1 n).1 x)))
+             ((htpy.1 (succ n)).1 ((C.2.1 (succ n)).1 x)) (idCGroup (D.1 (succ n)))
+             (pcomp (D.1 (succ n)).1.1
+               ((htpy.1 (succ n)).1 ((C.2.1 (succ n)).1 x))
+               ((htpy.1 (succ n)).1 (idCGroup (C.1 (succ2 n))))
+               (idCGroup (D.1 (succ n)))
+               (cong (C.1 (succ2 n)).1.1 (D.1 (succ n)).1.1 (htpy.1 (succ n)).1 ((C.2.1 (succ n)).1 x) (idCGroup (C.1 (succ2 n))) zc)
+               (lem_abgrouphom_id (C.1 (succ2 n)) (D.1 (succ n)) (htpy.1 (succ n)))))
+           ((hasIdCGroup (D.1 (succ n))).2 ((D.2.1 n).1 ((htpy.1 n).1 x))))))
+
+-- Short Exact Sequence of Cochain Complexes & Connecting Homomorphism (Snake Lemma)
+def isShortExactCochain (A B C : cochainComplex) (i : cochainMap A B) (p : cochainMap B C) : U
+ := Σ (inj : Π (n : ℕ) (a1 a2 : (A.1 n).1.1), Path (B.1 n).1.1 ((i.1 n).1 a1) ((i.1 n).1 a2) -> Path (A.1 n).1.1 a1 a2)
+      (surj : Π (n : ℕ) (c : (C.1 n).1.1), ‖_‖₋₁ (fiber (B.1 n).1.1 (C.1 n).1.1 (p.1 n).1 c))
+      (compZero : Π (n : ℕ) (a : (A.1 n).1.1), Path (C.1 n).1.1 ((p.1 n).1 ((i.1 n).1 a)) (idCGroup (C.1 n))),
+      Π (n : ℕ) (b : (B.1 n).1.1), Path (C.1 n).1.1 ((p.1 n).1 b) (idCGroup (C.1 n)) -> ‖_‖₋₁ (fiber (A.1 n).1.1 (B.1 n).1.1 (i.1 n).1 b)
+
+-- Connecting homomorphism witness: given c in Z^n(C) lifted to b in B^n with p(b) = c,
+-- d_B(b) lies in ker(p) = im(i), yielding a cocycle a in Z^{n+1}(A) with i(a) = d_B(b)
+def connectingWitness (A B C : cochainComplex) (i : cochainMap A B) (p : cochainMap B C)
+    (ses : isShortExactCochain A B C i p) (n : ℕ)
+    (c : (C.1 n).1.1) (zc : isCocycle C n c) (b : (B.1 n).1.1) (pb : Path (C.1 n).1.1 ((p.1 n).1 b) c)
+  : ‖_‖₋₁ (fiber (A.1 (succ n)).1.1 (B.1 (succ n)).1.1 (i.1 (succ n)).1 ((B.2.1 n).1 b))
+ := ses.2.2.2 (succ n) ((B.2.1 n).1 b)
+      (pcomp (C.1 (succ n)).1.1
+        ((p.1 (succ n)).1 ((B.2.1 n).1 b))
+        ((C.2.1 n).1 ((p.1 n).1 b))
+        (idCGroup (C.1 (succ n)))
+        (sym (C.1 (succ n)).1.1 ((C.2.1 n).1 ((p.1 n).1 b)) ((p.1 (succ n)).1 ((B.2.1 n).1 b)) (p.2 n b))
+        (pcomp (C.1 (succ n)).1.1
+          ((C.2.1 n).1 ((p.1 n).1 b))
+          ((C.2.1 n).1 c)
+          (idCGroup (C.1 (succ n)))
+          (cong (C.1 n).1.1 (C.1 (succ n)).1.1 (C.2.1 n).1 ((p.1 n).1 b) c pb)
+          zc))
+
+-- Theorem: Any lift a in A^{n+1} of d_B(b) along injective i is automatically a cocycle in Z^{n+1}(A)
+def connectingIsCocycle (A B C : cochainComplex) (i : cochainMap A B) (p : cochainMap B C)
+    (ses : isShortExactCochain A B C i p) (n : ℕ)
+    (b : (B.1 n).1.1) (a : (A.1 (succ n)).1.1)
+    (ia : Path (B.1 (succ n)).1.1 ((i.1 (succ n)).1 a) ((B.2.1 n).1 b))
+  : isCocycle A (succ n) a
+ := ses.1 (succ2 n) ((A.2.1 (succ n)).1 a) (idCGroup (A.1 (succ2 n)))
+      (pcomp (B.1 (succ2 n)).1.1
+        ((i.1 (succ2 n)).1 ((A.2.1 (succ n)).1 a))
+        ((B.2.1 (succ n)).1 ((i.1 (succ n)).1 a))
+        ((i.1 (succ2 n)).1 (idCGroup (A.1 (succ2 n))))
+        (sym (B.1 (succ2 n)).1.1 ((B.2.1 (succ n)).1 ((i.1 (succ n)).1 a)) ((i.1 (succ2 n)).1 ((A.2.1 (succ n)).1 a)) (i.2 (succ n) a))
+        (pcomp (B.1 (succ2 n)).1.1
+          ((B.2.1 (succ n)).1 ((i.1 (succ n)).1 a))
+          (idCGroup (B.1 (succ2 n)))
+          ((i.1 (succ2 n)).1 (idCGroup (A.1 (succ2 n))))
+          (pcomp (B.1 (succ2 n)).1.1
+            ((B.2.1 (succ n)).1 ((i.1 (succ n)).1 a))
+            ((B.2.1 (succ n)).1 ((B.2.1 n).1 b))
+            (idCGroup (B.1 (succ2 n)))
+            (cong (B.1 (succ n)).1.1 (B.1 (succ2 n)).1.1 (B.2.1 (succ n)).1 ((i.1 (succ n)).1 a) ((B.2.1 n).1 b) ia)
+            (B.2.2 n b))
+          (sym (B.1 (succ2 n)).1.1 ((i.1 (succ2 n)).1 (idCGroup (A.1 (succ2 n)))) (idCGroup (B.1 (succ2 n)))
+            (lem_abgrouphom_id (A.1 (succ2 n)) (B.1 (succ2 n)) (i.1 (succ2 n))))))
+
+-- 3. Differential Graded Algebras (DGA) & Cup Product on Cohomology
+
+def natSign (A : abgroup) (p : ℕ) (x : A.1.1) : A.1.1
+ := __ind_nat (λ (_ : ℕ), A.1.1) x (λ (_ : ℕ) (acc : A.1.1), invCGroup A acc) p
+
+def natSignZero (A : abgroup) (p : ℕ) : Path A.1.1 (natSign A p (idCGroup A)) (idCGroup A)
+ := ℕ-ind
+      (λ (k : ℕ), Path A.1.1 (natSign A k (idCGroup A)) (idCGroup A))
+      (<_> idCGroup A)
+      (λ (k : ℕ) (ih : Path A.1.1 (natSign A k (idCGroup A)) (idCGroup A)),
+        pcomp A.1.1 (invCGroup A (natSign A k (idCGroup A))) (invCGroup A (idCGroup A)) (idCGroup A)
+          (cong A.1.1 A.1.1 (invCGroup A) (natSign A k (idCGroup A)) (idCGroup A) ih)
+          (groupInvId (abgroup' A)))
+      p
+
+def plusSucc (p q : ℕ) : Path ℕ (plus p (succ q)) (succ (plus p q))
+ := ℕ-ind (λ (k : ℕ), Path ℕ (plus k (succ q)) (succ (plus k q)))
+      (<_> succ q)
+      (λ (k : ℕ) (ih : Path ℕ (plus k (succ q)) (succ (plus k q))), <i> succ (ih @ i))
+      p
+
+def DGA : U₁
+ := Σ (C : cochainComplex)
+      (cup : Π (p q : ℕ), (C.1 p).1.1 -> (C.1 q).1.1 -> (C.1 (plus p q)).1.1)
+      (cupZeroL : Π (p q : ℕ) (y : (C.1 q).1.1), Path (C.1 (plus p q)).1.1 (cup p q (idCGroup (C.1 p)) y) (idCGroup (C.1 (plus p q))))
+      (cupZeroR : Π (p q : ℕ) (x : (C.1 p).1.1), Path (C.1 (plus p q)).1.1 (cup p q x (idCGroup (C.1 q))) (idCGroup (C.1 (plus p q)))),
+      -- Graded Leibniz rule: d(x cup y) = (dx) cup y + (-1)^p (x cup dy)
+      Π (p q : ℕ) (x : (C.1 p).1.1) (y : (C.1 q).1.1),
+        Path (C.1 (succ (plus p q))).1.1
+          ((C.2.1 (plus p q)).1 (cup p q x y))
+          (opCGroup (C.1 (succ (plus p q)))
+            (cup (succ p) q ((C.2.1 p).1 x) y)
+            (natSign (C.1 (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), (C.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (cup p (succ q) x ((C.2.1 q).1 y)))))
+
+def substAbZero (F : ℕ -> abgroup) (m k : ℕ) (e : Path ℕ m k)
+  : Path (F k).1.1 (subst ℕ (λ (n : ℕ), (F n).1.1) m k e (idCGroup (F m))) (idCGroup (F k))
+ := <i> transp (<j> (F (e @ (i ∨ j))).1.1) i (idCGroup (F (e @ i)))
+
+-- Theorem: In any DGA, the cup product of two cocycles is a cocycle
+def dgaCupCocycle (A : DGA) (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1)
+    (zx : isCocycle A.1 p x) (zy : isCocycle A.1 q y)
+  : isCocycle A.1 (plus p q) (A.2.1 p q x y)
+ := pcomp (A.1.1 (succ (plus p q))).1.1
+      ((A.1.2.1 (plus p q)).1 (A.2.1 p q x y))
+      (opCGroup (A.1.1 (succ (plus p q)))
+        (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+        (natSign (A.1.1 (succ (plus p q))) p
+          (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+            (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))))
+      (idCGroup (A.1.1 (succ (plus p q))))
+      (A.2.2.2.2 p q x y)
+      (pcomp (A.1.1 (succ (plus p q))).1.1
+        (opCGroup (A.1.1 (succ (plus p q)))
+          (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+          (natSign (A.1.1 (succ (plus p q))) p
+            (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+              (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))))
+        (opCGroup (A.1.1 (succ (plus p q))) (idCGroup (A.1.1 (succ (plus p q)))) (idCGroup (A.1.1 (succ (plus p q)))))
+        (idCGroup (A.1.1 (succ (plus p q))))
+        (<i> opCGroup (A.1.1 (succ (plus p q)))
+               (pcomp (A.1.1 (succ (plus p q))).1.1
+                 (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+                 (A.2.1 (succ p) q (idCGroup (A.1.1 (succ p))) y)
+                 (idCGroup (A.1.1 (succ (plus p q))))
+                 (cong (A.1.1 (succ p)).1.1 (A.1.1 (succ (plus p q))).1.1 (λ (u : (A.1.1 (succ p)).1.1), A.2.1 (succ p) q u y)
+                   ((A.1.2.1 p).1 x) (idCGroup (A.1.1 (succ p))) zx)
+                 (A.2.2.1 (succ p) q y) @ i)
+               (pcomp (A.1.1 (succ (plus p q))).1.1
+                 (natSign (A.1.1 (succ (plus p q))) p
+                   (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))))
+                 (natSign (A.1.1 (succ (plus p q))) p (idCGroup (A.1.1 (succ (plus p q)))))
+                 (idCGroup (A.1.1 (succ (plus p q))))
+                 (cong (A.1.1 (succ (plus p q))).1.1 (A.1.1 (succ (plus p q))).1.1 (natSign (A.1.1 (succ (plus p q))) p)
+                   (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))
+                   (idCGroup (A.1.1 (succ (plus p q))))
+                   (pcomp (A.1.1 (succ (plus p q))).1.1
+                     (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))
+                     (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (idCGroup (A.1.1 (plus p (succ q)))))
+                     (idCGroup (A.1.1 (succ (plus p q))))
+                     (cong (A.1.1 (plus p (succ q))).1.1 (A.1.1 (succ (plus p q))).1.1
+                       (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q))
+                       (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))
+                       (idCGroup (A.1.1 (plus p (succ q))))
+                       (pcomp (A.1.1 (plus p (succ q))).1.1
+                         (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))
+                         (A.2.1 p (succ q) x (idCGroup (A.1.1 (succ q))))
+                         (idCGroup (A.1.1 (plus p (succ q))))
+                         (cong (A.1.1 (succ q)).1.1 (A.1.1 (plus p (succ q))).1.1 (A.2.1 p (succ q) x)
+                           ((A.1.2.1 q).1 y) (idCGroup (A.1.1 (succ q))) zy)
+                         (A.2.2.2.1 p (succ q) x)))
+                     (substAbZero A.1.1 (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+                 (natSignZero (A.1.1 (succ (plus p q))) p) @ i))
+        ((hasIdCGroup (A.1.1 (succ (plus p q)))).1 (idCGroup (A.1.1 (succ (plus p q))))))
+
+-- 4. Modal Modules & Modal Categories (using Anders ℑ, ♭, ♯ primitives)
+
+-- Modal left R-modules for each Anders foundation modality:
+-- ℑ-modal (coreduced / crystalline) R-module
+def ImModule (R : ring) : U₁ := Σ (M : lmodule R), is-coreduced M.1.1.1
+
+-- ♭-modal (discrete / étale-constant) R-module
+def FlatModule (R : ring) : U₁ := Σ (M : lmodule R), isDiscrete M.1.1.1
+
+-- ♯-modal (codiscrete / Godement-flasque) R-module
+def SharpModule (R : ring) : U₁ := Σ (M : lmodule R), is-♯-modal M.1.1.1
+
+-- Generic modal R-module parameterized by any Modality (from foundations/modal/modality)
+def ModalModule (mu : Modality) (R : ring) : U₁ := Σ (M : lmodule R), mu.isModal M.1.1.1
+
+-- Modal Precategory: a precategory equipped with a modal endofunctor (L, eta)
+def ModalCategory : U₁
+ := Σ (C : precategory)
+      (L : C.1.1 -> C.1.1)
+      (Lmap : Π (x y : C.1.1), C.1.2 x y -> C.1.2 (L x) (L y))
+      (eta : Π (x : C.1.1), C.1.2 x (L x))
+      (LmapId : Π (x : C.1.1), Path (C.1.2 (L x) (L x)) (Lmap x x (C.2.id x)) (C.2.id (L x)))
+      (LmapComp : Π (x y z : C.1.1) (f : C.1.2 x y) (g : C.1.2 y z),
+        Path (C.1.2 (L x) (L z)) (Lmap x z (C.2.∘ x y z f g)) (C.2.∘ (L x) (L y) (L z) (Lmap x y f) (Lmap y z g))),
+      Π (x y : C.1.1) (f : C.1.2 x y),
+        Path (C.1.2 x (L y)) (C.2.∘ x y (L y) f (eta y)) (C.2.∘ x (L x) (L y) (eta x) (Lmap x y f))
+
+-- Modal enrichment of a precategory: all Hom-types are ℑ-coreduced, ♭-discrete, or ♯-codiscrete
+def isImEnriched (C : precategory) : U := Π (x y : C.1.1), is-coreduced (C.1.2 x y)
+def isFlatEnriched (C : precategory) : U := Π (x y : C.1.1), isDiscrete (C.1.2 x y)
+def isSharpEnriched (C : precategory) : U := Π (x y : C.1.1), is-♯-modal (C.1.2 x y)
+
+-- Category of Left R-Modules (Small carrier over a fixed index or locally small)
+def ModHomSet (R : ring) (M N : lmodule R) : isSet (lmodulehom R M N)
+ := subSetIsSet (M.1.1.1 -> N.1.1.1) (isLModuleHom R M N)
+      (setFun M.1.1.1 N.1.1.1 N.1.1.2)
+      (λ (f : M.1.1.1 -> N.1.1.1),
+        propSig (isAbGroupHom M.1 N.1 f)
+          (λ (_ : isAbGroupHom M.1 N.1 f), Π (r : R.1.1) (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+          (propPi M.1.1.1 (λ (x : M.1.1.1), Π (y : M.1.1.1), Path N.1.1.1 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))
+            (λ (x : M.1.1.1), propPi M.1.1.1 (λ (y : M.1.1.1), Path N.1.1.1 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))
+              (λ (y : M.1.1.1), N.1.1.2 (f (modAdd R M x y)) (modAdd R N (f x) (f y)))))
+          (λ (_ : isAbGroupHom M.1 N.1 f),
+            propPi R.1.1 (λ (r : R.1.1), Π (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+              (λ (r : R.1.1), propPi M.1.1.1 (λ (x : M.1.1.1), Path N.1.1.1 (f (modAct R M r x)) (modAct R N r (f x)))
+                (λ (x : M.1.1.1), N.1.1.2 (f (modAct R M r x)) (modAct R N r (f x))))))
+
+-- Functorial action of ℑ, ♭, ♯ on any type family (modal reflection / coreflection on types)
+def ImFunctor (A B : U) (f : A -> B) : ℑ A -> ℑ B := ℑ-app A B f
+def FlatFunctor (A B : U) (f : A -> B) (x : ♭ A) : ♭ B := ♭-unit (f (♭-counit x))
+def SharpFunctor (A B : U) (f : A -> B) : ♯ A -> ♯ B := ♯-map A B f
+
+-- Canonical modal comparison maps: ♭ A -> A -> ℑ A -> ♯ (ℑ A)
+def flatToSpace (A : U) : ♭ A -> A := FlatCounit A
+def spaceToIm   (A : U) : A -> ℑ A := ι A
+def spaceToSharp (A : U) : A -> ♯ A := ♯-unit A

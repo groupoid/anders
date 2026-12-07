@@ -1,0 +1,490 @@
+{- Super-Geometry & BRST Cohomology of Super-Objects:
+   https://anders.groupoid.space/mathematics/cohomology/supergeo/
+
+   References:
+   - P. Deligne, J. Morgan, Notes on Supersymmetry (following Joseph Bernstein) (1999)
+   - Yu. I. Manin, Gauge Field Theory and Complex Geometry (1988)
+   - E. Witten, Perturbative Gauge Theory as a String Theory in Twistor Space (2004)
+   - R. Roiban, M. Spradlin, A. Volovich, Calabi-Yau Supermanifolds in String Theory (2004)
+
+   1. Super-Point R^{0|1} = Spec(R[theta]/(theta^2)):
+      - Explicit construction of SuperPointMod R, SuperPointAlg R
+      - Proof of Supercommutativity (superPointIsSuperComm)
+      - Explicit Odd BRST Homological Vector Field Q = d/d(theta) (SuperPointBRST R)
+      - Proof of BRST Acyclicity of (R^{0|1}, d/d(theta)) (even & odd)
+      - Berezin Integral & Berezin-Stokes Theorem: int d(theta) (d/d(theta) f) = 0
+   2. Super-Spaces, Formal Super-Manifolds M^{p|q} & Odd Tangent Bundle Pi(TM):
+      - SuperSpace R, Modal SuperManifold R M0 e (combining isManifold with superAlg R)
+      - OddTangentBundle: unifying de Rham cohomology of M with BRST cohomology of Pi(TM)
+   3. Calabi-Yau Super-Manifolds:
+      - DolbeaultSuperAlg R (anticommuting d_del and d_bar, B-model BRST operator Q_B = d_bar)
+      - CalabiYauSuperManifold R (holomorphic Berezinian volume form Omega_CY with d_bar Omega_CY = 0)
+      - Theorem: Calabi-Yau B-model period integral is BRST-cohomology invariant!
+   4. Super-Spheres S^{m|2n} & Purely Odd Super-Sphere S^{0|2}:
+      - Explicit S^{0|2} Grassmann super-module & Berezin top-form integral
+      - General SuperSphere R m n over sphere m with orthosymplectic super-metric & BRST complex
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module supergeo where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/super
+import library/mathematics/homotopy/Sn
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/manifold
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/brst
+
+-- 1. Super-Point R^{0|1} = Spec(R[theta] / (theta^2))
+
+-- Regular left R-module on a commutative ring R
+def ringRegLModule (R : abring) : lmodule (abring' R)
+ := (ringAbGroup (abring' R),
+     (ringMul (abring' R),
+      (ringLDistr (abring' R),
+       (λ (r s x : R.1.1), ringRDistr (abring' R) x r s,
+        (λ (r s x : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) s x))
+                              (ringMul (abring' R) (ringMul (abring' R) r s) x)
+                              (ringMulAssoc (abring' R) r s x),
+         (ringMulId (abring' R)).1)))))
+
+-- Supermodule of functions on the Super-Point R^{0|1}: O(R^{0|1}) = R . 1 (+) R . theta
+def SuperPointMod (R : abring) : superModule R
+ := (ringRegLModule R, ringRegLModule R)
+
+-- Multiplication in R[theta]/(theta^2):
+--   even * even -> a * c
+--   even * odd  -> a * d
+--   odd  * even -> b * c
+--   odd  * odd  -> 0  (since theta^2 = 0!)
+def superPointMul (R : abring) (p q : 𝟐) : superCarrier R (SuperPointMod R) p -> superCarrier R (SuperPointMod R) q -> superCarrier R (SuperPointMod R) (xor2 p q)
+ := ind₂ (λ (a : 𝟐), Π (b : 𝟐), superCarrier R (SuperPointMod R) a -> superCarrier R (SuperPointMod R) b -> superCarrier R (SuperPointMod R) (xor2 a b))
+      (ind₂ (λ (b : 𝟐), R.1.1 -> superCarrier R (SuperPointMod R) b -> superCarrier R (SuperPointMod R) b)
+        (ringMul (abring' R))
+        (ringMul (abring' R)))
+      (ind₂ (λ (b : 𝟐), R.1.1 -> superCarrier R (SuperPointMod R) b -> superCarrier R (SuperPointMod R) (xor2 1₂ b))
+        (ringMul (abring' R))
+        (λ (_ _ : R.1.1), ringZero (abring' R)))
+      p q
+
+def SuperPointAlg (R : abring) : superAlg R
+ := (SuperPointMod R,
+     (superPointMul R,
+      (ind₂ (λ (p : 𝟐), Π (q : 𝟐) (x y : superCarrier R (SuperPointMod R) p) (z : superCarrier R (SuperPointMod R) q),
+              Path (superCarrier R (SuperPointMod R) (xor2 p q))
+                (superPointMul R p q (modAdd (abring' R) (superPart R (SuperPointMod R) p) x y) z)
+                (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 p q)) (superPointMul R p q x z) (superPointMul R p q y z)))
+        (ind₂ (λ (q : 𝟐), Π (x y : R.1.1) (z : superCarrier R (SuperPointMod R) q),
+                Path (superCarrier R (SuperPointMod R) q)
+                  (superPointMul R 0₂ q (ringAdd (abring' R) x y) z)
+                  (modAdd (abring' R) (superPart R (SuperPointMod R) q) (superPointMul R 0₂ q x z) (superPointMul R 0₂ q y z)))
+          (λ (x y z : R.1.1), ringRDistr (abring' R) z x y)
+          (λ (x y z : R.1.1), ringRDistr (abring' R) z x y))
+        (ind₂ (λ (q : 𝟐), Π (x y : R.1.1) (z : superCarrier R (SuperPointMod R) q),
+                Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                  (superPointMul R 1₂ q (ringAdd (abring' R) x y) z)
+                  (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ q)) (superPointMul R 1₂ q x z) (superPointMul R 1₂ q y z)))
+          (λ (x y z : R.1.1), ringRDistr (abring' R) z x y)
+          (λ (_ _ _ : R.1.1), sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R))
+                                ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))),
+       (ind₂ (λ (p : 𝟐), Π (q : 𝟐) (x : superCarrier R (SuperPointMod R) p) (y z : superCarrier R (SuperPointMod R) q),
+               Path (superCarrier R (SuperPointMod R) (xor2 p q))
+                 (superPointMul R p q x (modAdd (abring' R) (superPart R (SuperPointMod R) q) y z))
+                 (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 p q)) (superPointMul R p q x y) (superPointMul R p q x z)))
+         (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y z : superCarrier R (SuperPointMod R) q),
+                 Path (superCarrier R (SuperPointMod R) q)
+                   (superPointMul R 0₂ q x (modAdd (abring' R) (superPart R (SuperPointMod R) q) y z))
+                   (modAdd (abring' R) (superPart R (SuperPointMod R) q) (superPointMul R 0₂ q x y) (superPointMul R 0₂ q x z)))
+           (λ (x y z : R.1.1), ringLDistr (abring' R) x y z)
+           (λ (x y z : R.1.1), ringLDistr (abring' R) x y z))
+         (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y z : superCarrier R (SuperPointMod R) q),
+                 Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                   (superPointMul R 1₂ q x (modAdd (abring' R) (superPart R (SuperPointMod R) q) y z))
+                   (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ q)) (superPointMul R 1₂ q x y) (superPointMul R 1₂ q x z)))
+           (λ (x y z : R.1.1), ringLDistr (abring' R) x y z)
+           (λ (_ _ _ : R.1.1), sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R))
+                                 ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))),
+        (ind₂ (λ (p : 𝟐), Π (q : 𝟐) (r : R.1.1) (x : superCarrier R (SuperPointMod R) p) (y : superCarrier R (SuperPointMod R) q),
+                Path (superCarrier R (SuperPointMod R) (xor2 p q))
+                  (superPointMul R p q (modAct (abring' R) (superPart R (SuperPointMod R) p) r x) y)
+                  (modAct (abring' R) (superPart R (SuperPointMod R) (xor2 p q)) r (superPointMul R p q x y)))
+          (ind₂ (λ (q : 𝟐), Π (r x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                  Path (superCarrier R (SuperPointMod R) q)
+                    (superPointMul R 0₂ q (ringMul (abring' R) r x) y)
+                    (modAct (abring' R) (superPart R (SuperPointMod R) q) r (superPointMul R 0₂ q x y)))
+            (λ (r x y : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y))
+            (λ (r x y : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y)))
+          (ind₂ (λ (q : 𝟐), Π (r x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                  Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                    (superPointMul R 1₂ q (ringMul (abring' R) r x) y)
+                    (modAct (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ q)) r (superPointMul R 1₂ q x y)))
+            (λ (r x y : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y))
+            (λ (r _ _ : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringZero (abring' R))) (ringZero (abring' R)) (ringZeroMulR (abring' R) r))),
+         ind₂ (λ (p : 𝟐), Π (q : 𝟐) (r : R.1.1) (x : superCarrier R (SuperPointMod R) p) (y : superCarrier R (SuperPointMod R) q),
+                Path (superCarrier R (SuperPointMod R) (xor2 p q))
+                  (superPointMul R p q x (modAct (abring' R) (superPart R (SuperPointMod R) q) r y))
+                  (modAct (abring' R) (superPart R (SuperPointMod R) (xor2 p q)) r (superPointMul R p q x y)))
+           (ind₂ (λ (q : 𝟐), Π (r x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                   Path (superCarrier R (SuperPointMod R) q)
+                     (superPointMul R 0₂ q x (modAct (abring' R) (superPart R (SuperPointMod R) q) r y))
+                     (modAct (abring' R) (superPart R (SuperPointMod R) q) r (superPointMul R 0₂ q x y)))
+             (λ (r x y : R.1.1),
+               pcomp R.1.1 (ringMul (abring' R) x (ringMul (abring' R) r y))
+                           (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                           (ringMul (abring' R) r (ringMul (abring' R) x y))
+                 (ringMulAssoc (abring' R) x r y)
+                 (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                              (ringMul (abring' R) (ringMul (abring' R) r x) y)
+                              (ringMul (abring' R) r (ringMul (abring' R) x y))
+                   (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u y) (ringMul (abring' R) x r) (ringMul (abring' R) r x) (abringMulComm R x r))
+                   (sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y))))
+             (λ (r x y : R.1.1),
+               pcomp R.1.1 (ringMul (abring' R) x (ringMul (abring' R) r y))
+                           (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                           (ringMul (abring' R) r (ringMul (abring' R) x y))
+                 (ringMulAssoc (abring' R) x r y)
+                 (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                              (ringMul (abring' R) (ringMul (abring' R) r x) y)
+                              (ringMul (abring' R) r (ringMul (abring' R) x y))
+                   (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u y) (ringMul (abring' R) x r) (ringMul (abring' R) r x) (abringMulComm R x r))
+                   (sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y)))))
+           (ind₂ (λ (q : 𝟐), Π (r x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                   Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                     (superPointMul R 1₂ q x (modAct (abring' R) (superPart R (SuperPointMod R) q) r y))
+                     (modAct (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ q)) r (superPointMul R 1₂ q x y)))
+             (λ (r x y : R.1.1),
+               pcomp R.1.1 (ringMul (abring' R) x (ringMul (abring' R) r y))
+                           (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                           (ringMul (abring' R) r (ringMul (abring' R) x y))
+                 (ringMulAssoc (abring' R) x r y)
+                 (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) x r) y)
+                              (ringMul (abring' R) (ringMul (abring' R) r x) y)
+                              (ringMul (abring' R) r (ringMul (abring' R) x y))
+                   (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u y) (ringMul (abring' R) x r) (ringMul (abring' R) r x) (abringMulComm R x r))
+                   (sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) x y)) (ringMul (abring' R) (ringMul (abring' R) r x) y) (ringMulAssoc (abring' R) r x y))))
+             (λ (r _ _ : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringZero (abring' R))) (ringZero (abring' R)) (ringZeroMulR (abring' R) r))))))))
+
+-- Theorem: O(R^{0|1}) = R[theta]/(theta^2) is supercommutative!
+def superPointIsSuperComm (R : abring) : isSuperComm R (SuperPointAlg R)
+ := ind₂ (λ (p : 𝟐), Π (q : 𝟐) (x : superCarrier R (SuperPointMod R) p) (y : superCarrier R (SuperPointMod R) q),
+           Path (superCarrier R (SuperPointMod R) (xor2 p q))
+             (superPointMul R p q x y)
+             (koszulSign R (SuperPointMod R) p q (xor2 p q)
+               (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 q p) (xor2 p q) (xor2-comm q p) (superPointMul R q p y x))))
+      (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+              Path (superCarrier R (SuperPointMod R) q)
+                (superPointMul R 0₂ q x y)
+                (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 q 0₂) q (xor2-comm q 0₂) (superPointMul R q 0₂ y x)))
+        (λ (x y : R.1.1),
+          pcomp R.1.1 (ringMul (abring' R) x y) (ringMul (abring' R) y x)
+            (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringMul (abring' R) y x))
+            (abringMulComm R x y) (trans_comp R.1.1 (ringMul (abring' R) y x)))
+        (λ (x y : R.1.1),
+          pcomp R.1.1 (ringMul (abring' R) x y) (ringMul (abring' R) y x)
+            (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) y x))
+            (abringMulComm R x y) (trans_comp R.1.1 (ringMul (abring' R) y x))))
+      (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+              Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                (superPointMul R 1₂ q x y)
+                (koszulSign R (SuperPointMod R) 1₂ q (xor2 1₂ q)
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 q 1₂) (xor2 1₂ q) (xor2-comm q 1₂) (superPointMul R q 1₂ y x))))
+        (λ (x y : R.1.1),
+          pcomp R.1.1 (ringMul (abring' R) x y) (ringMul (abring' R) y x)
+            (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) y x))
+            (abringMulComm R x y) (trans_comp R.1.1 (ringMul (abring' R) y x)))
+        (λ (_ _ : R.1.1),
+          pcomp R.1.1 (ringZero (abring' R)) (ringNeg (abring' R) (ringZero (abring' R)))
+            (ringNeg (abring' R) (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R))))
+            (sym R.1.1 (ringNeg (abring' R) (ringZero (abring' R))) (ringZero (abring' R)) (groupInvId (abgroup' (ringAbGroup (abring' R)))))
+            (cong R.1.1 R.1.1 (ringNeg (abring' R)) (ringZero (abring' R))
+              (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R)))
+              (trans_comp R.1.1 (ringZero (abring' R))))))
+
+-- Odd Homological Vector Field Q = d/d(theta) on the Super-Point R^{0|1}:
+--   Q(a) = 0 (for even a),  Q(b * theta) = b (for odd b * theta)
+def superPointQ (R : abring) (p : 𝟐) : superCarrier R (SuperPointMod R) p -> superCarrier R (SuperPointMod R) (xor2 1₂ p)
+ := ind₂ (λ (a : 𝟐), superCarrier R (SuperPointMod R) a -> superCarrier R (SuperPointMod R) (xor2 1₂ a))
+      (λ (_ : R.1.1), ringZero (abring' R))
+      (λ (b : R.1.1), b)
+      p
+
+-- Theorem: (O(R^{0|1}), d/d(theta)) is a BRSTSuperAlg (satisfies odd graded Leibniz rule & Q^2 = 0)!
+def SuperPointBRST (R : abring) : BRSTSuperAlg R
+ := (SuperPointAlg R,
+     (superPointQ R,
+      (ind₂ (λ (p : 𝟐), Π (x y : superCarrier R (SuperPointMod R) p),
+              Path (superCarrier R (SuperPointMod R) (xor2 1₂ p))
+                (superPointQ R p (modAdd (abring' R) (superPart R (SuperPointMod R) p) x y))
+                (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ p)) (superPointQ R p x) (superPointQ R p y)))
+        (λ (_ _ : R.1.1), sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R))
+                            ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))
+        (λ (x y : R.1.1), <_> ringAdd (abring' R) x y),
+       (ind₂ (λ (p : 𝟐), Π (r : R.1.1) (x : superCarrier R (SuperPointMod R) p),
+               Path (superCarrier R (SuperPointMod R) (xor2 1₂ p))
+                 (superPointQ R p (modAct (abring' R) (superPart R (SuperPointMod R) p) r x))
+                 (modAct (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ p)) r (superPointQ R p x)))
+         (λ (r _ : R.1.1), sym R.1.1 (ringMul (abring' R) r (ringZero (abring' R))) (ringZero (abring' R)) (ringZeroMulR (abring' R) r))
+         (λ (r x : R.1.1), <_> ringMul (abring' R) r x),
+        (ind₂ (λ (p : 𝟐), Π (q : 𝟐) (x : superCarrier R (SuperPointMod R) p) (y : superCarrier R (SuperPointMod R) q),
+                Path (superCarrier R (SuperPointMod R) (xor2 1₂ (xor2 p q)))
+                  (superPointQ R (xor2 p q) (superPointMul R p q x y))
+                  (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ (xor2 p q)))
+                    (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 (xor2 1₂ p) q) (xor2 1₂ (xor2 p q))
+                      (sym 𝟐 (xor2 1₂ (xor2 p q)) (xor2 (xor2 1₂ p) q) (xor2-assoc 1₂ p q))
+                      (superPointMul R (xor2 1₂ p) q (superPointQ R p x) y))
+                    (koszulSign R (SuperPointMod R) p 1₂ (xor2 1₂ (xor2 p q))
+                      (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 p (xor2 1₂ q)) (xor2 1₂ (xor2 p q))
+                        (xor2-mid p q)
+                        (superPointMul R p (xor2 1₂ q) x (superPointQ R q y))))))
+          -- p = 0₂ (even):
+          (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                  Path (superCarrier R (SuperPointMod R) (xor2 1₂ q))
+                    (superPointQ R q (superPointMul R 0₂ q x y))
+                    (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ q))
+                      (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 1₂ q) (xor2 1₂ q)
+                        (sym 𝟐 (xor2 1₂ q) (xor2 1₂ q) (xor2-assoc 1₂ 0₂ q))
+                        (superPointMul R 1₂ q (ringZero (abring' R)) y))
+                      (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 1₂ q) (xor2 1₂ q)
+                        (xor2-mid 0₂ q)
+                        (superPointMul R 0₂ (xor2 1₂ q) x (superPointQ R q y)))))
+            -- p = 0₂, q = 0₂: 0 = (0 * y) + (x * 0)
+            (λ (x y : R.1.1),
+              pcomp R.1.1 (ringZero (abring' R)) (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+                (ringAdd (abring' R)
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) (ringZero (abring' R)) y))
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) x (ringZero (abring' R)))))
+                (sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R)) ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))
+                (<i> ringAdd (abring' R)
+                       (pcomp R.1.1 (ringZero (abring' R)) (ringMul (abring' R) (ringZero (abring' R)) y)
+                         (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) (ringZero (abring' R)) y))
+                         (sym R.1.1 (ringMul (abring' R) (ringZero (abring' R)) y) (ringZero (abring' R)) (ringZeroMulL (abring' R) y))
+                         (trans_comp R.1.1 (ringMul (abring' R) (ringZero (abring' R)) y)) @ i)
+                       (pcomp R.1.1 (ringZero (abring' R)) (ringMul (abring' R) x (ringZero (abring' R)))
+                         (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) x (ringZero (abring' R))))
+                         (sym R.1.1 (ringMul (abring' R) x (ringZero (abring' R))) (ringZero (abring' R)) (ringZeroMulR (abring' R) x))
+                         (trans_comp R.1.1 (ringMul (abring' R) x (ringZero (abring' R)))) @ i)))
+            -- p = 0₂, q = 1₂: x * y = 0 + (x * y)
+            (λ (x y : R.1.1),
+              pcomp R.1.1 (ringMul (abring' R) x y) (ringAdd (abring' R) (ringZero (abring' R)) (ringMul (abring' R) x y))
+                (ringAdd (abring' R)
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R)))
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringMul (abring' R) x y)))
+                (sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringMul (abring' R) x y)) (ringMul (abring' R) x y)
+                  ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringMul (abring' R) x y)))
+                (<i> ringAdd (abring' R) (trans_comp R.1.1 (ringZero (abring' R)) @ i) (trans_comp R.1.1 (ringMul (abring' R) x y) @ i))))
+          -- p = 1₂ (odd):
+          (ind₂ (λ (q : 𝟐), Π (x : R.1.1) (y : superCarrier R (SuperPointMod R) q),
+                  Path (superCarrier R (SuperPointMod R) (xor2 1₂ (xor2 1₂ q)))
+                    (superPointQ R (xor2 1₂ q) (superPointMul R 1₂ q x y))
+                    (modAdd (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ (xor2 1₂ q)))
+                      (subst 𝟐 (superCarrier R (SuperPointMod R)) q (xor2 1₂ (xor2 1₂ q))
+                        (sym 𝟐 (xor2 1₂ (xor2 1₂ q)) q (xor2-assoc 1₂ 1₂ q))
+                        (superPointMul R 0₂ q x y))
+                      (modNeg (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ (xor2 1₂ q)))
+                        (subst 𝟐 (superCarrier R (SuperPointMod R)) (xor2 1₂ (xor2 1₂ q)) (xor2 1₂ (xor2 1₂ q))
+                          (xor2-mid 1₂ q)
+                          (superPointMul R 1₂ (xor2 1₂ q) x (superPointQ R q y))))))
+            -- p = 1₂, q = 0₂: x * y = (x * y) + (-(0))
+            (λ (x y : R.1.1),
+              pcomp R.1.1 (ringMul (abring' R) x y) (ringAdd (abring' R) (ringMul (abring' R) x y) (ringZero (abring' R)))
+                (ringAdd (abring' R)
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringMul (abring' R) x y))
+                  (ringNeg (abring' R) (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R)))))
+                (sym R.1.1 (ringAdd (abring' R) (ringMul (abring' R) x y) (ringZero (abring' R))) (ringMul (abring' R) x y)
+                  ((hasIdCGroup (ringAbGroup (abring' R))).2 (ringMul (abring' R) x y)))
+                (<i> ringAdd (abring' R)
+                       (trans_comp R.1.1 (ringMul (abring' R) x y) @ i)
+                       (pcomp R.1.1 (ringZero (abring' R)) (ringNeg (abring' R) (ringZero (abring' R)))
+                         (ringNeg (abring' R) (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R))))
+                         (sym R.1.1 (ringNeg (abring' R) (ringZero (abring' R))) (ringZero (abring' R)) (groupInvId (abgroup' (ringAbGroup (abring' R)))))
+                         (cong R.1.1 R.1.1 (ringNeg (abring' R)) (ringZero (abring' R))
+                           (subst 𝟐 (superCarrier R (SuperPointMod R)) 0₂ 0₂ (<_> 0₂) (ringZero (abring' R)))
+                           (trans_comp R.1.1 (ringZero (abring' R)))) @ i)))
+            -- p = 1₂, q = 1₂: 0 = (x * y) + (-(x * y))  <-- THE SUPER-LEIBNIZ CANCELLATION!
+            (λ (x y : R.1.1),
+              pcomp R.1.1 (ringZero (abring' R)) (ringAdd (abring' R) (ringMul (abring' R) x y) (ringNeg (abring' R) (ringMul (abring' R) x y)))
+                (ringAdd (abring' R)
+                  (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) x y))
+                  (ringNeg (abring' R) (subst 𝟐 (superCarrier R (SuperPointMod R)) 1₂ 1₂ (<_> 1₂) (ringMul (abring' R) x y))))
+                (sym R.1.1 (ringAdd (abring' R) (ringMul (abring' R) x y) (ringNeg (abring' R) (ringMul (abring' R) x y))) (ringZero (abring' R))
+                  ((hasInvCGroup (ringAbGroup (abring' R))).2 (ringMul (abring' R) x y)))
+                (<i> ringAdd (abring' R)
+                       (trans_comp R.1.1 (ringMul (abring' R) x y) @ i)
+                       (ringNeg (abring' R) (trans_comp R.1.1 (ringMul (abring' R) x y) @ i))))),
+         -- Q^2 = 0 on both even and odd parts
+         ind₂ (λ (p : 𝟐), Π (x : superCarrier R (SuperPointMod R) p),
+                Path (superCarrier R (SuperPointMod R) (xor2 1₂ (xor2 1₂ p)))
+                  (superPointQ R (xor2 1₂ p) (superPointQ R p x))
+                  (modZero (abring' R) (superPart R (SuperPointMod R) (xor2 1₂ (xor2 1₂ p)))))
+           (λ (_ : R.1.1), <_> ringZero (abring' R))
+           (λ (_ : R.1.1), <_> ringZero (abring' R)))))))
+
+-- Theorem (Acyclicity of the Super-Point under Q = d/d(theta)):
+-- Every even element a in O(R^{0|1})_0 is BRST-exact: a = Q(a * theta)
+def superPointBRSTAcyclicEven (R : abring) (a : R.1.1)
+  : isBRSTExact R (SuperPointBRST R) 1₂ a
+ := (a, <_> a)
+
+-- Every odd BRST-closed element b * theta satisfies b = 0
+def superPointBRSTAcyclicOdd (R : abring) (b : R.1.1) (closed : isBRSTClosed R (SuperPointBRST R) 1₂ b)
+  : Path R.1.1 b (ringZero (abring' R))
+ := closed
+
+-- Berezin Integral on R^{0|1}: int d(theta) (a + b * theta) := b
+def berezinInt01 (R : abring) (f : prod R.1.1 R.1.1) : R.1.1 := f.2
+
+-- Theorem (Berezin-Stokes Theorem on R^{0|1}): int d(theta) (d/d(theta) (a + b * theta)) = 0
+def berezinStokes01 (R : abring) (a b : R.1.1)
+  : Path R.1.1
+      (berezinInt01 R (superPointQ R 1₂ b, superPointQ R 0₂ a))
+      (ringZero (abring' R))
+ := <_> ringZero (abring' R)
+
+-- 2. Super-Spaces, Modal Formal Super-Manifolds M^{p|q} & Odd Tangent Bundle Pi(TM)
+
+-- A Super-Ringed Space over R: bosonic space M with a family of supercommutative R-algebras O_M
+def SuperSpace (R : abring) : U₁
+ := Σ (M : U)
+      (O : M -> superAlg R),
+      Π (x : M), isSuperComm R (O x)
+
+-- Formal Super-Manifold modeled on (M0, e):
+-- Bosonic formal manifold isManifold M0 e M (via Anders ℑ modality & formal discs 𝔻)
+-- equipped with a global BRST super-algebra of super-functions / super-forms
+def SuperManifold (R : abring) (M0 : U) (e : M0) : U₁
+ := Σ (M : U)
+      (mfld : isManifold M0 e M)
+      (O : superAlg R)
+      (scomm : isSuperComm R O),
+      isBRSTOperator R O
+
+-- Odd Tangent Bundle Pi(TM) = (M, Omega•(M), d):
+-- Unifies de Rham cohomology of M with BRST cohomology of the homological vector field Q = d on Pi(TM)
+def OddTangentBRST (R : abring) (M : U) : U₁
+ := Σ (omegaAlg : BRSTSuperAlg R),
+      isSuperComm R omegaAlg.1
+
+-- 3. Calabi-Yau Super-Manifolds & B-Model BRST Cohomology
+
+-- Dolbeault Super-Algebra: a supercommutative super-algebra with two anticommuting odd derivations (del, dbar)
+-- satisfying del^2 = 0, dbar^2 = 0, and del o dbar + dbar o del = 0
+def DolbeaultSuperAlg (R : abring) : U₁
+ := Σ (A : superAlg R)
+      (scomm : isSuperComm R A)
+      (del : isBRSTOperator R A)
+      (dbar : isBRSTOperator R A),
+      Π (p : 𝟐) (x : superCarrier R A.1 p),
+        Path (superCarrier R A.1 (xor2 1₂ (xor2 1₂ p)))
+          (modAdd (abring' R) (superPart R A.1 (xor2 1₂ (xor2 1₂ p)))
+            (del.1 (xor2 1₂ p) (dbar.1 p x))
+            (dbar.1 (xor2 1₂ p) (del.1 p x)))
+          (modZero (abring' R) (superPart R A.1 (xor2 1₂ (xor2 1₂ p))))
+
+-- B-Model Topological Twist BRST Super-Algebra: Q_B = dbar
+def dolbeaultBModelBRST (R : abring) (D : DolbeaultSuperAlg R) : BRSTSuperAlg R
+ := (D.1, D.2.2.2.1)
+
+-- Calabi-Yau Super-Manifold:
+-- A formal super-manifold with a Dolbeault super-algebra, a holomorphic Berezinian volume form Omega_CY
+-- satisfying dbar(Omega_CY) = 0 (trivial Berezinian Ber(M) ~= O_M), and a Berezin-Stokes integral int_CY
+def CalabiYauSuperManifold (R : abring) (M0 : U) (e : M0) : U₁
+ := Σ (M : U)
+      (mfld : isManifold M0 e M)
+      (D : DolbeaultSuperAlg R)
+      (omegaDeg : 𝟐)
+      -- Holomorphic Calabi-Yau Berezinian volume form Omega_CY with dbar(Omega_CY) = 0
+      (OmegaCY : superCarrier R D.1.1 omegaDeg)
+      (holomorphic : isBRSTClosed R (dolbeaultBModelBRST R D) omegaDeg OmegaCY)
+      -- Berezin-Calabi-Yau super-integral on top forms satisfying dbar-Stokes: int_CY (dbar eta) = 0
+      (intCY : Π (p : 𝟐), superCarrier R D.1.1 p -> R.1.1)
+      (intAdd : Π (p : 𝟐) (x y : superCarrier R D.1.1 p),
+        Path R.1.1 (intCY p (modAdd (abring' R) (superPart R D.1.1 p) x y)) (ringAdd (abring' R) (intCY p x) (intCY p y)))
+      (intNeg : Π (p : 𝟐) (x : superCarrier R D.1.1 p),
+        Path R.1.1 (intCY p (modNeg (abring' R) (superPart R D.1.1 p) x)) (ringNeg (abring' R) (intCY p x))),
+      -- Calabi-Yau Berezin-Stokes: integral of any dbar-exact superform vanishes
+      Π (p : 𝟐) (eta : superCarrier R D.1.1 p),
+        Path R.1.1 (intCY (xor2 1₂ p) (D.2.2.2.1.1 p eta)) (ringZero (abring' R))
+
+-- Theorem (B-Model BRST Period Invariance on a Calabi-Yau Super-Manifold):
+-- Pairing a dbar-exact superform (dbar chi) with the holomorphic Berezinian volume form Omega_CY
+-- integrates to zero: int_CY ((dbar chi) . Omega_CY) = 0!
+def cyBModelExactVanishes (R : abring) (M0 : U) (e : M0) (CY : CalabiYauSuperManifold R M0 e)
+    (p : 𝟐) (chi : superCarrier R CY.2.2.1.1.1 p)
+  : Path R.1.1
+      (CY.2.2.2.2.2.2.1 (xor2 1₂ (xor2 p CY.2.2.2.1))
+        (subst 𝟐 (superCarrier R CY.2.2.1.1.1) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2 1₂ (xor2 p CY.2.2.2.1))
+          (sym 𝟐 (xor2 1₂ (xor2 p CY.2.2.2.1)) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2-assoc 1₂ p CY.2.2.2.1))
+          (CY.2.2.1.1.2.1 (xor2 1₂ p) CY.2.2.2.1 (CY.2.2.1.2.2.2.1.1 p chi) CY.2.2.2.2.1)))
+      (ringZero (abring' R))
+ := pcomp R.1.1
+      (CY.2.2.2.2.2.2.1 (xor2 1₂ (xor2 p CY.2.2.2.1))
+        (subst 𝟐 (superCarrier R CY.2.2.1.1.1) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2 1₂ (xor2 p CY.2.2.2.1))
+          (sym 𝟐 (xor2 1₂ (xor2 p CY.2.2.2.1)) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2-assoc 1₂ p CY.2.2.2.1))
+          (CY.2.2.1.1.2.1 (xor2 1₂ p) CY.2.2.2.1 (CY.2.2.1.2.2.2.1.1 p chi) CY.2.2.2.2.1)))
+      (CY.2.2.2.2.2.2.1 (xor2 1₂ (xor2 p CY.2.2.2.1))
+        (CY.2.2.1.2.2.2.1.1 (xor2 p CY.2.2.2.1)
+          (brstExactMulClosedL R (dolbeaultBModelBRST R CY.2.2.1) p CY.2.2.2.1 chi CY.2.2.2.2.1 CY.2.2.2.2.2.1).1))
+      (ringZero (abring' R))
+      (cong (superCarrier R CY.2.2.1.1.1 (xor2 1₂ (xor2 p CY.2.2.2.1))) R.1.1
+        (CY.2.2.2.2.2.2.1 (xor2 1₂ (xor2 p CY.2.2.2.1)))
+        (subst 𝟐 (superCarrier R CY.2.2.1.1.1) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2 1₂ (xor2 p CY.2.2.2.1))
+          (sym 𝟐 (xor2 1₂ (xor2 p CY.2.2.2.1)) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2-assoc 1₂ p CY.2.2.2.1))
+          (CY.2.2.1.1.2.1 (xor2 1₂ p) CY.2.2.2.1 (CY.2.2.1.2.2.2.1.1 p chi) CY.2.2.2.2.1))
+        (CY.2.2.1.2.2.2.1.1 (xor2 p CY.2.2.2.1)
+          (brstExactMulClosedL R (dolbeaultBModelBRST R CY.2.2.1) p CY.2.2.2.1 chi CY.2.2.2.2.1 CY.2.2.2.2.2.1).1)
+        (sym (superCarrier R CY.2.2.1.1.1 (xor2 1₂ (xor2 p CY.2.2.2.1)))
+          (CY.2.2.1.2.2.2.1.1 (xor2 p CY.2.2.2.1)
+            (brstExactMulClosedL R (dolbeaultBModelBRST R CY.2.2.1) p CY.2.2.2.1 chi CY.2.2.2.2.1 CY.2.2.2.2.2.1).1)
+          (subst 𝟐 (superCarrier R CY.2.2.1.1.1) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2 1₂ (xor2 p CY.2.2.2.1))
+            (sym 𝟐 (xor2 1₂ (xor2 p CY.2.2.2.1)) (xor2 (xor2 1₂ p) CY.2.2.2.1) (xor2-assoc 1₂ p CY.2.2.2.1))
+            (CY.2.2.1.1.2.1 (xor2 1₂ p) CY.2.2.2.1 (CY.2.2.1.2.2.2.1.1 p chi) CY.2.2.2.2.1))
+          (brstExactMulClosedL R (dolbeaultBModelBRST R CY.2.2.1) p CY.2.2.2.1 chi CY.2.2.2.2.1 CY.2.2.2.2.2.1).2))
+      (CY.2.2.2.2.2.2.2.2.2 (xor2 p CY.2.2.2.1)
+        (brstExactMulClosedL R (dolbeaultBModelBRST R CY.2.2.1) p CY.2.2.2.1 chi CY.2.2.2.2.1 CY.2.2.2.2.2.1).1)
+
+-- 4. Super-Spheres S^{m|2n} & Purely Odd Super-Sphere S^{0|2}
+
+-- Purely Odd Super-Sphere S^{0|2}:
+-- Structure super-algebra O(S^{0|2}) = R[theta1, theta2] with even part R (+) R*(theta1*theta2),
+-- odd part R*theta1 (+) R*theta2, and Berezin top-form integral int d(theta1) d(theta2) (a + b*theta1 + c*theta2 + d*theta1*theta2) = d
+def OddSuperSphere02Func (R : abring) : U := prod (prod R.1.1 R.1.1) (prod R.1.1 R.1.1)
+
+def berezinIntS02 (R : abring) (f : OddSuperSphere02Func R) : R.1.1 := f.1.2
+
+-- General Super-Sphere S^{m|2n} modeled over the topological m-sphere (sphere m):
+-- Bosonic body = sphere m, equipped with a supercommutative BRST super-algebra of super-forms
+-- carrying an orthosymplectic super-metric OSp(m+1|2n) and a Berezin-Stokes integration functional
+def SuperSphere (R : abring) (m n : ℕ) : U₁
+ := Σ (bosonicBody : U)
+      (bodyEquiv : equiv bosonicBody (sphere m))
+      (B : BRSTSuperAlg R)
+      (scomm : isSuperComm R B.1)
+      -- Orthosymplectic super-metric pairing on the BRST super-algebra
+      (ospMetric : Π (p q : 𝟐), superCarrier R B.1.1 p -> superCarrier R B.1.1 q -> R.1.1)
+      -- Berezin-Stokes super-sphere integral: int_{S^{m|2n}} (Q eta) = 0
+      (intS : Π (p : 𝟐), superCarrier R B.1.1 p -> R.1.1),
+      Π (p : 𝟐) (eta : superCarrier R B.1.1 p),
+        Path R.1.1 (intS (xor2 1₂ p) (brstQ R B p eta)) (ringZero (abring' R))
+
+-- Theorem (Super-Sphere BRST Cohomology Period Vanishing):
+-- Integrating any BRST-exact superform Q(eta) over S^{m|2n} vanishes!
+def superSphereExactIntegralZero (R : abring) (m n : ℕ) (S : SuperSphere R m n)
+    (p : 𝟐) (psi : superCarrier R S.2.2.1.1.1 (xor2 1₂ p))
+    (ex : isBRSTExact R S.2.2.1 p psi)
+  : Path R.1.1 (S.2.2.2.2.2.1 (xor2 1₂ p) psi) (ringZero (abring' R))
+ := pcomp R.1.1
+      (S.2.2.2.2.2.1 (xor2 1₂ p) psi)
+      (S.2.2.2.2.2.1 (xor2 1₂ p) (brstQ R S.2.2.1 p ex.1))
+      (ringZero (abring' R))
+      (cong (superCarrier R S.2.2.1.1.1 (xor2 1₂ p)) R.1.1 (S.2.2.2.2.2.1 (xor2 1₂ p))
+        psi (brstQ R S.2.2.1 p ex.1)
+        (sym (superCarrier R S.2.2.1.1.1 (xor2 1₂ p)) (brstQ R S.2.2.1 p ex.1) psi ex.2))
+      (S.2.2.2.2.2.2 p ex.1)

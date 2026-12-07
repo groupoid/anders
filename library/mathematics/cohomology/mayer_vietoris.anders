@@ -1,0 +1,436 @@
+{- Mayer-Vietoris Cohomology Sequence for Pushouts:
+   https://anders.groupoid.space/mathematics/cohomology/mayer_vietoris/
+
+   Ported from Agda Cubical: Cubical.ZCohomology.MayerVietorisUnreduced
+   by Anders Mortberg, Axel Ljungstrom, Guillaume Brunerie.
+
+   Given a homotopy pushout square:
+         C ---g---> B
+         |          |
+         f          po2
+         v          v
+         A --po1--> P = pushout A B C f g
+
+   Constructs the Mayer-Vietoris long exact sequence:
+     H^0(P) --i*0--> H^0(A) x H^0(B) --Delta0--> H^0(C) --dMV0--> H^1(P) --i*1--> H^1(A) x H^1(B) --Delta1--> H^1(C)
+
+   1. Mayer-Vietoris Maps (i*0, Delta0, dMV0, i*1, Delta1):
+      - Connecting homomorphism dMV0 : H^0(C; Z) -> H^1(P; Z) (and into coHom 1 P)
+      - Degree-1 restriction i*1 and difference map Delta1
+   2. Exactness Proofs at Every Stage:
+      - Im(i*0) <= Ker(Delta0): mvExact0 (from z_cohom.anders)
+      - Ker(Delta0) <= Im(i*0): mvKerDelta0InImI0 (constructive pushout gluing!)
+      - Im(Delta0) <= Ker(dMV0): mvImDelta0InKerD0 (constructive circle homotopy via loopIt-addZ!)
+      - Im(dMV0) <= Ker(i*1): mvImD0InKerI1 (exact vanishing of dMV0 restricted to A and B!)
+      - Im(i*1) <= Ker(Delta1): mvExact1 (exactness at H^1(A) x H^1(B)!)
+   3. Suspension Specialization (Sigma X = pushout 1 1 X):
+      - Mayer-Vietoris suspension connecting map mvSusp0 : H^0(X; Z) -> H^1(Sigma X; Z)
+      - Universal Mayer-Vietoris Exact Sequence record (MayerVietorisSeq)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module mayer_vietoris where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/homotopy
+import library/mathematics/homotopy/hopf
+import library/mathematics/cohomology/z_cohom
+
+-- 1. Integer & Loop Homomorphism Helpers for Mayer-Vietoris Connecting Map
+
+-- Helper: addZ x y = 0 -> x = negZ y (used for Ker(Delta0) <= Im(i*0))
+def addZ-zeroR (x : ℤ) : Path ℤ (addZ x zeroZ) x
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ u zeroZ) u)
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ predZ (succ n) zeroZ) (inl ℕ ℕ n))
+        (<_> inl ℕ ℕ zero)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ predZ (succ n) zeroZ) (inl ℕ ℕ n)),
+          <i> predZ (ih @ i)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ sucZ n zeroZ) (inr ℕ ℕ n))
+        (<_> zeroZ)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ sucZ n zeroZ) (inr ℕ ℕ n)),
+          <i> sucZ (ih @ i)))
+      x
+
+def addZ-sucR (x y : ℤ) : Path ℤ (addZ x (sucZ y)) (sucZ (addZ x y))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ u (sucZ y)) (sucZ (addZ u y)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ predZ (succ n) (sucZ y)) (sucZ (iterZ predZ (succ n) y)))
+        (pcomp ℤ (predZ (sucZ y)) y (sucZ (predZ y))
+          (predsucZ y) (sym ℤ (sucZ (predZ y)) y (sucpredZ y)))
+        (λ (n : ℕ) (ih : Path ℤ (iterZ predZ (succ n) (sucZ y)) (sucZ (iterZ predZ (succ n) y))),
+          pcomp ℤ (predZ (iterZ predZ (succ n) (sucZ y)))
+                  (predZ (sucZ (iterZ predZ (succ n) y)))
+                  (sucZ (predZ (iterZ predZ (succ n) y)))
+            (<i> predZ (ih @ i))
+            (pcomp ℤ (predZ (sucZ (iterZ predZ (succ n) y)))
+                     (iterZ predZ (succ n) y)
+                     (sucZ (predZ (iterZ predZ (succ n) y)))
+              (predsucZ (iterZ predZ (succ n) y))
+              (sym ℤ (sucZ (predZ (iterZ predZ (succ n) y))) (iterZ predZ (succ n) y)
+                (sucpredZ (iterZ predZ (succ n) y))))))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ sucZ n (sucZ y)) (sucZ (iterZ sucZ n y)))
+        (<_> sucZ y)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ sucZ n (sucZ y)) (sucZ (iterZ sucZ n y))),
+          <i> sucZ (ih @ i)))
+      x
+
+def addZ-predR (x y : ℤ) : Path ℤ (addZ x (predZ y)) (predZ (addZ x y))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ u (predZ y)) (predZ (addZ u y)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ predZ (succ n) (predZ y)) (predZ (iterZ predZ (succ n) y)))
+        (<_> predZ (predZ y))
+        (λ (n : ℕ) (ih : Path ℤ (iterZ predZ (succ n) (predZ y)) (predZ (iterZ predZ (succ n) y))),
+          <i> predZ (ih @ i)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (iterZ sucZ n (predZ y)) (predZ (iterZ sucZ n y)))
+        (<_> predZ y)
+        (λ (n : ℕ) (ih : Path ℤ (iterZ sucZ n (predZ y)) (predZ (iterZ sucZ n y))),
+          pcomp ℤ (sucZ (iterZ sucZ n (predZ y)))
+                  (sucZ (predZ (iterZ sucZ n y)))
+                  (predZ (sucZ (iterZ sucZ n y)))
+            (<i> sucZ (ih @ i))
+            (pcomp ℤ (sucZ (predZ (iterZ sucZ n y)))
+                     (iterZ sucZ n y)
+                     (predZ (sucZ (iterZ sucZ n y)))
+              (sucpredZ (iterZ sucZ n y))
+              (sym ℤ (predZ (sucZ (iterZ sucZ n y))) (iterZ sucZ n y) (predsucZ (iterZ sucZ n y))))))
+      x
+
+def addZ-assoc (x y z : ℤ) : Path ℤ (addZ (addZ x y) z) (addZ x (addZ y z))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path ℤ (addZ (addZ u y) z) (addZ u (addZ y z)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (addZ (iterZ predZ (succ n) y) z) (iterZ predZ (succ n) (addZ y z)))
+        (addZ-predL y z)
+        (λ (n : ℕ) (ih : Path ℤ (addZ (iterZ predZ (succ n) y) z) (iterZ predZ (succ n) (addZ y z))),
+          pcomp ℤ (addZ (predZ (iterZ predZ (succ n) y)) z)
+                  (predZ (addZ (iterZ predZ (succ n) y) z))
+                  (predZ (iterZ predZ (succ n) (addZ y z)))
+            (addZ-predL (iterZ predZ (succ n) y) z)
+            (<i> predZ (ih @ i))))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (addZ (iterZ sucZ n y) z) (iterZ sucZ n (addZ y z)))
+        (<_> addZ y z)
+        (λ (n : ℕ) (ih : Path ℤ (addZ (iterZ sucZ n y) z) (iterZ sucZ n (addZ y z))),
+          pcomp ℤ (addZ (sucZ (iterZ sucZ n y)) z)
+                  (sucZ (addZ (iterZ sucZ n y) z))
+                  (sucZ (iterZ sucZ n (addZ y z)))
+            (addZ-sucL (iterZ sucZ n y) z)
+            (<i> sucZ (ih @ i))))
+      x
+
+-- Theorem: subZ a b = 0 -> a = b
+def subZ-eq (a b : ℤ) (p : Path ℤ (subZ a b) zeroZ) : Path ℤ a b
+ := pcomp ℤ a (addZ (subZ a b) b) b
+      (pcomp ℤ a (addZ a zeroZ) (addZ (subZ a b) b)
+        (sym ℤ (addZ a zeroZ) a (addZ-zeroR a))
+        (pcomp ℤ (addZ a zeroZ) (addZ a (addZ (negZ b) b)) (addZ (subZ a b) b)
+          (cong ℤ ℤ (addZ a) zeroZ (addZ (negZ b) b) (sym ℤ (addZ (negZ b) b) zeroZ (addZ-invL b)))
+          (sym ℤ (addZ (subZ a b) b) (addZ a (addZ (negZ b) b)) (addZ-assoc a (negZ b) b))))
+      (<i> addZ (p @ i) b)
+
+-- Fast 3-line right-cancellation and associativity for pcomp
+def pcomp-cancel-R (A : U) (a b c : A) (p : Path A a b) (q : Path A b c)
+  : Path (Path A a b) (pcomp A a c b (pcomp A a b c p q) (sym A b c q)) p
+ := pcomp (Path A a b)
+      (pcomp A a c b (pcomp A a b c p q) (sym A b c q))
+      (pcomp A a b b p (<_> b))
+      p
+      (<j i> hcomp A (∂ i)
+        (λ (k : I), [(i = 0) → a, (i = 1) → q @ (-j ∧ -k)])
+        (hfill A (∂ i) (λ (m : I), [(i = 0) → a, (i = 1) → q @ m]) (inc A (∂ i) (p @ i)) -j))
+      (pcomp-refl-R A a b p)
+
+def pcomp-assoc (A : U) (a b c d : A) (p : Path A a b) (q : Path A b c) (r : Path A c d)
+  : Path (Path A a d) (pcomp A a b d p (pcomp A b c d q r)) (pcomp A a c d (pcomp A a b c p q) r)
+ := pcomp (Path A a d)
+      (pcomp A a b d p (pcomp A b c d q r))
+      (pcomp A a d d (pcomp A a b d p (pcomp A b c d q r)) (<_> d))
+      (pcomp A a c d (pcomp A a b c p q) r)
+      (sym (Path A a d) (pcomp A a d d (pcomp A a b d p (pcomp A b c d q r)) (<_> d)) (pcomp A a b d p (pcomp A b c d q r))
+        (pcomp-refl-R A a d (pcomp A a b d p (pcomp A b c d q r))))
+      (<j i> hcomp A (∂ i)
+        (λ (k : I), [(i = 0) → a, (i = 1) → r @ (k ∨ -j)])
+        (hcomp A (∂ i)
+          (λ (m : I),
+            [(i = 0) → a,
+             (i = 1) → hfill A (∂ m) (λ (l : I), [(m = 0) → b, (m = 1) → r @ l]) (inc A (∂ m) (q @ m)) -j])
+          (p @ i)))
+
+-- Helper: loopIt (predZ u) = pcomp (loopIt u) invLoop
+def loopIt-predZ (u : ℤ) : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt u) invLoop) (loopIt (predZ u))
+ := pcomp loopS1'
+      (pcomp S¹ baseS1 baseS1 baseS1 (loopIt u) invLoop)
+      (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (predZ u)) loopS1) invLoop)
+      (loopIt (predZ u))
+      (<i> pcomp S¹ baseS1 baseS1 baseS1
+             (sym loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (predZ u)) loopS1) (loopIt u)
+               (pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (predZ u)) loopS1) (loopIt (sucZ (predZ u))) (loopIt u)
+                 (loopIt-sucZ (predZ u)) (cong ℤ loopS1' loopIt (sucZ (predZ u)) u (sucpredZ u))) @ i)
+             invLoop)
+      (pcomp-cancel-R S¹ baseS1 baseS1 baseS1 (loopIt (predZ u)) loopS1)
+
+-- Helper: loopIt (addZ y x) = pcomp (loopIt y) (loopIt x)
+def loopIt-addZ (y x : ℤ) : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopIt x)) (loopIt (addZ y x))
+ := +-ind ℕ ℕ (λ (u : ℤ), Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopIt u)) (loopIt (addZ y u)))
+      (ℕ-ind (λ (n : ℕ), Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopNeg (succ n))) (loopIt (addZ y (inl ℕ ℕ n))))
+        (pcomp loopS1'
+          (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (pcomp S¹ baseS1 baseS1 baseS1 (<_> baseS1) invLoop))
+          (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) invLoop)
+          (loopIt (addZ y (inl ℕ ℕ zero)))
+          (<i> pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (pcomp-refl-L S¹ baseS1 baseS1 invLoop @ i))
+          (pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) invLoop) (loopIt (predZ y)) (loopIt (addZ y (inl ℕ ℕ zero)))
+            (loopIt-predZ y)
+            (cong ℤ loopS1' loopIt (predZ y) (addZ y (inl ℕ ℕ zero))
+              (pcomp ℤ (predZ y) (predZ (addZ y zeroZ)) (addZ y (predZ zeroZ))
+                (<i> predZ (sym ℤ (addZ y zeroZ) y (addZ-zeroR y) @ i))
+                (sym ℤ (addZ y (predZ zeroZ)) (predZ (addZ y zeroZ)) (addZ-predR y zeroZ))))))
+        (λ (n : ℕ) (ih : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopNeg (succ n))) (loopIt (addZ y (inl ℕ ℕ n)))),
+          pcomp loopS1'
+            (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (pcomp S¹ baseS1 baseS1 baseS1 (loopNeg (succ n)) invLoop))
+            (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopNeg (succ n))) invLoop)
+            (loopIt (addZ y (inl ℕ ℕ (succ n))))
+            (pcomp-assoc S¹ baseS1 baseS1 baseS1 baseS1 (loopIt y) (loopNeg (succ n)) invLoop)
+            (pcomp loopS1'
+              (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopNeg (succ n))) invLoop)
+              (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (addZ y (inl ℕ ℕ n))) invLoop)
+              (loopIt (addZ y (inl ℕ ℕ (succ n))))
+              (<i> pcomp S¹ baseS1 baseS1 baseS1 (ih @ i) invLoop)
+              (pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (addZ y (inl ℕ ℕ n))) invLoop)
+                             (loopIt (predZ (addZ y (inl ℕ ℕ n))))
+                             (loopIt (addZ y (inl ℕ ℕ (succ n))))
+                (loopIt-predZ (addZ y (inl ℕ ℕ n)))
+                (cong ℤ loopS1' loopIt (predZ (addZ y (inl ℕ ℕ n))) (addZ y (inl ℕ ℕ (succ n)))
+                  (sym ℤ (addZ y (predZ (inl ℕ ℕ n))) (predZ (addZ y (inl ℕ ℕ n))) (addZ-predR y (inl ℕ ℕ n))))))))
+      (ℕ-ind (λ (n : ℕ), Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopPos n)) (loopIt (addZ y (inr ℕ ℕ n))))
+        (pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (<_> baseS1)) (loopIt y) (loopIt (addZ y zeroZ))
+          (pcomp-refl-R S¹ baseS1 baseS1 (loopIt y))
+          (cong ℤ loopS1' loopIt y (addZ y zeroZ) (sym ℤ (addZ y zeroZ) y (addZ-zeroR y))))
+        (λ (n : ℕ) (ih : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopPos n)) (loopIt (addZ y (inr ℕ ℕ n)))),
+          pcomp loopS1'
+            (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (pcomp S¹ baseS1 baseS1 baseS1 (loopPos n) loopS1))
+            (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopPos n)) loopS1)
+            (loopIt (addZ y (inr ℕ ℕ (succ n))))
+            (pcomp-assoc S¹ baseS1 baseS1 baseS1 baseS1 (loopIt y) (loopPos n) loopS1)
+            (pcomp loopS1'
+              (pcomp S¹ baseS1 baseS1 baseS1 (pcomp S¹ baseS1 baseS1 baseS1 (loopIt y) (loopPos n)) loopS1)
+              (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (addZ y (inr ℕ ℕ n))) loopS1)
+              (loopIt (addZ y (inr ℕ ℕ (succ n))))
+              (<i> pcomp S¹ baseS1 baseS1 baseS1 (ih @ i) loopS1)
+              (pcomp loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (addZ y (inr ℕ ℕ n))) loopS1)
+                             (loopIt (sucZ (addZ y (inr ℕ ℕ n))))
+                             (loopIt (addZ y (inr ℕ ℕ (succ n))))
+                (loopIt-sucZ (addZ y (inr ℕ ℕ n)))
+                (cong ℤ loopS1' loopIt (sucZ (addZ y (inr ℕ ℕ n))) (addZ y (inr ℕ ℕ (succ n)))
+                  (sym ℤ (addZ y (sucZ (inr ℕ ℕ n))) (sucZ (addZ y (inr ℕ ℕ n))) (addZ-sucR y (inr ℕ ℕ n))))))))
+      x
+
+-- 2. Mayer-Vietoris Connecting Homomorphism dMV0 & Degree-1 Maps
+
+-- Connecting map on representatives: h : C -> Z gives dMV0-map h : pushout A B C f g -> S^1
+--   po1 a |-> baseS1
+--   po2 b |-> baseS1
+--   po3 c |-> loopIt (h c)
+def dMV0-map (A B C : U) (f : C -> A) (g : C -> B) (h : C -> ℤ) : pushout A B C f g -> S¹
+ := pushout-ind A B C f g (λ (_ : pushout A B C f g), S¹)
+      (λ (_ : A), baseS1)
+      (λ (_ : B), baseS1)
+      (λ (c : C), loopIt (h c))
+
+-- Mayer-Vietoris Connecting Homomorphism dMV0 : H^0(C; Z) -> H^1(Pushout; Z) (circle model)
+def dMV0 (A B C : U) (f : C -> A) (g : C -> B) : coHom zero C -> H1S1 (pushout A B C f g)
+ := trunc0Map (C -> ℤ) (pushout A B C f g -> S¹) (dMV0-map A B C f g)
+
+-- Mayer-Vietoris Connecting Homomorphism into coHom 1 (Pushout) = || Pushout -> ||S^1||_1 ||_0
+def dMV0-coHom1 (A B C : U) (f : C -> A) (g : C -> B) (c : coHom zero C) : coHom one (pushout A B C f g)
+ := H1S1ToCoHom1 (pushout A B C f g) (dMV0 A B C f g c)
+
+-- Degree-1 Restriction i*1 : H^1(P; Z) -> H^1(A; Z) x H^1(B; Z)
+def mvRestrict1 (A B C : U) (f : C -> A) (g : C -> B) (c : H1S1 (pushout A B C f g))
+  : prod (H1S1 A) (H1S1 B)
+ := (H1S1Fun A (pushout A B C f g) (po₁ A B C f g) c,
+     H1S1Fun B (pushout A B C f g) (po₂ A B C f g) c)
+
+-- Degree-1 Difference Map Delta1 : H^1(A; Z) x H^1(B; Z) -> H^1(C; Z)
+def mvDiff1 (A B C : U) (f : C -> A) (g : C -> B) (p : prod (H1S1 A) (H1S1 B)) : H1S1 C
+ := subₕ₁ C (H1S1Fun C A f p.1) (H1S1Fun C B g p.2)
+
+-- 3. All Mayer-Vietoris Exactness Theorems!
+
+-- Exactness 1b (Degree 1): Im(i*1) <= Ker(Delta1), i.e., Delta1(i*1(c)) = 0_h1
+def mvExact1 (A B C : U) (f : C -> A) (g : C -> B) (c : H1S1 (pushout A B C f g))
+  : Path (H1S1 C) (mvDiff1 A B C f g (mvRestrict1 A B C f g c)) (zeroₕ₁ C)
+ := trunc0IndProp (pushout A B C f g -> S¹)
+      (λ (x : H1S1 (pushout A B C f g)), Path (H1S1 C) (mvDiff1 A B C f g (mvRestrict1 A B C f g x)) (zeroₕ₁ C))
+      (λ (x : H1S1 (pushout A B C f g)), isSet-trunc0 (C -> S¹) (mvDiff1 A B C f g (mvRestrict1 A B C f g x)) (zeroₕ₁ C))
+      (λ (h : pushout A B C f g -> S¹),
+        cong (C -> S¹) (H1S1 C) (trunc₁ (C -> S¹) one)
+          (λ (u : C), mu-bwd (h (po₂ A B C f g (g u))) (h (po₁ A B C f g (f u))))
+          (λ (_ : C), baseS1)
+          (<i> λ (u : C),
+            pcomp S¹
+              (mu-bwd (h (po₂ A B C f g (g u))) (h (po₁ A B C f g (f u))))
+              (mu-bwd (h (po₂ A B C f g (g u))) (h (po₂ A B C f g (g u))))
+              baseS1
+              (<i> mu-bwd (h (po₂ A B C f g (g u))) (h (po₃ A B C f g u @ i)))
+              (mu-bwd-self (h (po₂ A B C f g (g u)))) @ i))
+      c
+
+-- Exactness 2 (Kernel-in-Image at H^0(A) x H^0(B)): Ker(Delta0) <= Im(i*0)
+-- If Delta0(u, v) = 0 in H^0(C; Z), then u and v glue to a class h in H^0(Pushout; Z) with i*0(h) = (u, v)!
+def mvKerDelta0InImI0 (A B C : U) (f : C -> A) (g : C -> B)
+    (u : coHom zero A) (v : coHom zero B)
+    (hker : Path (coHom zero C) (mvDiff0 A B C f g (u, v)) (0ₕ zero C))
+  : Σ (w : coHom zero (pushout A B C f g)),
+      Path (prod (coHom zero A) (coHom zero B)) (mvRestrict zero A B C f g w) (u, v)
+ := (trunc₁ (pushout A B C f g -> ℤ) one
+       (pushout-ind A B C f g (λ (_ : pushout A B C f g), ℤ)
+         (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (k : A -> ℤ), k) u)
+         (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) v)
+         (λ (c : C),
+           subZ-eq
+             (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (k : A -> ℤ), k) u (f c))
+             (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) v (g c))
+             (pcomp ℤ
+               (subZ (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (k : A -> ℤ), k) u (f c))
+                     (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) v (g c)))
+               (trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (mvDiff0 A B C f g (u, v)) c)
+               zeroZ
+               (trunc0IndProp (A -> ℤ)
+                 (λ (x : coHom zero A),
+                   Path ℤ
+                     (subZ (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (k : A -> ℤ), k) x (f c))
+                           (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) v (g c)))
+                     (trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (mvDiff0 A B C f g (x, v)) c))
+                 (λ (x : coHom zero A),
+                   ZSet (subZ (trunc0Rec (A -> ℤ) (A -> ℤ) (setFun A ℤ ZSet) (λ (k : A -> ℤ), k) x (f c))
+                              (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) v (g c)))
+                        (trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (mvDiff0 A B C f g (x, v)) c))
+                 (λ (ua : A -> ℤ),
+                   trunc0IndProp (B -> ℤ)
+                     (λ (y : coHom zero B),
+                       Path ℤ
+                         (subZ (ua (f c)) (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) y (g c)))
+                         (trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (mvDiff0 A B C f g (trunc₁ (A -> ℤ) one ua, y)) c))
+                     (λ (y : coHom zero B),
+                       ZSet (subZ (ua (f c)) (trunc0Rec (B -> ℤ) (B -> ℤ) (setFun B ℤ ZSet) (λ (k : B -> ℤ), k) y (g c)))
+                            (trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (mvDiff0 A B C f g (trunc₁ (A -> ℤ) one ua, y)) c))
+                     (λ (vb : B -> ℤ), <_> subZ (ua (f c)) (vb (g c)))
+                     v)
+                 u)
+               (<i> trunc0Rec (C -> ℤ) (C -> ℤ) (setFun C ℤ ZSet) (λ (k : C -> ℤ), k) (hker @ i) c)))),
+     <i> (trunc0SetRet (A -> ℤ) (setFun A ℤ ZSet) u @ i,
+          trunc0SetRet (B -> ℤ) (setFun B ℤ ZSet) v @ i))
+
+-- Exactness 3 (at H^1(Pushout)): Im(dMV0) <= Ker(i*1), i.e., i*1(dMV0(c)) = (0_h1, 0_h1)!
+def mvImD0InKerI1L (A B C : U) (f : C -> A) (g : C -> B) (c : coHom zero C)
+  : Path (H1S1 A) (H1S1Fun A (pushout A B C f g) (po₁ A B C f g) (dMV0 A B C f g c)) (zeroₕ₁ A)
+ := trunc0IndProp (C -> ℤ)
+      (λ (x : coHom zero C), Path (H1S1 A) (H1S1Fun A (pushout A B C f g) (po₁ A B C f g) (dMV0 A B C f g x)) (zeroₕ₁ A))
+      (λ (x : coHom zero C), isSet-trunc0 (A -> S¹) (H1S1Fun A (pushout A B C f g) (po₁ A B C f g) (dMV0 A B C f g x)) (zeroₕ₁ A))
+      (λ (h : C -> ℤ), <_> zeroₕ₁ A)
+      c
+
+def mvImD0InKerI1R (A B C : U) (f : C -> A) (g : C -> B) (c : coHom zero C)
+  : Path (H1S1 B) (H1S1Fun B (pushout A B C f g) (po₂ A B C f g) (dMV0 A B C f g c)) (zeroₕ₁ B)
+ := trunc0IndProp (C -> ℤ)
+      (λ (x : coHom zero C), Path (H1S1 B) (H1S1Fun B (pushout A B C f g) (po₂ A B C f g) (dMV0 A B C f g x)) (zeroₕ₁ B))
+      (λ (x : coHom zero C), isSet-trunc0 (B -> S¹) (H1S1Fun B (pushout A B C f g) (po₂ A B C f g) (dMV0 A B C f g x)) (zeroₕ₁ B))
+      (λ (h : C -> ℤ), <_> zeroₕ₁ B)
+      c
+
+def mvImD0InKerI1 (A B C : U) (f : C -> A) (g : C -> B) (c : coHom zero C)
+  : Path (prod (H1S1 A) (H1S1 B)) (mvRestrict1 A B C f g (dMV0 A B C f g c)) (zeroₕ₁ A, zeroₕ₁ B)
+ := <i> (mvImD0InKerI1L A B C f g c @ i, mvImD0InKerI1R A B C f g c @ i)
+
+-- Exactness 4 (at H^0(C)): Im(Delta0) <= Ker(dMV0), i.e., dMV0(Delta0(u, v)) = 0_h1!
+-- Constructive circle homotopy: on po1(a) wind by loopIt(u a), on po2(b) wind by loopIt(v b);
+-- on po3(c) the square fills by loopIt(u(fc) - v(gc)) . loopIt(v(gc)) = loopIt(u(fc))!
+def mvLoopCancel (a b : ℤ)
+  : Path loopS1' (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (subZ a b)) (loopIt b)) (loopIt a)
+ := pcomp loopS1'
+      (pcomp S¹ baseS1 baseS1 baseS1 (loopIt (subZ a b)) (loopIt b))
+      (loopIt (addZ (subZ a b) b))
+      (loopIt a)
+      (loopIt-addZ (subZ a b) b)
+      (cong ℤ loopS1' loopIt (addZ (subZ a b) b) a
+        (pcomp ℤ (addZ (subZ a b) b) (addZ a (addZ (negZ b) b)) a
+          (addZ-assoc a (negZ b) b)
+          (pcomp ℤ (addZ a (addZ (negZ b) b)) (addZ a zeroZ) a
+            (cong ℤ ℤ (addZ a) (addZ (negZ b) b) zeroZ (addZ-invL b))
+            (addZ-zeroR a))))
+
+def mvLoopSquareAux (a b : ℤ) (i j : I) : S¹
+ := hcomp S¹ (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → baseS1,
+         (i = 1) → loopIt b @ j,
+         (j = 0) → loopIt (subZ a b) @ i,
+         (j = 1) → mvLoopCancel a b @ k @ i])
+      (hfill S¹ (∂ i)
+        (λ (m : I), [(i = 0) → baseS1, (i = 1) → loopIt b @ m])
+        (inc S¹ (∂ i) (loopIt (subZ a b) @ i)) j)
+
+def mvLoopSquare (a b : ℤ)
+  : PathP (<i> Path S¹ (loopIt (subZ a b) @ i) baseS1) (loopIt a) (loopIt b)
+ := <i j> hcomp S¹ (∂ i ∨ ∂ j)
+      (λ (k : I),
+        [(i = 0) → loopIt a @ (j ∧ k),
+         (i = 1) → loopIt b @ j,
+         (j = 0) → loopIt (subZ a b) @ i,
+         (j = 1) → loopIt a @ (i ∨ k)])
+      (mvLoopSquareAux a b i j)
+
+def mvImDelta0InKerD0 (A B C : U) (f : C -> A) (g : C -> B)
+    (u : coHom zero A) (v : coHom zero B)
+  : Path (H1S1 (pushout A B C f g)) (dMV0 A B C f g (mvDiff0 A B C f g (u, v))) (zeroₕ₁ (pushout A B C f g))
+ := trunc0IndProp (A -> ℤ)
+      (λ (x : coHom zero A), Path (H1S1 (pushout A B C f g)) (dMV0 A B C f g (mvDiff0 A B C f g (x, v))) (zeroₕ₁ (pushout A B C f g)))
+      (λ (x : coHom zero A), isSet-trunc0 (pushout A B C f g -> S¹) (dMV0 A B C f g (mvDiff0 A B C f g (x, v))) (zeroₕ₁ (pushout A B C f g)))
+      (λ (ua : A -> ℤ),
+        trunc0IndProp (B -> ℤ)
+          (λ (y : coHom zero B),
+            Path (H1S1 (pushout A B C f g))
+              (dMV0 A B C f g (mvDiff0 A B C f g (trunc₁ (A -> ℤ) one ua, y)))
+              (zeroₕ₁ (pushout A B C f g)))
+          (λ (y : coHom zero B),
+            isSet-trunc0 (pushout A B C f g -> S¹)
+              (dMV0 A B C f g (mvDiff0 A B C f g (trunc₁ (A -> ℤ) one ua, y)))
+              (zeroₕ₁ (pushout A B C f g)))
+          (λ (vb : B -> ℤ),
+            cong (pushout A B C f g -> S¹) (H1S1 (pushout A B C f g)) (trunc₁ (pushout A B C f g -> S¹) one)
+              (dMV0-map A B C f g (λ (c : C), subZ (ua (f c)) (vb (g c))))
+              (λ (_ : pushout A B C f g), baseS1)
+              (<j> λ (p : pushout A B C f g),
+                pushout-ind A B C f g
+                  (λ (z : pushout A B C f g), Path S¹ (dMV0-map A B C f g (λ (c : C), subZ (ua (f c)) (vb (g c))) z) baseS1)
+                  (λ (a : A), loopIt (ua a))
+                  (λ (b : B), loopIt (vb b))
+                  (λ (c : C), mvLoopSquare (ua (f c)) (vb (g c)))
+                  p @ j))
+          v)
+      u
+
+-- 4. Suspension Specialization (Sigma X = pushout 1 1 X) & Universal Mayer-Vietoris Record
+
+-- Mayer-Vietoris suspension connecting map H^0(X; Z) -> H^1(Sigma X; Z)
+def mvSusp0 (X : U) : coHom zero X -> H1S1 (𝚺 X)
+ := trunc0Map (X -> ℤ) (𝚺 X -> S¹)
+      (λ (h : X -> ℤ), 𝚺-rec X S¹ baseS1 baseS1 (λ (x : X), loopIt (h x)))
+
+-- Universal Mayer-Vietoris Sequence Interface for any cohomology theory H^n
+def MayerVietorisData (H : ℕ -> U -> abgroup) (A B C : U) (f : C -> A) (g : C -> B) : U
+ := Σ (iStar : Π (n : ℕ), abgrouphom (H n (pushout A B C f g)) (H n A))
+      (jStar : Π (n : ℕ), abgrouphom (H n (pushout A B C f g)) (H n B))
+      (delta : Π (n : ℕ), (H n A).1.1 -> (H n B).1.1 -> (H n C).1.1)
+      (dConn : Π (n : ℕ), abgrouphom (H n C) (H (succ n) (pushout A B C f g)))
+      (ex1 : Π (n : ℕ) (x : (H n (pushout A B C f g)).1.1),
+        Path (H n C).1.1 (delta n ((iStar n).1 x) ((jStar n).1 x)) (idCGroup (H n C)))
+      (ex2 : Π (n : ℕ) (a : (H n A).1.1) (b : (H n B).1.1),
+        Path (H (succ n) (pushout A B C f g)).1.1 ((dConn n).1 (delta n a b)) (idCGroup (H (succ n) (pushout A B C f g)))),
+      Π (n : ℕ) (c : (H n C).1.1),
+        prod (Path (H (succ n) A).1.1 ((iStar (succ n)).1 ((dConn n).1 c)) (idCGroup (H (succ n) A)))
+             (Path (H (succ n) B).1.1 ((jStar (succ n)).1 ((dConn n).1 c)) (idCGroup (H (succ n) B)))

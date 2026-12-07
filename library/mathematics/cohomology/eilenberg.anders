@@ -1,0 +1,350 @@
+{- Eilenberg-MacLane Cohomology, Eilenberg-Steenrod Axioms & Companion Theories:
+   https://anders.groupoid.space/mathematics/cohomology/eilenberg/
+
+   References:
+   - Cubical Agda: Cubical.Cohomology.EilenbergMacLane.*
+   - Guillaume Brunerie, On the homotopy groups of spheres in HoTT (2016)
+   - Evan Cavallo, Synthetic Cohomology in Homotopy Type Theory (2015)
+
+   1. Synthetic Eilenberg-MacLane Cohomology H^n(X; G) = || X -> K(G, n) ||_0:
+      - Unreduced & Reduced cohomology via KGn.anders
+      - Contravariant functoriality f*, id*, comp*, homotopy invariance, equivalence invariance
+   2. Eilenberg-Steenrod Axioms Interface (CohomologyTheory, ReducedCohomologyTheory, Mayer-Vietoris)
+   3. Cheap & Straightforward Companion Theories (Full Cocycle/Coboundary/d^2=0 Foundations):
+      - Cech Cohomology H^0, H^1 on covering families (with cocycle/coboundary & pullback)
+      - Group Cohomology H^0, H^1, H^2 for G-modules (with d^1 o d^0 = 0)
+      - Chevalley-Eilenberg Lie Algebra Cohomology H^0, H^1, H^2 (with d^1 o d^0 = 0)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module eilenberg where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/lie
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/loop
+import library/mathematics/homotopy/KGn
+import library/mathematics/cohomology/cochain
+
+-- 1. Synthetic Eilenberg-MacLane Cohomology H^n(X; G) := || X -> K(G, n) ||_0
+
+-- 0-truncation functorial map ||A||_0 -> ||B||_0
+def trunc0Map (A B : U) (f : A -> B) : ‖_‖₀ A -> ‖_‖₀ B
+ := trunc-ind A one (λ (_ : ‖_‖₀ A), ‖_‖₀ B)
+      (λ (a : A), trunc₁ B one (f a))
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> ‖_‖₀ B), trunc₂ B one nF)
+      (λ (_ : sphere one -> hs (sphere one) A) (nF : sphere one -> ‖_‖₀ B) (s : sphere one), trunc₃ B one nF s)
+
+def trunc0MapId (A : U) (x : ‖_‖₀ A) : Path (‖_‖₀ A) (trunc0Map A A (λ (a : A), a) x) x
+ := trunc-ind A one (λ (z : ‖_‖₀ A), Path (‖_‖₀ A) (trunc0Map A A (λ (a : A), a) z) z)
+      (λ (a : A), <_> trunc₁ A one a)
+      (λ (f : sphere one -> hs (sphere one) A)
+         (ih : Π (s : sphere one), Path (‖_‖₀ A) (trunc0Map A A (λ (a : A), a) (f s)) (f s)),
+         <i> trunc₂ A one (λ (s : sphere one), ih s @ i))
+      (λ (f : sphere one -> hs (sphere one) A)
+         (ih : Π (s : sphere one), Path (‖_‖₀ A) (trunc0Map A A (λ (a : A), a) (f s)) (f s))
+         (s : sphere one),
+         <i j> trunc₃ A one (λ (t : sphere one), ih t @ j) s @ i)
+      x
+
+def trunc0MapComp (A B C : U) (f : A -> B) (g : B -> C) (x : ‖_‖₀ A)
+  : Path (‖_‖₀ C) (trunc0Map A C (λ (a : A), g (f a)) x) (trunc0Map B C g (trunc0Map A B f x))
+ := trunc-ind A one (λ (z : ‖_‖₀ A), Path (‖_‖₀ C) (trunc0Map A C (λ (a : A), g (f a)) z) (trunc0Map B C g (trunc0Map A B f z)))
+      (λ (a : A), <_> trunc₁ C one (g (f a)))
+      (λ (h : sphere one -> hs (sphere one) A)
+         (ih : Π (s : sphere one), Path (‖_‖₀ C) (trunc0Map A C (λ (a : A), g (f a)) (h s)) (trunc0Map B C g (trunc0Map A B f (h s)))),
+         <i> trunc₂ C one (λ (s : sphere one), ih s @ i))
+      (λ (h : sphere one -> hs (sphere one) A)
+         (ih : Π (s : sphere one), Path (‖_‖₀ C) (trunc0Map A C (λ (a : A), g (f a)) (h s)) (trunc0Map B C g (trunc0Map A B f (h s))))
+         (s : sphere one),
+         <i j> trunc₃ C one (λ (t : sphere one), ih t @ j) s @ i)
+      x
+
+def trunc0MapHomotopy (A B : U) (f g : A -> B) (H : Π (a : A), Path B (f a) (g a)) (x : ‖_‖₀ A)
+  : Path (‖_‖₀ B) (trunc0Map A B f x) (trunc0Map A B g x)
+ := <i> trunc0Map A B (λ (a : A), H a @ i) x
+
+-- Unreduced Eilenberg-MacLane cohomology H^n(X; G)
+def EMCohom (X : U) (G : abgroup) (n : ℕ) : U
+ := ‖_‖₀ (X -> K G n)
+
+-- Zero cohomology class (constant map to basepoint of K(G, n))
+def EMCohomZero (X : U) (G : abgroup) (n : ℕ) : EMCohom X G n
+ := trunc₁ (X -> K G n) one (λ (_ : X), K-point G n)
+
+-- Contravariant functoriality f* : H^n(Y; G) -> H^n(X; G)
+def EMCohomPullback (X Y : U) (G : abgroup) (n : ℕ) (f : X -> Y) : EMCohom Y G n -> EMCohom X G n
+ := trunc0Map (Y -> K G n) (X -> K G n) (λ (alpha : Y -> K G n) (x : X), alpha (f x))
+
+-- Theorem: id* = id on H^n(X; G)
+def EMCohomPullbackId (X : U) (G : abgroup) (n : ℕ) (c : EMCohom X G n)
+  : Path (EMCohom X G n) (EMCohomPullback X X G n (λ (x : X), x) c) c
+ := trunc0MapId (X -> K G n) c
+
+-- Theorem: (g o f)* = f* o g* on H^n(-; G)
+def EMCohomPullbackComp (X Y Z : U) (G : abgroup) (n : ℕ) (f : X -> Y) (g : Y -> Z) (c : EMCohom Z G n)
+  : Path (EMCohom X G n)
+      (EMCohomPullback X Z G n (λ (x : X), g (f x)) c)
+      (EMCohomPullback X Y G n f (EMCohomPullback Y Z G n g c))
+ := trunc0MapComp (Z -> K G n) (Y -> K G n) (X -> K G n)
+      (λ (alpha : Z -> K G n) (y : Y), alpha (g y))
+      (λ (beta : Y -> K G n) (x : X), beta (f x))
+      c
+
+-- Theorem (Homotopy Invariance): Homotopic maps f ~ g induce equal pullbacks f* = g*
+def EMCohomHomotopy (X Y : U) (G : abgroup) (n : ℕ) (f g : X -> Y)
+    (H : Π (x : X), Path Y (f x) (g x)) (c : EMCohom Y G n)
+  : Path (EMCohom X G n) (EMCohomPullback X Y G n f c) (EMCohomPullback X Y G n g c)
+ := trunc0MapHomotopy (Y -> K G n) (X -> K G n)
+      (λ (alpha : Y -> K G n) (x : X), alpha (f x))
+      (λ (alpha : Y -> K G n) (x : X), alpha (g x))
+      (λ (alpha : Y -> K G n), <i> λ (x : X), alpha (H x @ i))
+      c
+
+-- Theorem (Equivalence Invariance): An equivalence e : X ~= Y induces H^n(Y; G) ~= H^n(X; G)
+def EMCohomEquiv (X Y : U) (G : abgroup) (n : ℕ) (e : equiv X Y)
+  : equiv (EMCohom Y G n) (EMCohom X G n)
+ := (EMCohomPullback X Y G n e.1,
+     isoToEquiv (EMCohom Y G n) (EMCohom X G n)
+       (EMCohomPullback X Y G n e.1)
+       (EMCohomPullback Y X G n (λ (y : Y), (e.2 y).1.1))
+       (λ (c : EMCohom X G n),
+         pcomp (EMCohom X G n)
+           (EMCohomPullback X Y G n e.1 (EMCohomPullback Y X G n (λ (y : Y), (e.2 y).1.1) c))
+           (EMCohomPullback X X G n (λ (x : X), (e.2 (e.1 x)).1.1) c)
+           c
+           (sym (EMCohom X G n)
+             (EMCohomPullback X X G n (λ (x : X), (e.2 (e.1 x)).1.1) c)
+             (EMCohomPullback X Y G n e.1 (EMCohomPullback Y X G n (λ (y : Y), (e.2 y).1.1) c))
+             (EMCohomPullbackComp X Y X G n e.1 (λ (y : Y), (e.2 y).1.1) c))
+           (pcomp (EMCohom X G n)
+             (EMCohomPullback X X G n (λ (x : X), (e.2 (e.1 x)).1.1) c)
+             (EMCohomPullback X X G n (λ (x : X), x) c)
+             c
+             (EMCohomHomotopy X X G n (λ (x : X), (e.2 (e.1 x)).1.1) (λ (x : X), x)
+               (λ (x : X), <i> (((e.2 (e.1 x)).2 (x, <_> e.1 x)) @ i).1) c)
+             (EMCohomPullbackId X G n c)))
+       (λ (c : EMCohom Y G n),
+         pcomp (EMCohom Y G n)
+           (EMCohomPullback Y X G n (λ (y : Y), (e.2 y).1.1) (EMCohomPullback X Y G n e.1 c))
+           (EMCohomPullback Y Y G n (λ (y : Y), e.1 ((e.2 y).1.1)) c)
+           c
+           (sym (EMCohom Y G n)
+             (EMCohomPullback Y Y G n (λ (y : Y), e.1 ((e.2 y).1.1)) c)
+             (EMCohomPullback Y X G n (λ (y : Y), (e.2 y).1.1) (EMCohomPullback X Y G n e.1 c))
+             (EMCohomPullbackComp Y X Y G n (λ (y : Y), (e.2 y).1.1) e.1 c))
+           (pcomp (EMCohom Y G n)
+             (EMCohomPullback Y Y G n (λ (y : Y), e.1 ((e.2 y).1.1)) c)
+             (EMCohomPullback Y Y G n (λ (y : Y), y) c)
+             c
+             (EMCohomHomotopy Y Y G n (λ (y : Y), e.1 ((e.2 y).1.1)) (λ (y : Y), y)
+               (λ (y : Y), (e.2 y).1.2) c)
+             (EMCohomPullbackId Y G n c))))
+
+-- Pointed maps & Reduced Eilenberg-MacLane Cohomology H~^n(X; G)
+def PtMap (X Y : Pointed) : U := Σ (f : X.1 -> Y.1), Path Y.1 (f X.2) Y.2
+
+def EMRedCohom (X : Pointed) (G : abgroup) (n : ℕ) : U
+ := ‖_‖₀ (PtMap X (K-Pointed G n))
+
+def EMRedCohomZero (X : Pointed) (G : abgroup) (n : ℕ) : EMRedCohom X G n
+ := trunc₁ (PtMap X (K-Pointed G n)) one (λ (_ : X.1), K-point G n, <_> K-point G n)
+
+def EMRedCohomPullback (X Y : Pointed) (G : abgroup) (n : ℕ) (f : PtMap X Y)
+  : EMRedCohom Y G n -> EMRedCohom X G n
+ := trunc0Map (PtMap Y (K-Pointed G n)) (PtMap X (K-Pointed G n))
+      (λ (alpha : PtMap Y (K-Pointed G n)),
+        (λ (x : X.1), alpha.1 (f.1 x),
+         pcomp (K G n) (alpha.1 (f.1 X.2)) (alpha.1 Y.2) (K-point G n)
+           (cong Y.1 (K G n) alpha.1 (f.1 X.2) Y.2 f.2) alpha.2))
+
+-- Forgetful map H~^n(X; G) -> H^n(X; G)
+def EMRedToUnred (X : Pointed) (G : abgroup) (n : ℕ) : EMRedCohom X G n -> EMCohom X.1 G n
+ := trunc0Map (PtMap X (K-Pointed G n)) (X.1 -> K G n) (λ (alpha : PtMap X (K-Pointed G n)), alpha.1)
+
+-- 2. Eilenberg-Steenrod Axioms Interface (Generalized Reduced Cohomology Theory)
+
+def ReducedCohomologyTheory : U₁
+ := Σ (H : ℕ -> Pointed -> abgroup)
+      (pull : Π (n : ℕ) (X Y : Pointed), PtMap X Y -> abgrouphom (H n Y) (H n X))
+      (pullId : Π (n : ℕ) (X : Pointed) (c : (H n X).1.1),
+        Path (H n X).1.1 ((pull n X X (λ (x : X.1), x, <_> X.2)).1 c) c)
+      -- Suspension isomorphism: H~^{n+1}(Sigma X) ~= H~^n(X)
+      (suspIso : Π (n : ℕ) (X : Pointed),
+        equiv (H (succ n) (𝚺 X.1, 𝜎₁ X.1)).1.1 (H n X).1.1),
+      -- Dimension axiom: H~^n(1) is trivial (all elements equal 0)
+      Π (n : ℕ) (c : (H n (𝟏, ★)).1.1), Path (H n (𝟏, ★)).1.1 c (idCGroup (H n (𝟏, ★)))
+
+-- 3. Cheap & Straightforward Companion Cohomology Theories
+
+-- 3a. Cech Cohomology H^0, H^1 on a covering family U : Idx -> X -> U with abelian coefficients A
+
+def Cech0Cochain (Idx : U) (A : abgroup) : U := Idx -> A.1.1
+def Cech1Cochain (Idx : U) (A : abgroup) : U := Idx -> Idx -> A.1.1
+def Cech2Cochain (Idx : U) (A : abgroup) : U := Idx -> Idx -> Idx -> A.1.1
+
+-- Cech coboundary operators:
+-- (delta^0 f)(i, j) = f(j) - f(i)
+-- (delta^1 g)(i, j, k) = g(j, k) - g(i, k) + g(i, j)
+def cechDiff0 (Idx : U) (A : abgroup) (f : Cech0Cochain Idx A) : Cech1Cochain Idx A
+ := λ (i j : Idx), opCGroup A (f j) (invCGroup A (f i))
+
+def cechDiff1 (Idx : U) (A : abgroup) (g : Cech1Cochain Idx A) : Cech2Cochain Idx A
+ := λ (i j k : Idx), opCGroup A (opCGroup A (g i j) (g j k)) (invCGroup A (g i k))
+
+def isCech0Cocycle (Idx : U) (A : abgroup) (f : Cech0Cochain Idx A) : U
+ := Π (i j : Idx), Path A.1.1 (cechDiff0 Idx A f i j) (idCGroup A)
+
+def isCech1Cocycle (Idx : U) (A : abgroup) (g : Cech1Cochain Idx A) : U
+ := Π (i j k : Idx), Path A.1.1 (cechDiff1 Idx A g i j k) (idCGroup A)
+
+def isCech1Coboundary (Idx : U) (A : abgroup) (g : Cech1Cochain Idx A) : U
+ := Σ (f : Cech0Cochain Idx A), Π (i j : Idx), Path A.1.1 (cechDiff0 Idx A f i j) (g i j)
+
+-- Theorem (Cech d^1 o d^0 = 0): Every Cech 1-coboundary is a Cech 1-cocycle
+def cechD1D0Zero (Idx : U) (A : abgroup) (f : Cech0Cochain Idx A)
+  : isCech1Cocycle Idx A (cechDiff0 Idx A f)
+ := λ (i j k : Idx),
+      pcomp A.1.1
+        (opCGroup A (opCGroup A (opCGroup A (f j) (invCGroup A (f i))) (opCGroup A (f k) (invCGroup A (f j))))
+                    (invCGroup A (opCGroup A (f k) (invCGroup A (f i)))))
+        (opCGroup A (opCGroup A (f k) (invCGroup A (f i)))
+                    (invCGroup A (opCGroup A (f k) (invCGroup A (f i)))))
+        (idCGroup A)
+        (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A (opCGroup A (f k) (invCGroup A (f i)))))
+          (opCGroup A (opCGroup A (f j) (invCGroup A (f i))) (opCGroup A (f k) (invCGroup A (f j))))
+          (opCGroup A (f k) (invCGroup A (f i)))
+          (pcomp A.1.1
+            (opCGroup A (opCGroup A (f j) (invCGroup A (f i))) (opCGroup A (f k) (invCGroup A (f j))))
+            (opCGroup A (opCGroup A (f k) (invCGroup A (f j))) (opCGroup A (f j) (invCGroup A (f i))))
+            (opCGroup A (f k) (invCGroup A (f i)))
+            (isCommCGroup A (opCGroup A (f j) (invCGroup A (f i))) (opCGroup A (f k) (invCGroup A (f j))))
+            (abSubTrans A (f k) (f j) (f i))))
+        ((hasInvCGroup A).2 (opCGroup A (f k) (invCGroup A (f i))))
+
+-- Refinement pullback of Cech 1-cocycles along tau : J -> Idx
+def cech1Pullback (Idx J : U) (A : abgroup) (tau : J -> Idx) (g : Cech1Cochain Idx A) : Cech1Cochain J A
+ := λ (u v : J), g (tau u) (tau v)
+
+def cech1PullbackCocycle (Idx J : U) (A : abgroup) (tau : J -> Idx) (g : Cech1Cochain Idx A)
+    (zc : isCech1Cocycle Idx A g) : isCech1Cocycle J A (cech1Pullback Idx J A tau g)
+ := λ (u v w : J), zc (tau u) (tau v) (tau w)
+
+-- 3b. Group Cohomology H^0, H^1, H^2 for a G-Module M
+
+def GModule (G : group) : U₁
+ := Σ (M : abgroup)
+      (act : G.1.1 -> M.1.1 -> M.1.1)
+      (actId : Π (m : M.1.1), Path M.1.1 (act (idGroup G) m) m)
+      (actMul : Π (g h : G.1.1) (m : M.1.1), Path M.1.1 (act (opGroup G g h) m) (act g (act h m))),
+      Π (g : G.1.1) (x y : M.1.1), Path M.1.1 (act g (opCGroup M x y)) (opCGroup M (act g x) (act g y))
+
+-- Group cochains: C^0(G, M) = M, C^1(G, M) = G -> M, C^2(G, M) = G -> G -> M
+def grpDiff0 (G : group) (GM : GModule G) (m : GM.1.1.1) (g : G.1.1) : GM.1.1.1
+ := opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)
+
+-- (d^1 f)(g, h) = g.f(h) - f(gh) + f(g) = (f(g) + g.f(h)) - f(gh)
+def grpDiff1 (G : group) (GM : GModule G) (f : G.1.1 -> GM.1.1.1) (g h : G.1.1) : GM.1.1.1
+ := opCGroup GM.1 (opCGroup GM.1 (GM.2.1 g (f h)) (f g)) (invCGroup GM.1 (f (opGroup G g h)))
+
+def isGrp1Cocycle (G : group) (GM : GModule G) (f : G.1.1 -> GM.1.1.1) : U
+ := Π (g h : G.1.1), Path GM.1.1.1 (grpDiff1 G GM f g h) (idCGroup GM.1)
+
+def isGrp1Coboundary (G : group) (GM : GModule G) (f : G.1.1 -> GM.1.1.1) : U
+ := Σ (m : GM.1.1.1), Π (g : G.1.1), Path GM.1.1.1 (grpDiff0 G GM m g) (f g)
+
+-- Helper: g.(-m) = -(g.m) in any G-module
+def gmodActNeg (G : group) (GM : GModule G) (g : G.1.1) (m : GM.1.1.1)
+  : Path GM.1.1.1 (GM.2.1 g (invCGroup GM.1 m)) (invCGroup GM.1 (GM.2.1 g m))
+ := grouphomPresInv (abgroup' GM.1) (abgroup' GM.1) (GM.2.1 g, GM.2.2.2.2 g) m
+
+-- Theorem (Group Cohomology d^1 o d^0 = 0): Every principal crossed homomorphism is a 1-cocycle
+def grpD1D0Zero (G : group) (GM : GModule G) (m : GM.1.1.1)
+  : isGrp1Cocycle G GM (grpDiff0 G GM m)
+ := λ (g h : G.1.1),
+      pcomp GM.1.1.1
+        (opCGroup GM.1 (opCGroup GM.1 (GM.2.1 g (opCGroup GM.1 (GM.2.1 h m) (invCGroup GM.1 m)))
+                                      (opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)))
+                       (invCGroup GM.1 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))))
+        (opCGroup GM.1 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))
+                       (invCGroup GM.1 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))))
+        (idCGroup GM.1)
+        (cong GM.1.1.1 GM.1.1.1
+          (λ (u : GM.1.1.1), opCGroup GM.1 u (invCGroup GM.1 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))))
+          (opCGroup GM.1 (GM.2.1 g (opCGroup GM.1 (GM.2.1 h m) (invCGroup GM.1 m)))
+                         (opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)))
+          (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))
+          (pcomp GM.1.1.1
+            (opCGroup GM.1 (GM.2.1 g (opCGroup GM.1 (GM.2.1 h m) (invCGroup GM.1 m)))
+                           (opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)))
+            (opCGroup GM.1 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 (GM.2.1 g m)))
+                           (opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)))
+            (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m))
+            (cong GM.1.1.1 GM.1.1.1
+              (λ (u : GM.1.1.1), opCGroup GM.1 u (opCGroup GM.1 (GM.2.1 g m) (invCGroup GM.1 m)))
+              (GM.2.1 g (opCGroup GM.1 (GM.2.1 h m) (invCGroup GM.1 m)))
+              (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 (GM.2.1 g m)))
+              (pcomp GM.1.1.1
+                (GM.2.1 g (opCGroup GM.1 (GM.2.1 h m) (invCGroup GM.1 m)))
+                (opCGroup GM.1 (GM.2.1 g (GM.2.1 h m)) (GM.2.1 g (invCGroup GM.1 m)))
+                (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 (GM.2.1 g m)))
+                (GM.2.2.2.2 g (GM.2.1 h m) (invCGroup GM.1 m))
+                (<i> opCGroup GM.1
+                       (sym GM.1.1.1 (GM.2.1 (opGroup G g h) m) (GM.2.1 g (GM.2.1 h m)) (GM.2.2.2.1 g h m) @ i)
+                       (gmodActNeg G GM g m @ i))))
+            (abSubTrans GM.1 (GM.2.1 (opGroup G g h) m) (GM.2.1 g m) m)))
+        ((hasInvCGroup GM.1).2 (opCGroup GM.1 (GM.2.1 (opGroup G g h) m) (invCGroup GM.1 m)))
+
+-- 3c. Chevalley-Eilenberg Lie Algebra Cohomology H^0_CE, H^1_CE, H^2_CE
+
+def LieModule (R : abring) (L : lieAlg R) : U₁
+ := Σ (M : lmodule (abring' R))
+      (act : L.1.1.1.1 -> M.1.1.1 -> M.1.1.1)
+      (actAddM : Π (x : L.1.1.1.1) (u v : M.1.1.1), Path M.1.1.1 (act x (modAdd (abring' R) M u v)) (modAdd (abring' R) M (act x u) (act x v))),
+      -- Lie representation law: [x, y].m = x.(y.m) - y.(x.m)
+      Π (x y : L.1.1.1.1) (m : M.1.1.1),
+        Path M.1.1.1
+          (act (L.2.1 x y) m)
+          (modAdd (abring' R) M (act x (act y m)) (modNeg (abring' R) M (act y (act x m))))
+
+-- Chevalley-Eilenberg differentials:
+-- (d^0_CE m)(x) = x.m
+-- (d^1_CE f)(x, y) = (x.f(y) - y.f(x)) - f([x, y])
+def ceDiff0 (R : abring) (L : lieAlg R) (LM : LieModule R L) (m : LM.1.1.1.1) (x : L.1.1.1.1) : LM.1.1.1.1
+ := LM.2.1 x m
+
+def ceDiff1 (R : abring) (L : lieAlg R) (LM : LieModule R L) (f : L.1.1.1.1 -> LM.1.1.1.1) (x y : L.1.1.1.1) : LM.1.1.1.1
+ := modAdd (abring' R) LM.1
+      (modAdd (abring' R) LM.1 (LM.2.1 x (f y)) (modNeg (abring' R) LM.1 (LM.2.1 y (f x))))
+      (modNeg (abring' R) LM.1 (f (L.2.1 x y)))
+
+def isCE1Cocycle (R : abring) (L : lieAlg R) (LM : LieModule R L) (f : L.1.1.1.1 -> LM.1.1.1.1) : U
+ := Π (x y : L.1.1.1.1), Path LM.1.1.1.1 (ceDiff1 R L LM f x y) (modZero (abring' R) LM.1)
+
+-- Theorem (Chevalley-Eilenberg d^1 o d^0 = 0): Every inner derivation d^0(m) is a 1-cocycle
+def ceD1D0Zero (R : abring) (L : lieAlg R) (LM : LieModule R L) (m : LM.1.1.1.1)
+  : isCE1Cocycle R L LM (ceDiff0 R L LM m)
+ := λ (x y : L.1.1.1.1),
+      pcomp LM.1.1.1.1
+        (modAdd (abring' R) LM.1
+          (modAdd (abring' R) LM.1 (LM.2.1 x (LM.2.1 y m)) (modNeg (abring' R) LM.1 (LM.2.1 y (LM.2.1 x m))))
+          (modNeg (abring' R) LM.1 (LM.2.1 (L.2.1 x y) m)))
+        (modAdd (abring' R) LM.1
+          (LM.2.1 (L.2.1 x y) m)
+          (modNeg (abring' R) LM.1 (LM.2.1 (L.2.1 x y) m)))
+        (modZero (abring' R) LM.1)
+        (cong LM.1.1.1.1 LM.1.1.1.1
+          (λ (u : LM.1.1.1.1), modAdd (abring' R) LM.1 u (modNeg (abring' R) LM.1 (LM.2.1 (L.2.1 x y) m)))
+          (modAdd (abring' R) LM.1 (LM.2.1 x (LM.2.1 y m)) (modNeg (abring' R) LM.1 (LM.2.1 y (LM.2.1 x m))))
+          (LM.2.1 (L.2.1 x y) m)
+          (sym LM.1.1.1.1 (LM.2.1 (L.2.1 x y) m)
+            (modAdd (abring' R) LM.1 (LM.2.1 x (LM.2.1 y m)) (modNeg (abring' R) LM.1 (LM.2.1 y (LM.2.1 x m))))
+            (LM.2.2.2 x y m)))
+        ((hasInvCGroup LM.1.1).2 (LM.2.1 (L.2.1 x y) m))

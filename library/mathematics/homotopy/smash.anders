@@ -2,7 +2,7 @@
    https://anders.groupoid.space/mathematics/homotopy/smash/
 
    - Pointed Smash Product A ∧ B as homotopy cofiber of A ∨ B → A × B
-   - Constructors smashIn, smashBase, smashGlueL, smashGlueR
+   - Full MLTT rules: formation, introduction, induction/recursion, β₁–β₅, η
 
    Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
@@ -10,11 +10,12 @@
 module smash where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
 import library/mathematics/homotopy/pushout
 import library/mathematics/homotopy/wedge
 
 ------------------------------------------------------------------------
--- 1. Smash Product A ∧ B (Cofiber of A ∨ B → A × B)
+-- 1. Formation & Introduction: Smash Product A ∧ B
 ------------------------------------------------------------------------
 
 def Smash (A B : U) (a0 : A) (b0 : B) : U
@@ -33,3 +34,140 @@ def smashGlueL (A B : U) (a0 : A) (b0 : B) (a : A)
 def smashGlueR (A B : U) (a0 : A) (b0 : B) (b : B)
   : Path (Smash A B a0 b0) (smashIn A B a0 b0 a0 b) (smashBase A B a0 b0)
  := po₃ (prod A B) 𝟏 (Wedge A B a0 b0) (wedgeToProd A B a0 b0) (λ (_ : Wedge A B a0 b0), ★) (wedgeInr A B a0 b0 b)
+
+def smashGlueCoh (A B : U) (a0 : A) (b0 : B)
+  : Path (Path (Smash A B a0 b0) (smashIn A B a0 b0 a0 b0) (smashBase A B a0 b0))
+      (smashGlueL A B a0 b0 a0) (smashGlueR A B a0 b0 b0)
+ := <j i> po₃ (prod A B) 𝟏 (Wedge A B a0 b0) (wedgeToProd A B a0 b0)
+            (λ (_ : Wedge A B a0 b0), ★) (wedgeGlue A B a0 b0 @ j) @ i
+
+------------------------------------------------------------------------
+-- 2. Elimination, Computation (β₁–β₅), and Uniqueness (η)
+------------------------------------------------------------------------
+
+def smash-ind (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+  : Π (z : Smash A B a0 b0), P z
+ := pushout-ind (prod A B) 𝟏 (Wedge A B a0 b0)
+      (wedgeToProd A B a0 b0) (λ (_ : Wedge A B a0 b0), ★) P
+      (λ (p : prod A B), f p.1 p.2)
+      (1-ind (λ (u : 𝟏), P (po₂ (prod A B) 𝟏 (Wedge A B a0 b0) (wedgeToProd A B a0 b0) (λ (_ : Wedge A B a0 b0), ★) u)) bpt)
+      (wedge-ind A B a0 b0
+        (λ (w : Wedge A B a0 b0),
+          PathP (<i> P (po₃ (prod A B) 𝟏 (Wedge A B a0 b0) (wedgeToProd A B a0 b0) (λ (_ : Wedge A B a0 b0), ★) w @ i))
+            (f (wedgeToProd A B a0 b0 w).1 (wedgeToProd A B a0 b0 w).2) bpt)
+        gl gr coh)
+
+def smash-rec (A B : U) (a0 : A) (b0 : B) (C : U)
+    (f : A -> B -> C) (bpt : C)
+    (gl : Π (a : A), Path C (f a b0) bpt)
+    (gr : Π (b : B), Path C (f a0 b) bpt)
+    (coh : Path (Path C (f a0 b0) bpt) (gl a0) (gr b0))
+  : Smash A B a0 b0 -> C
+ := smash-ind A B a0 b0 (λ (_ : Smash A B a0 b0), C) f bpt gl gr coh
+
+def smash-β₁ (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+    (a : A) (b : B)
+  : Path (P (smashIn A B a0 b0 a b))
+      (smash-ind A B a0 b0 P f bpt gl gr coh (smashIn A B a0 b0 a b)) (f a b)
+ := idp (P (smashIn A B a0 b0 a b)) (f a b)
+
+def smash-β₂ (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+  : Path (P (smashBase A B a0 b0))
+      (smash-ind A B a0 b0 P f bpt gl gr coh (smashBase A B a0 b0)) bpt
+ := idp (P (smashBase A B a0 b0)) bpt
+
+def smash-β₃ (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+    (a : A)
+  : Path (PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+      (<i> smash-ind A B a0 b0 P f bpt gl gr coh (smashGlueL A B a0 b0 a @ i)) (gl a)
+ := idp (PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt) (gl a)
+
+def smash-β₄ (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+    (b : B)
+  : Path (PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+      (<i> smash-ind A B a0 b0 P f bpt gl gr coh (smashGlueR A B a0 b0 b @ i)) (gr b)
+ := idp (PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt) (gr b)
+
+def smash-β₅ (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U)
+    (f : Π (a : A) (b : B), P (smashIn A B a0 b0 a b))
+    (bpt : P (smashBase A B a0 b0))
+    (gl : Π (a : A), PathP (<i> P (smashGlueL A B a0 b0 a @ i)) (f a b0) bpt)
+    (gr : Π (b : B), PathP (<i> P (smashGlueR A B a0 b0 b @ i)) (f a0 b) bpt)
+    (coh : PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+  : Path (PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0))
+      (<j i> smash-ind A B a0 b0 P f bpt gl gr coh (smashGlueCoh A B a0 b0 @ j @ i)) coh
+ := idp (PathP (<j> PathP (<i> P (smashGlueCoh A B a0 b0 @ j @ i)) (f a0 b0) bpt) (gl a0) (gr b0)) coh
+
+def smash-η-pointwise (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U) (h : Π (z : Smash A B a0 b0), P z)
+    (z : Smash A B a0 b0)
+  : Path (P z) (h z)
+      (smash-ind A B a0 b0 P
+        (λ (a : A) (b : B), h (smashIn A B a0 b0 a b))
+        (h (smashBase A B a0 b0))
+        (λ (a : A), <i> h (smashGlueL A B a0 b0 a @ i))
+        (λ (b : B), <i> h (smashGlueR A B a0 b0 b @ i))
+        (<j i> h (smashGlueCoh A B a0 b0 @ j @ i)) z)
+ := smash-ind A B a0 b0
+      (λ (w : Smash A B a0 b0),
+        Path (P w) (h w)
+          (smash-ind A B a0 b0 P
+            (λ (a : A) (b : B), h (smashIn A B a0 b0 a b))
+            (h (smashBase A B a0 b0))
+            (λ (a : A), <i> h (smashGlueL A B a0 b0 a @ i))
+            (λ (b : B), <i> h (smashGlueR A B a0 b0 b @ i))
+            (<j i> h (smashGlueCoh A B a0 b0 @ j @ i)) w))
+      (λ (a : A) (b : B), idp (P (smashIn A B a0 b0 a b)) (h (smashIn A B a0 b0 a b)))
+      (idp (P (smashBase A B a0 b0)) (h (smashBase A B a0 b0)))
+      (λ (a : A), <k> idp (P (smashGlueL A B a0 b0 a @ k)) (h (smashGlueL A B a0 b0 a @ k)))
+      (λ (b : B), <k> idp (P (smashGlueR A B a0 b0 b @ k)) (h (smashGlueR A B a0 b0 b @ k)))
+      (<j k> idp (P (smashGlueCoh A B a0 b0 @ j @ k)) (h (smashGlueCoh A B a0 b0 @ j @ k))) z
+
+def smash-η (A B : U) (a0 : A) (b0 : B)
+    (P : Smash A B a0 b0 -> U) (h : Π (z : Smash A B a0 b0), P z)
+  : Path (Π (z : Smash A B a0 b0), P z) h
+      (smash-ind A B a0 b0 P
+        (λ (a : A) (b : B), h (smashIn A B a0 b0 a b))
+        (h (smashBase A B a0 b0))
+        (λ (a : A), <i> h (smashGlueL A B a0 b0 a @ i))
+        (λ (b : B), <i> h (smashGlueR A B a0 b0 b @ i))
+        (<j i> h (smashGlueCoh A B a0 b0 @ j @ i)))
+ := piext (Smash A B a0 b0) P h
+      (smash-ind A B a0 b0 P
+        (λ (a : A) (b : B), h (smashIn A B a0 b0 a b))
+        (h (smashBase A B a0 b0))
+        (λ (a : A), <i> h (smashGlueL A B a0 b0 a @ i))
+        (λ (b : B), <i> h (smashGlueR A B a0 b0 b @ i))
+        (<j i> h (smashGlueCoh A B a0 b0 @ j @ i)))
+      (smash-η-pointwise A B a0 b0 P h)

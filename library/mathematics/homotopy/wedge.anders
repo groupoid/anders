@@ -2,6 +2,7 @@
    https://anders.groupoid.space/mathematics/homotopy/wedge/
 
    - Pointed Wedge Sum A ∨ B via pushout A ← 𝟏 → B
+   - Full MLTT rules: formation, introduction, induction/recursion, β₁–β₃, η
    - Canonical inclusion A ∨ B → A × B, fold map A ∨ A → A, and projections
    - H-Cospaces (co-H-spaces: comultiplication X → X ∨ X with counitality)
    - Constructive suspension pinch map 𝚺 A → 𝚺 A ∨ 𝚺 A
@@ -12,11 +13,12 @@
 module wedge where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
 import library/mathematics/homotopy/pushout
 import library/mathematics/homotopy/suspension
 
 ------------------------------------------------------------------------
--- 1. Wedge Sum A ∨ B (Pushout of A ← 𝟏 → B)
+-- 1. Formation & Introduction: Wedge Sum A ∨ B (Pushout of A ← 𝟏 → B)
 ------------------------------------------------------------------------
 
 def Wedge (A B : U) (a0 : A) (b0 : B) : U
@@ -35,33 +37,110 @@ def wedgeGlue (A B : U) (a0 : A) (b0 : B)
 def wedgeBase (A B : U) (a0 : A) (b0 : B) : Wedge A B a0 b0
  := wedgeInl A B a0 b0 a0
 
+------------------------------------------------------------------------
+-- 2. Elimination, Computation (β₁–β₃), and Uniqueness (η)
+------------------------------------------------------------------------
+
+def wedge-ind (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U)
+    (i1 : Π (a : A), P (wedgeInl A B a0 b0 a))
+    (i2 : Π (b : B), P (wedgeInr A B a0 b0 b))
+    (g : PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0))
+  : Π (z : Wedge A B a0 b0), P z
+ := pushout-ind A B 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), b0) P i1 i2
+      (1-ind (λ (c : 𝟏), PathP (<i> P (po₃ A B 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), b0) c @ i)) (i1 a0) (i2 b0)) g)
+
+def wedge-rec (A B : U) (a0 : A) (b0 : B) (C : U)
+    (i1 : A -> C) (i2 : B -> C) (g : Path C (i1 a0) (i2 b0))
+  : Wedge A B a0 b0 -> C
+ := wedge-ind A B a0 b0 (λ (_ : Wedge A B a0 b0), C) i1 i2 g
+
+def wedge-β₁ (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U)
+    (i1 : Π (a : A), P (wedgeInl A B a0 b0 a))
+    (i2 : Π (b : B), P (wedgeInr A B a0 b0 b))
+    (g : PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0))
+    (a : A)
+  : Path (P (wedgeInl A B a0 b0 a))
+      (wedge-ind A B a0 b0 P i1 i2 g (wedgeInl A B a0 b0 a)) (i1 a)
+ := idp (P (wedgeInl A B a0 b0 a)) (i1 a)
+
+def wedge-β₂ (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U)
+    (i1 : Π (a : A), P (wedgeInl A B a0 b0 a))
+    (i2 : Π (b : B), P (wedgeInr A B a0 b0 b))
+    (g : PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0))
+    (b : B)
+  : Path (P (wedgeInr A B a0 b0 b))
+      (wedge-ind A B a0 b0 P i1 i2 g (wedgeInr A B a0 b0 b)) (i2 b)
+ := idp (P (wedgeInr A B a0 b0 b)) (i2 b)
+
+def wedge-β₃ (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U)
+    (i1 : Π (a : A), P (wedgeInl A B a0 b0 a))
+    (i2 : Π (b : B), P (wedgeInr A B a0 b0 b))
+    (g : PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0))
+  : Path (PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0))
+      (<i> wedge-ind A B a0 b0 P i1 i2 g (wedgeGlue A B a0 b0 @ i)) g
+ := idp (PathP (<i> P (wedgeGlue A B a0 b0 @ i)) (i1 a0) (i2 b0)) g
+
+def wedge-η-pointwise (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U) (h : Π (z : Wedge A B a0 b0), P z)
+    (z : Wedge A B a0 b0)
+  : Path (P z) (h z)
+      (wedge-ind A B a0 b0 P
+        (λ (a : A), h (wedgeInl A B a0 b0 a))
+        (λ (b : B), h (wedgeInr A B a0 b0 b))
+        (<i> h (wedgeGlue A B a0 b0 @ i)) z)
+ := wedge-ind A B a0 b0
+      (λ (w : Wedge A B a0 b0),
+        Path (P w) (h w)
+          (wedge-ind A B a0 b0 P
+            (λ (a : A), h (wedgeInl A B a0 b0 a))
+            (λ (b : B), h (wedgeInr A B a0 b0 b))
+            (<i> h (wedgeGlue A B a0 b0 @ i)) w))
+      (λ (a : A), idp (P (wedgeInl A B a0 b0 a)) (h (wedgeInl A B a0 b0 a)))
+      (λ (b : B), idp (P (wedgeInr A B a0 b0 b)) (h (wedgeInr A B a0 b0 b)))
+      (<k> idp (P (wedgeGlue A B a0 b0 @ k)) (h (wedgeGlue A B a0 b0 @ k))) z
+
+def wedge-η (A B : U) (a0 : A) (b0 : B)
+    (P : Wedge A B a0 b0 -> U) (h : Π (z : Wedge A B a0 b0), P z)
+  : Path (Π (z : Wedge A B a0 b0), P z) h
+      (wedge-ind A B a0 b0 P
+        (λ (a : A), h (wedgeInl A B a0 b0 a))
+        (λ (b : B), h (wedgeInr A B a0 b0 b))
+        (<i> h (wedgeGlue A B a0 b0 @ i)))
+ := piext (Wedge A B a0 b0) P h
+      (wedge-ind A B a0 b0 P
+        (λ (a : A), h (wedgeInl A B a0 b0 a))
+        (λ (b : B), h (wedgeInr A B a0 b0 b))
+        (<i> h (wedgeGlue A B a0 b0 @ i)))
+      (wedge-η-pointwise A B a0 b0 P h)
+
+------------------------------------------------------------------------
+-- 3. Canonical Maps on the Wedge Sum
+------------------------------------------------------------------------
+
 -- Canonical inclusion A ∨ B → A × B
 def wedgeToProd (A B : U) (a0 : A) (b0 : B) : Wedge A B a0 b0 -> prod A B
- := pushout-ind A B 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), b0)
-      (λ (_ : Wedge A B a0 b0), prod A B)
+ := wedge-rec A B a0 b0 (prod A B)
       (λ (a : A), (a, b0))
       (λ (b : B), (a0, b))
-      (λ (_ : 𝟏), <_> (a0, b0))
+      (<_> (a0, b0))
 
 -- Pinch / fold map A ∨ A → A
 def wedgeFold (A : U) (a0 : A) : Wedge A A a0 a0 -> A
- := pushout-ind A A 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), a0)
-      (λ (_ : Wedge A A a0 a0), A)
-      (idfun A) (idfun A) (λ (_ : 𝟏), <_> a0)
+ := wedge-rec A A a0 a0 A (idfun A) (idfun A) (<_> a0)
 
 -- Projection maps A ∨ B → A and A ∨ B → B
 def wedgeProjL (A B : U) (a0 : A) (b0 : B) : Wedge A B a0 b0 -> A
- := pushout-ind A B 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), b0)
-      (λ (_ : Wedge A B a0 b0), A)
-      (idfun A) (λ (_ : B), a0) (λ (_ : 𝟏), <_> a0)
+ := wedge-rec A B a0 b0 A (idfun A) (λ (_ : B), a0) (<_> a0)
 
 def wedgeProjR (A B : U) (a0 : A) (b0 : B) : Wedge A B a0 b0 -> B
- := pushout-ind A B 𝟏 (λ (_ : 𝟏), a0) (λ (_ : 𝟏), b0)
-      (λ (_ : Wedge A B a0 b0), B)
-      (λ (_ : A), b0) (idfun B) (λ (_ : 𝟏), <_> b0)
+ := wedge-rec A B a0 b0 B (λ (_ : A), b0) (idfun B) (<_> b0)
 
 ------------------------------------------------------------------------
--- 2. H-Cospaces (Co-H-Spaces) & Suspension Pinch Map
+-- 4. H-Cospaces (Co-H-Spaces) & Suspension Pinch Map
 ------------------------------------------------------------------------
 
 -- An H-cospace (co-H-space) is a pointed space (X, x0) with comultiplication

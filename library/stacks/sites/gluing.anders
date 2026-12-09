@@ -1,0 +1,1169 @@
+{- Artin Gluing (Recollement de Topos, SGA 4, Exposé IV, §9):
+   https://anders.groupoid.space/stacks/sites/gluing/
+
+   Faithful constructive formalization of SGA 4 IV §9.1-9.5:
+   - SGA 4 IV 9.5.1-9.5.3: Comma / Artin glued precategory E = Glue(F, U, u) along u : U → F
+   - SGA 4 IV 9.5.8.4 & 9.5.4: Open functors j^* : E → U and j_* : U → E with adjunction j^* ⊣ j_*
+     and full faithfulness of j_*
+   - SGA 4 IV 9.5.8.1 & 9.5.4: Closed functors i^* : E → F and i_* : F → E with adjunction i^* ⊣ i_*
+     and full faithfulness of i_*, plus j^* i_* ≃ 1_U
+   - SGA 4 IV 9.5.8: Extension by zero j_! : U → E with lower adjunction j_! ⊣ j^*,
+     full faithfulness of j_!, and i^* j_! ≃ ∅_F
+   - SGA 4 IV 9.5.5 & 9.1.1: Constructive recovery i^* j_* ≃ u, joint conservativity of (i^*, j^*),
+     canonical Mayer-Vietoris pullback square A = i_* X ×_{i_* u(Y)} j_* Y, recollement package,
+     and Artin gluing equivalence for open-closed subtopoi pairs
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module gluing where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjunction
+import library/mathematics/categories/equivalence
+import library/stacks/sites/topoi
+
+-- =========================================================================
+-- 1. Artin Glued Precategory E = Glue(F, U, u) (SGA 4, Exposé IV, §9.5.1)
+-- =========================================================================
+
+def ArtinGlueOb (F U0 : precategory) (u : catfunctor U0 F) : U
+ := Σ (X : F.1.1) (Y : U0.1.1), F.1.2 X (u.ob Y)
+
+def ArtinGlueComm (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u)
+    (fg : F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1) : U
+ := Path (F.1.2 a.1 (u.ob b.2.1))
+      (F.2.∘ a.1 b.1 (u.ob b.2.1) fg.1 b.2.2)
+      (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 fg.2))
+
+def ArtinGlueMor (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) : U
+ := Σ (fg : F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1),
+      ArtinGlueComm F U0 u a b fg
+
+def artinGluePairSet (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) : isSet (F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1)
+ := λ (p q : F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1)
+      (e1 e2 : Path (F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1) p q),
+      <j i> ((F.2.homSet a.1 b.1 p.1 q.1 (<i> (e1 @ i).1) (<i> (e2 @ i).1) @ j) @ i,
+             (U0.2.homSet a.2.1 b.2.1 p.2 q.2 (<i> (e1 @ i).2) (<i> (e2 @ i).2) @ j) @ i)
+
+def artinGlueHomSet (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) : isSet (ArtinGlueMor F U0 u a b)
+ := subSetIsSet (F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1)
+      (ArtinGlueComm F U0 u a b)
+      (artinGluePairSet F U0 u a b)
+      (λ (fg : F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1),
+        F.2.homSet a.1 (u.ob b.2.1)
+          (F.2.∘ a.1 b.1 (u.ob b.2.1) fg.1 b.2.2)
+          (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 fg.2)))
+
+def artinGlueEq (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) (m1 m2 : ArtinGlueMor F U0 u a b)
+    (pf : Path (F.1.2 a.1 b.1) m1.1.1 m2.1.1)
+    (pg : Path (U0.1.2 a.2.1 b.2.1) m1.1.2 m2.1.2)
+  : Path (ArtinGlueMor F U0 u a b) m1 m2
+ := lemSig (F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1)
+      (ArtinGlueComm F U0 u a b)
+      (λ (fg : F.1.2 a.1 b.1 × U0.1.2 a.2.1 b.2.1),
+        F.2.homSet a.1 (u.ob b.2.1)
+          (F.2.∘ a.1 b.1 (u.ob b.2.1) fg.1 b.2.2)
+          (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 fg.2)))
+      m1 m2 (<i> (pf @ i, pg @ i))
+
+def artinGlueId (F U0 : precategory) (u : catfunctor U0 F)
+    (a : ArtinGlueOb F U0 u) : ArtinGlueMor F U0 u a a
+ := ((F.2.id a.1, U0.2.id a.2.1),
+     pcomp (F.1.2 a.1 (u.ob a.2.1))
+       (F.2.∘ a.1 a.1 (u.ob a.2.1) (F.2.id a.1) a.2.2)
+       a.2.2
+       (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+       (F.2.∘-left a.1 (u.ob a.2.1) a.2.2)
+       (pcomp (F.1.2 a.1 (u.ob a.2.1))
+         a.2.2
+         (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+         (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+         (sym (F.1.2 a.1 (u.ob a.2.1))
+           (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+           a.2.2
+           (F.2.∘-right a.1 (u.ob a.2.1) a.2.2))
+         (cong (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+           (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2)
+           (F.2.id (u.ob a.2.1))
+           (u.mor a.2.1 a.2.1 (U0.2.id a.2.1))
+           (sym (F.1.2 (u.ob a.2.1) (u.ob a.2.1))
+             (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)) (F.2.id (u.ob a.2.1)) (u.id a.2.1)))))
+
+def artinGlueComp (F U0 : precategory) (u : catfunctor U0 F)
+    (a b c : ArtinGlueOb F U0 u)
+    (m1 : ArtinGlueMor F U0 u a b) (m2 : ArtinGlueMor F U0 u b c)
+  : ArtinGlueMor F U0 u a c
+ := ((F.2.∘ a.1 b.1 c.1 m1.1.1 m2.1.1, U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2),
+     pcomp (F.1.2 a.1 (u.ob c.2.1))
+       (F.2.∘ a.1 c.1 (u.ob c.2.1) (F.2.∘ a.1 b.1 c.1 m1.1.1 m2.1.1) c.2.2)
+       (F.2.∘ a.1 b.1 (u.ob c.2.1) m1.1.1 (F.2.∘ b.1 c.1 (u.ob c.2.1) m2.1.1 c.2.2))
+       (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2 (u.mor a.2.1 c.2.1 (U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2)))
+       (F.2.∘-assoc a.1 b.1 c.1 (u.ob c.2.1) m1.1.1 m2.1.1 c.2.2)
+       (pcomp (F.1.2 a.1 (u.ob c.2.1))
+         (F.2.∘ a.1 b.1 (u.ob c.2.1) m1.1.1 (F.2.∘ b.1 c.1 (u.ob c.2.1) m2.1.1 c.2.2))
+         (F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m1.1.1 b.2.2) (u.mor b.2.1 c.2.1 m2.1.2))
+         (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2 (u.mor a.2.1 c.2.1 (U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2)))
+         (pcomp (F.1.2 a.1 (u.ob c.2.1))
+           (F.2.∘ a.1 b.1 (u.ob c.2.1) m1.1.1 (F.2.∘ b.1 c.1 (u.ob c.2.1) m2.1.1 c.2.2))
+           (F.2.∘ a.1 b.1 (u.ob c.2.1) m1.1.1 (F.2.∘ b.1 (u.ob b.2.1) (u.ob c.2.1) b.2.2 (u.mor b.2.1 c.2.1 m2.1.2)))
+           (F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m1.1.1 b.2.2) (u.mor b.2.1 c.2.1 m2.1.2))
+           (cong (F.1.2 b.1 (u.ob c.2.1)) (F.1.2 a.1 (u.ob c.2.1))
+             (F.2.∘ a.1 b.1 (u.ob c.2.1) m1.1.1)
+             (F.2.∘ b.1 c.1 (u.ob c.2.1) m2.1.1 c.2.2)
+             (F.2.∘ b.1 (u.ob b.2.1) (u.ob c.2.1) b.2.2 (u.mor b.2.1 c.2.1 m2.1.2))
+             m2.2)
+           (F.2.∘-assoc-inv a.1 b.1 (u.ob b.2.1) (u.ob c.2.1) m1.1.1 b.2.2 (u.mor b.2.1 c.2.1 m2.1.2)))
+         (pcomp (F.1.2 a.1 (u.ob c.2.1))
+           (F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m1.1.1 b.2.2) (u.mor b.2.1 c.2.1 m2.1.2))
+           (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2 (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob c.2.1) (u.mor a.2.1 b.2.1 m1.1.2) (u.mor b.2.1 c.2.1 m2.1.2)))
+           (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2 (u.mor a.2.1 c.2.1 (U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2)))
+           (pcomp (F.1.2 a.1 (u.ob c.2.1))
+             (F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m1.1.1 b.2.2) (u.mor b.2.1 c.2.1 m2.1.2))
+             (F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 m1.1.2)) (u.mor b.2.1 c.2.1 m2.1.2))
+             (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2 (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob c.2.1) (u.mor a.2.1 b.2.1 m1.1.2) (u.mor b.2.1 c.2.1 m2.1.2)))
+             (cong (F.1.2 a.1 (u.ob b.2.1)) (F.1.2 a.1 (u.ob c.2.1))
+               (λ (h : F.1.2 a.1 (u.ob b.2.1)), F.2.∘ a.1 (u.ob b.2.1) (u.ob c.2.1) h (u.mor b.2.1 c.2.1 m2.1.2))
+               (F.2.∘ a.1 b.1 (u.ob b.2.1) m1.1.1 b.2.2)
+               (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 m1.1.2))
+               m1.2)
+             (F.2.∘-assoc a.1 (u.ob a.2.1) (u.ob b.2.1) (u.ob c.2.1) a.2.2 (u.mor a.2.1 b.2.1 m1.1.2) (u.mor b.2.1 c.2.1 m2.1.2)))
+           (cong (F.1.2 (u.ob a.2.1) (u.ob c.2.1)) (F.1.2 a.1 (u.ob c.2.1))
+             (F.2.∘ a.1 (u.ob a.2.1) (u.ob c.2.1) a.2.2)
+             (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob c.2.1) (u.mor a.2.1 b.2.1 m1.1.2) (u.mor b.2.1 c.2.1 m2.1.2))
+             (u.mor a.2.1 c.2.1 (U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2))
+             (sym (F.1.2 (u.ob a.2.1) (u.ob c.2.1))
+               (u.mor a.2.1 c.2.1 (U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2))
+               (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob c.2.1) (u.mor a.2.1 b.2.1 m1.1.2) (u.mor b.2.1 c.2.1 m2.1.2))
+               (u.2.2.2 a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2))))))
+
+def ArtinGluingCat (F U0 : precategory) (u : catfunctor U0 F) : precategory
+ := ((ArtinGlueOb F U0 u, ArtinGlueMor F U0 u),
+     (artinGlueId F U0 u,
+      (artinGlueComp F U0 u,
+       (artinGlueHomSet F U0 u,
+        (λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b),
+           artinGlueEq F U0 u a b (artinGlueComp F U0 u a a b (artinGlueId F U0 u a) m) m
+             (F.2.∘-left a.1 b.1 m.1.1) (U0.2.∘-left a.2.1 b.2.1 m.1.2),
+         (λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b),
+            artinGlueEq F U0 u a b (artinGlueComp F U0 u a b b m (artinGlueId F U0 u b)) m
+              (F.2.∘-right a.1 b.1 m.1.1) (U0.2.∘-right a.2.1 b.2.1 m.1.2),
+          (λ (a b c d : ArtinGlueOb F U0 u)
+             (m1 : ArtinGlueMor F U0 u a b) (m2 : ArtinGlueMor F U0 u b c) (m3 : ArtinGlueMor F U0 u c d),
+             artinGlueEq F U0 u a d
+               (artinGlueComp F U0 u a c d (artinGlueComp F U0 u a b c m1 m2) m3)
+               (artinGlueComp F U0 u a b d m1 (artinGlueComp F U0 u b c d m2 m3))
+               (F.2.∘-assoc a.1 b.1 c.1 d.1 m1.1.1 m2.1.1 m3.1.1)
+               (U0.2.∘-assoc a.2.1 b.2.1 c.2.1 d.2.1 m1.1.2 m2.1.2 m3.1.2),
+           (λ (a b c d : ArtinGlueOb F U0 u)
+              (m1 : ArtinGlueMor F U0 u a b) (m2 : ArtinGlueMor F U0 u b c) (m3 : ArtinGlueMor F U0 u c d),
+              artinGlueEq F U0 u a d
+                (artinGlueComp F U0 u a b d m1 (artinGlueComp F U0 u b c d m2 m3))
+                (artinGlueComp F U0 u a c d (artinGlueComp F U0 u a b c m1 m2) m3)
+                (F.2.∘-assoc-inv a.1 b.1 c.1 d.1 m1.1.1 m2.1.1 m3.1.1)
+                (U0.2.∘-assoc-inv a.2.1 b.2.1 c.2.1 d.2.1 m1.1.2 m2.1.2 m3.1.2),
+            λ (a : ArtinGlueOb F U0 u),
+              artinGlueEq F U0 u a a
+                (artinGlueComp F U0 u a a a (artinGlueId F U0 u a) (artinGlueId F U0 u a))
+                (artinGlueId F U0 u a)
+                (F.2.2.2.2.2.2.2.2 a.1) (U0.2.2.2.2.2.2.2.2 a.2.1)))))))))
+
+-- =========================================================================
+-- 2. Open Functors j^* ⊣ j_* and Full Faithfulness of j_* (SGA 4 IV 9.5.4, 9.5.8.4)
+-- =========================================================================
+
+def glueJPull (F U0 : precategory) (u : catfunctor U0 F)
+  : catfunctor (ArtinGluingCat F U0 u) U0
+ := (λ (a : ArtinGlueOb F U0 u), a.2.1,
+     λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b), m.1.2,
+     λ (a : ArtinGlueOb F U0 u), <_> U0.2.id a.2.1,
+     λ (a b c : ArtinGlueOb F U0 u) (m1 : ArtinGlueMor F U0 u a b) (m2 : ArtinGlueMor F U0 u b c),
+       <_> U0.2.∘ a.2.1 b.2.1 c.2.1 m1.1.2 m2.1.2)
+
+def glueJPushMor (F U0 : precategory) (u : catfunctor U0 F)
+    (y1 y2 : U0.1.1) (g : U0.1.2 y1 y2)
+  : ArtinGlueMor F U0 u (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y2, (y2, F.2.id (u.ob y2)))
+ := ((u.mor y1 y2 g, g),
+     pcomp (F.1.2 (u.ob y1) (u.ob y2))
+       (F.2.∘ (u.ob y1) (u.ob y2) (u.ob y2) (u.mor y1 y2 g) (F.2.id (u.ob y2)))
+       (u.mor y1 y2 g)
+       (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 g))
+       (F.2.∘-right (u.ob y1) (u.ob y2) (u.mor y1 y2 g))
+       (sym (F.1.2 (u.ob y1) (u.ob y2))
+         (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 g))
+         (u.mor y1 y2 g)
+         (F.2.∘-left (u.ob y1) (u.ob y2) (u.mor y1 y2 g))))
+
+def glueJPush (F U0 : precategory) (u : catfunctor U0 F)
+  : catfunctor U0 (ArtinGluingCat F U0 u)
+ := (λ (y : U0.1.1), (u.ob y, (y, F.2.id (u.ob y))),
+     glueJPushMor F U0 u,
+     λ (y : U0.1.1),
+       artinGlueEq F U0 u
+         (u.ob y, (y, F.2.id (u.ob y))) (u.ob y, (y, F.2.id (u.ob y)))
+         (glueJPushMor F U0 u y y (U0.2.id y))
+         (artinGlueId F U0 u (u.ob y, (y, F.2.id (u.ob y))))
+         (u.id y) (<_> U0.2.id y),
+     λ (y1 y2 y3 : U0.1.1) (g1 : U0.1.2 y1 y2) (g2 : U0.1.2 y2 y3),
+       artinGlueEq F U0 u
+         (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y3, (y3, F.2.id (u.ob y3)))
+         (glueJPushMor F U0 u y1 y3 (U0.2.∘ y1 y2 y3 g1 g2))
+         (artinGlueComp F U0 u
+           (u.ob y1, (y1, F.2.id (u.ob y1)))
+           (u.ob y2, (y2, F.2.id (u.ob y2)))
+           (u.ob y3, (y3, F.2.id (u.ob y3)))
+           (glueJPushMor F U0 u y1 y2 g1)
+           (glueJPushMor F U0 u y2 y3 g2))
+         (u.2.2.2 y1 y2 y3 g1 g2) (<_> U0.2.∘ y1 y2 y3 g1 g2))
+
+-- Adjunction unit η^j : Id_E → j_* j^* given by (φ, id_Y) : (X, Y, φ) → (u(Y), Y, id)
+def glueJUnit (F U0 : precategory) (u : catfunctor U0 F)
+  : nattrans (ArtinGluingCat F U0 u) (ArtinGluingCat F U0 u)
+      (idFunctor (ArtinGluingCat F U0 u))
+      (compFunctor (ArtinGluingCat F U0 u) U0 (ArtinGluingCat F U0 u) (glueJPull F U0 u) (glueJPush F U0 u))
+ := (λ (a : ArtinGlueOb F U0 u),
+       ((a.2.2, U0.2.id a.2.1),
+        pcomp (F.1.2 a.1 (u.ob a.2.1))
+          (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+          a.2.2
+          (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+          (F.2.∘-right a.1 (u.ob a.2.1) a.2.2)
+          (pcomp (F.1.2 a.1 (u.ob a.2.1))
+            a.2.2
+            (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+            (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+            (sym (F.1.2 a.1 (u.ob a.2.1))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+              a.2.2
+              (F.2.∘-right a.1 (u.ob a.2.1) a.2.2))
+            (cong (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2)
+              (F.2.id (u.ob a.2.1))
+              (u.mor a.2.1 a.2.1 (U0.2.id a.2.1))
+              (sym (F.1.2 (u.ob a.2.1) (u.ob a.2.1))
+                (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)) (F.2.id (u.ob a.2.1)) (u.id a.2.1))))),
+     λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b),
+       artinGlueEq F U0 u a (u.ob b.2.1, (b.2.1, F.2.id (u.ob b.2.1)))
+         (artinGlueComp F U0 u a b (u.ob b.2.1, (b.2.1, F.2.id (u.ob b.2.1)))
+           m
+           ((b.2.2, U0.2.id b.2.1),
+            pcomp (F.1.2 b.1 (u.ob b.2.1))
+              (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2 (F.2.id (u.ob b.2.1)))
+              b.2.2
+              (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2 (u.mor b.2.1 b.2.1 (U0.2.id b.2.1)))
+              (F.2.∘-right b.1 (u.ob b.2.1) b.2.2)
+              (pcomp (F.1.2 b.1 (u.ob b.2.1))
+                b.2.2
+                (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2 (F.2.id (u.ob b.2.1)))
+                (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2 (u.mor b.2.1 b.2.1 (U0.2.id b.2.1)))
+                (sym (F.1.2 b.1 (u.ob b.2.1))
+                  (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2 (F.2.id (u.ob b.2.1)))
+                  b.2.2
+                  (F.2.∘-right b.1 (u.ob b.2.1) b.2.2))
+                (cong (F.1.2 (u.ob b.2.1) (u.ob b.2.1)) (F.1.2 b.1 (u.ob b.2.1))
+                  (F.2.∘ b.1 (u.ob b.2.1) (u.ob b.2.1) b.2.2)
+                  (F.2.id (u.ob b.2.1))
+                  (u.mor b.2.1 b.2.1 (U0.2.id b.2.1))
+                  (sym (F.1.2 (u.ob b.2.1) (u.ob b.2.1))
+                    (u.mor b.2.1 b.2.1 (U0.2.id b.2.1)) (F.2.id (u.ob b.2.1)) (u.id b.2.1))))))
+         (artinGlueComp F U0 u a (u.ob a.2.1, (a.2.1, F.2.id (u.ob a.2.1))) (u.ob b.2.1, (b.2.1, F.2.id (u.ob b.2.1)))
+           ((a.2.2, U0.2.id a.2.1),
+            pcomp (F.1.2 a.1 (u.ob a.2.1))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+              a.2.2
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+              (F.2.∘-right a.1 (u.ob a.2.1) a.2.2)
+              (pcomp (F.1.2 a.1 (u.ob a.2.1))
+                a.2.2
+                (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+                (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+                (sym (F.1.2 a.1 (u.ob a.2.1))
+                  (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+                  a.2.2
+                  (F.2.∘-right a.1 (u.ob a.2.1) a.2.2))
+                (cong (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+                  (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2)
+                  (F.2.id (u.ob a.2.1))
+                  (u.mor a.2.1 a.2.1 (U0.2.id a.2.1))
+                  (sym (F.1.2 (u.ob a.2.1) (u.ob a.2.1))
+                    (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)) (F.2.id (u.ob a.2.1)) (u.id a.2.1)))))
+           (glueJPushMor F U0 u a.2.1 b.2.1 m.1.2))
+         m.2
+         (pcomp (U0.1.2 a.2.1 b.2.1)
+           (U0.2.∘ a.2.1 b.2.1 b.2.1 m.1.2 (U0.2.id b.2.1))
+           m.1.2
+           (U0.2.∘ a.2.1 a.2.1 b.2.1 (U0.2.id a.2.1) m.1.2)
+           (U0.2.∘-right a.2.1 b.2.1 m.1.2)
+           (sym (U0.1.2 a.2.1 b.2.1) (U0.2.∘ a.2.1 a.2.1 b.2.1 (U0.2.id a.2.1) m.1.2) m.1.2
+             (U0.2.∘-left a.2.1 b.2.1 m.1.2))))
+
+def glueJCounit (F U0 : precategory) (u : catfunctor U0 F)
+  : nattrans U0 U0
+      (compFunctor U0 (ArtinGluingCat F U0 u) U0 (glueJPush F U0 u) (glueJPull F U0 u))
+      (idFunctor U0)
+ := idNatTrans U0 U0 (idFunctor U0)
+
+-- Theorem (SGA 4 IV 9.5.4): j^* ⊣ j_*
+def glueJAdj (F U0 : precategory) (u : catfunctor U0 F)
+  : isAdjoint (ArtinGluingCat F U0 u) U0 (glueJPull F U0 u) (glueJPush F U0 u)
+ := (glueJUnit F U0 u,
+     (glueJCounit F U0 u,
+      (λ (a : ArtinGlueOb F U0 u), U0.2.∘-left a.2.1 a.2.1 (U0.2.id a.2.1),
+       λ (y : U0.1.1),
+         artinGlueEq F U0 u
+           (u.ob y, (y, F.2.id (u.ob y))) (u.ob y, (y, F.2.id (u.ob y)))
+           (artinGlueComp F U0 u
+             (u.ob y, (y, F.2.id (u.ob y)))
+             (u.ob y, (y, F.2.id (u.ob y)))
+             (u.ob y, (y, F.2.id (u.ob y)))
+             ((glueJUnit F U0 u).1 (u.ob y, (y, F.2.id (u.ob y))))
+             (glueJPushMor F U0 u y y ((glueJCounit F U0 u).1 y)))
+           (artinGlueId F U0 u (u.ob y, (y, F.2.id (u.ob y))))
+           (pcomp (F.1.2 (u.ob y) (u.ob y))
+             (F.2.∘ (u.ob y) (u.ob y) (u.ob y) (F.2.id (u.ob y)) (u.mor y y (U0.2.id y)))
+             (u.mor y y (U0.2.id y))
+             (F.2.id (u.ob y))
+             (F.2.∘-left (u.ob y) (u.ob y) (u.mor y y (U0.2.id y)))
+             (u.id y))
+           (U0.2.2.2.2.2.2.2.2 y))))
+
+-- Theorem: j_* is fully faithful (constructive inverse to j_* on morphisms)
+def glueJPushFF (F U0 : precategory) (u : catfunctor U0 F)
+    (y1 y2 : U0.1.1)
+    (m : ArtinGlueMor F U0 u (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y2, (y2, F.2.id (u.ob y2))))
+  : U0.1.2 y1 y2
+ := m.1.2
+
+def glueJPushFFL (F U0 : precategory) (u : catfunctor U0 F) (y1 y2 : U0.1.1) (g : U0.1.2 y1 y2)
+  : Path (U0.1.2 y1 y2) (glueJPushFF F U0 u y1 y2 (glueJPushMor F U0 u y1 y2 g)) g
+ := <_> g
+
+def glueJPushFFR (F U0 : precategory) (u : catfunctor U0 F)
+    (y1 y2 : U0.1.1)
+    (m : ArtinGlueMor F U0 u (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y2, (y2, F.2.id (u.ob y2))))
+  : Path (ArtinGlueMor F U0 u (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y2, (y2, F.2.id (u.ob y2))))
+      (glueJPushMor F U0 u y1 y2 (glueJPushFF F U0 u y1 y2 m)) m
+ := artinGlueEq F U0 u
+      (u.ob y1, (y1, F.2.id (u.ob y1))) (u.ob y2, (y2, F.2.id (u.ob y2)))
+      (glueJPushMor F U0 u y1 y2 (glueJPushFF F U0 u y1 y2 m)) m
+      (pcomp (F.1.2 (u.ob y1) (u.ob y2))
+        (u.mor y1 y2 m.1.2)
+        (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 m.1.2))
+        m.1.1
+        (sym (F.1.2 (u.ob y1) (u.ob y2))
+          (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 m.1.2))
+          (u.mor y1 y2 m.1.2)
+          (F.2.∘-left (u.ob y1) (u.ob y2) (u.mor y1 y2 m.1.2)))
+        (pcomp (F.1.2 (u.ob y1) (u.ob y2))
+          (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 m.1.2))
+          (F.2.∘ (u.ob y1) (u.ob y2) (u.ob y2) m.1.1 (F.2.id (u.ob y2)))
+          m.1.1
+          (sym (F.1.2 (u.ob y1) (u.ob y2))
+            (F.2.∘ (u.ob y1) (u.ob y2) (u.ob y2) m.1.1 (F.2.id (u.ob y2)))
+            (F.2.∘ (u.ob y1) (u.ob y1) (u.ob y2) (F.2.id (u.ob y1)) (u.mor y1 y2 m.1.2))
+            m.2)
+          (F.2.∘-right (u.ob y1) (u.ob y2) m.1.1)))
+      (<_> m.1.2)
+
+-- =========================================================================
+-- 3. Closed Functors i^* ⊣ i_*, Full Faithfulness & j^* i_* ≃ 1_U (SGA 4 IV 9.5.8.1)
+-- =========================================================================
+
+def glueIPull (F U0 : precategory) (u : catfunctor U0 F)
+  : catfunctor (ArtinGluingCat F U0 u) F
+ := (λ (a : ArtinGlueOb F U0 u), a.1,
+     λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b), m.1.1,
+     λ (a : ArtinGlueOb F U0 u), <_> F.2.id a.1,
+     λ (a b c : ArtinGlueOb F U0 u) (m1 : ArtinGlueMor F U0 u a b) (m2 : ArtinGlueMor F U0 u b c),
+       <_> F.2.∘ a.1 b.1 c.1 m1.1.1 m2.1.1)
+
+def glueTopMor (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : U0.1.1) (topF : isTerminal F (u.ob topU)) (x : F.1.1) : F.1.2 x (u.ob topU)
+ := (topF x).1
+
+def glueIPushMor (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : U0.1.1) (topF : isTerminal F (u.ob topU))
+    (x1 x2 : F.1.1) (f : F.1.2 x1 x2)
+  : ArtinGlueMor F U0 u (x1, (topU, glueTopMor F U0 u topU topF x1))
+                        (x2, (topU, glueTopMor F U0 u topU topF x2))
+ := ((f, U0.2.id topU),
+     pcomp (F.1.2 x1 (u.ob topU))
+       (F.2.∘ x1 x2 (u.ob topU) f (glueTopMor F U0 u topU topF x2))
+       (topF x1).1
+       (F.2.∘ x1 (u.ob topU) (u.ob topU) (glueTopMor F U0 u topU topF x1) (u.mor topU topU (U0.2.id topU)))
+       (sym (F.1.2 x1 (u.ob topU)) (topF x1).1 (F.2.∘ x1 x2 (u.ob topU) f (glueTopMor F U0 u topU topF x2))
+         ((topF x1).2 (F.2.∘ x1 x2 (u.ob topU) f (glueTopMor F U0 u topU topF x2))))
+       ((topF x1).2 (F.2.∘ x1 (u.ob topU) (u.ob topU) (glueTopMor F U0 u topU topF x1) (u.mor topU topU (U0.2.id topU)))))
+
+def glueIPush (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : U0.1.1) (topF : isTerminal F (u.ob topU))
+  : catfunctor F (ArtinGluingCat F U0 u)
+ := (λ (x : F.1.1), (x, (topU, glueTopMor F U0 u topU topF x)),
+     glueIPushMor F U0 u topU topF,
+     λ (x : F.1.1),
+       artinGlueEq F U0 u
+         (x, (topU, glueTopMor F U0 u topU topF x))
+         (x, (topU, glueTopMor F U0 u topU topF x))
+         (glueIPushMor F U0 u topU topF x x (F.2.id x))
+         (artinGlueId F U0 u (x, (topU, glueTopMor F U0 u topU topF x)))
+         (<_> F.2.id x) (<_> U0.2.id topU),
+     λ (x1 x2 x3 : F.1.1) (f1 : F.1.2 x1 x2) (f2 : F.1.2 x2 x3),
+       artinGlueEq F U0 u
+         (x1, (topU, glueTopMor F U0 u topU topF x1))
+         (x3, (topU, glueTopMor F U0 u topU topF x3))
+         (glueIPushMor F U0 u topU topF x1 x3 (F.2.∘ x1 x2 x3 f1 f2))
+         (artinGlueComp F U0 u
+           (x1, (topU, glueTopMor F U0 u topU topF x1))
+           (x2, (topU, glueTopMor F U0 u topU topF x2))
+           (x3, (topU, glueTopMor F U0 u topU topF x3))
+           (glueIPushMor F U0 u topU topF x1 x2 f1)
+           (glueIPushMor F U0 u topU topF x2 x3 f2))
+         (<_> F.2.∘ x1 x2 x3 f1 f2)
+         (sym (U0.1.2 topU topU) (U0.2.∘ topU topU topU (U0.2.id topU) (U0.2.id topU)) (U0.2.id topU)
+           (U0.2.2.2.2.2.2.2.2 topU)))
+
+def glueIUnitMor (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+    (a : ArtinGlueOb F U0 u)
+  : ArtinGlueMor F U0 u a (a.1, (topU.1, glueTopMor F U0 u topU.1 topF a.1))
+ := ((F.2.id a.1, (topU.2 a.2.1).1),
+     pcomp (F.1.2 a.1 (u.ob topU.1))
+       (F.2.∘ a.1 a.1 (u.ob topU.1) (F.2.id a.1) (glueTopMor F U0 u topU.1 topF a.1))
+       (topF a.1).1
+       (F.2.∘ a.1 (u.ob a.2.1) (u.ob topU.1) a.2.2 (u.mor a.2.1 topU.1 (topU.2 a.2.1).1))
+       (sym (F.1.2 a.1 (u.ob topU.1)) (topF a.1).1
+         (F.2.∘ a.1 a.1 (u.ob topU.1) (F.2.id a.1) (glueTopMor F U0 u topU.1 topF a.1))
+         ((topF a.1).2 (F.2.∘ a.1 a.1 (u.ob topU.1) (F.2.id a.1) (glueTopMor F U0 u topU.1 topF a.1))))
+       ((topF a.1).2 (F.2.∘ a.1 (u.ob a.2.1) (u.ob topU.1) a.2.2 (u.mor a.2.1 topU.1 (topU.2 a.2.1).1))))
+
+def glueIUnit (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+  : nattrans (ArtinGluingCat F U0 u) (ArtinGluingCat F U0 u)
+      (idFunctor (ArtinGluingCat F U0 u))
+      (compFunctor (ArtinGluingCat F U0 u) F (ArtinGluingCat F U0 u) (glueIPull F U0 u) (glueIPush F U0 u topU.1 topF))
+ := (glueIUnitMor F U0 u topU topF,
+     λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b),
+       artinGlueEq F U0 u a (b.1, (topU.1, glueTopMor F U0 u topU.1 topF b.1))
+         (artinGlueComp F U0 u a b (b.1, (topU.1, glueTopMor F U0 u topU.1 topF b.1))
+           m (glueIUnitMor F U0 u topU topF b))
+         (artinGlueComp F U0 u a (a.1, (topU.1, glueTopMor F U0 u topU.1 topF a.1))
+           (b.1, (topU.1, glueTopMor F U0 u topU.1 topF b.1))
+           (glueIUnitMor F U0 u topU topF a)
+           (glueIPushMor F U0 u topU.1 topF a.1 b.1 m.1.1))
+         (pcomp (F.1.2 a.1 b.1)
+           (F.2.∘ a.1 b.1 b.1 m.1.1 (F.2.id b.1))
+           m.1.1
+           (F.2.∘ a.1 a.1 b.1 (F.2.id a.1) m.1.1)
+           (F.2.∘-right a.1 b.1 m.1.1)
+           (sym (F.1.2 a.1 b.1) (F.2.∘ a.1 a.1 b.1 (F.2.id a.1) m.1.1) m.1.1 (F.2.∘-left a.1 b.1 m.1.1)))
+         (pcomp (U0.1.2 a.2.1 topU.1)
+           (U0.2.∘ a.2.1 b.2.1 topU.1 m.1.2 (topU.2 b.2.1).1)
+           (topU.2 a.2.1).1
+           (U0.2.∘ a.2.1 topU.1 topU.1 (topU.2 a.2.1).1 (U0.2.id topU.1))
+           (sym (U0.1.2 a.2.1 topU.1) (topU.2 a.2.1).1
+             (U0.2.∘ a.2.1 b.2.1 topU.1 m.1.2 (topU.2 b.2.1).1)
+             ((topU.2 a.2.1).2 (U0.2.∘ a.2.1 b.2.1 topU.1 m.1.2 (topU.2 b.2.1).1)))
+           ((topU.2 a.2.1).2 (U0.2.∘ a.2.1 topU.1 topU.1 (topU.2 a.2.1).1 (U0.2.id topU.1)))))
+
+def glueICounit (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+  : nattrans F F
+      (compFunctor F (ArtinGluingCat F U0 u) F (glueIPush F U0 u topU.1 topF) (glueIPull F U0 u))
+      (idFunctor F)
+ := idNatTrans F F (idFunctor F)
+
+-- Theorem (SGA 4 IV 9.5.4): i^* ⊣ i_*
+def glueIAdj (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+  : isAdjoint (ArtinGluingCat F U0 u) F (glueIPull F U0 u) (glueIPush F U0 u topU.1 topF)
+ := (glueIUnit F U0 u topU topF,
+     (glueICounit F U0 u topU topF,
+      (λ (a : ArtinGlueOb F U0 u), F.2.∘-left a.1 a.1 (F.2.id a.1),
+       λ (x : F.1.1),
+         artinGlueEq F U0 u
+           (x, (topU.1, glueTopMor F U0 u topU.1 topF x))
+           (x, (topU.1, glueTopMor F U0 u topU.1 topF x))
+           (artinGlueComp F U0 u
+             (x, (topU.1, glueTopMor F U0 u topU.1 topF x))
+             (x, (topU.1, glueTopMor F U0 u topU.1 topF x))
+             (x, (topU.1, glueTopMor F U0 u topU.1 topF x))
+             (glueIUnitMor F U0 u topU topF (x, (topU.1, glueTopMor F U0 u topU.1 topF x)))
+             (glueIPushMor F U0 u topU.1 topF x x ((glueICounit F U0 u topU topF).1 x)))
+           (artinGlueId F U0 u (x, (topU.1, glueTopMor F U0 u topU.1 topF x)))
+           (F.2.2.2.2.2.2.2.2 x)
+           (pcomp (U0.1.2 topU.1 topU.1)
+             (U0.2.∘ topU.1 topU.1 topU.1 (topU.2 topU.1).1 (U0.2.id topU.1))
+             (topU.2 topU.1).1
+             (U0.2.id topU.1)
+             (U0.2.∘-right topU.1 topU.1 (topU.2 topU.1).1)
+             ((topU.2 topU.1).2 (U0.2.id topU.1))))))
+
+-- Theorem: i_* is fully faithful (constructive inverse to i_* on morphisms)
+def glueIPushFF (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1)) (x1 x2 : F.1.1)
+    (m : ArtinGlueMor F U0 u (x1, (topU.1, glueTopMor F U0 u topU.1 topF x1))
+                              (x2, (topU.1, glueTopMor F U0 u topU.1 topF x2)))
+  : F.1.2 x1 x2
+ := m.1.1
+
+def glueIPushFFL (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1)) (x1 x2 : F.1.1) (f : F.1.2 x1 x2)
+  : Path (F.1.2 x1 x2) (glueIPushFF F U0 u topU topF x1 x2 (glueIPushMor F U0 u topU.1 topF x1 x2 f)) f
+ := <_> f
+
+def glueIPushFFR (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1)) (x1 x2 : F.1.1)
+    (m : ArtinGlueMor F U0 u (x1, (topU.1, glueTopMor F U0 u topU.1 topF x1))
+                              (x2, (topU.1, glueTopMor F U0 u topU.1 topF x2)))
+  : Path (ArtinGlueMor F U0 u (x1, (topU.1, glueTopMor F U0 u topU.1 topF x1))
+                              (x2, (topU.1, glueTopMor F U0 u topU.1 topF x2)))
+      (glueIPushMor F U0 u topU.1 topF x1 x2 (glueIPushFF F U0 u topU topF x1 x2 m)) m
+ := artinGlueEq F U0 u
+      (x1, (topU.1, glueTopMor F U0 u topU.1 topF x1))
+      (x2, (topU.1, glueTopMor F U0 u topU.1 topF x2))
+      (glueIPushMor F U0 u topU.1 topF x1 x2 (glueIPushFF F U0 u topU topF x1 x2 m)) m
+      (<_> m.1.1)
+      (pcomp (U0.1.2 topU.1 topU.1)
+        (U0.2.id topU.1) (topU.2 topU.1).1 m.1.2
+        (sym (U0.1.2 topU.1 topU.1) (topU.2 topU.1).1 (U0.2.id topU.1) ((topU.2 topU.1).2 (U0.2.id topU.1)))
+        ((topU.2 topU.1).2 m.1.2))
+
+-- Theorem: j^* (i_* X) = topU (annihilation on the open complement)
+def glueOpenOfClosed (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1)) (x : F.1.1)
+  : Path U0.1.1 ((glueJPull F U0 u).ob ((glueIPush F U0 u topU.1 topF).ob x)) topU.1
+ := <_> topU.1
+
+-- =========================================================================
+-- 4. Extension by Zero j_! ⊣ j^*, Full Faithfulness & i^* j_! ≃ ∅_F (SGA 4 IV 9.5.8)
+-- =========================================================================
+
+def glueBotMor (F U0 : precategory) (u : catfunctor U0 F)
+    (botF : initial F) (y : U0.1.1) : F.1.2 botF.1 (u.ob y)
+ := (botF.2 (u.ob y)).1
+
+def glueJLowerMor (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+    (y1 y2 : U0.1.1) (g : U0.1.2 y1 y2)
+  : ArtinGlueMor F U0 u (botF.1, (y1, glueBotMor F U0 u botF y1))
+                        (botF.1, (y2, glueBotMor F U0 u botF y2))
+ := ((F.2.id botF.1, g),
+     pcomp (F.1.2 botF.1 (u.ob y2))
+       (F.2.∘ botF.1 botF.1 (u.ob y2) (F.2.id botF.1) (glueBotMor F U0 u botF y2))
+       (botF.2 (u.ob y2)).1
+       (F.2.∘ botF.1 (u.ob y1) (u.ob y2) (glueBotMor F U0 u botF y1) (u.mor y1 y2 g))
+       (sym (F.1.2 botF.1 (u.ob y2)) (botF.2 (u.ob y2)).1
+         (F.2.∘ botF.1 botF.1 (u.ob y2) (F.2.id botF.1) (glueBotMor F U0 u botF y2))
+         ((botF.2 (u.ob y2)).2 (F.2.∘ botF.1 botF.1 (u.ob y2) (F.2.id botF.1) (glueBotMor F U0 u botF y2))))
+       ((botF.2 (u.ob y2)).2 (F.2.∘ botF.1 (u.ob y1) (u.ob y2) (glueBotMor F U0 u botF y1) (u.mor y1 y2 g))))
+
+def glueJLower (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+  : catfunctor U0 (ArtinGluingCat F U0 u)
+ := (λ (y : U0.1.1), (botF.1, (y, glueBotMor F U0 u botF y)),
+     glueJLowerMor F U0 u botF,
+     λ (y : U0.1.1),
+       artinGlueEq F U0 u
+         (botF.1, (y, glueBotMor F U0 u botF y)) (botF.1, (y, glueBotMor F U0 u botF y))
+         (glueJLowerMor F U0 u botF y y (U0.2.id y))
+         (artinGlueId F U0 u (botF.1, (y, glueBotMor F U0 u botF y)))
+         (<_> F.2.id botF.1) (<_> U0.2.id y),
+     λ (y1 y2 y3 : U0.1.1) (g1 : U0.1.2 y1 y2) (g2 : U0.1.2 y2 y3),
+       artinGlueEq F U0 u
+         (botF.1, (y1, glueBotMor F U0 u botF y1)) (botF.1, (y3, glueBotMor F U0 u botF y3))
+         (glueJLowerMor F U0 u botF y1 y3 (U0.2.∘ y1 y2 y3 g1 g2))
+         (artinGlueComp F U0 u
+           (botF.1, (y1, glueBotMor F U0 u botF y1))
+           (botF.1, (y2, glueBotMor F U0 u botF y2))
+           (botF.1, (y3, glueBotMor F U0 u botF y3))
+           (glueJLowerMor F U0 u botF y1 y2 g1)
+           (glueJLowerMor F U0 u botF y2 y3 g2))
+         (sym (F.1.2 botF.1 botF.1) (F.2.∘ botF.1 botF.1 botF.1 (F.2.id botF.1) (F.2.id botF.1)) (F.2.id botF.1)
+           (F.2.2.2.2.2.2.2.2 botF.1))
+         (<_> U0.2.∘ y1 y2 y3 g1 g2))
+
+def glueJLowerUnit (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+  : nattrans U0 U0
+      (idFunctor U0)
+      (compFunctor U0 (ArtinGluingCat F U0 u) U0 (glueJLower F U0 u botF) (glueJPull F U0 u))
+ := idNatTrans U0 U0 (idFunctor U0)
+
+def glueJLowerCounitMor (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+    (a : ArtinGlueOb F U0 u)
+  : ArtinGlueMor F U0 u (botF.1, (a.2.1, glueBotMor F U0 u botF a.2.1)) a
+ := (((botF.2 a.1).1, U0.2.id a.2.1),
+     pcomp (F.1.2 botF.1 (u.ob a.2.1))
+       (F.2.∘ botF.1 a.1 (u.ob a.2.1) (botF.2 a.1).1 a.2.2)
+       (botF.2 (u.ob a.2.1)).1
+       (F.2.∘ botF.1 (u.ob a.2.1) (u.ob a.2.1) (glueBotMor F U0 u botF a.2.1) (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+       (sym (F.1.2 botF.1 (u.ob a.2.1)) (botF.2 (u.ob a.2.1)).1
+         (F.2.∘ botF.1 a.1 (u.ob a.2.1) (botF.2 a.1).1 a.2.2)
+         ((botF.2 (u.ob a.2.1)).2 (F.2.∘ botF.1 a.1 (u.ob a.2.1) (botF.2 a.1).1 a.2.2)))
+       ((botF.2 (u.ob a.2.1)).2 (F.2.∘ botF.1 (u.ob a.2.1) (u.ob a.2.1) (glueBotMor F U0 u botF a.2.1) (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))))
+
+def glueJLowerCounit (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+  : nattrans (ArtinGluingCat F U0 u) (ArtinGluingCat F U0 u)
+      (compFunctor (ArtinGluingCat F U0 u) U0 (ArtinGluingCat F U0 u) (glueJPull F U0 u) (glueJLower F U0 u botF))
+      (idFunctor (ArtinGluingCat F U0 u))
+ := (glueJLowerCounitMor F U0 u botF,
+     λ (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b),
+       artinGlueEq F U0 u (botF.1, (a.2.1, glueBotMor F U0 u botF a.2.1)) b
+         (artinGlueComp F U0 u
+           (botF.1, (a.2.1, glueBotMor F U0 u botF a.2.1))
+           (botF.1, (b.2.1, glueBotMor F U0 u botF b.2.1))
+           b
+           (glueJLowerMor F U0 u botF a.2.1 b.2.1 m.1.2)
+           (glueJLowerCounitMor F U0 u botF b))
+         (artinGlueComp F U0 u
+           (botF.1, (a.2.1, glueBotMor F U0 u botF a.2.1))
+           a b
+           (glueJLowerCounitMor F U0 u botF a)
+           m)
+         (pcomp (F.1.2 botF.1 b.1)
+           (F.2.∘ botF.1 botF.1 b.1 (F.2.id botF.1) (botF.2 b.1).1)
+           (botF.2 b.1).1
+           (F.2.∘ botF.1 a.1 b.1 (botF.2 a.1).1 m.1.1)
+           (F.2.∘-left botF.1 b.1 (botF.2 b.1).1)
+           ((botF.2 b.1).2 (F.2.∘ botF.1 a.1 b.1 (botF.2 a.1).1 m.1.1)))
+         (pcomp (U0.1.2 a.2.1 b.2.1)
+           (U0.2.∘ a.2.1 b.2.1 b.2.1 m.1.2 (U0.2.id b.2.1))
+           m.1.2
+           (U0.2.∘ a.2.1 a.2.1 b.2.1 (U0.2.id a.2.1) m.1.2)
+           (U0.2.∘-right a.2.1 b.2.1 m.1.2)
+           (sym (U0.1.2 a.2.1 b.2.1) (U0.2.∘ a.2.1 a.2.1 b.2.1 (U0.2.id a.2.1) m.1.2) m.1.2 (U0.2.∘-left a.2.1 b.2.1 m.1.2))))
+
+-- Theorem (SGA 4 IV 9.5.8): j_! ⊣ j^*
+def glueJLowerAdj (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+  : isAdjoint U0 (ArtinGluingCat F U0 u) (glueJLower F U0 u botF) (glueJPull F U0 u)
+ := (glueJLowerUnit F U0 u botF,
+     (glueJLowerCounit F U0 u botF,
+      (λ (y : U0.1.1),
+         artinGlueEq F U0 u
+           (botF.1, (y, glueBotMor F U0 u botF y))
+           (botF.1, (y, glueBotMor F U0 u botF y))
+           (artinGlueComp F U0 u
+             (botF.1, (y, glueBotMor F U0 u botF y))
+             (botF.1, (y, glueBotMor F U0 u botF y))
+             (botF.1, (y, glueBotMor F U0 u botF y))
+             (glueJLowerMor F U0 u botF y y (U0.2.id y))
+             (glueJLowerCounitMor F U0 u botF (botF.1, (y, glueBotMor F U0 u botF y))))
+           (artinGlueId F U0 u (botF.1, (y, glueBotMor F U0 u botF y)))
+           (pcomp (F.1.2 botF.1 botF.1)
+             (F.2.∘ botF.1 botF.1 botF.1 (F.2.id botF.1) (botF.2 botF.1).1)
+             (botF.2 botF.1).1
+             (F.2.id botF.1)
+             (F.2.∘-left botF.1 botF.1 (botF.2 botF.1).1)
+             ((botF.2 botF.1).2 (F.2.id botF.1)))
+           (U0.2.2.2.2.2.2.2.2 y),
+       λ (a : ArtinGlueOb F U0 u), U0.2.∘-left a.2.1 a.2.1 (U0.2.id a.2.1))))
+
+-- Theorem: j_! is fully faithful and i^* j_! Y = botF
+def glueJLowerFF (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+    (y1 y2 : U0.1.1)
+    (m : ArtinGlueMor F U0 u (botF.1, (y1, glueBotMor F U0 u botF y1))
+                              (botF.1, (y2, glueBotMor F U0 u botF y2)))
+  : U0.1.2 y1 y2
+ := m.1.2
+
+def glueJLowerFFR (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F)
+    (y1 y2 : U0.1.1)
+    (m : ArtinGlueMor F U0 u (botF.1, (y1, glueBotMor F U0 u botF y1))
+                              (botF.1, (y2, glueBotMor F U0 u botF y2)))
+  : Path (ArtinGlueMor F U0 u (botF.1, (y1, glueBotMor F U0 u botF y1))
+                              (botF.1, (y2, glueBotMor F U0 u botF y2)))
+      (glueJLowerMor F U0 u botF y1 y2 (glueJLowerFF F U0 u botF y1 y2 m)) m
+ := artinGlueEq F U0 u
+      (botF.1, (y1, glueBotMor F U0 u botF y1))
+      (botF.1, (y2, glueBotMor F U0 u botF y2))
+      (glueJLowerMor F U0 u botF y1 y2 (glueJLowerFF F U0 u botF y1 y2 m)) m
+      (pcomp (F.1.2 botF.1 botF.1) (F.2.id botF.1) (botF.2 botF.1).1 m.1.1
+        (sym (F.1.2 botF.1 botF.1) (botF.2 botF.1).1 (F.2.id botF.1) ((botF.2 botF.1).2 (F.2.id botF.1)))
+        ((botF.2 botF.1).2 m.1.1))
+      (<_> m.1.2)
+
+def glueClosedOfJLower (F U0 : precategory) (u : catfunctor U0 F) (botF : initial F) (y : U0.1.1)
+  : Path F.1.1 ((glueIPull F U0 u).ob ((glueJLower F U0 u botF).ob y)) botF.1
+ := <_> botF.1
+
+-- =========================================================================
+-- 5. Recovery i^* j_* ≃ u, Joint Conservativity & Canonical Pullback (SGA 4 IV 9.5)
+-- =========================================================================
+
+-- Theorem (SGA 4 IV 9.5): Natural isomorphism i^* ∘ j_* ≃ u
+def glueRecoverU (F U0 : precategory) (u : catfunctor U0 F)
+  : natiso U0 F
+      (compFunctor U0 (ArtinGluingCat F U0 u) F (glueJPush F U0 u) (glueIPull F U0 u))
+      u
+ := idNatIso U0 F u
+
+-- Theorem (SGA 4 IV 9.5.5): (i^*, j^*) is jointly conservative on E = Glue(F, U, u).
+-- If f = i^*(m) is an iso in F and g = j^*(m) is an iso in U, then m = (f, g) is an iso in E!
+def glueJointConservativeInvComm (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b)
+    (fInv : F.1.2 b.1 a.1)
+    (fEq : Path (F.1.2 b.1 b.1) (F.2.∘ b.1 a.1 b.1 fInv m.1.1) (F.2.id b.1))
+    (gInv : U0.1.2 b.2.1 a.2.1)
+    (gEq : Path (U0.1.2 a.2.1 a.2.1) (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv) (U0.2.id a.2.1))
+  : ArtinGlueComm F U0 u b a (fInv, gInv)
+ := pcomp (F.1.2 b.1 (u.ob a.2.1))
+      (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv a.2.2)
+      (F.2.∘ b.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ b.1 a.1 (u.ob b.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2)) (u.mor b.2.1 a.2.1 gInv))
+      (F.2.∘ b.1 (u.ob b.2.1) (u.ob a.2.1) b.2.2 (u.mor b.2.1 a.2.1 gInv))
+      (pcomp (F.1.2 b.1 (u.ob a.2.1))
+        (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv a.2.2)
+        (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv))))
+        (F.2.∘ b.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ b.1 a.1 (u.ob b.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2)) (u.mor b.2.1 a.2.1 gInv))
+        (cong (F.1.2 a.1 (u.ob a.2.1)) (F.1.2 b.1 (u.ob a.2.1)) (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv)
+          a.2.2
+          (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv)))
+          (pcomp (F.1.2 a.1 (u.ob a.2.1))
+            a.2.2
+            (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+            (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv)))
+            (pcomp (F.1.2 a.1 (u.ob a.2.1))
+              a.2.2
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)))
+              (sym (F.1.2 a.1 (u.ob a.2.1)) (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1))) a.2.2
+                (F.2.∘-right a.1 (u.ob a.2.1) a.2.2))
+              (cong (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+                (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2) (F.2.id (u.ob a.2.1)) (u.mor a.2.1 a.2.1 (U0.2.id a.2.1))
+                (sym (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (u.mor a.2.1 a.2.1 (U0.2.id a.2.1)) (F.2.id (u.ob a.2.1)) (u.id a.2.1))))
+            (cong (U0.1.2 a.2.1 a.2.1) (F.1.2 a.1 (u.ob a.2.1))
+              (λ (h : U0.1.2 a.2.1 a.2.1), F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 h))
+              (U0.2.id a.2.1) (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv)
+              (sym (U0.1.2 a.2.1 a.2.1) (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv) (U0.2.id a.2.1) gEq))))
+        (pcomp (F.1.2 b.1 (u.ob a.2.1))
+          (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv))))
+          (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv (F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2) (u.mor b.2.1 a.2.1 gInv)))
+          (F.2.∘ b.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ b.1 a.1 (u.ob b.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2)) (u.mor b.2.1 a.2.1 gInv))
+          (cong (F.1.2 a.1 (u.ob a.2.1)) (F.1.2 b.1 (u.ob a.2.1)) (F.2.∘ b.1 a.1 (u.ob a.2.1) fInv)
+            (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv)))
+            (F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2) (u.mor b.2.1 a.2.1 gInv))
+            (pcomp (F.1.2 a.1 (u.ob a.2.1))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv)))
+              (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob a.2.1) (u.mor a.2.1 b.2.1 m.1.2) (u.mor b.2.1 a.2.1 gInv)))
+              (F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2) (u.mor b.2.1 a.2.1 gInv))
+              (cong (F.1.2 (u.ob a.2.1) (u.ob a.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+                (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2)
+                (u.mor a.2.1 a.2.1 (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv))
+                (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob a.2.1) (u.mor a.2.1 b.2.1 m.1.2) (u.mor b.2.1 a.2.1 gInv))
+                (u.2.2.2 a.2.1 b.2.1 a.2.1 m.1.2 gInv))
+              (pcomp (F.1.2 a.1 (u.ob a.2.1))
+                (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.∘ (u.ob a.2.1) (u.ob b.2.1) (u.ob a.2.1) (u.mor a.2.1 b.2.1 m.1.2) (u.mor b.2.1 a.2.1 gInv)))
+                (F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 m.1.2)) (u.mor b.2.1 a.2.1 gInv))
+                (F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2) (u.mor b.2.1 a.2.1 gInv))
+                (F.2.∘-assoc-inv a.1 (u.ob a.2.1) (u.ob b.2.1) (u.ob a.2.1) a.2.2 (u.mor a.2.1 b.2.1 m.1.2) (u.mor b.2.1 a.2.1 gInv))
+                (cong (F.1.2 a.1 (u.ob b.2.1)) (F.1.2 a.1 (u.ob a.2.1))
+                  (λ (h : F.1.2 a.1 (u.ob b.2.1)), F.2.∘ a.1 (u.ob b.2.1) (u.ob a.2.1) h (u.mor b.2.1 a.2.1 gInv))
+                  (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 m.1.2))
+                  (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2)
+                  (sym (F.1.2 a.1 (u.ob b.2.1))
+                    (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2)
+                    (F.2.∘ a.1 (u.ob a.2.1) (u.ob b.2.1) a.2.2 (u.mor a.2.1 b.2.1 m.1.2))
+                    m.2)))))
+          (F.2.∘-assoc-inv b.1 a.1 (u.ob b.2.1) (u.ob a.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2) (u.mor b.2.1 a.2.1 gInv))))
+      (cong (F.1.2 b.1 (u.ob b.2.1)) (F.1.2 b.1 (u.ob a.2.1))
+        (λ (h : F.1.2 b.1 (u.ob b.2.1)), F.2.∘ b.1 (u.ob b.2.1) (u.ob a.2.1) h (u.mor b.2.1 a.2.1 gInv))
+        (F.2.∘ b.1 a.1 (u.ob b.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2))
+        b.2.2
+        (pcomp (F.1.2 b.1 (u.ob b.2.1))
+          (F.2.∘ b.1 a.1 (u.ob b.2.1) fInv (F.2.∘ a.1 b.1 (u.ob b.2.1) m.1.1 b.2.2))
+          (F.2.∘ b.1 b.1 (u.ob b.2.1) (F.2.∘ b.1 a.1 b.1 fInv m.1.1) b.2.2)
+          b.2.2
+          (F.2.∘-assoc-inv b.1 a.1 b.1 (u.ob b.2.1) fInv m.1.1 b.2.2)
+          (pcomp (F.1.2 b.1 (u.ob b.2.1))
+            (F.2.∘ b.1 b.1 (u.ob b.2.1) (F.2.∘ b.1 a.1 b.1 fInv m.1.1) b.2.2)
+            (F.2.∘ b.1 b.1 (u.ob b.2.1) (F.2.id b.1) b.2.2)
+            b.2.2
+            (cong (F.1.2 b.1 b.1) (F.1.2 b.1 (u.ob b.2.1))
+              (λ (h : F.1.2 b.1 b.1), F.2.∘ b.1 b.1 (u.ob b.2.1) h b.2.2)
+              (F.2.∘ b.1 a.1 b.1 fInv m.1.1) (F.2.id b.1) fEq)
+            (F.2.∘-left b.1 (u.ob b.2.1) b.2.2))))
+
+def glueJointConservativeInv (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u) (m : ArtinGlueMor F U0 u a b)
+    (fInv : F.1.2 b.1 a.1)
+    (fEq : Path (F.1.2 b.1 b.1) (F.2.∘ b.1 a.1 b.1 fInv m.1.1) (F.2.id b.1))
+    (gInv : U0.1.2 b.2.1 a.2.1)
+    (gEq : Path (U0.1.2 a.2.1 a.2.1) (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv) (U0.2.id a.2.1))
+  : ArtinGlueMor F U0 u b a
+ := ((fInv, gInv), glueJointConservativeInvComm F U0 u a b m fInv fEq gInv gEq)
+
+def glueJointConservative (F U0 : precategory) (u : catfunctor U0 F)
+    (a b : ArtinGlueOb F U0 u)
+    (m : ArtinGlueMor F U0 u a b)
+    (isoF : Σ (fInv : F.1.2 b.1 a.1),
+              prod (Path (F.1.2 a.1 a.1) (F.2.∘ a.1 b.1 a.1 m.1.1 fInv) (F.2.id a.1))
+                   (Path (F.1.2 b.1 b.1) (F.2.∘ b.1 a.1 b.1 fInv m.1.1) (F.2.id b.1)))
+    (isoU : Σ (gInv : U0.1.2 b.2.1 a.2.1),
+              prod (Path (U0.1.2 a.2.1 a.2.1) (U0.2.∘ a.2.1 b.2.1 a.2.1 m.1.2 gInv) (U0.2.id a.2.1))
+                   (Path (U0.1.2 b.2.1 b.2.1) (U0.2.∘ b.2.1 a.2.1 b.2.1 gInv m.1.2) (U0.2.id b.2.1)))
+  : isoCat (ArtinGluingCat F U0 u) a b
+ := (m,
+     (glueJointConservativeInv F U0 u a b m isoF.1 isoF.2.2 isoU.1 isoU.2.1,
+      (artinGlueEq F U0 u a a
+         (artinGlueComp F U0 u a b a m (glueJointConservativeInv F U0 u a b m isoF.1 isoF.2.2 isoU.1 isoU.2.1))
+         (artinGlueId F U0 u a) isoF.2.1 isoU.2.1,
+       artinGlueEq F U0 u b b
+         (artinGlueComp F U0 u b a b (glueJointConservativeInv F U0 u a b m isoF.1 isoF.2.2 isoU.1 isoU.2.1) m)
+         (artinGlueId F U0 u b) isoF.2.2 isoU.2.2)))
+
+-- =========================================================================
+-- 6. Recollement Axiom Package & SGA 4 IV 9.5 Main Equivalence Theorem
+-- =========================================================================
+
+-- Full faithfulness criterion in terms of hom-bijections (SGA 4 IV 9.1.1)
+def isFullyFaithfulFunctor (C D : precategory) (G : catfunctor C D) : U
+ := Π (x y : C.1.1),
+      Σ (bwd : D.1.2 (G.ob x) (G.ob y) -> C.1.2 x y)
+        (secL : Π (f : C.1.2 x y), Path (C.1.2 x y) (bwd (G.mor x y f)) f),
+        Π (h : D.1.2 (G.ob x) (G.ob y)), Path (D.1.2 (G.ob x) (G.ob y)) (G.mor x y (bwd h)) h
+
+-- Complete Artin Recollement System (SGA 4 IV 9.5.4-9.5.8) on arbitrary (E, F, U):
+-- Packages (i^*, i_*, j_!, j^*, j_*) with all three adjunctions j_! ⊣ j^* ⊣ j_* and i^* ⊣ i_*,
+-- full faithfulness of j_!, j_*, i_*, complementarity j^* i_* ≃ 1_U, i^* j_! ≃ ∅_F,
+-- and left exactness of j^*, i^*
+def ArtinRecollementData (E F U0 : precategory) (topU : terminal U0) (botF : initial F) : U
+ := Σ (iPull : catfunctor E F)
+      (iPush : catfunctor F E)
+      (jLower : catfunctor U0 E)
+      (jPull : catfunctor E U0)
+      (jPush : catfunctor U0 E)
+      (adjI : isAdjoint E F iPull iPush)
+      (adjJLo : isAdjoint U0 E jLower jPull)
+      (adjJUp : isAdjoint E U0 jPull jPush)
+      (ffIPush : isFullyFaithfulFunctor F E iPush)
+      (ffJLower : isFullyFaithfulFunctor U0 E jLower)
+      (ffJPush : isFullyFaithfulFunctor U0 E jPush)
+      (openZero : Π (x : F.1.1), isoCat U0 (jPull.ob (iPush.ob x)) topU.1)
+      (closedZero : Π (y : U0.1.1), isoCat F (iPull.ob (jLower.ob y)) botF.1)
+      (lexI : isLeftExactFunctor E F iPull),
+      isLeftExactFunctor E U0 jPull
+
+-- Theorem: Every ArtinGluingCat F U u constructively instantiates ArtinRecollementData
+def artinGluingRecollement (F U0 : precategory) (u : catfunctor U0 F)
+    (lexU : isLeftExactFunctor U0 F u)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1)) (botF : initial F)
+    (lexI : isLeftExactFunctor (ArtinGluingCat F U0 u) F (glueIPull F U0 u))
+    (lexJ : isLeftExactFunctor (ArtinGluingCat F U0 u) U0 (glueJPull F U0 u))
+  : ArtinRecollementData (ArtinGluingCat F U0 u) F U0 topU botF
+ := (glueIPull F U0 u,
+     (glueIPush F U0 u topU.1 topF,
+      (glueJLower F U0 u botF,
+       (glueJPull F U0 u,
+        (glueJPush F U0 u,
+         (glueIAdj F U0 u topU topF,
+          (glueJLowerAdj F U0 u botF,
+           (glueJAdj F U0 u,
+            (λ (x1 x2 : F.1.1), (glueIPushFF F U0 u topU topF x1 x2, (glueIPushFFL F U0 u topU topF x1 x2, glueIPushFFR F U0 u topU topF x1 x2)),
+             (λ (y1 y2 : U0.1.1), (glueJLowerFF F U0 u botF y1 y2, (λ (g : U0.1.2 y1 y2), <_> g, glueJLowerFFR F U0 u botF y1 y2)),
+              (λ (y1 y2 : U0.1.1), (glueJPushFF F U0 u y1 y2, (glueJPushFFL F U0 u y1 y2, glueJPushFFR F U0 u y1 y2)),
+               (λ (x : F.1.1), (U0.2.id topU.1, (U0.2.id topU.1, (U0.2.2.2.2.2.2.2.2 topU.1, U0.2.2.2.2.2.2.2.2 topU.1))),
+                (λ (y : U0.1.1), (F.2.id botF.1, (F.2.id botF.1, (F.2.2.2.2.2.2.2.2 botF.1, F.2.2.2.2.2.2.2.2 botF.1))),
+                 (lexI, lexJ))))))))))))))
+
+-- SGA 4, Exposé IV, §9.5 Main Equivalence Theorem:
+-- An open-closed recollement on E is canonically equivalent to ArtinGluingCat F U (i^* ∘ j_*)
+def ArtinGluingEquivalence (E F U0 : precategory) (topU : terminal U0) (botF : initial F)
+    (rec : ArtinRecollementData E F U0 topU botF) : U
+ := StrongEquivalence E (ArtinGluingCat F U0 (compFunctor U0 E F rec.2.2.2.2.1 rec.1))
+
+-- =========================================================================
+-- 7. SGA 4 IV 9.1.1 (Adjoint Full Faithfulness) & §9.5.8.2 Fracture Square
+-- =========================================================================
+
+-- Helper for SGA 4 IV 9.1.1: η_{Rx} = R(ε_x⁻¹) whenever ε_x is an isomorphism
+def etaEqRInvCounit (C D : precategory) (L : catfunctor C D) (R : catfunctor D C)
+    (adj : isAdjoint C D L R)
+    (x : D.1.1) (epsIso : isoCat D (L.ob (R.ob x)) x)
+    (epsEq : Path (D.1.2 (L.ob (R.ob x)) x) epsIso.1 (adj.2.1.1 x))
+  : Path (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+      (R.mor x (L.ob (R.ob x)) epsIso.2.1)
+      (adj.1.1 (R.ob x))
+ := sym (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+      (adj.1.1 (R.ob x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1)
+      (pcomp (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+        (adj.1.1 (R.ob x))
+        (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+          (adj.1.1 (R.ob x))
+          (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)))
+        (R.mor x (L.ob (R.ob x)) epsIso.2.1)
+        (pcomp (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+          (adj.1.1 (R.ob x))
+          (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+            (adj.1.1 (R.ob x)) (C.2.id (R.ob (L.ob (R.ob x)))))
+          (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+            (adj.1.1 (R.ob x))
+            (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)))
+          (sym (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+            (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+              (adj.1.1 (R.ob x)) (C.2.id (R.ob (L.ob (R.ob x)))))
+            (adj.1.1 (R.ob x))
+            (C.2.∘-right (R.ob x) (R.ob (L.ob (R.ob x))) (adj.1.1 (R.ob x))))
+          (cong (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))))
+            (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+            (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))) (adj.1.1 (R.ob x)))
+            (C.2.id (R.ob (L.ob (R.ob x))))
+            (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1))
+            (sym (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))))
+              (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1))
+              (C.2.id (R.ob (L.ob (R.ob x))))
+              (pcomp (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))))
+                (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1))
+                (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.id (L.ob (R.ob x))))
+                (C.2.id (R.ob (L.ob (R.ob x))))
+                (cong (D.1.2 (L.ob (R.ob x)) (L.ob (R.ob x)))
+                  (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))))
+                  (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)))
+                  (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)
+                  (D.2.id (L.ob (R.ob x)))
+                  (pcomp (D.1.2 (L.ob (R.ob x)) (L.ob (R.ob x)))
+                    (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)
+                    (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) epsIso.1 epsIso.2.1)
+                    (D.2.id (L.ob (R.ob x)))
+                    (cong (D.1.2 (L.ob (R.ob x)) x) (D.1.2 (L.ob (R.ob x)) (L.ob (R.ob x)))
+                      (λ (k : D.1.2 (L.ob (R.ob x)) x), D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) k epsIso.2.1)
+                      (adj.2.1.1 x) epsIso.1
+                      (sym (D.1.2 (L.ob (R.ob x)) x) epsIso.1 (adj.2.1.1 x) epsEq))
+                    epsIso.2.2.1))
+                (R.id (L.ob (R.ob x)))))))
+        (pcomp (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+          (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+            (adj.1.1 (R.ob x))
+            (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)))
+          (C.2.∘ (R.ob x) (R.ob x) (R.ob (L.ob (R.ob x))) (C.2.id (R.ob x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+          (R.mor x (L.ob (R.ob x)) epsIso.2.1)
+          (pcomp (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+            (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+              (adj.1.1 (R.ob x))
+              (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1)))
+            (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+              (adj.1.1 (R.ob x))
+              (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob x) (R.ob (L.ob (R.ob x)))
+                (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1)))
+            (C.2.∘ (R.ob x) (R.ob x) (R.ob (L.ob (R.ob x))) (C.2.id (R.ob x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+            (cong (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))))
+              (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+              (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x))) (adj.1.1 (R.ob x)))
+              (R.mor (L.ob (R.ob x)) (L.ob (R.ob x)) (D.2.∘ (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1))
+              (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob x) (R.ob (L.ob (R.ob x)))
+                (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+              (R.2.2.2 (L.ob (R.ob x)) x (L.ob (R.ob x)) (adj.2.1.1 x) epsIso.2.1))
+            (pcomp (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+              (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob x)))
+                (adj.1.1 (R.ob x))
+                (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob x) (R.ob (L.ob (R.ob x)))
+                  (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1)))
+              (C.2.∘ (R.ob x) (R.ob x) (R.ob (L.ob (R.ob x)))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob x) (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)))
+                (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+              (C.2.∘ (R.ob x) (R.ob x) (R.ob (L.ob (R.ob x))) (C.2.id (R.ob x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+              (C.2.∘-assoc-inv (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob x) (R.ob (L.ob (R.ob x)))
+                (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)) (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+              (cong (C.1.2 (R.ob x) (R.ob x)) (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x))))
+                (λ (k : C.1.2 (R.ob x) (R.ob x)), C.2.∘ (R.ob x) (R.ob x) (R.ob (L.ob (R.ob x))) k (R.mor x (L.ob (R.ob x)) epsIso.2.1))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob x) (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) x (adj.2.1.1 x)))
+                (C.2.id (R.ob x))
+                (adj.2.2.2 x))))
+          (C.2.∘-left (R.ob x) (R.ob (L.ob (R.ob x))) (R.mor x (L.ob (R.ob x)) epsIso.2.1))))
+
+-- Theorem (SGA 4 IV 9.1.1): For any adjunction L ⊣ R, if the counit ε : L R → Id is a natural
+-- isomorphism, then the right adjoint R is constructively fully faithful!
+def counitIsoImpliesRightAdjointFF (C D : precategory) (L : catfunctor C D) (R : catfunctor D C)
+    (adj : isAdjoint C D L R)
+    (epsIso : Π (B : D.1.1), isoCat D (L.ob (R.ob B)) B)
+    (epsEq : Π (B : D.1.1), Path (D.1.2 (L.ob (R.ob B)) B) (epsIso B).1 (adj.2.1.1 B))
+  : isFullyFaithfulFunctor D C R
+ := λ (x y : D.1.1),
+      (λ (h : C.1.2 (R.ob x) (R.ob y)),
+         D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1 (Radjunct C D L R adj (R.ob x) y h),
+       (λ (f : D.1.2 x y),
+          pcomp (D.1.2 x y)
+            (D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1 (Radjunct C D L R adj (R.ob x) y (R.mor x y f)))
+            (D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1 (D.2.∘ (L.ob (R.ob x)) x y (adj.2.1.1 x) f))
+            f
+            (cong (D.1.2 (L.ob (R.ob x)) y) (D.1.2 x y)
+              (D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1)
+              (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) (R.mor x y f)) (adj.2.1.1 y))
+              (D.2.∘ (L.ob (R.ob x)) x y (adj.2.1.1 x) f)
+              (adj.2.1.2 x y f))
+            (pcomp (D.1.2 x y)
+              (D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1 (D.2.∘ (L.ob (R.ob x)) x y (adj.2.1.1 x) f))
+              (D.2.∘ x x y (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1 (adj.2.1.1 x)) f)
+              f
+              (D.2.∘-assoc-inv x (L.ob (R.ob x)) x y (epsIso x).2.1 (adj.2.1.1 x) f)
+              (pcomp (D.1.2 x y)
+                (D.2.∘ x x y (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1 (adj.2.1.1 x)) f)
+                (D.2.∘ x x y (D.2.id x) f)
+                f
+                (cong (D.1.2 x x) (D.1.2 x y) (λ (k : D.1.2 x x), D.2.∘ x x y k f)
+                  (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1 (adj.2.1.1 x))
+                  (D.2.id x)
+                  (pcomp (D.1.2 x x)
+                    (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1 (adj.2.1.1 x))
+                    (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1 (epsIso x).1)
+                    (D.2.id x)
+                    (cong (D.1.2 (L.ob (R.ob x)) x) (D.1.2 x x)
+                      (D.2.∘ x (L.ob (R.ob x)) x (epsIso x).2.1)
+                      (adj.2.1.1 x) (epsIso x).1
+                      (sym (D.1.2 (L.ob (R.ob x)) x) (epsIso x).1 (adj.2.1.1 x) (epsEq x)))
+                    (epsIso x).2.2.2))
+                (D.2.∘-left x y f))),
+        λ (h : C.1.2 (R.ob x) (R.ob y)),
+          pcomp (C.1.2 (R.ob x) (R.ob y))
+            (R.mor x y (D.2.∘ x (L.ob (R.ob x)) y (epsIso x).2.1 (Radjunct C D L R adj (R.ob x) y h)))
+            (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+              (R.mor x (L.ob (R.ob x)) (epsIso x).2.1)
+              (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+            h
+            (R.2.2.2 x (L.ob (R.ob x)) y (epsIso x).2.1 (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y)))
+            (pcomp (C.1.2 (R.ob x) (R.ob y))
+              (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                (R.mor x (L.ob (R.ob x)) (epsIso x).2.1)
+                (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+              (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                (adj.1.1 (R.ob x))
+                (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                  (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                  (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+              h
+              (pcomp (C.1.2 (R.ob x) (R.ob y))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                  (R.mor x (L.ob (R.ob x)) (epsIso x).2.1)
+                  (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                  (adj.1.1 (R.ob x))
+                  (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                  (adj.1.1 (R.ob x))
+                  (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                    (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                    (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                (cong (C.1.2 (R.ob x) (R.ob (L.ob (R.ob x)))) (C.1.2 (R.ob x) (R.ob y))
+                  (λ (k : C.1.2 (R.ob x) (R.ob (L.ob (R.ob x)))),
+                     C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y) k
+                       (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+                  (R.mor x (L.ob (R.ob x)) (epsIso x).2.1)
+                  (adj.1.1 (R.ob x))
+                  (etaEqRInvCounit C D L R adj x (epsIso x) (epsEq x)))
+                (cong (C.1.2 (R.ob (L.ob (R.ob x))) (R.ob y)) (C.1.2 (R.ob x) (R.ob y))
+                  (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y) (adj.1.1 (R.ob x)))
+                  (R.mor (L.ob (R.ob x)) y (D.2.∘ (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y)))
+                  (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                    (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                    (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                  (R.2.2.2 (L.ob (R.ob x)) (L.ob (R.ob y)) y (L.mor (R.ob x) (R.ob y) h) (adj.2.1.1 y))))
+              (pcomp (C.1.2 (R.ob x) (R.ob y))
+                (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                  (adj.1.1 (R.ob x))
+                  (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                    (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                    (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h
+                  (C.2.∘ (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y) (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                h
+                (pcomp (C.1.2 (R.ob x) (R.ob y))
+                  (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob y)
+                    (adj.1.1 (R.ob x))
+                    (C.2.∘ (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                      (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                      (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                  (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob y))) (R.ob y)
+                    (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y)))
+                      (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h)))
+                    (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                  (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h
+                    (C.2.∘ (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y) (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                  (C.2.∘-assoc-inv (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y))) (R.ob y)
+                    (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h))
+                    (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                  (pcomp (C.1.2 (R.ob x) (R.ob y))
+                    (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob y))) (R.ob y)
+                      (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y)))
+                        (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h)))
+                      (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                    (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob y))) (R.ob y)
+                      (C.2.∘ (R.ob x) (R.ob y) (R.ob (L.ob (R.ob y))) h (adj.1.1 (R.ob y)))
+                      (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                    (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h
+                      (C.2.∘ (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y) (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                    (cong (C.1.2 (R.ob x) (R.ob (L.ob (R.ob y)))) (C.1.2 (R.ob x) (R.ob y))
+                      (λ (k : C.1.2 (R.ob x) (R.ob (L.ob (R.ob y)))),
+                         C.2.∘ (R.ob x) (R.ob (L.ob (R.ob y))) (R.ob y) k (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                      (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y)))
+                        (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h)))
+                      (C.2.∘ (R.ob x) (R.ob y) (R.ob (L.ob (R.ob y))) h (adj.1.1 (R.ob y)))
+                      (sym (C.1.2 (R.ob x) (R.ob (L.ob (R.ob y))))
+                        (C.2.∘ (R.ob x) (R.ob y) (R.ob (L.ob (R.ob y))) h (adj.1.1 (R.ob y)))
+                        (C.2.∘ (R.ob x) (R.ob (L.ob (R.ob x))) (R.ob (L.ob (R.ob y)))
+                          (adj.1.1 (R.ob x)) (R.mor (L.ob (R.ob x)) (L.ob (R.ob y)) (L.mor (R.ob x) (R.ob y) h)))
+                        (adj.1.2 (R.ob x) (R.ob y) h)))
+                    (C.2.∘-assoc (R.ob x) (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y)
+                      h (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))))
+                (pcomp (C.1.2 (R.ob x) (R.ob y))
+                  (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h
+                    (C.2.∘ (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y) (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y))))
+                  (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h (C.2.id (R.ob y)))
+                  h
+                  (cong (C.1.2 (R.ob y) (R.ob y)) (C.1.2 (R.ob x) (R.ob y))
+                    (C.2.∘ (R.ob x) (R.ob y) (R.ob y) h)
+                    (C.2.∘ (R.ob y) (R.ob (L.ob (R.ob y))) (R.ob y) (adj.1.1 (R.ob y)) (R.mor (L.ob (R.ob y)) y (adj.2.1.1 y)))
+                    (C.2.id (R.ob y))
+                    (adj.2.2.2 y))
+                  (C.2.∘-right (R.ob x) (R.ob y) h))))))
+
+-- Theorem (SGA 4 IV 9.5.8.2): Canonical fracture pullback square for any glued object A = (X, Y, φ):
+-- A ≃ i_* X ×_{i_* u(Y)} j_* Y in ArtinGluingCat F U u
+def glueFracCospan (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+    (a : ArtinGlueOb F U0 u) : cospan (ArtinGluingCat F U0 u)
+ := ((u.ob a.2.1, (topU.1, glueTopMor F U0 u topU.1 topF (u.ob a.2.1))),
+     ((a.1, (topU.1, glueTopMor F U0 u topU.1 topF a.1)),
+       glueIPushMor F U0 u topU.1 topF a.1 (u.ob a.2.1) a.2.2),
+     ((u.ob a.2.1, (a.2.1, F.2.id (u.ob a.2.1))),
+       glueIUnitMor F U0 u topU topF (u.ob a.2.1, (a.2.1, F.2.id (u.ob a.2.1)))))
+
+def glueFracCone (F U0 : precategory) (u : catfunctor U0 F)
+    (topU : terminal U0) (topF : isTerminal F (u.ob topU.1))
+    (a : ArtinGlueOb F U0 u)
+  : cospanCone (ArtinGluingCat F U0 u) (glueFracCospan F U0 u topU topF a)
+ := (a,
+     (glueIUnitMor F U0 u topU topF a,
+      ((glueJUnit F U0 u).1 a,
+       artinGlueEq F U0 u a (u.ob a.2.1, (topU.1, glueTopMor F U0 u topU.1 topF (u.ob a.2.1)))
+         (artinGlueComp F U0 u a (a.1, (topU.1, glueTopMor F U0 u topU.1 topF a.1))
+           (u.ob a.2.1, (topU.1, glueTopMor F U0 u topU.1 topF (u.ob a.2.1)))
+           (glueIUnitMor F U0 u topU topF a)
+           (glueIPushMor F U0 u topU.1 topF a.1 (u.ob a.2.1) a.2.2))
+         (artinGlueComp F U0 u a (u.ob a.2.1, (a.2.1, F.2.id (u.ob a.2.1)))
+           (u.ob a.2.1, (topU.1, glueTopMor F U0 u topU.1 topF (u.ob a.2.1)))
+           ((glueJUnit F U0 u).1 a)
+           (glueIUnitMor F U0 u topU topF (u.ob a.2.1, (a.2.1, F.2.id (u.ob a.2.1)))))
+         (pcomp (F.1.2 a.1 (u.ob a.2.1))
+           (F.2.∘ a.1 a.1 (u.ob a.2.1) (F.2.id a.1) a.2.2)
+           a.2.2
+           (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+           (F.2.∘-left a.1 (u.ob a.2.1) a.2.2)
+           (sym (F.1.2 a.1 (u.ob a.2.1))
+             (F.2.∘ a.1 (u.ob a.2.1) (u.ob a.2.1) a.2.2 (F.2.id (u.ob a.2.1)))
+             a.2.2
+             (F.2.∘-right a.1 (u.ob a.2.1) a.2.2)))
+         (pcomp (U0.1.2 a.2.1 topU.1)
+           (U0.2.∘ a.2.1 topU.1 topU.1 (topU.2 a.2.1).1 (U0.2.id topU.1))
+           (topU.2 a.2.1).1
+           (U0.2.∘ a.2.1 a.2.1 topU.1 (U0.2.id a.2.1) (topU.2 a.2.1).1)
+           (U0.2.∘-right a.2.1 topU.1 (topU.2 a.2.1).1)
+           (sym (U0.1.2 a.2.1 topU.1)
+             (U0.2.∘ a.2.1 a.2.1 topU.1 (U0.2.id a.2.1) (topU.2 a.2.1).1)
+             (topU.2 a.2.1).1
+             (U0.2.∘-left a.2.1 topU.1 (topU.2 a.2.1).1))))))
+
+

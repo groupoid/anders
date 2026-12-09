@@ -18,7 +18,7 @@ Usage
 -----
 
 ```shell
-$ anders check library/book.anders help repl
+$ anders check library/book.anders repl
 ...
 File “KGn.anders” checked.
 File “book.anders” checked.
@@ -32,11 +32,7 @@ Copyright © 2016–2026 Groupoid Infinity.
     list := []     | comm list
     comm := check <filename> | silent
           | parse <filename> | trace
-          | lex <filename>   | irrelevance
-          | repl             | help
-
-Anders Proof Assistant version 5.12.1
-Copyright © 2016–2026 Groupoid Infinity.
+          | lex <filename>   | repl
 
 For help type ‘:h’.
 

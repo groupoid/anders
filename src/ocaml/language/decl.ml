@@ -56,10 +56,24 @@ let rec checkLine fs : line -> Files.t = function
   | Import xs -> List.fold_left (fun fs x -> let path = ext x in
     if Files.mem path fs then fs else checkFile fs path) fs xs
 
+and resolvePath path =
+  if Sys.file_exists path then path
+  else
+    let exe_dir = Filename.dirname Sys.executable_name in
+    let share_from_exe = Filename.concat (Filename.concat (Filename.concat (Filename.dirname exe_dir) "share") "anders") path in
+    if Sys.file_exists share_from_exe then share_from_exe
+    else
+      match Sys.getenv_opt "OPAM_SWITCH_PREFIX" with
+      | Some prefix ->
+        let share_from_opam = Filename.concat (Filename.concat (Filename.concat prefix "share") "anders") path in
+        if Sys.file_exists share_from_opam then share_from_opam else path
+      | None -> path
+
 and checkFile fs path =
-  let filename = Filename.basename path in
-  let chan = open_in path in
-  let (name, con) = Reader.parseErr Parser.file (Lexing.from_channel chan) path in
+  let resolved = resolvePath path in
+  let filename = Filename.basename resolved in
+  let chan = open_in resolved in
+  let (name, con) = Reader.parseErr Parser.file (Lexing.from_channel chan) resolved in
   close_in chan; if !Prefs.verbose then begin
     Printf.printf "Parsed “%s” successfully.\n" filename; flush_all ()
   end;

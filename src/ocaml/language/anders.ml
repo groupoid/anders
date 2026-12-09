@@ -15,7 +15,7 @@ let help =
  Use:
 
     <exec> := anders <list>
-    <list> := comm   <list> | []
+    <list> := <comm> <list> | []
     <comm> := lex    <file> | repl
             | parse  <file> | trace
             | check  <file> | silent

@@ -29,7 +29,7 @@ Copyright © 2016–2026 Groupoid Infinity.
  Use:
 
     <exec> := anders <list>
-    <list> := comm   <list> | []
+    <list> := <comm> <list> | []
     <comm> := lex    <file> | repl
             | parse  <file> | trace
             | check  <file> | silent

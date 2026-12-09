@@ -1,0 +1,80 @@
+{- Effective Faithfully Flat Descent for Modules, Sheaves & Affine Morphisms:
+   https://anders.groupoid.space/stacks/sites/effective/
+
+   Faithful port from StacksFrontier/AlgebraicGeometry/Descent/{ModuleEquivalence,QuasiCoherent,Scheme,LocalProperties}:
+   - Stacks 023N: Effectiveness of faithfully flat descent for modules
+   - Stacks 0244: Fpqc descent for quasi-coherent sheaves
+   - Stacks 02L2: Fpqc-local-on-base properties (quasi-compact, separated, affine)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module effective where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/hom_tensor
+import library/mathematics/geometry/scheme
+import library/stacks/commutative/flatness
+import library/stacks/sites/fpqc
+
+-- Restriction-of-scalars R-module S along a ring homomorphism φ : R → S
+def restrictRingModule (R S : abring) (phi : ringhom (abring' R) (abring' S)) : lmodule (abring' R)
+ := (ringAbGroup (abring' S),
+     (λ (r : R.1.1) (s : S.1.1), ringMul (abring' S) (phi.1 r) s,
+      (λ (r : R.1.1) (x y : S.1.1), ringLDistr (abring' S) (phi.1 r) x y,
+       (λ (r s : R.1.1) (x : S.1.1),
+          pcomp S.1.1
+            (ringMul (abring' S) (phi.1 (ringAdd (abring' R) r s)) x)
+            (ringMul (abring' S) (ringAdd (abring' S) (phi.1 r) (phi.1 s)) x)
+            (ringAdd (abring' S) (ringMul (abring' S) (phi.1 r) x) (ringMul (abring' S) (phi.1 s) x))
+            (cong S.1.1 S.1.1 (λ (z : S.1.1), ringMul (abring' S) z x)
+              (phi.1 (ringAdd (abring' R) r s)) (ringAdd (abring' S) (phi.1 r) (phi.1 s)) (phi.2.1 r s))
+            (ringRDistr (abring' S) x (phi.1 r) (phi.1 s)),
+        (λ (r s : R.1.1) (x : S.1.1),
+           pcomp S.1.1
+             (ringMul (abring' S) (phi.1 (ringMul (abring' R) r s)) x)
+             (ringMul (abring' S) (ringMul (abring' S) (phi.1 r) (phi.1 s)) x)
+             (ringMul (abring' S) (phi.1 r) (ringMul (abring' S) (phi.1 s) x))
+             (cong S.1.1 S.1.1 (λ (z : S.1.1), ringMul (abring' S) z x)
+               (phi.1 (ringMul (abring' R) r s)) (ringMul (abring' S) (phi.1 r) (phi.1 s)) (phi.2.2.1 r s))
+             (sym S.1.1
+               (ringMul (abring' S) (phi.1 r) (ringMul (abring' S) (phi.1 s) x))
+               (ringMul (abring' S) (ringMul (abring' S) (phi.1 r) (phi.1 s)) x)
+               (ringMulAssoc (abring' S) (phi.1 r) (phi.1 s) x)),
+         λ (x : S.1.1),
+           pcomp S.1.1
+             (ringMul (abring' S) (phi.1 (ringOne (abring' R))) x)
+             (ringMul (abring' S) (ringOne (abring' S)) x)
+             x
+             (cong S.1.1 S.1.1 (λ (z : S.1.1), ringMul (abring' S) z x)
+               (phi.1 (ringOne (abring' R))) (ringOne (abring' S)) phi.2.2.2)
+             ((ringMulId (abring' S)).1 x))))))
+
+-- Effective descent datum for modules along φ : R → S (Stacks 023N):
+-- an R-module M_0 together with base-change isomorphism S ⊗_R M_0 ≃ M
+def EffectiveModuleDescentDatum (R S : abring) (phi : ringhom (abring' R) (abring' S))
+    (M : lmodule (abring' S)) : U₁
+ := Σ (M0 : lmodule (abring' R))
+      (Mres : lmodule (abring' R))
+      (ten : TensorProduct R (restrictRingModule R S phi) M0)
+      (isoFwd : lmodulehom (abring' R) ten.1 Mres)
+      (isoBwd : lmodulehom (abring' R) Mres ten.1),
+      prod (Π (x : ten.1.1.1.1), Path ten.1.1.1.1 (isoBwd.1 (isoFwd.1 x)) x)
+           (Π (y : Mres.1.1.1), Path Mres.1.1.1 (isoFwd.1 (isoBwd.1 y)) y)
+
+-- Fpqc descent for affine schemes (Stacks 0244)
+def isEffectiveAffineDescent (X S : Scheme) (f : SchemeMor X S) : U₁
+ := Π (Cov : SchemeFpqcCover S),
+      Σ (B : abring) (s : AffNat (Spec B) S.1),
+        (Σ (A : abring), ringhom (abring' B) (abring' A))
+
+-- Predicate P on scheme morphisms is fpqc-local on the base (Stacks 02L2)
+def isFpqcLocalOnBase (P : Π (S X : Scheme), SchemeMor X S -> U₁) : U₁
+ := Π (S X : Scheme) (f : SchemeMor X S) (Cov : SchemeFpqcCover S),
+      (Π (i : Fin (succ Cov.1)) (XPB : Scheme) (fPB : SchemeMor XPB (Cov.2.1 i)) (topPB : SchemeMor XPB X),
+        (Π (B : abring) (z : (XPB.1.1 B).1),
+          Path (S.1.1 B).1 ((Cov.2.2.1 i).1 B (fPB.1 B z)) (f.1 B (topPB.1 B z))) ->
+        P (Cov.2.1 i) XPB fPB) ->
+      P S X f

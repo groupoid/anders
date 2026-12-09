@@ -29,25 +29,21 @@ def isModNonZeroDivisor (R : abring) (M : lmodule (abring' R)) (r : R.1.1) : U
       Path M.1.1.1 (modAct (abring' R) M r m) (modZero (abring' R) M) ->
       Path M.1.1.1 m (modZero (abring' R) M)
 
--- Element x ∈ R is regular on M / (a₁,…,a_k)M:
--- if x·m ∈ Span(a₁,…,a_k)M then m ∈ Span(a₁,…,a_k)M
-def inModIdealSpan (R : abring) (M : lmodule (abring' R)) (k : ℕ) (a : Fin k -> R.1.1) (m : M.1.1.1) : U
- := Σ (u : Fin k -> M.1.1.1),
-      Path M.1.1.1 m
-        (ℕ-ind (λ (n : ℕ), (Fin n -> R.1.1) -> (Fin n -> M.1.1.1) -> M.1.1.1)
-          (λ (_ : Fin zero -> R.1.1) (_ : Fin zero -> M.1.1.1), modZero (abring' R) M)
-          (λ (j : ℕ) (ih : (Fin j -> R.1.1) -> (Fin j -> M.1.1.1) -> M.1.1.1)
-             (c : Fin (succ j) -> R.1.1) (v : Fin (succ j) -> M.1.1.1),
-             modAdd (abring' R) M
-               (modAct (abring' R) M (c (fzero j)) (v (fzero j)))
-               (ih (λ (t : Fin j), c (fsucc j t)) (λ (t : Fin j), v (fsucc j t))))
-          k a u)
+-- Element x ∈ R is regular on M / (a_0,…,a_{k-1})M:
+-- if x·m ∈ Span(a_0,…,a_{k-1})M then m ∈ Span(a_0,…,a_{k-1})M
+def modPrefixSpan (R : abring) (M : lmodule (abring' R)) (a : ℕ -> R.1.1) (u : ℕ -> M.1.1.1) : ℕ -> M.1.1.1
+ := ℕ-rec M.1.1.1 (modZero (abring' R) M)
+      (λ (j : ℕ) (acc : M.1.1.1),
+        modAdd (abring' R) M acc (modAct (abring' R) M (a j) (u j)))
+
+def inModIdealSpan (R : abring) (M : lmodule (abring' R)) (k : ℕ) (a : ℕ -> R.1.1) (m : M.1.1.1) : U
+ := Σ (u : ℕ -> M.1.1.1), Path M.1.1.1 m (modPrefixSpan R M a u k)
 
 def isRegularSeq (R : abring) (M : lmodule (abring' R)) (n : ℕ) (x : ℕ -> R.1.1) : U
- := Σ (proper : Σ (m0 : M.1.1.1), ¬ (inModIdealSpan R M n (λ (i : Fin n), x zero) m0)),
+ := Σ (proper : Σ (m0 : M.1.1.1), ¬ (inModIdealSpan R M n x m0)),
       Π (k : ℕ) (m : M.1.1.1),
-        inModIdealSpan R M k (λ (i : Fin k), x (fsucc k i)) (modAct (abring' R) M (x k) m) ->
-        inModIdealSpan R M k (λ (i : Fin k), x (fsucc k i)) m
+        inModIdealSpan R M k x (modAct (abring' R) M (x k) m) ->
+        inModIdealSpan R M k x m
 
 -- Depth at least d on a local module (Stacks 00LF): existence of an M-regular sequence in 𝔪 of length d
 def hasDepthAtLeast (R : abring) (rf : ResidueFieldData R) (M : lmodule (abring' R)) (d : ℕ) : U
@@ -64,27 +60,27 @@ def KoszulElemDiff (R : abring) (M : lmodule (abring' R)) (x : R.1.1)
           (modAct (abring' R) M x (modAct (abring' R) M r m))
           (modAct (abring' R) M (ringMul (abring' R) x r) m)
           (modAct (abring' R) M r (modAct (abring' R) M x m))
-          (M.2.2.2.2.1 x r m)
+          (sym M.1.1.1
+            (modAct (abring' R) M (ringMul (abring' R) x r) m)
+            (modAct (abring' R) M x (modAct (abring' R) M r m))
+            (M.2.2.2.2.1 x r m))
           (pcomp M.1.1.1
             (modAct (abring' R) M (ringMul (abring' R) x r) m)
             (modAct (abring' R) M (ringMul (abring' R) r x) m)
             (modAct (abring' R) M r (modAct (abring' R) M x m))
             (cong R.1.1 M.1.1.1 (λ (s : R.1.1), modAct (abring' R) M s m)
               (ringMul (abring' R) x r) (ringMul (abring' R) r x) (abringMulComm R x r))
-            (sym M.1.1.1
-              (modAct (abring' R) M r (modAct (abring' R) M x m))
-              (modAct (abring' R) M (ringMul (abring' R) r x) m)
-              (M.2.2.2.2.1 r x m)))))
+            (M.2.2.2.2.1 r x m))))
 
 -- 3. Regular Local, Cohen-Macaulay & Gorenstein Rings (Stacks 00NQ, 00NP, 00NU)
 
 def isRegularLocalRing (R : abring) (rf : ResidueFieldData R) (d : ℕ) : U₁
- := Σ (noeth : isNoetherianRing R)
+ := Σ (noeth : isNoetherianBasisRing R)
       (dimBound : isKrullDimBounded R d)
       (gens : Fin d -> R.1.1)
       (inMax : Π (i : Fin d), rf.2.1.1.1 (gens i)),
       Π (x : R.1.1), rf.2.1.1.1 x ->
-        Σ (c : Fin d -> R.1.1), Path R.1.1 x (ringLinComb R d c gens)
+        (Σ (c : Fin d -> R.1.1), Path R.1.1 x (ringLinComb R d c gens))
 
 def regRingMod (R : abring) : lmodule (abring' R)
  := (ringAbGroup (abring' R),
@@ -99,11 +95,22 @@ def regRingMod (R : abring) : lmodule (abring' R)
          (ringMulId (abring' R)).1)))))
 
 def isCohenMacaulayLocalRing (R : abring) (rf : ResidueFieldData R) (d : ℕ) : U₁
- := Σ (noeth : isNoetherianRing R)
+ := Σ (noeth : isNoetherianBasisRing R)
       (dimBound : isKrullDimBounded R d),
       hasDepthAtLeast R rf (regRingMod R) d
 
--- Gorenstein local ring: Cohen-Macaulay of finite self-injective dimension d (trivial dualizing module R)
+-- Gorenstein local ring (Stacks 00NP): Cohen-Macaulay whose socle modulo a system of parameters is 1-dimensional
 def isGorensteinLocalRing (R : abring) (rf : ResidueFieldData R) (d : ℕ) : U₁
- := Σ (cm : isCohenMacaulayLocalRing R rf d),
-      (regRingMod R).1.1.2 -> U
+ := Σ (cm : isCohenMacaulayLocalRing R rf d)
+      (param : ℕ -> R.1.1)
+      (regSeq : isRegularSeq R (regRingMod R) d param)
+      (socGen : R.1.1)
+      (socNonZero : ¬ (inModIdealSpan R (regRingMod R) d param socGen))
+      (socMax : Π (m : R.1.1), rf.2.1.1.1 m ->
+                  inModIdealSpan R (regRingMod R) d param (ringMul (abring' R) m socGen)),
+      Π (y : R.1.1),
+        (Π (m : R.1.1), rf.2.1.1.1 m ->
+          inModIdealSpan R (regRingMod R) d param (ringMul (abring' R) m y)) ->
+        (Σ (c : R.1.1),
+          inModIdealSpan R (regRingMod R) d param
+            (ringAdd (abring' R) y (ringNeg (abring' R) (ringMul (abring' R) c socGen))))

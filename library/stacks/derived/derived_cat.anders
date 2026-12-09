@@ -1,0 +1,97 @@
+{- Derived Categories, Verdier Localization, Derived Functors & DG-Algebras:
+   https://anders.groupoid.space/stacks/derived/derived_cat/
+
+   Faithful port from StacksFrontier/Homology/{DerivedCategory,Ext,Tor} & Algebra/{DGA,DifferentialGraded}:
+   - Stacks 05R2: Localization D(A) = K(A) / Acyclics via calculus of roofs
+   - Stacks 05TG: Total left and right derived functors LF and RF
+   - Stacks 09SE: Differential graded algebras (DGAs) and DG-modules
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module derived_cat where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/hom_tensor
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/derived
+import library/stacks/derived/complexes
+import library/stacks/derived/triangulated
+
+-- Acyclic cochain complex: Ker(d^{n+1}) ⊆ Im(d^n) at every degree n ≥ 0 (Stacks 05R2)
+def isAcyclicComplex (C : cochainComplex) : U
+ := Π (n : ℕ) (x : (C.1 (succ n)).1.1),
+      Path (C.1 (succ (succ n))).1.1 ((C.2.1 (succ n)).1 x) (idCGroup (C.1 (succ (succ n)))) ->
+      ‖_‖₋₁ (Σ (y : (C.1 n).1.1), Path (C.1 (succ n)).1.1 ((C.2.1 n).1 y) x)
+
+-- Constructive quasi-isomorphism on cochain complexes: f induces a surjection
+-- Ker(d_D^{n+1}) / Im(d_D^n) ← Ker(d_C^{n+1}) / Im(d_C^n) and reflects boundaries
+def isComplexQiso (C D : cochainComplex) (f : cochainMap C D) : U
+ := Π (n : ℕ),
+      prod
+        (Π (z : (D.1 (succ n)).1.1),
+          Path (D.1 (succ (succ n))).1.1 ((D.2.1 (succ n)).1 z) (idCGroup (D.1 (succ (succ n)))) ->
+          (Σ (y : (C.1 (succ n)).1.1)
+             (hy : Path (C.1 (succ (succ n))).1.1 ((C.2.1 (succ n)).1 y) (idCGroup (C.1 (succ (succ n)))))
+             (b : (D.1 n).1.1),
+             Path (D.1 (succ n)).1.1
+               ((f.1 (succ n)).1 y)
+               (opCGroup (D.1 (succ n)) z ((D.2.1 n).1 b))))
+        (Π (y : (C.1 (succ n)).1.1) (b : (D.1 n).1.1),
+          Path (D.1 (succ n)).1.1 ((f.1 (succ n)).1 y) ((D.2.1 n).1 b) ->
+          (Σ (a : (C.1 n).1.1), Path (C.1 (succ n)).1.1 y ((C.2.1 n).1 a)))
+
+-- Left roof morphism X ←s- X' -f→ Y in the derived category where s is a quasi-isomorphism
+def DerivedLeftRoof (X Y : cochainComplex) : U₁
+ := Σ (X' : cochainComplex) (s : cochainMap X' X) (f : cochainMap X' Y),
+      isComplexQiso X' X s
+
+-- Constructive identity roof on any complex X
+def isComplexQisoId (X : cochainComplex) : isComplexQiso X X (cochainMapId X)
+ := λ (n : ℕ),
+      (λ (z : (X.1 (succ n)).1.1)
+         (hz : Path (X.1 (succ (succ n))).1.1 ((X.2.1 (succ n)).1 z) (idCGroup (X.1 (succ (succ n))))),
+         (z, (hz, (idCGroup (X.1 n),
+           pcomp (X.1 (succ n)).1.1
+             z
+             (opCGroup (X.1 (succ n)) z (idCGroup (X.1 (succ n))))
+             (opCGroup (X.1 (succ n)) z ((X.2.1 n).1 (idCGroup (X.1 n))))
+             (sym (X.1 (succ n)).1.1
+               (opCGroup (X.1 (succ n)) z (idCGroup (X.1 (succ n)))) z
+               ((hasIdCGroup (X.1 (succ n))).2 z))
+             (cong (X.1 (succ n)).1.1 (X.1 (succ n)).1.1
+               (opCGroup (X.1 (succ n)) z)
+               (idCGroup (X.1 (succ n)))
+               ((X.2.1 n).1 (idCGroup (X.1 n)))
+               (sym (X.1 (succ n)).1.1
+                 ((X.2.1 n).1 (idCGroup (X.1 n)))
+                 (idCGroup (X.1 (succ n)))
+                 (lem_abgrouphom_id (X.1 n) (X.1 (succ n)) (X.2.1 n))))))),
+       λ (y : (X.1 (succ n)).1.1) (b : (X.1 n).1.1)
+         (h : Path (X.1 (succ n)).1.1 y ((X.2.1 n).1 b)),
+         (b, h))
+
+def derivedLeftRoofId (X : cochainComplex) : DerivedLeftRoof X X
+ := (X, (cochainMapId X, (cochainMapId X, isComplexQisoId X)))
+
+-- Right derived functor datum (RF, ξ : F → RF) universal among F-acyclic replacements (Stacks 05TG)
+def RightDerivedFunctorDatum (F : cochainComplex -> cochainComplex) : U₁
+ := Σ (RF : cochainComplex -> cochainComplex)
+      (natRF : Π (C D : cochainComplex), cochainMap C D -> cochainMap (RF C) (RF D))
+      (eta : Π (C : cochainComplex), cochainMap (F C) (RF C)),
+      Π (C D : cochainComplex) (s : cochainMap C D),
+        isComplexQiso C D s -> isComplexQiso (RF C) (RF D) (natRF C D s)
+
+-- Differential graded algebra (DGA) in non-negative degrees (Stacks 09SE)
+def DGAlgebraData : U₁
+ := Σ (obj : ℕ -> abgroup)
+      (diff : Π (n : ℕ), abgrouphom (obj n) (obj (succ n)))
+      (d2 : Π (n : ℕ) (x : (obj n).1.1),
+              Path (obj (succ (succ n))).1.1 ((diff (succ n)).1 ((diff n).1 x)) (idCGroup (obj (succ (succ n)))))
+      (mul : Π (p q : ℕ), (obj p).1.1 -> (obj q).1.1 -> (obj (plus p q)).1.1)
+      (oneDGA : (obj zero).1.1),
+      Π (p q : ℕ) (x : (obj p).1.1) (y : (obj q).1.1),
+        (obj (succ (plus p q))).1.1

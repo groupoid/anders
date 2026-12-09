@@ -22,7 +22,7 @@ $ anders check library/book.anders help repl
 ...
 File “KGn.anders” checked.
 File “book.anders” checked.
-Anders Proof Assistant version 5.12.0
+Anders Proof Assistant version 5.12.1
 Copyright © 2016–2026 Groupoid Infinity.
 
  Home: https://homotopy.dev/
@@ -35,7 +35,7 @@ Copyright © 2016–2026 Groupoid Infinity.
           | lex <filename>   | irrelevance
           | repl             | help
 
-Anders Proof Assistant version 5.12.0
+Anders Proof Assistant version 5.12.1
 Copyright © 2016–2026 Groupoid Infinity.
 
 For help type ‘:h’.

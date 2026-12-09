@@ -19,7 +19,7 @@ Information about shell commands can be found at ‘:h’."
 
 let banner =
   Printf.sprintf "Anders Proof Assistant version %Ld.%Ld.%Ld
-Copyright © 2016–2026 Groupoid Infinity." 5L 12L 0L
+Copyright © 2016–2026 Groupoid Infinity." 5L 12L 1L
 
 let loaded : Files.t ref = ref Files.empty
 

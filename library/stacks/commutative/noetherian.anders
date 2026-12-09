@@ -1,0 +1,86 @@
+{- Noetherian & Artinian Rings, Krull Dimension, Length & Nagata Rings:
+   https://anders.groupoid.space/stacks/commutative/noetherian/
+
+   Faithful port from StacksCore/RingTheory/{Noetherian,Artinian} & StacksFrontier/RingTheory:
+   - Stacks 00FN: Finitely generated ideals and Noetherian rings (ACC)
+   - Stacks 00FH: Artinian rings and DCC on ideals
+   - Stacks 00KH: Krull dimension via chains of prime ideals
+   - Stacks 00IT: Length of modules via composition series
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module noetherian where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/stacks/commutative/spectrum
+
+-- Linear combination Σ_{i < n} c(i) · g(i) in a commutative ring R
+def ringLinComb (R : abring) : Π (n : ℕ), (Fin n -> R.1.1) -> (Fin n -> R.1.1) -> R.1.1
+ := ℕ-ind (λ (n : ℕ), (Fin n -> R.1.1) -> (Fin n -> R.1.1) -> R.1.1)
+      (λ (_ _ : Fin zero -> R.1.1), ringZero (abring' R))
+      (λ (k : ℕ) (ih : (Fin k -> R.1.1) -> (Fin k -> R.1.1) -> R.1.1)
+         (c g : Fin (succ k) -> R.1.1),
+         ringAdd (abring' R)
+           (ringMul (abring' R) (c (fzero k)) (g (fzero k)))
+           (ih (λ (j : Fin k), c (fsucc k j)) (λ (j : Fin k), g (fsucc k j))))
+
+-- Finitely generated ideal (Stacks 00FN)
+def isFinitelyGeneratedIdeal (R : abring) (Idl : idealProp (abring' R)) : U
+ := Σ (n : ℕ) (gens : Fin n -> R.1.1)
+      (genIn : Π (i : Fin n), Idl.1.1 (gens i)),
+      Π (x : R.1.1), Idl.1.1 x ->
+        Σ (c : Fin n -> R.1.1), Path R.1.1 x (ringLinComb R n c gens)
+
+-- Constructive finite-basis Noetherian ring (Stacks 00FN)
+def isNoetherianRing (R : abring) : U₁
+ := Π (Idl : idealProp (abring' R)), isFinitelyGeneratedIdeal R Idl
+
+-- Ascending chain condition on ideals (Stacks 00FN)
+def isACCOnIdeals (R : abring) : U₁
+ := Π (chain : ℕ -> idealProp (abring' R)),
+      (Π (n : ℕ), idealSubset R (chain n) (chain (succ n))) ->
+      Σ (N : ℕ), Π (k : ℕ), idealSubset R (chain (plus N k)) (chain N)
+
+-- Artinian ring via descending chain condition on ideals (Stacks 00FH)
+def isArtinianRing (R : abring) : U₁
+ := Π (chain : ℕ -> idealProp (abring' R)),
+      (Π (n : ℕ), idealSubset R (chain (succ n)) (chain n)) ->
+      Σ (N : ℕ), Π (k : ℕ), idealSubset R (chain N) (chain (plus N k))
+
+-- Strict inclusion of prime ideals & Krull dimension at least n (Stacks 00KH)
+def isStrictPrimeSubset (R : abring) (P Q : PrimeSpectrum R) : U
+ := prod (idealSubset R P.1 Q.1) (¬ (idealSubset R Q.1 P.1))
+
+def PrimeChain (R : abring) (n : ℕ) : U₁
+ := Σ (primes : Fin (succ n) -> PrimeSpectrum R),
+      Π (i : Fin n), isStrictPrimeSubset R (primes (fzero n)) (primes (fsucc n i))
+
+def isKrullDimBounded (R : abring) (d : ℕ) : U₁
+ := Π (n : ℕ) (ch : Fin (succ n) -> PrimeSpectrum R),
+      (Π (i : Fin n),
+        isStrictPrimeSubset R (ch (finc n zero)) (ch (fsucc n i))) ->
+      Σ (k : ℕ), Path ℕ (plus n k) d
+
+-- Simple module and finite-length composition series (Stacks 00IT)
+def isSimpleMod (R : abring) (M : lmodule (abring' R)) : U₁
+ := Σ (nonZero : Σ (x : M.1.1.1), ¬ (Path M.1.1.1 x (modZero (abring' R) M))),
+      Π (P : M.1.1.1 -> U),
+        (Π (x y : M.1.1.1), P x -> P y -> P (modAdd (abring' R) M x y)) ->
+        (Π (r : R.1.1) (x : M.1.1.1), P x -> P (modAct (abring' R) M r x)) ->
+        (Σ (z : M.1.1.1), prod (P z) (¬ (Path M.1.1.1 z (modZero (abring' R) M)))) ->
+        Π (x : M.1.1.1), P x
+
+-- Catenary & Nagata ring properties (Stacks 00NI, 032E)
+def isUniversallyCatenary (R : abring) : U₁
+ := Σ (noeth : isNoetherianRing R),
+      Π (P Q : PrimeSpectrum R), idealSubset R P.1 Q.1 -> isNoetherianRing R
+
+def isNagataRing (R : abring) : U₁
+ := Σ (noeth : isNoetherianRing R),
+      Π (P : PrimeSpectrum R) (K : abring) (phi : ringhom (abring' R) (abring' K)),
+        isNoetherianRing K

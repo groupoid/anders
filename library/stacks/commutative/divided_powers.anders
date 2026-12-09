@@ -1,0 +1,92 @@
+{- Divided Power Ideals, Binomial & Composition Laws & PD-Envelopes:
+   https://anders.groupoid.space/stacks/commutative/divided_powers/
+
+   Faithful port from StacksCore/Algebra & StacksFrontier/RingTheory/DividedPowers:
+   - Stacks 07G6: Full divided power system (I, γ_n) including additivity (binomial law),
+     scalar multiplication, factorial identity n! · γ_n(x) = x^n, and composition γ_m(γ_n(x))
+   - Stacks 07G7: Divided power ring homomorphisms
+   - Stacks 07GG: Universal divided power envelope D_A(I)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module divided_powers where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/stacks/commutative/spectrum
+
+def pdBinomCoeff : ℕ -> ℕ -> ℕ
+ := ℕ-rec (ℕ -> ℕ)
+      (ℕ-rec ℕ one (λ (_ : ℕ) (_ : ℕ), zero))
+      (λ (n : ℕ) (prev : ℕ -> ℕ),
+         ℕ-rec ℕ one (λ (k : ℕ) (_ : ℕ), plus (prev k) (prev (succ k))))
+
+def pdNatMul (R : abring) (r : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringZero (abring' R)) (λ (_ : ℕ) (acc : R.1.1), ringAdd (abring' R) r acc)
+
+def pdFact : ℕ -> ℕ
+ := ℕ-rec ℕ one (λ (k : ℕ) (acc : ℕ), mult (succ k) acc)
+
+def pdBinomSum (R : abring) (dp : ℕ -> R.1.1 -> R.1.1) (x y : R.1.1) (n : ℕ) : ℕ -> R.1.1
+ := ℕ-rec R.1.1
+      (ringMul (abring' R) (dp zero x) (dp n y))
+      (λ (k : ℕ) (acc : R.1.1),
+        ℕ-rec R.1.1 acc
+          (λ (rem : ℕ) (_ : R.1.1),
+            ringAdd (abring' R) acc (ringMul (abring' R) (dp (succ k) x) (dp rem y)))
+          zero)
+
+-- Full binomial sum Σ_{i + j = n} γ_i(x) · γ_j(y) for n = 0..m
+def pdSumPairs (R : abring) (f : ℕ -> ℕ -> R.1.1) : ℕ -> ℕ -> R.1.1
+ := ℕ-rec (ℕ -> R.1.1)
+      (λ (rem : ℕ), f zero rem)
+      (λ (k : ℕ) (prev : ℕ -> R.1.1) (rem : ℕ),
+        ringAdd (abring' R) (f (succ k) rem) (prev (succ rem)))
+
+-- Full divided power laws on an ideal Idl ⊆ A (Stacks 07G6)
+def isFullDividedPower (A : abring) (Idl : idealProp (abring' A)) : U
+ := Σ (dp : ℕ -> A.1.1 -> A.1.1)
+      (dpZero : Π (x : A.1.1), Path A.1.1 (dp zero x) (ringOne (abring' A)))
+      (dpOne : Π (x : A.1.1), Idl.1.1 x -> Path A.1.1 (dp one x) x)
+      (dpMem : Π (n : ℕ) (x : A.1.1), Idl.1.1 x -> Idl.1.1 (dp (succ n) x))
+      (dpScale : Π (n : ℕ) (r x : A.1.1), Idl.1.1 x ->
+                   Path A.1.1 (dp n (ringMul (abring' A) r x))
+                              (ringMul (abring' A) (ringPow (abring' A) r n) (dp n x)))
+      (dpAdd : Π (n : ℕ) (x y : A.1.1), Idl.1.1 x -> Idl.1.1 y ->
+                 Path A.1.1 (dp n (ringAdd (abring' A) x y))
+                            (pdSumPairs A (λ (i j : ℕ), ringMul (abring' A) (dp i x) (dp j y)) n zero))
+      (dpMul : Π (m n : ℕ) (x : A.1.1), Idl.1.1 x ->
+                 Path A.1.1 (ringMul (abring' A) (dp m x) (dp n x))
+                            (pdNatMul A (dp (plus m n) x) (pdBinomCoeff (plus m n) m))),
+      Π (n : ℕ) (x : A.1.1), Idl.1.1 x ->
+        Path A.1.1 (pdNatMul A (dp n x) (pdFact n)) (ringPow (abring' A) x n)
+
+def PDAlgebra (A : abring) : U₁
+ := Σ (Idl : idealProp (abring' A)), isFullDividedPower A Idl
+
+-- Divided power homomorphism (A, I, γ) → (B, J, δ) (Stacks 07G7)
+def PDMorphData (A B : abring) (PA : PDAlgebra A) (PB : PDAlgebra B) : U
+ := Σ (f : ringhom (abring' A) (abring' B))
+      (presIdeal : Π (x : A.1.1), PA.1.1.1 x -> PB.1.1.1 (f.1 x)),
+      Π (n : ℕ) (x : A.1.1), PA.1.1.1 x ->
+        Path B.1.1 (f.1 (PA.2.1 n x)) (PB.2.1 n (f.1 x))
+
+-- Constructive verification: dp(1, 0) = 0 in any PD-algebra
+def pdOneZero (A : abring) (PA : PDAlgebra A)
+  : Path A.1.1 (PA.2.1 one (ringZero (abring' A))) (ringZero (abring' A))
+ := PA.2.2.2.1 (ringZero (abring' A)) PA.1.2.2.1
+
+-- Universal divided power envelope D_A(I) (Stacks 07GG)
+def UniversalPDEnvelope (A : abring) (Idl : idealProp (abring' A)) : U₁
+ := Σ (env : abring)
+      (Penv : PDAlgebra env)
+      (toEnv : ringhom (abring' A) (abring' env))
+      (mapsInto : Π (x : A.1.1), Idl.1.1 x -> Penv.1.1.1 (toEnv.1 x)),
+      Π (B : abring) (PB : PDAlgebra B) (g : ringhom (abring' A) (abring' B)),
+        (Π (x : A.1.1), Idl.1.1 x -> PB.1.1.1 (g.1 x)) ->
+        (Σ (gbar : PDMorphData env B Penv PB),
+          Path (ringhom (abring' A) (abring' B))
+            (ringhomComp (abring' A) (abring' env) (abring' B) toEnv gbar.1) g)

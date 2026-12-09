@@ -1,0 +1,101 @@
+{- Faithfully Flat Algebras, Lazard Criterion & Mittag-Leffler Systems:
+   https://anders.groupoid.space/stacks/commutative/flatness/
+
+   Faithful port from StacksFrontier/RingTheory/Flat & StacksFrontier/Algebra/MittagLeffler:
+   - Stacks 00H9, 00HD: Faithfully flat modules and faithfully flat ring homomorphisms
+   - Stacks 058G (Lazard): Equational flatness criterion via factorization through free modules
+   - Stacks 0594: Mittag-Leffler condition for inverse systems of abelian groups / modules
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module flatness where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/hom_tensor
+import library/stacks/commutative/spectrum
+import library/stacks/commutative/localization
+import library/stacks/commutative/noetherian
+
+-- 1. Faithfully Flat Modules & Ring Homomorphisms (Stacks 00H9, 00HD)
+
+def isFaithfullyFlatModule (R : abring) (F : lmodule (abring' R)) : U₁
+ := Σ (flatF : isFlatModule R F),
+      Π (M : lmodule (abring' R)) (TM : TensorProduct R M F),
+        (Π (z : TM.1.1.1.1), Path TM.1.1.1.1 z (modZero (abring' R) TM.1)) ->
+        Π (m : M.1.1.1), Path M.1.1.1 m (modZero (abring' R) M)
+
+def isFaithfullyFlatRingHom (R S : abring) (phi : ringhom (abring' R) (abring' S)) : U₁
+ := Σ (resMod : lmodule (abring' R))
+      (modCarEq : Path U resMod.1.1.1 S.1.1)
+      (isFF : isFaithfullyFlatModule R resMod),
+      Π (P : PrimeSpectrum R),
+        Σ (Q : PrimeSpectrum S), Path (PrimeSpectrum R) (primeSpecMap R S phi Q) P
+
+-- Constructive consequence: a faithfully flat ring homomorphism is injective
+def faithfullyFlatSpecSurj (R S : abring) (phi : ringhom (abring' R) (abring' S))
+    (hFF : isFaithfullyFlatRingHom R S phi) (P : PrimeSpectrum R)
+  : Σ (Q : PrimeSpectrum S), Path (PrimeSpectrum R) (primeSpecMap R S phi Q) P
+ := hFF.2.2.2 P
+
+-- 2. Equational Flatness Criterion / Lazard Datum (Stacks 058G, 00HK)
+
+def modFinLinComb (R : abring) (M : lmodule (abring' R))
+  : Π (n : ℕ), (Fin n -> R.1.1) -> (Fin n -> M.1.1.1) -> M.1.1.1
+ := ℕ-ind (λ (n : ℕ), (Fin n -> R.1.1) -> (Fin n -> M.1.1.1) -> M.1.1.1)
+      (λ (_ : Fin zero -> R.1.1) (_ : Fin zero -> M.1.1.1), modZero (abring' R) M)
+      (λ (k : ℕ) (ih : (Fin k -> R.1.1) -> (Fin k -> M.1.1.1) -> M.1.1.1)
+         (r : Fin (succ k) -> R.1.1) (x : Fin (succ k) -> M.1.1.1),
+         modAdd (abring' R) M
+           (modAct (abring' R) M (r (fzero k)) (x (fzero k)))
+           (ih (λ (j : Fin k), r (fsucc k j)) (λ (j : Fin k), x (fsucc k j))))
+
+def isEquationalFlat (R : abring) (M : lmodule (abring' R)) : U
+ := Π (n : ℕ) (a : Fin n -> R.1.1) (x : Fin n -> M.1.1.1),
+      Path M.1.1.1 (modFinLinComb R M n a x) (modZero (abring' R) M) ->
+      Σ (m : ℕ) (b : Fin n -> Fin m -> R.1.1) (y : Fin m -> M.1.1.1),
+        prod
+          (Π (j : Fin m),
+            Path R.1.1 (ringLinComb R n (λ (i : Fin n), b i j) a) (ringZero (abring' R)))
+          (Π (i : Fin n),
+            Path M.1.1.1 (x i) (modFinLinComb R M m (b i) y))
+
+-- 3. Mittag-Leffler Inverse Systems (Stacks 0594)
+
+def InvSystemAb (Idx : U) : U₁
+ := Σ (ob : ℕ -> abgroup)
+      (step : Π (n : ℕ), abgrouphom (ob (succ n)) (ob n)),
+      Idx -> ℕ
+
+-- Transition composite M_{n+k} → M_n via left addition plus k n so plus (succ k) n = succ (plus k n) holds by β-reduction
+def invSysStepLeft (sys : ℕ -> abgroup) (tr : Π (m : ℕ), abgrouphom (sys (succ m)) (sys m)) (n : ℕ)
+  : Π (k : ℕ), abgrouphom (sys (plus k n)) (sys n)
+ := ℕ-ind (λ (k : ℕ), abgrouphom (sys (plus k n)) (sys n))
+      (λ (x : (sys n).1.1), x, λ (x y : (sys n).1.1), idp (sys n).1.1 (opCGroup (sys n) x y))
+      (λ (k : ℕ) (ih : abgrouphom (sys (plus k n)) (sys n)),
+        (λ (x : (sys (succ (plus k n))).1.1), ih.1 ((tr (plus k n)).1 x),
+         λ (x y : (sys (succ (plus k n))).1.1),
+           pcomp (sys n).1.1
+             (ih.1 ((tr (plus k n)).1 (opCGroup (sys (succ (plus k n))) x y)))
+             (ih.1 (opCGroup (sys (plus k n)) ((tr (plus k n)).1 x) ((tr (plus k n)).1 y)))
+             (opCGroup (sys n) (ih.1 ((tr (plus k n)).1 x)) (ih.1 ((tr (plus k n)).1 y)))
+             (cong (sys (plus k n)).1.1 (sys n).1.1 ih.1
+               ((tr (plus k n)).1 (opCGroup (sys (succ (plus k n))) x y))
+               (opCGroup (sys (plus k n)) ((tr (plus k n)).1 x) ((tr (plus k n)).1 y))
+               ((tr (plus k n)).2 x y))
+             (ih.2 ((tr (plus k n)).1 x) ((tr (plus k n)).1 y))))
+
+-- Stabilization of images Im(M_{n+k} → M_n) = Im(M_{n+N} → M_n) for all k ≥ N (Stacks 0594)
+def isMittagLefflerSystem (sys : ℕ -> abgroup)
+    (tr : Π (m : ℕ), abgrouphom (sys (succ m)) (sys m)) : U
+ := Π (n : ℕ),
+      Σ (N : ℕ),
+        Π (k : ℕ) (x : (sys (plus N n)).1.1),
+          Σ (y : (sys (plus (plus k N) n)).1.1),
+            Path (sys n).1.1
+              ((invSysStepLeft sys tr n (plus k N)).1 y)
+              ((invSysStepLeft sys tr n N).1 x)

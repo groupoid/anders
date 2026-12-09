@@ -1,0 +1,83 @@
+{- Valuation Rings, DVRs, Integral Closure & I-Adic Completion:
+   https://anders.groupoid.space/stacks/commutative/valuation/
+
+   Faithful port from StacksFrontier/RingTheory/{Valuation,DiscreteValuationRing,IntegralClosure,AdicCompletion}:
+   - Stacks 00IB: Valuation rings (x | y or y | x in an integral domain)
+   - Stacks 00PD: Discrete valuation rings (uniformizer π, valuation order)
+   - Stacks 00GM: Integral dependence, integral closure & normal domains
+   - Stacks 00MA: I-adic completion varprojlim R / I^n
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module valuation where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/stacks/commutative/spectrum
+import library/stacks/commutative/localization
+import library/stacks/commutative/noetherian
+
+-- Divisibility a ∣ b in a commutative ring
+def dividesRing (R : abring) (a b : R.1.1) : U
+ := Σ (c : R.1.1), Path R.1.1 b (ringMul (abring' R) a c)
+
+-- 1. Valuation Rings & DVRs (Stacks 00IB, 00PD)
+
+def isValuationRing (R : abring) : U
+ := Σ (dom : isIntegralDomain R),
+      Π (x y : R.1.1), + (dividesRing R x y) (dividesRing R y x)
+
+def dvrPow (R : abring) (pi : R.1.1) : ℕ -> R.1.1
+ := ringPow (abring' R) pi
+
+def DiscreteValuationRing (R : abring) : U₁
+ := Σ (dom : isIntegralDomain R)
+      (loc : isLocalRing R)
+      (noeth : isNoetherianRing R)
+      (pi : R.1.1)
+      (piNonZero : ¬ (Path R.1.1 pi (ringZero (abring' R))))
+      (piNonUnit : ¬ (isCommUnit R pi)),
+      Π (x : R.1.1),
+        ¬ (Path R.1.1 x (ringZero (abring' R))) ->
+        Σ (k : ℕ) (u : R.1.1) (hu : isCommUnit R u),
+          Path R.1.1 x (ringMul (abring' R) u (dvrPow R pi k))
+
+-- 2. Integral Dependence & Normal Domains (Stacks 00GM)
+
+def monicPolySum (R : abring) (a : ℕ -> R.1.1) (x : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringOne (abring' R))
+      (λ (k : ℕ) (acc : R.1.1),
+        ringAdd (abring' R)
+          (ringMul (abring' R) x acc)
+          (a k))
+
+def isIntegralOver (R S : abring) (phi : ringhom (abring' R) (abring' S)) (x : S.1.1) : U
+ := Σ (n : ℕ) (a : ℕ -> R.1.1),
+      Path S.1.1 (monicPolySum S (λ (k : ℕ), phi.1 (a k)) x (succ n)) (ringZero (abring' S))
+
+def isIntegrallyClosedDomain (R K : abring) (phi : ringhom (abring' R) (abring' K)) : U
+ := Σ (domR : isIntegralDomain R)
+      (inj : Π (x y : R.1.1), Path K.1.1 (phi.1 x) (phi.1 y) -> Path R.1.1 x y),
+      Π (x : K.1.1), isIntegralOver R K phi x ->
+        Σ (r : R.1.1), Path K.1.1 (phi.1 r) x
+
+-- 3. I-Adic Completion (Stacks 00MA)
+
+def idealPowRing (R : abring) (Idl : idealProp (abring' R)) : ℕ -> idealProp (abring' R) -> U
+ := λ (_ : ℕ) (_ : idealProp (abring' R)), R.1.1
+
+def AdicCompletionDatum (R : abring) (Idl : idealProp (abring' R)) : U₁
+ := Σ (compRing : abring)
+      (toComp : ringhom (abring' R) (abring' compRing))
+      (quotRing : ℕ -> abring)
+      (projN : Π (n : ℕ), ringhom (abring' compRing) (abring' (quotRing n)))
+      (stepN : Π (n : ℕ), ringhom (abring' (quotRing (succ n))) (abring' (quotRing n)))
+      (compat : Π (n : ℕ) (x : compRing.1.1),
+                  Path (quotRing n).1.1 ((stepN n).1 ((projN (succ n)).1 x)) ((projN n).1 x)),
+      Π (seq : Π (n : ℕ), (quotRing n).1.1),
+        (Π (n : ℕ), Path (quotRing n).1.1 ((stepN n).1 (seq (succ n))) (seq n)) ->
+        isContr (Σ (x : compRing.1.1), Π (n : ℕ), Path (quotRing n).1.1 ((projN n).1 x) (seq n))

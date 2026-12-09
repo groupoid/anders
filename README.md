@@ -28,11 +28,11 @@ Copyright © 2016–2026 Groupoid Infinity.
  Home: https://homotopy.dev/
  Use:
 
-    exec := anders | anders list
-    list := []     | comm list
-    comm := check <filename> | silent
-          | parse <filename> | trace
-          | lex <filename>   | repl
+    <exec> := anders <list>
+    <list> := comm <list>   | []
+    <comm> := lex <file>    | repl
+            | parse <filen> | trace
+            | check <file>  | silent
 
 For help type ‘:h’.
 

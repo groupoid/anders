@@ -29,10 +29,10 @@ Copyright © 2016–2026 Groupoid Infinity.
  Use:
 
     <exec> := anders <list>
-    <list> := comm <list>   | []
-    <comm> := lex <file>    | repl
-            | parse <filen> | trace
-            | check <file>  | silent
+    <list> := comm   <list> | []
+    <comm> := lex    <file> | repl
+            | parse  <file> | trace
+            | check  <file> | silent
 
 For help type ‘:h’.
 

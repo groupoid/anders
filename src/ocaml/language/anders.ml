@@ -15,10 +15,10 @@ let help =
  Use:
 
     <exec> := anders <list>
-    <list> := comm <list>   | []
-    <comm> := lex <file>    | repl
-            | parse <filen> | trace
-            | check <file>  | silent
+    <list> := comm   <list> | []
+    <comm> := lex    <file> | repl
+            | parse  <file> | trace
+            | check  <file> | silent
 "
 
 let cmd : cmdline -> unit = function

@@ -85,7 +85,8 @@ Anders is a HoTT proof assistant based on:
   de Rham stack and Flat modalities;
   Disc and Coequalizer primitives.
 We tend not to touch general recursive higher inductive schemes yet,
-instead we will try to express as much HIT as possible through W, Coequlizer and Hub Spokes Disc in the style of HoTT/Coq homotopy library and Three-HIT theorem.
+instead we will try to express as much HIT as possible through W, Coequlizer and Hub Spokes Disc
+in the style of HoTT/Coq homotopy library and Three-HIT theorem.
 
 Features
 --------
@@ -233,43 +234,48 @@ In the `foundations` folder presented the MLTT, Modal and Univalent base librari
 ```
 anders.groupoid.space/foundations/
 └── foundations
-    ├── logic
-    │   ├── awodey.anders
-    │   ├── favonia.anders
-    │   ├── hlyvenko.anders
-    │   ├── kraus.anders
-    │   ├── mipham.anders
-    │   └── systems.anders
-    ├── mltt
-    │   ├── bool.anders
-    │   ├── either.anders
-    │   ├── fin.anders
-    │   ├── inductive.anders
-    │   ├── lambda.anders
-    │   ├── list.anders
-    │   ├── maybe.anders
-    │   ├── mltt.anders
-    │   ├── nat.anders
-    │   ├── natw.anders
-    │   ├── pi.anders
-    │   ├── proto.anders
-    │   ├── sigma.anders
-    │   └── vec.anders
-    ├── modal
-    │   ├── flat.anders
-    │   ├── infinitesimal.anders
-    │   ├── modality.anders
-    │   ├── sharp.anders
-    │   ├── stt.anders
-    │   └── twisted.anders
-    └── univalent
-        ├── cartesian.anders
-        ├── equiv.anders
-        ├── extensionality.anders
-        ├── hedberg.anders
-        ├── iso.anders
-        ├── path.anders
-        └── prop.anders
+    ├── logic
+    │   ├── awodey.anders
+    │   ├── ch.anders
+    │   ├── favonia.anders
+    │   ├── hlyvenko.anders
+    │   ├── kraus.anders
+    │   ├── mipham.anders
+    │   ├── rh.anders
+    │   ├── sentence.anders
+    │   ├── set_theory.anders
+    │   └── systems.anders
+    ├── mltt
+    │   ├── bool.anders
+    │   ├── either.anders
+    │   ├── fin.anders
+    │   ├── inductive.anders
+    │   ├── lambda.anders
+    │   ├── linear.anders
+    │   ├── list.anders
+    │   ├── maybe.anders
+    │   ├── mltt.anders
+    │   ├── nat.anders
+    │   ├── natw.anders
+    │   ├── pi.anders
+    │   ├── proto.anders
+    │   ├── sigma.anders
+    │   └── vec.anders
+    ├── modal
+    │   ├── flat.anders
+    │   ├── infinitesimal.anders
+    │   ├── modality.anders
+    │   ├── sharp.anders
+    │   ├── stt.anders
+    │   └── twisted.anders
+    └── univalent
+        ├── cartesian.anders
+        ├── equiv.anders
+        ├── extensionality.anders
+        ├── hedberg.anders
+        ├── iso.anders
+        ├── path.anders
+        └── prop.anders
 ```
 
 ### Mathematics
@@ -288,6 +294,7 @@ anders.groupoid.space/mathematics/
     │   ├── int.anders
     │   ├── lie.anders
     │   ├── linear.anders
+    │   ├── order.anders
     │   ├── pythagor.anders
     │   ├── ring.anders
     │   ├── subgroup.anders
@@ -297,10 +304,12 @@ anders.groupoid.space/mathematics/
     │   ├── borel.anders
     │   ├── complex.anders
     │   ├── distribution.anders
+    │   ├── fredholm.anders
     │   ├── hilbert.anders
     │   ├── l2.anders
     │   ├── laurent.anders
     │   ├── real.anders
+    │   ├── riemann.anders
     │   └── topology.anders
     ├── categories
     │   ├── abelian.anders
@@ -308,51 +317,175 @@ anders.groupoid.space/mathematics/
     │   ├── cartesian.anders
     │   ├── cat.anders
     │   ├── category.anders
+    │   ├── comprehension.anders
+    │   ├── descent.anders
     │   ├── equivalence.anders
+    │   ├── fibered.anders
     │   ├── functor.anders
     │   ├── groupoid.anders
+    │   ├── kan.anders
+    │   ├── monoidal.anders
     │   ├── natural.anders
+    │   ├── sip.anders
+    │   ├── spt.anders
     │   ├── symmetric.anders
-    │   ├── topos.anders
     │   ├── universal.anders
     │   └── yoneda.anders
+    ├── cohomology
+    │   ├── brst.anders
+    │   ├── cellular_cohom.anders
+    │   ├── cochain.anders
+    │   ├── crystalline.anders
+    │   ├── derham_cohom.anders
+    │   ├── derived.anders
+    │   ├── eilenberg.anders
+    │   ├── etale_cohom.anders
+    │   ├── hom_tensor.anders
+    │   ├── mayer_vietoris.anders
+    │   ├── operations.anders
+    │   ├── stable.anders
+    │   ├── supergeo.anders
+    │   └── z_cohom.anders
     ├── geometry
     │   ├── bundle.anders
     │   ├── cartan.anders
     │   ├── derham.anders
-    │   ├── etale.anders
     │   ├── disc.anders
+    │   ├── etale.anders
     │   ├── krein.anders
-    │   └── manifold.anders
-    └── homotopy
-        ├── coequalizer.anders
-        ├── colim.anders
-        ├── constcubes.anders
-        ├── homotopy.anders
-        ├── hopf.anders
-        ├── hs.anders
-        ├── hsw.anders
-        ├── imaginaroid.anders
-        ├── james.anders
-        ├── join.anders
-        ├── KG1.anders
-        ├── KGn.anders
-        ├── local.anders
-        ├── loop.anders
-        ├── pullback.anders
-        ├── pushout.anders
-        ├── quotient.anders
-        ├── quotient2.anders
-        ├── RPn.anders
-        ├── S1.anders
-        ├── S2.anders
-        ├── S3.anders
-        ├── setquot.anders
-        ├── Sn.anders
-        ├── Snw.anders
-        ├── suspension.anders
-        ├── truncation.anders
-        └── tspectra.anders
+    │   ├── manifold.anders
+    │   ├── nisnevich.anders
+    │   └── scheme.anders
+    ├── homotopy
+    │   ├── bsu.anders
+    │   ├── coequalizer.anders
+    │   ├── colim.anders
+    │   ├── connectivity.anders
+    │   ├── constcubes.anders
+    │   ├── cw.anders
+    │   ├── higher_groups.anders
+    │   ├── homotopy.anders
+    │   ├── hopf.anders
+    │   ├── hs.anders
+    │   ├── hsw.anders
+    │   ├── imaginaroid.anders
+    │   ├── james.anders
+    │   ├── join.anders
+    │   ├── KG1.anders
+    │   ├── KGn.anders
+    │   ├── local.anders
+    │   ├── localization.anders
+    │   ├── loop.anders
+    │   ├── pullback.anders
+    │   ├── pushout.anders
+    │   ├── quotient.anders
+    │   ├── quotient2.anders
+    │   ├── RPn.anders
+    │   ├── S1.anders
+    │   ├── S2.anders
+    │   ├── S3.anders
+    │   ├── setquot.anders
+    │   ├── simplicial.anders
+    │   ├── smash.anders
+    │   ├── Sn.anders
+    │   ├── Snw.anders
+    │   ├── suspension.anders
+    │   ├── truncation.anders
+    │   ├── tspectra.anders
+    │   └── wedge.anders
+    └── topoi
+        ├── brouwer.anders
+        ├── cohesive.anders
+        ├── covering.anders
+        ├── etale_topos.anders
+        ├── grothendieck.anders
+        ├── higher.anders
+        └── topos.anders
+```
+
+### Stacks
+
+In the `stacks` folder you will find The Stacks Project formalization in Anders:
+
+```
+anders.groupoid.space/stacks/
+└── stacks
+    ├── cohomology
+    │   ├── coherent_cohom.anders
+    │   ├── crystalline.anders
+    │   ├── derham.anders
+    │   ├── etale.anders
+    │   ├── fundamental.anders
+    │   ├── pro_etale.anders
+    │   ├── proper_bc.anders
+    │   ├── sheaf_cohom.anders
+    │   └── weil.anders
+    ├── commutative
+    │   ├── differentials.anders
+    │   ├── divided_powers.anders
+    │   ├── dualizing.anders
+    │   ├── flatness.anders
+    │   ├── galois.anders
+    │   ├── henselian.anders
+    │   ├── localization.anders
+    │   ├── noetherian.anders
+    │   ├── regular.anders
+    │   ├── rig.anders
+    │   ├── spectrum.anders
+    │   └── valuation.anders
+    ├── deformations
+    │   ├── artin_def.anders
+    │   ├── obstructions.anders
+    │   ├── predeformation.anders
+    │   ├── schlessinger.anders
+    │   └── thickenings.anders
+    ├── derived
+    │   ├── abelian.anders
+    │   ├── complexes.anders
+    │   ├── cotangent.anders
+    │   ├── derived_cat.anders
+    │   ├── derived_qcoh.anders
+    │   ├── derived_var.anders
+    │   ├── duality.anders
+    │   ├── perfect.anders
+    │   └── triangulated.anders
+    ├── schemes
+    │   ├── affine.anders
+    │   ├── blowup.anders
+    │   ├── divisors.anders
+    │   ├── formal.anders
+    │   ├── group_schemes.anders
+    │   ├── limits.anders
+    │   ├── morphisms.anders
+    │   ├── proj.anders
+    │   └── schemes.anders
+    ├── sites
+    │   ├── effective.anders
+    │   ├── fpqc.anders
+    │   ├── gluing.anders
+    │   ├── grothendieck.anders
+    │   ├── hypercover.anders
+    │   ├── modules.anders
+    │   ├── sheafification.anders
+    │   ├── stacks_fib.anders
+    │   └── topoi.anders
+    ├── spaces
+    │   ├── alg_spaces.anders
+    │   ├── alg_stacks.anders
+    │   ├── artin.anders
+    │   ├── groupoids.anders
+    │   ├── moduli.anders
+    │   ├── quot.anders
+    │   ├── space_morph.anders
+    │   └── stack_sheaves.anders
+    └── varieties
+        ├── arithmetic.anders
+        ├── chow.anders
+        ├── curves.anders
+        ├── resolution.anders
+        ├── semistable.anders
+        ├── surfaces.anders
+        └── varieties.anders
 ```
 
 Mentions

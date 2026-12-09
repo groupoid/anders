@@ -211,7 +211,7 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 Benchmarks
 ----------
 
-Intel i5-12400 or Apple M4: Compilation and full library checking in 2 seconds.
+Intel i5-12400 or Apple M4: Compilation in 2 sec and full library checking in 4 seconds.
 
 ```
 % time dune build
@@ -220,7 +220,7 @@ Intel i5-12400 or Apple M4: Compilation and full library checking in 2 seconds.
 
 ```
 % time dune exec anders check library/book.anders
-1.85s user 0.06s system 98% cpu 1.951 total
+3.70s user 0.13s system 99% cpu 3.867 total
 ```
 
 # Anders: Homotopy Library

@@ -89,6 +89,15 @@ let is_idfun_cache = Array.make is_idfun_cache_size (VHole, false)
 let idtoeqv_cache_size = 32768
 let idtoeqv_cache = Array.make idtoeqv_cache_size (Ident ("", 0L), VHole, VHole)
 
+let clear_caches () =
+  clear_term_caches ();
+  Array.fill conv_cache 0 conv_cache_size (VHole, VHole, false);
+  Array.fill act_cache 0 act_cache_size (Env.empty, VHole, VHole);
+  Array.fill app_cache 0 app_cache_size (VHole, VHole, VHole);
+  Array.fill transport_cache 0 transport_cache_size (VHole, VHole, VHole, VHole);
+  Array.fill is_idfun_cache 0 is_idfun_cache_size (VHole, false);
+  Array.fill idtoeqv_cache 0 idtoeqv_cache_size (Ident ("", 0L), VHole, VHole)
+
 let app_hits = ref 0
 let app_misses = ref 0
 let trans_hits = ref 0
@@ -152,9 +161,9 @@ and eval ctx e0 = incr c_eval; if !Term.in_support > 0 then incr c_eval_sup; bur
   | EApp (f, x)          -> app (eval ctx f, eval ctx x)
   | EPair (r, e1, e2)    ->
     let d = !ivar_depth in
-    VLazySnd (r, eval ctx e1,
-      lazy (at_depth d (fun () -> eval ctx e2)),
-      lazy (fst (delay_eval ctx e2)))
+    mk_lazy_snd r (eval ctx e1)
+      (lazy (at_depth d (fun () -> eval ctx e2)))
+      (lazy (let (_, s, _) = delay_eval ctx e2 in s))
   | EFst e               -> vfst (eval ctx e)
   | ESnd e               -> vsnd (eval ctx e)
   | EField (e, p)        -> evalField p (eval ctx e)
@@ -242,7 +251,7 @@ and appFormula v x = match v with
       begin try
         let (_, u0, u1) = extPathP (inferV v) in
         if orEq x vzero then u0 else if orEq x vone then u1 else VAppFormula (v, x)
-      with _ -> VAppFormula (v, x)
+      with Failure _ as e -> raise e | _ -> VAppFormula (v, x)
       end
     end
   | VHComp (VApp (VApp (VPathP t, v0), w0), r, u, u0) ->
@@ -260,12 +269,12 @@ and appFormula v x = match v with
     begin try
       let (_, u0, u1) = extPathP (inferV v) in
       if orEq x vzero then u0 else if orEq x vone then u1 else VAppFormula (v, x)
-    with _ -> VAppFormula (v, x)
+    with Failure _ as e -> raise e | _ -> VAppFormula (v, x)
     end
 
 and border xs v =
   let supp = get_support v in
-  mkSystem (List.map (fun mu -> (mu, (drop_face mu supp, lazy (upd mu v)))) xs)
+  mkSystem (List.map (fun mu -> (mu, mk_face (drop_face mu supp) (lazy (upd mu v)))) xs)
 
 and delay_eval ctx e =
   let names = exp_support IdentSet.empty e in
@@ -282,7 +291,7 @@ and delay_eval ctx e =
       | _ -> IdentSet.add x acc)
       names IdentSet.empty
   in
-  (supp, lazy (eval ctx e))
+  mk_face supp (lazy (eval ctx e))
 
 and partialv t r = VPartialP (VSystem (border (solve r One) t) , r)
 
@@ -422,13 +431,13 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     let s' = forall i s in let psi' = getFormulaV s' in
     let d_cur = !ivar_depth in
     let base_supp = IdentSet.union (get_support phi) (get_support u0) in
-    let ts_lazy = System.mapi (fun _ (supp, lz) ->
-      (IdentSet.union (IdentSet.add i supp) base_supp,
-       lazy (at_depth d_cur (fun () ->
-         let v = Lazy.force lz in
-         app (vfst (vsnd v), transFill i (vfst v) phi u0 (dim i)))))) s' in
-    let sj k = bimap (fun j -> if i = j then k else dim j) (fun nu (supp, lz) ->
-      (drop_face nu supp, lazy (at_depth d_cur (fun () -> upd nu (Lazy.force lz))))) s in
+    let ts_lazy = System.mapi (fun _ (_, supp, lz) ->
+      mk_face (IdentSet.union (IdentSet.add i supp) base_supp)
+        (lazy (at_depth d_cur (fun () ->
+          let v = Lazy.force lz in
+          app (vfst (vsnd v), transFill i (vfst v) phi u0 (dim i)))))) s' in
+    let sj k = bimap (fun j -> if i = j then k else dim j) (fun nu (_, supp, lz) ->
+      mk_face (drop_face nu supp) (lazy (at_depth d_cur (fun () -> upd nu (Lazy.force lz))))) s in
     let szero = sj vzero in
     let a0 = unglue (getFormulaV szero) (VSystem szero) u0 in
     let phi1 = solve phi One in let ksi = orFormula (phi, psi') in
@@ -440,20 +449,20 @@ and transport_internal i p phi u0 = match p, phi, u0 with
       if is_idEquiv b w then a1
       else if orEq ksi vzero then vfst (vfst (app (vsnd w, a1)))
       else
-        let t1 = System.map (fun (_, lz) ->
+        let t1 = System.map (fun (_, _, lz) ->
           let v = Lazy.force lz in transFill i (vfst v) phi u0 vone) s' in
         let fib = System.map (fun x -> VPair (ref None, x, idp a1))
           (unionSystem (System.map force_face (border phi1 u0)) t1) in
         vfst (contr (fiber b t (vfst w) a1) (app (vsnd w, a1)) ksi fib)
     else
     let fib_lazy = lazy (at_depth d_cur (fun () ->
-      let t1 = System.map (fun (_, lz) ->
+      let t1 = System.map (fun (_, _, lz) ->
         let v = Lazy.force lz in transFill i (vfst v) phi u0 vone) s' in
       System.map (fun x -> VPair (ref None, x, idp a1))
         (unionSystem (System.map force_face (border phi1 u0)) t1))) in
     let chi = getFormulaV s1 in
     let extra_supp = IdentSet.union (get_support b) (IdentSet.union (get_support a1) (IdentSet.union (get_support ksi) base_supp)) in
-    let fib_entries = System.mapi (fun _ (supp, lz) ->
+    let fib_entries = System.mapi (fun _ (_, supp, lz) ->
       let full_supp = IdentSet.union supp extra_supp in
       let entry = lazy (at_depth d_cur (fun () ->
         let (t, w) = eta (Lazy.force lz) in
@@ -461,12 +470,12 @@ and transport_internal i p phi u0 = match p, phi, u0 with
         (t, w, contr (fiber b t (vfst w) a1) (app (w_iseq, a1)) ksi (Lazy.force fib_lazy)))) in
       (full_supp, entry)) s1 in
     let a1'_faces = System.mapi (fun _ (supp, entry) ->
-      (IdentSet.add i supp, lazy (at_depth d_cur (fun () ->
+      mk_face (IdentSet.add i supp) (lazy (at_depth d_cur (fun () ->
         let (_, _, p) = Lazy.force entry in appFormula (vsnd p) (dim i))))) fib_entries in
     let a1' = homcom b (orFormula (chi, phi)) i
       (VSystem (unionSystem a1'_faces (border phi1 a1))) a1 in
     let glue_faces = System.mapi (fun _ (supp, entry) ->
-      (supp, lazy (at_depth d_cur (fun () ->
+      mk_face supp (lazy (at_depth d_cur (fun () ->
         let (t, w, u) = Lazy.force entry in pairv t (pairv w (vfst u)))))) fib_entries in
     glue chi (VSystem glue_faces) a1'
     end
@@ -610,16 +619,16 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     if not (mem i t) then
       let v1 = vfst u0 in
       let d = !ivar_depth in
-      VLazySnd (ref None, v1,
-        lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))),
-        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
+      mk_lazy_snd (ref None) v1
+        (lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))))
+        (lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
     else
       let j = freshName "ι" in let k = freshName "κ" in
       let v1 = transFill j (swap i j t) phi (vfst u0) in
       let d = !ivar_depth in
-      VLazySnd (ref None, v1 vone,
-        lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))),
-        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
+      mk_lazy_snd (ref None) (v1 vone)
+        (lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))))
+        (lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
 
   (* transpⁱ (Σ (x : A), B) φ u₀ = (transpⁱ A φ (u₀.1), transpⁱ B(x/v) φ(u₀.2)), v = transp-Fillⁱ A φ u₀.1 *)
 
@@ -627,16 +636,16 @@ and transport_internal i p phi u0 = match p, phi, u0 with
     if not (mem i t) then
       let v1 = vfst u0 in
       let d = !ivar_depth in
-      VLazySnd (ref None, v1,
-        lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))),
-        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
+      mk_lazy_snd (ref None) v1
+        (lazy (at_depth d (fun () -> transport i (b v1) phi (vsnd u0))))
+        (lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
     else
       let j = freshName "ι" in let k = freshName "κ" in
       let v1 = transFill j (swap i j t) phi (vfst u0) in
       let d = !ivar_depth in
-      VLazySnd (ref None, v1 vone,
-        lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))),
-        lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
+      mk_lazy_snd (ref None) (v1 vone)
+        (lazy (at_depth d (fun () -> transport k (swap i k (b (v1 (dim k)))) phi (vsnd u0))))
+        (lazy (IdentSet.union (IdentSet.remove i (get_support p)) (IdentSet.union (get_support phi) (get_support u0))))
 
   (* transpⁱ (Pathʲ A v w) φ u₀ stays deferred until applied in appFormula *)
 
@@ -725,17 +734,17 @@ and idtoeqv i e =
       VLam (act0 i vone e, (freshName "y", fun y ->
         let supp_y = lazy (IdentSet.union (Lazy.force supp_e) (get_support y)) in
         let ctr =
-          VLazySnd (ref None,
-            transport i (act0 i (VNeg (dim i)) e) vzero y,
-            lazy (at_depth d (fun () -> vsnd (vfst (app (vsnd (Lazy.force full), y))))),
-            supp_y)
+          mk_lazy_snd (ref None)
+            (transport i (act0 i (VNeg (dim i)) e) vzero y)
+            (lazy (at_depth d (fun () -> vsnd (vfst (app (vsnd (Lazy.force full), y))))))
+            supp_y
         in
-        VLazySnd (ref None,
-          ctr,
-          lazy (at_depth d (fun () -> vsnd (app (vsnd (Lazy.force full), y)))),
-          supp_y))))
+        mk_lazy_snd (ref None)
+          ctr
+          (lazy (at_depth d (fun () -> vsnd (app (vsnd (Lazy.force full), y)))))
+          supp_y)))
     in
-    VLazySnd (ref None, fwd, iseq, supp_e)
+    mk_lazy_snd (ref None) fwd iseq supp_e
   in
   match e with
   | VPLam (VLam (_, (_, f))) -> idtoeqv i (f (Var (i, VI)))
@@ -797,14 +806,14 @@ and is_idEquiv t v = is_idfun t (vfst v)
    eliminators whose result names are not known up front. *)
 and walk ?(eager=false) ?(extra=IdentSet.empty) f r = function
   | VSystem ts ->
-    System.mapi (fun mu (supp, lz) ->
+    System.mapi (fun mu (_, supp, lz) ->
       if eager then strict_face (f (upd mu (Lazy.force lz)))
-      else (IdentSet.union extra supp, lazy (f (upd mu (Lazy.force lz))))) ts
+      else mk_face (IdentSet.union extra supp) (lazy (f (upd mu (Lazy.force lz))))) ts
   | t ->
     let base = IdentSet.union extra (get_support t) in
     mkSystem (List.map (fun mu ->
       (mu, if eager then strict_face (upd mu (f (app (upd mu t, VRef vone))))
-           else (drop_face mu base, lazy (upd mu (f (app (upd mu t, VRef vone)))))))
+           else mk_face (drop_face mu base) (lazy (upd mu (f (app (upd mu t, VRef vone)))))))
       (solve r One))
 
 and structural_homcom motive r_comp i u_comp u0_comp t =
@@ -823,11 +832,11 @@ and structural_homcom motive r_comp i u_comp u0_comp t =
     let sys1 = walk ~extra:(IdentSet.singleton k) (vfst >> act0 i (dim k)) r_comp u_comp in
     let v1 = hfill t' r_comp k (VSystem sys1) base1 in
     let d = !ivar_depth in
-    VLazySnd (ref None, v1 vone,
-      lazy (at_depth d (fun () ->
+    mk_lazy_snd (ref None) (v1 vone)
+      (lazy (at_depth d (fun () ->
         let sys2 = walk vsnd r_comp u_comp in
-        comp (v1 >> b') r_comp i (VSystem sys2) (vsnd u0_comp))),
-      lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r_comp) (IdentSet.union (IdentSet.remove i (get_support u_comp)) (get_support u0_comp)))))
+        comp (v1 >> b') r_comp i (VSystem sys2) (vsnd u0_comp))))
+      (lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r_comp) (IdentSet.union (IdentSet.remove i (get_support u_comp)) (get_support u0_comp)))))
 
   | VApp (VApp (VPathP t', v), w) ->
     let j = freshName "ι" in
@@ -871,11 +880,11 @@ and homcom t r i u u0 =
     let sys1 = walk ~extra:(IdentSet.singleton k) (vfst >> act0 i (dim k)) r u in
     let v1 = hfill t' r k (VSystem sys1) base1 in
     let d = !ivar_depth in
-    VLazySnd (ref None, v1 vone,
-      lazy (at_depth d (fun () ->
+    mk_lazy_snd (ref None) (v1 vone)
+      (lazy (at_depth d (fun () ->
         let sys2 = walk vsnd r u in
-        comp (v1 >> b) r i (VSystem sys2) (vsnd u0))),
-      lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r) (IdentSet.union (IdentSet.remove i (get_support u)) (get_support u0)))))
+        comp (v1 >> b) r i (VSystem sys2) (vsnd u0))))
+      (lazy (IdentSet.union (get_support t_sig) (IdentSet.union (get_support r) (IdentSet.union (IdentSet.remove i (get_support u)) (get_support u0)))))
 
   (* hcomp (PathP A v w) φ u u₀ stays deferred until applied in appFormula *)
 
@@ -1039,7 +1048,7 @@ and homcom t r i u u0 =
      use i. Force that face and read the value. A miss is exact enough
      to skip the walk; conv still forces the face. *)
   | _, _, VSystem u, _ when
-      System.for_all (fun mu (supp, lz) ->
+      System.for_all (fun mu (_, supp, lz) ->
         if not (IdentSet.mem i supp) then conv (upd mu u0) (Lazy.force lz)
         else let v = Lazy.force lz in
           not (IdentSet.mem i (get_support v)) && conv (upd mu u0) v) u -> u0
@@ -1423,12 +1432,12 @@ and act_internal rho v = match v with
   | VPair (r, u, v')     ->
     let u' = act rho u in let v'' = act rho v' in
     if u == u' && v' == v'' then v else VPair (r, u', v'')
-  | VLazySnd (r, u, v', s2) ->
+  | VLazySnd (_, r, u, v', s2) ->
     let u' = act rho u in
     let d = !ivar_depth in
-    VLazySnd (r, u',
-      lazy (at_depth d (fun () -> act rho (Lazy.force v'))),
-      lazy (act_support rho (Lazy.force s2)))
+    mk_lazy_snd r u'
+      (lazy (at_depth d (fun () -> act rho (Lazy.force v'))))
+      (lazy (act_support rho (Lazy.force s2)))
   | VKan u               -> VKan u
   | VPi (t, ((x, b) as c)) as v' ->
     let t' = act rho t in
@@ -1464,8 +1473,8 @@ and act_internal rho v = match v with
     let t' = act rho t in let r' = act rho r in
     if t == t' && r == r' then v' else VPartialP (t', r')
   | VSystem ts           ->
-    VSystem (bimap (actVar rho) (fun nu (supp, lz) ->
-      (act_support rho (drop_face nu supp), lazy (act rho (upd nu (Lazy.force lz))))) ts)
+    VSystem (bimap (actVar rho) (fun nu (_, supp, lz) ->
+      mk_face (act_support rho (drop_face nu supp)) (lazy (act rho (upd nu (Lazy.force lz))))) ts)
   | VSub (t, i, u) as v'  ->
     let t' = act rho t in let i' = act rho i in let u' = act rho u in
     if t == t' && i == i' && u == u' then v' else VSub (t', i', u')
@@ -1659,7 +1668,7 @@ and conv_internal v1 v2 =
         | None -> false) xs)
     | VSystem xs, x | x, VSystem xs ->
       if System.is_empty xs then
-        (try match inferV x with VPartialP (_, r) -> orEq r vzero | _ -> false with _ -> false)
+        (try match inferV x with VPartialP (_, r) -> orEq r vzero | _ -> false with Failure _ as e -> raise e | _ -> false)
       else System.for_all (fun alpha f -> conv (app (upd alpha x, VRef vone)) (force_face f)) xs
     | VTransp (p, i), VTransp (q, j) -> (p == q || conv p q) && (i == j || conv i j)
     | VHComp (t1, r1, u1, v1), VHComp (t2, r2, u2, v2) -> (t1 == t2 || conv t1 t2) && (r1 == r2 || conv r1 r2) && (u1 == u2 || conv u1 u2) && (v1 == v2 || conv v1 v2)
@@ -1746,7 +1755,7 @@ and convProofIrrel v1 v2 =
     | VEmpty, VEmpty -> !Options.irrelevance
     | VUnit, VUnit -> !Options.irrelevance
     | _, _ -> false
-  with _ -> false
+  with Failure _ as e -> raise e | _ -> false
 
 and eqNf v1 v2 : unit = traceEqNF v1 v2;
   if conv v1 v2 then () else raise (Internal (Ineq (rbV v1, rbV v2)))

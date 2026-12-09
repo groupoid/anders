@@ -188,12 +188,15 @@ let freshDim () = let i = freshName "ι" in (i, EVar i, Var (i, VI))
 
 let vfst : value -> value = function
   | VPair (_, u, _) -> u
-  | VLazySnd (_, u, _, _) -> u
+  | VLazySnd (_, _, u, _, _) -> u
   | v               -> VFst v
 
 let vsnd : value -> value = function
   | VPair (_, _, u) -> u
-  | VLazySnd (_, _, u, _) -> Lazy.force u
+  | VLazySnd (_, _, _, u, _) as v ->
+    let res = Lazy.force u in
+    if is_closed v then mark_closed res;
+    res
   | v               -> VSnd v
 
 let eta v = (vfst v, vsnd v)
@@ -204,10 +207,16 @@ let rec extByTag p : value -> value option = function
     | Some q -> if p = q then Some fst else extByTag p snd
     | _      -> extByTag p snd
   end
-  | VLazySnd (t, fst, snd, _) ->
+  | VLazySnd (_, t, fst, snd, _) as v ->
   begin match !t with
-    | Some q -> if p = q then Some fst else extByTag p (Lazy.force snd)
-    | _      -> extByTag p (Lazy.force snd)
+    | Some q -> if p = q then Some fst else
+      let res = Lazy.force snd in
+      if is_closed v then mark_closed res;
+      extByTag p res
+    | _      ->
+      let res = Lazy.force snd in
+      if is_closed v then mark_closed res;
+      extByTag p res
   end
   | _ -> None
 
@@ -294,12 +303,14 @@ let freshExp = salt Env.empty
 
 (* Mörtberg: This increases efficiency as it won’t trigger computation. *)
 
-let rec swap i j = function
+let rec swap i j v =
+  if is_closed v then v else
+  match v with
   | VLam (t, (x, g))     -> VLam (swap i j t, (x, g >> swap i j))
   | VPair (r, u, v)      -> VPair (r, swap i j u, swap i j v)
-  | VLazySnd (r, u, v, s2) ->
+  | VLazySnd (_, r, u, v, s2) ->
     let rename x = if x = i then j else if x = j then i else x in
-    VLazySnd (r, swap i j u, lazy (swap i j (Lazy.force v)), lazy (IdentSet.map rename (Lazy.force s2)))
+    mk_lazy_snd r (swap i j u) (lazy (swap i j (Lazy.force v))) (lazy (IdentSet.map rename (Lazy.force s2)))
   | VKan u               -> VKan u
   | VPi (t, (x, g))      -> VPi (swap i j t, (x, g >> swap i j))
   | VSig (t, (x, g))     -> VSig (swap i j t, (x, g >> swap i j))
@@ -315,9 +326,9 @@ let rec swap i j = function
   | VPartialP (t, r)     -> VPartialP (swap i j t, swap i j r)
   | VSystem ts           ->
     let rename x = if x = i then j else if x = j then i else x in
-    VSystem (System.fold (fun k (supp, lz) acc ->
+    VSystem (System.fold (fun k (_, supp, lz) acc ->
       System.add (mapFace (swapVar i j) k)
-        (IdentSet.map rename supp, lazy (swap i j (Lazy.force lz))) acc)
+        (mk_face (IdentSet.map rename supp) (lazy (swap i j (Lazy.force lz)))) acc)
       ts System.empty)
   | VSub (t, r, u)       -> VSub (swap i j t, swap i j r, swap i j u)
   | VTransp (p, r)       -> VTransp (swap i j p, swap i j r)

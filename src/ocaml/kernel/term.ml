@@ -8,7 +8,7 @@ type value =
   | VKan of Z.t | VPre of Z.t
   | Var of ident * value | VHole
   | VPi of value * clos | VLam of value * clos | VApp of value * value
-  | VSig of value * clos | VPair of tag * value * value | VLazySnd of tag * value * value Lazy.t * IdentSet.t Lazy.t | VFst of value | VSnd of value
+  | VSig of value * clos | VPair of tag * value * value | VLazySnd of int * tag * value * value Lazy.t * IdentSet.t Lazy.t | VFst of value | VSnd of value
   | VId of value | VRef of value | VJ of value
   | VPathP of value | VPLam of value | VAppFormula of value * value
   | VI | VDir of dir | VAnd of value * value | VOr of value * value | VNeg of value
@@ -26,7 +26,7 @@ type value =
   | VDisc of value * value | VBase of value * value * value | VHub of value * value * value | VSpoke of value * value * value * value | VIndDisc of value * value * value * value * value * value
   | VIm of value | VInf of value | VIndIm of value * value | VJoin of value
   | VFla of value | VFlaUnit of value | VFlaCounit of value | VIndFla of value * value
-and face = IdentSet.t * value Lazy.t
+and face = int * IdentSet.t * value Lazy.t
 and clos = ident * (value -> value)
 
 type term = Exp of exp | Value of value | Lazy of record Env.t * exp * value option ref
@@ -74,10 +74,11 @@ let face_key_hash mu =
     let bit = match d with Zero -> 1 | One -> 3 in
     (acc * 131) lxor (ident_hash x) lxor bit) mu 0
 
-(* Address of the lazy block. Forcing writes the value into that block
-   and leaves the address in place, so the hash does not change. *)
-let thunk_hash (lz : _ Lazy.t) =
-  Hashtbl.hash (Nativeint.to_int (Obj.raw_field (Obj.repr (ref lz)) 0))
+let next_lazy_id = ref 0
+let fresh_lazy_id () = incr next_lazy_id; !next_lazy_id
+
+let mk_lazy_snd r a lz s2 = VLazySnd (fresh_lazy_id (), r, a, lz, s2)
+let mk_face supp lz = (fresh_lazy_id (), supp, lz)
 
 let rec val_hash_d depth = function
   | VKan u -> 1 + Z.hash u
@@ -93,9 +94,9 @@ let rec val_hash_d depth = function
   | VPair (_, a, b) ->
     if depth <= 0 then 10
     else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 10
-  | VLazySnd (_, a, lz, _) ->
-    if depth <= 0 then 10
-    else ((val_hash_d (depth - 1) a) * 31) lxor (thunk_hash lz) lxor 10
+  | VLazySnd (id, _, a, _, _) ->
+    if depth <= 0 then 10 lxor (id * 2654435761)
+    else ((val_hash_d (depth - 1) a) * 31) lxor (id * 2654435761) lxor 10
   | VFst v -> if depth <= 0 then 11 else (val_hash_d (depth - 1) v) * 31 + 11
   | VSnd v -> if depth <= 0 then 12 else (val_hash_d (depth - 1) v) * 31 + 12
   | VAppFormula (f, x) ->
@@ -151,9 +152,28 @@ let rec val_hash_d depth = function
   | VIndW (a, b, c) ->
     if depth <= 0 then 52 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) b) * 17) lxor (val_hash_d (depth - 1) c) lxor 52
   | VSystem ts ->
-    System.fold (fun mu (_, lz) acc ->
-      (acc * 31) lxor (face_key_hash mu) lxor (thunk_hash lz)) ts 54
-  | v -> Hashtbl.hash_param 4 16 v
+    System.fold (fun mu (id, _, _) acc ->
+      (acc * 31) lxor (face_key_hash mu) lxor (id * 2654435761)) ts 54
+  | VPartialP (f, x) ->
+    if depth <= 0 then 55 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 55
+  | VInc (f, x) ->
+    if depth <= 0 then 56 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 56
+  | VOuc v -> if depth <= 0 then 57 else (val_hash_d (depth - 1) v) * 31 + 57
+  | VGlue v -> if depth <= 0 then 58 else (val_hash_d (depth - 1) v) * 31 + 58
+  | VGlueElem (a, i, u) ->
+    if depth <= 0 then 59 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) i) * 17) lxor (val_hash_d (depth - 1) u) lxor 59
+  | VUnglue (a, i, u) ->
+    if depth <= 0 then 60 else ((val_hash_d (depth - 1) a) * 31) lxor ((val_hash_d (depth - 1) i) * 17) lxor (val_hash_d (depth - 1) u) lxor 60
+  | VIm v -> if depth <= 0 then 61 else (val_hash_d (depth - 1) v) * 31 + 61
+  | VInf v -> if depth <= 0 then 62 else (val_hash_d (depth - 1) v) * 31 + 62
+  | VIndIm (f, x) ->
+    if depth <= 0 then 63 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 63
+  | VJoin v -> if depth <= 0 then 64 else (val_hash_d (depth - 1) v) * 31 + 64
+  | VFla v -> if depth <= 0 then 65 else (val_hash_d (depth - 1) v) * 31 + 65
+  | VFlaUnit v -> if depth <= 0 then 66 else (val_hash_d (depth - 1) v) * 31 + 66
+  | VFlaCounit v -> if depth <= 0 then 67 else (val_hash_d (depth - 1) v) * 31 + 67
+  | VIndFla (f, x) ->
+    if depth <= 0 then 68 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 68
 
 let val_hash v = val_hash_d 3 v
 
@@ -173,12 +193,18 @@ let c_sup_hit = ref 0
 let c_sup_miss = ref 0
 let c_sup_lam = ref 0
 
+let is_closed v = PhysTbl.mem closed_tbl v
+
+let clear_term_caches () =
+  PhysTbl.clear closed_tbl;
+  Array.fill support_cache 0 support_cache_size (VHole, IdentSet.empty)
+
 let rec mark_closed v =
   if not (PhysTbl.mem closed_tbl v) then begin
     PhysTbl.add closed_tbl v ();
     match v with
     | VPair (_, a, b) -> mark_closed a; mark_closed b
-    | VLazySnd (_, a, _, _) -> mark_closed a
+    | VLazySnd (_, _, a, _, _) -> mark_closed a
     | _ -> ()
   end
 
@@ -187,12 +213,21 @@ let rec get_support v =
   | VKan _ | VPre _ | VHole | VI | VDir _
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | _ ->
-  let h = (val_hash v) land (support_cache_size - 1) in
-  let (v', s) = support_cache.(h) in
-  if v == v' then (incr c_sup_hit; s) else
-  if PhysTbl.mem closed_tbl v then (incr c_sup_miss; support_cache.(h) <- (v, IdentSet.empty); IdentSet.empty) else
+  let h0 = (val_hash v) land (support_cache_size - 2) in
+  let h1 = h0 lor 1 in
+  let (v0, s0) = support_cache.(h0) in
+  if v == v0 then (incr c_sup_hit; s0) else
+  let (v1, s1) = support_cache.(h1) in
+  if v == v1 then (incr c_sup_hit; s1) else
+  if PhysTbl.mem closed_tbl v then (
+    incr c_sup_miss;
+    support_cache.(h1) <- support_cache.(h0);
+    support_cache.(h0) <- (v, IdentSet.empty);
+    IdentSet.empty
+  ) else
   let s = (incr c_sup_miss; support v) in
-  support_cache.(h) <- (v, s);
+  support_cache.(h1) <- support_cache.(h0);
+  support_cache.(h0) <- (v, s);
   s
 
 and support = function
@@ -210,8 +245,8 @@ and support = function
   | VFst v | VSnd v | VId v | VRef v | VJ v | VPathP v | VPLam v
   | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VPred v | VIm v | VInf v
   | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v -> get_support v
-  | VLazySnd (_, a, _, s2) -> IdentSet.union (get_support a) (Lazy.force s2)
-  | VSystem ts -> System.fold (fun mu (supp, _) acc ->
+  | VLazySnd (_, _, a, _, s2) -> IdentSet.union (get_support a) (Lazy.force s2)
+  | VSystem ts -> System.fold (fun mu (_, supp, _) acc ->
     let acc = Env.fold (fun x _ s -> IdentSet.add x s) mu acc in
     IdentSet.union acc supp) ts IdentSet.empty
   | VHComp (t, r, u, u0) -> IdentSet.union (get_support t) (IdentSet.union (get_support r) (IdentSet.union (get_support u) (get_support u0)))
@@ -231,9 +266,9 @@ and support = function
   | VIndNat (c, z, s) -> IdentSet.union (get_support c) (IdentSet.union (get_support z) (get_support s))
   | VNeg v -> get_support v
 
-let force_face (_, lz) = Lazy.force lz
+let force_face (_, _, lz) = Lazy.force lz
 
-let strict_face v = (get_support v, Lazy.from_val v)
+let strict_face v = mk_face (get_support v) (Lazy.from_val v)
 
 let map_face f ts =
   System.map (fun face -> strict_face (f (force_face face))) ts

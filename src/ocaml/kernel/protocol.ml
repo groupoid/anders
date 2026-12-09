@@ -5,8 +5,11 @@ open Elab
 open Term
 open Rbv
 
+module StringSet = Set.Make(String)
+
 let ctx : ctx ref = ref empty_ctx
 let history : string list ref = ref []
+let history_set : StringSet.t ref = ref StringSet.empty
 
 let getUnitVal opt = function
   | "tt" | "true" -> true
@@ -25,7 +28,10 @@ let showIdent = function
 let rollup ctx e = rbV (eval ctx e)
 let getTerm e = Lazy (!ctx.globals, e, ref None)
 let assign x te t e =
-  if not (List.mem x !history) then history := x :: !history;
+  if not (StringSet.mem x !history_set) then (
+    history_set := StringSet.add x !history_set;
+    history := x :: !history
+  );
   mark_closed t;
   ctx := { !ctx with globals = Env.add (ident x) (Global, Exp te, Value t, getTerm e) !ctx.globals }
 
@@ -108,11 +114,14 @@ let rec proto : req -> resp = function
           assign x t0 (eval !ctx t) (freshExp e0); OK))
   | Assume (x, t0)     -> promote (fun () -> reset_fuel (); let t = freshExp t0 in
     let y = ident x in if ctx_mem y !ctx then Error (AlreadyDeclared x)
-    else (if not (List.mem x !history) then history := x :: !history;
+    else (if not (StringSet.mem x !history_set) then (
+            history_set := StringSet.add x !history_set;
+            history := x :: !history
+          );
           ignore (extSet (infer !ctx t)); let t' = eval !ctx t in
           ctx := { !ctx with globals = Env.add y (Global, Exp t0, Value t', Value (Var (y, t'))) !ctx.globals }; OK))
-  | Erase x            -> history := List.filter ((<>) x) !history; ctx := { !ctx with globals = Env.remove (ident x) !ctx.globals }; OK
-  | Wipe               -> history := []; ctx := empty_ctx; OK
+  | Erase x            -> history_set := StringSet.remove x !history_set; history := List.filter ((<>) x) !history; ctx := { !ctx with globals = Env.remove (ident x) !ctx.globals }; OK
+  | Wipe               -> history := []; history_set := StringSet.empty; ctx := empty_ctx; clear_caches (); OK
   | Set (p, x)         ->
   begin match p with
     | "trace"           -> promote (fun () -> Options.trace           := getBoolVal p x; OK)

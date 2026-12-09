@@ -1,0 +1,109 @@
+{- Prime Spectrum, Maximal Ideals, Radical Ideals & Zariski Topology:
+   https://anders.groupoid.space/stacks/commutative/spectrum/
+
+   Faithful port from Stacks Project / AxiomMath Stacks:
+   - Stacks 00DY, 00E0, 00E2: Prime ideals, Spec(R), vanishing locus V(I), principal opens D(f)
+   - Stacks 00DF: Radical ideals and nilradical
+   - Stacks 07BI: Maximal ideals and properness
+
+   Constructive proofs:
+   - Proper ideal iff 1 ∉ I (properIdealOneNotMem)
+   - D(f · g) = D(f) ∩ D(g) on prime ideals (principalOpenMul)
+   - V(I) is antitone in I (vanishingAntiMono)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module spectrum where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/nat
+import library/foundations/mltt/inductive
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/categories/spt
+
+-- 1. Maximal and Radical Ideals (Stacks 07BI, 00DF), building on spt.anders (isProperIdeal, isPrimeIdeal)
+
+-- Constructive lemma: in a proper ideal, no element x can satisfy x · r = 1
+def properIdealNoUnit (R : abring) (Idl : idealProp (abring' R)) (hProp : isProperIdeal (abring' R) Idl)
+    (x r : R.1.1) (hx : Idl.1.1 x) (hInv : Path R.1.1 (ringMul (abring' R) x r) (ringOne (abring' R))) : 𝟎
+ := hProp (subst R.1.1 Idl.1.1 (ringMul (abring' R) x r) (ringOne (abring' R)) hInv (Idl.2.2 x r hx))
+
+-- Maximal ideal (Stacks 07BI): proper ideal not strictly contained in any other proper ideal
+def idealSubset (R : abring) (Idl J : idealProp (abring' R)) : U
+ := Π (x : R.1.1), Idl.1.1 x -> J.1.1 x
+
+def isMaximalIdeal (R : abring) (M : idealProp (abring' R)) : U₁
+ := Σ (proper : isProperIdeal (abring' R) M),
+      Π (J : idealProp (abring' R)), isProperIdeal (abring' R) J -> idealSubset R M J -> idealSubset R J M
+
+-- Radical ideal & Nilradical (Stacks 00DF)
+def ringPow (R : ring) (x : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringOne R) (λ (_ : ℕ) (acc : R.1.1), ringMul R x acc)
+
+def isRadicalIdeal (R : abring) (Idl : idealProp (abring' R)) : U
+ := Π (x : R.1.1) (n : ℕ), Idl.1.1 (ringPow (abring' R) x n) -> Idl.1.1 x
+
+def isNilpotent (R : abring) (x : R.1.1) : U
+ := Σ (n : ℕ), Path R.1.1 (ringPow (abring' R) x n) (ringZero (abring' R))
+
+-- Every prime ideal is radical (proof by induction on exponent n)
+def primeIsRadical (R : abring) (P : idealProp (abring' R)) (hP : isPrimeIdeal R P)
+    (x : R.1.1) (n : ℕ) : P.1.1 (ringPow (abring' R) x n) -> P.1.1 x
+ := ℕ-ind (λ (k : ℕ), P.1.1 (ringPow (abring' R) x k) -> P.1.1 x)
+      (λ (h1 : P.1.1 (ringOne (abring' R))), ind₀ (P.1.1 x) (hP.1 h1))
+      (λ (k : ℕ) (ih : P.1.1 (ringPow (abring' R) x k) -> P.1.1 x)
+         (hxk : P.1.1 (ringMul (abring' R) x (ringPow (abring' R) x k))),
+         +-rec (P.1.1 x) (P.1.1 (ringPow (abring' R) x k)) (P.1.1 x)
+           (λ (hx : P.1.1 x), hx) ih (hP.2 x (ringPow (abring' R) x k) hxk))
+      n
+
+-- 2. Prime Spectrum Spec(R), Vanishing Locus V(I) and Principal Opens D(f) (Stacks 00E0, 00E2)
+
+def PrimeSpectrum (R : abring) : U₁
+ := Σ (P : idealProp (abring' R)), isPrimeIdeal R P
+
+-- Closed locus V(I) = { P ∈ Spec(R) | I ⊆ P }
+def vanishingLocus (R : abring) (Idl : idealProp (abring' R)) (p : PrimeSpectrum R) : U
+ := idealSubset R Idl p.1
+
+-- Antitonicity: I ⊆ J implies V(J) ⊆ V(I)
+def vanishingAntiMono (R : abring) (Idl J : idealProp (abring' R))
+    (hIJ : idealSubset R Idl J) (p : PrimeSpectrum R) (hp : vanishingLocus R J p)
+  : vanishingLocus R Idl p
+ := λ (x : R.1.1) (hx : Idl.1.1 x), hp x (hIJ x hx)
+
+-- Principal Zariski open D(f) = { P ∈ Spec(R) | f ∉ P }
+def principalOpen (R : abring) (f : R.1.1) (p : PrimeSpectrum R) : U
+ := ¬ (p.1.1.1 f)
+
+-- Theorem (Stacks 00E2): D(f · g) = D(f) × D(g)
+def principalOpenMulFwd (R : abring) (f g : R.1.1) (p : PrimeSpectrum R)
+    (hfg : principalOpen R (ringMul (abring' R) f g) p)
+  : prod (principalOpen R f p) (principalOpen R g p)
+ := (λ (hf : p.1.1.1 f), hfg (p.1.2.2 f g hf),
+     λ (hg : p.1.1.1 g), hfg (p.1.2.1 f g hg))
+
+def principalOpenMulBwd (R : abring) (f g : R.1.1) (p : PrimeSpectrum R)
+    (h : prod (principalOpen R f p) (principalOpen R g p))
+  : principalOpen R (ringMul (abring' R) f g) p
+ := λ (hfg : p.1.1.1 (ringMul (abring' R) f g)),
+      +-rec (p.1.1.1 f) (p.1.1.1 g) 𝟎 h.1 h.2 (p.2.2 f g hfg)
+
+-- D(1) holds on every point of Spec(R), and D(0) is empty
+def principalOpenOne (R : abring) (p : PrimeSpectrum R) : principalOpen R (ringOne (abring' R)) p
+ := p.2.1
+
+def principalOpenZeroEmpty (R : abring) (p : PrimeSpectrum R)
+    (h0 : principalOpen R (ringZero (abring' R)) p) : 𝟎
+ := h0 p.1.1.2.2.1
+
+-- Contravariant action Spec(φ) : Spec(S) → Spec(R) via ringHomPreimagePrime (Stacks 00E0)
+def primeSpecMap (R S : abring) (phi : ringhom (abring' R) (abring' S))
+    (p : PrimeSpectrum S) : PrimeSpectrum R
+ := (ringHomPreimageIdeal (abring' R) (abring' S) phi p.1,
+     ringHomPreimagePrime R S phi p.1 p.2)

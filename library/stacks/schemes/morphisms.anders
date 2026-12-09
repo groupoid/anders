@@ -1,0 +1,169 @@
+{- Morphisms of Schemes: Closed Immersions, Separated, Affine & Finite:
+   https://anders.groupoid.space/stacks/schemes/morphisms/
+
+   Faithful port from StacksFrontier/AlgebraicGeometry/{Morphisms,MoreMorphisms,ClosedImmersion}:
+   - Fiber product of functors of points X ×_S Y and diagonal Δ_{X/S} : X → X ×_S X
+   - Stacks 01HK: Closed immersions (ideal-defined closed subfunctors on affine pullbacks)
+   - Stacks 01KI: Separated morphisms (diagonal Δ_{X/S} is a closed immersion)
+   - Stacks 01K2: Quasi-compact morphisms of schemes
+   - Stacks 01S5, 01WJ: Affine morphisms and finite morphisms
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module morphisms where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/scheme
+
+-- 1. Fiber Product of Functors of Points & Diagonal Morphism
+
+def fibProdOb (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H) (B : abring) : U
+ := Σ (xy : (F.1 B).1 × (G.1 B).1), Path (H.1 B).1 (p.1 B xy.1) (q.1 B xy.2)
+
+def fibProdPairSet (F G : AffFunctor) (B : abring) : isSet ((F.1 B).1 × (G.1 B).1)
+ := λ (u v : (F.1 B).1 × (G.1 B).1) (e1 e2 : Path ((F.1 B).1 × (G.1 B).1) u v),
+      <j i> (((F.1 B).2 u.1 v.1 (<i> (e1 @ i).1) (<i> (e2 @ i).1) @ j) @ i,
+             ((G.1 B).2 u.2 v.2 (<i> (e1 @ i).2) (<i> (e2 @ i).2) @ j) @ i)
+
+def fibProdSet (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H) (B : abring)
+  : isSet (fibProdOb F G H p q B)
+ := subSetIsSet ((F.1 B).1 × (G.1 B).1)
+      (λ (xy : (F.1 B).1 × (G.1 B).1), Path (H.1 B).1 (p.1 B xy.1) (q.1 B xy.2))
+      (fibProdPairSet F G B)
+      (λ (xy : (F.1 B).1 × (G.1 B).1), (H.1 B).2 (p.1 B xy.1) (q.1 B xy.2))
+
+def fibProdEq (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H) (B : abring)
+    (u v : fibProdOb F G H p q B)
+    (e1 : Path (F.1 B).1 u.1.1 v.1.1) (e2 : Path (G.1 B).1 u.1.2 v.1.2)
+  : Path (fibProdOb F G H p q B) u v
+ := lemSig ((F.1 B).1 × (G.1 B).1)
+      (λ (xy : (F.1 B).1 × (G.1 B).1), Path (H.1 B).1 (p.1 B xy.1) (q.1 B xy.2))
+      (λ (xy : (F.1 B).1 × (G.1 B).1), (H.1 B).2 (p.1 B xy.1) (q.1 B xy.2))
+      u v (<i> (e1 @ i, e2 @ i))
+
+def fibProdMap (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H)
+    (A B : abring) (f : ringhom (abring' A) (abring' B)) (u : fibProdOb F G H p q A)
+  : fibProdOb F G H p q B
+ := ((F.2.1 A B f u.1.1, G.2.1 A B f u.1.2),
+     pcomp (H.1 B).1
+       (p.1 B (F.2.1 A B f u.1.1))
+       (H.2.1 A B f (p.1 A u.1.1))
+       (q.1 B (G.2.1 A B f u.1.2))
+       (p.2 A B f u.1.1)
+       (pcomp (H.1 B).1
+         (H.2.1 A B f (p.1 A u.1.1))
+         (H.2.1 A B f (q.1 A u.1.2))
+         (q.1 B (G.2.1 A B f u.1.2))
+         (cong (H.1 A).1 (H.1 B).1 (H.2.1 A B f) (p.1 A u.1.1) (q.1 A u.1.2) u.2)
+         (sym (H.1 B).1 (q.1 B (G.2.1 A B f u.1.2)) (H.2.1 A B f (q.1 A u.1.2)) (q.2 A B f u.1.2))))
+
+def FiberProdFunctor (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H) : AffFunctor
+ := (λ (B : abring), (fibProdOb F G H p q B, fibProdSet F G H p q B),
+     fibProdMap F G H p q,
+     λ (A : abring) (u : fibProdOb F G H p q A),
+       fibProdEq F G H p q A
+         (fibProdMap F G H p q A A (ringhomId (abring' A)) u) u
+         (F.2.2.1 A u.1.1) (G.2.2.1 A u.1.2),
+     λ (A B C : abring) (f : ringhom (abring' A) (abring' B))
+       (g : ringhom (abring' B) (abring' C)) (u : fibProdOb F G H p q A),
+       fibProdEq F G H p q C
+         (fibProdMap F G H p q A C (ringhomComp (abring' A) (abring' B) (abring' C) f g) u)
+         (fibProdMap F G H p q B C g (fibProdMap F G H p q A B f u))
+         (F.2.2.2 A B C f g u.1.1) (G.2.2.2 A B C f g u.1.2))
+
+def fibProdFst (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H)
+  : AffNat (FiberProdFunctor F G H p q) F
+ := (λ (B : abring) (u : fibProdOb F G H p q B), u.1.1,
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (u : fibProdOb F G H p q A),
+       <_> F.2.1 A B f u.1.1)
+
+def fibProdSnd (F G H : AffFunctor) (p : AffNat F H) (q : AffNat G H)
+  : AffNat (FiberProdFunctor F G H p q) G
+ := (λ (B : abring) (u : fibProdOb F G H p q B), u.1.2,
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (u : fibProdOb F G H p q A),
+       <_> G.2.1 A B f u.1.2)
+
+-- Diagonal morphism Δ_{F/H} : F → F ×_H F
+def diagonalFunctorMor (F H : AffFunctor) (p : AffNat F H)
+  : AffNat F (FiberProdFunctor F F H p p)
+ := (λ (B : abring) (x : (F.1 B).1), ((x, x), <_> p.1 B x),
+     λ (A B : abring) (f : ringhom (abring' A) (abring' B)) (x : (F.1 A).1),
+       fibProdEq F F H p p B
+         ((F.2.1 A B f x, F.2.1 A B f x), <_> p.1 B (F.2.1 A B f x))
+         (fibProdMap F F H p p A B f ((x, x), <_> p.1 A x))
+         (<_> F.2.1 A B f x) (<_> F.2.1 A B f x))
+
+-- 2. Closed Immersions & Separated Morphisms (Stacks 01HK, 01KI)
+
+-- Ideal J ⊆ A vanishes in B along φ : A → B
+def idealVanishesAlong (A B : abring) (J : idealProp (abring' A))
+    (phi : ringhom (abring' A) (abring' B)) : U
+ := Π (a : A.1.1), J.1.1 a -> Path B.1.1 (phi.1 a) (ringZero (abring' B))
+
+-- Closed immersion ι : Z ↪ F (monomorphism whose affine pullbacks are cut out by an ideal J ⊆ A)
+def isClosedImmersion (G F : AffFunctor) (iota : AffNat G F) : U₁
+ := Σ (mono : Π (B : abring) (x y : (G.1 B).1),
+                Path (F.1 B).1 (iota.1 B x) (iota.1 B y) -> Path (G.1 B).1 x y),
+      Π (A : abring) (p : (F.1 A).1),
+        Σ (J : idealProp (abring' A)),
+          Π (B : abring) (phi : ringhom (abring' A) (abring' B)),
+            prod (idealVanishesAlong A B J phi ->
+                    (Σ (y : (G.1 B).1), Path (F.1 B).1 (iota.1 B y) (F.2.1 A B phi p)))
+                 ((Σ (y : (G.1 B).1), Path (F.1 B).1 (iota.1 B y) (F.2.1 A B phi p)) ->
+                    idealVanishesAlong A B J phi)
+
+-- Separated morphism f : X → S (Stacks 01KI): diagonal Δ_{X/S} : X → X ×_S X is a closed immersion
+def isSeparatedMor (X S : Scheme) (f : SchemeMor X S) : U₁
+ := isClosedImmersion X.1 (FiberProdFunctor X.1 X.1 S.1 f f) (diagonalFunctorMor X.1 S.1 f)
+
+-- 3. Quasi-Compact, Affine & Finite Morphisms (Stacks 01K2, 01S5, 01WJ)
+
+-- Quasi-compact scheme: every affine open cover admits a finite subcover (Fin n)
+def isQuasiCompactScheme (X : Scheme) : U₁
+ := Σ (n : ℕ)
+      (ringAt : Fin n -> abring)
+      (chart : Π (i : Fin n), AffNat (Spec (ringAt i)) X.1)
+      (openChart : Π (i : Fin n), isOpenImmersion (Spec (ringAt i)) X.1 (chart i)),
+      Π (B : abring) (x : (X.1.1 B).1),
+        Σ (Cov : ZariskiCover B),
+          Π (k : Cov.1),
+            Σ (i : Fin n) (lift : ringhom (abring' (ringAt i)) (abring' (Cov.2.2.1 k).1)),
+              Path (X.1.1 (Cov.2.2.1 k).1).1
+                ((chart i).1 (Cov.2.2.1 k).1 lift)
+                (X.1.2.1 B (Cov.2.2.1 k).1 (Cov.2.2.1 k).2.1 x)
+
+-- Affine morphism f : X → S (Stacks 01S5): for every map Spec(B) → S, the fiber product
+-- X ×_S Spec(B) is representable by Spec(A) for a B-algebra A
+def isAffineMor (X S : Scheme) (f : SchemeMor X S) : U₁
+ := Π (B : abring) (s : AffNat (Spec B) S.1),
+      Σ (A : abring) (alg : ringhom (abring' B) (abring' A))
+        (isoOb : AffNat (Spec A) (FiberProdFunctor X.1 (Spec B) S.1 f s))
+        (isoInv : AffNat (FiberProdFunctor X.1 (Spec B) S.1 f s) (Spec A)),
+        Σ (_ : Π (C : abring) (u : ringhom (abring' A) (abring' C)),
+                 Path (ringhom (abring' A) (abring' C)) (isoInv.1 C (isoOb.1 C u)) u),
+        Π (C : abring) (v : fibProdOb X.1 (Spec B) S.1 f s C),
+          Path (fibProdOb X.1 (Spec B) S.1 f s C) (isoOb.1 C (isoInv.1 C v)) v
+
+-- Finite morphism f : X → S (Stacks 01WJ): affine morphism whose fiber rings A are finitely generated B-modules
+def isFiniteMor (X S : Scheme) (f : SchemeMor X S) : U₁
+ := Π (B : abring) (s : AffNat (Spec B) S.1),
+      Σ (A : abring) (alg : ringhom (abring' B) (abring' A))
+        (isoOb : AffNat (Spec A) (FiberProdFunctor X.1 (Spec B) S.1 f s))
+        (isoInv : AffNat (FiberProdFunctor X.1 (Spec B) S.1 f s) (Spec A))
+        (n : ℕ) (gens : Fin n -> A.1.1),
+        Π (a : A.1.1), Σ (c : Fin n -> B.1.1),
+          Path A.1.1 a
+            (ℕ-ind (λ (k : ℕ), (Fin k -> A.1.1) -> (Fin k -> B.1.1) -> A.1.1)
+              (λ (_ : Fin zero -> A.1.1) (_ : Fin zero -> B.1.1), ringZero (abring' A))
+              (λ (k : ℕ) (ih : (Fin k -> A.1.1) -> (Fin k -> B.1.1) -> A.1.1)
+                 (g : Fin (succ k) -> A.1.1) (coeff : Fin (succ k) -> B.1.1),
+                 ringAdd (abring' A)
+                   (ringMul (abring' A) (alg.1 (coeff (fzero k))) (g (fzero k)))
+                   (ih (λ (j : Fin k), g (fsucc k j)) (λ (j : Fin k), coeff (fsucc k j))))
+              n gens c)

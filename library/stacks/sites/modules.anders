@@ -1,0 +1,98 @@
+{- Ringed Sites, O_X-Modules & Finite Locally Free Sheaves:
+   https://anders.groupoid.space/stacks/sites/modules/
+
+   Faithful port from StacksFrontier/CategoryTheory/Sites/Modules & StacksFrontier/AlgebraicGeometry:
+   - Stacks 03CK: Ringed sites (C, J, 𝒪)
+   - Stacks 03CN: Presheaves and sheaves of 𝒪-modules
+   - Stacks 01B5: Finite locally free 𝒪-modules
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module modules where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/categories/category
+import library/mathematics/homotopy/local
+import library/mathematics/topoi/grothendieck
+
+-- 1. Presheaves of Commutative Rings & Ringed Sites (Stacks 03CK)
+
+def RingPresheaf (C : precategory) : U₁
+ := Σ (ob : C.1.1 -> abring)
+      (res : Π (V0 U0 : C.1.1), C.1.2 V0 U0 -> ringhom (abring' (ob U0)) (abring' (ob V0)))
+      (resId : Π (U0 : C.1.1) (x : (ob U0).1.1),
+                 Path (ob U0).1.1 ((res U0 U0 (C.2.id U0)).1 x) x),
+      Π (W0 V0 U0 : C.1.1) (g : C.1.2 W0 V0) (f : C.1.2 V0 U0) (x : (ob U0).1.1),
+        Path (ob W0).1.1
+          ((res W0 U0 (C.2.∘ W0 V0 U0 g f)).1 x)
+          ((res W0 V0 g).1 ((res V0 U0 f).1 x))
+
+def ringPresheafToSet (C : precategory) (O : RingPresheaf C) : SetPresheaf C
+ := (λ (U0 : C.1.1), (O.1 U0).1,
+     (λ (V0 U0 : C.1.1) (f : C.1.2 V0 U0), (O.2.1 V0 U0 f).1,
+      (O.2.2.1, O.2.2.2)))
+
+def RingedSite : U₁
+ := Σ (S : Site) (O : RingPresheaf S.1), isGrothSheaf S (ringPresheafToSet S.1 O)
+
+-- 2. Presheaves and Sheaves of O-Modules (Stacks 03CN)
+
+def OModulePresheaf (C : precategory) (O : RingPresheaf C) : U₁
+ := Σ (modAt : Π (U0 : C.1.1), lmodule (abring' (O.1 U0)))
+      (res : Π (V0 U0 : C.1.1), C.1.2 V0 U0 -> (modAt U0).1.1.1 -> (modAt V0).1.1.1)
+      (resAdd : Π (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x y : (modAt U0).1.1.1),
+                  Path (modAt V0).1.1.1
+                    (res V0 U0 f (modAdd (abring' (O.1 U0)) (modAt U0) x y))
+                    (modAdd (abring' (O.1 V0)) (modAt V0) (res V0 U0 f x) (res V0 U0 f y)))
+      (resAct : Π (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (r : (O.1 U0).1.1) (x : (modAt U0).1.1.1),
+                  Path (modAt V0).1.1.1
+                    (res V0 U0 f (modAct (abring' (O.1 U0)) (modAt U0) r x))
+                    (modAct (abring' (O.1 V0)) (modAt V0) ((O.2.1 V0 U0 f).1 r) (res V0 U0 f x)))
+      (resId : Π (U0 : C.1.1) (x : (modAt U0).1.1.1),
+                 Path (modAt U0).1.1.1 (res U0 U0 (C.2.id U0) x) x),
+      Π (W0 V0 U0 : C.1.1) (g : C.1.2 W0 V0) (f : C.1.2 V0 U0) (x : (modAt U0).1.1.1),
+        Path (modAt W0).1.1.1
+          (res W0 U0 (C.2.∘ W0 V0 U0 g f) x)
+          (res W0 V0 g (res V0 U0 f x))
+
+def oModToSetPresheaf (C : precategory) (O : RingPresheaf C) (M : OModulePresheaf C O) : SetPresheaf C
+ := (λ (U0 : C.1.1), (M.1 U0).1.1,
+     (M.2.1, (M.2.2.2.2.1, M.2.2.2.2.2)))
+
+def OModuleSheaf (RS : RingedSite) : U₁
+ := Σ (M : OModulePresheaf RS.1.1 RS.2.1),
+      isGrothSheaf RS.1 (oModToSetPresheaf RS.1.1 RS.2.1 M)
+
+-- Morphism of O-modules: O(U)-linear at every U and natural with respect to restrictions
+def OModuleHom (C : precategory) (O : RingPresheaf C) (M N : OModulePresheaf C O) : U
+ := Σ (comp : Π (U0 : C.1.1), lmodulehom (abring' (O.1 U0)) (M.1 U0) (N.1 U0)),
+      Π (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x : (M.1 U0).1.1.1),
+        Path (N.1 V0).1.1.1
+          ((comp V0).1 (M.2.1 V0 U0 f x))
+          (N.2.1 V0 U0 f ((comp U0).1 x))
+
+-- 3. Locally Free and Finite Locally Free O-Modules (Stacks 01B5)
+
+-- Linear combination Σ_{i < n} c(i) · e(i) in an R-module M
+def finLinComb (R : abring) (M : lmodule (abring' R)) : Π (n : ℕ), (Fin n -> M.1.1.1) -> (Fin n -> R.1.1) -> M.1.1.1
+ := ℕ-ind (λ (n : ℕ), (Fin n -> M.1.1.1) -> (Fin n -> R.1.1) -> M.1.1.1)
+      (λ (_ : Fin zero -> M.1.1.1) (_ : Fin zero -> R.1.1), modZero (abring' R) M)
+      (λ (k : ℕ) (ih : (Fin k -> M.1.1.1) -> (Fin k -> R.1.1) -> M.1.1.1)
+         (e : Fin (succ k) -> M.1.1.1) (c : Fin (succ k) -> R.1.1),
+         modAdd (abring' R) M
+           (modAct (abring' R) M (c (fzero k)) (e (fzero k)))
+           (ih (λ (j : Fin k), e (fsucc k j)) (λ (j : Fin k), c (fsucc k j))))
+
+-- Free R-module basis of finite rank n: every x ∈ M is uniquely Σ_i coord(x)(i) · e(i)
+def isFreeModOfRank (R : abring) (M : lmodule (abring' R)) (n : ℕ) : U
+ := Σ (e : Fin n -> M.1.1.1)
+      (coord : M.1.1.1 -> (Fin n -> R.1.1)),
+      prod (Π (x : M.1.1.1), Path M.1.1.1 (finLinComb R M n e (coord x)) x)
+           (Π (c : Fin n -> R.1.1) (i : Fin n),
+             Path R.1.1 (coord (finLinComb R M n e c) i) (c i))

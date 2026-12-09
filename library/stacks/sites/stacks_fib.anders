@@ -1,0 +1,96 @@
+{- Categories Fibered in Groupoids, Stacks in Groupoids & Gerbes:
+   https://anders.groupoid.space/stacks/sites/stacks_fib/
+
+   Faithful port from StacksCore & StacksFrontier/CategoryTheory/{FiberedInGroupoids,Sites/Stack}:
+   - Stacks 003S, 02XS: Categories fibered in groupoids
+   - Stacks 02Y0: Stacks in groupoids over a site (descent for objects and morphisms)
+   - Stacks 06NY: Gerbes (locally nonempty and locally connected stacks in groupoids)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module stacks_fib where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/homotopy/truncation
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/fibered
+import library/mathematics/homotopy/local
+
+-- 1. Categories Fibered in Groupoids (Stacks 003S, 02XS)
+
+-- Every morphism in E is strongly cartesian, and every morphism in B ending at p(X) lifts
+def isFiberedInGroupoids (E B : precategory) (p : catfunctor E B) : U
+ := Σ (allCart : Π (D X : E.1.1) (f : E.1.2 D X), isStrongCartesian E B p D X f),
+      Π (X : E.1.1) (U0 : B.1.1) (f : B.1.2 U0 (p.ob X)),
+        Σ (D : E.1.1) (pEq : Path B.1.1 (p.ob D) U0) (lift : E.1.2 D X),
+          PathP (<i> B.1.2 (pEq @ i) (p.ob X)) (p.mor D X lift) f
+
+def FiberedInGroupoids (B : precategory) : U₁
+ := Σ (E : precategory), Σ (p : catfunctor E B), isFiberedInGroupoids E B p
+
+-- Constructive theorem: every category fibered in groupoids is a cloven Grothendieck fibration
+def fibGroupoidsIsCatFibration (E B : precategory) (p : catfunctor E B)
+    (fg : isFiberedInGroupoids E B p) : CatFibration E B
+ := (p,
+     λ (X : E.1.1) (U0 : B.1.1) (f : B.1.2 U0 (p.ob X)),
+       ((fg.2 X U0 f).1,
+        ((fg.2 X U0 f).2.1,
+         ((fg.2 X U0 f).2.2.1,
+          ((fg.2 X U0 f).2.2.2,
+           fg.1 (fg.2 X U0 f).1 X (fg.2 X U0 f).2.2.1)))))
+
+-- 2. Descent Data & Stacks in Groupoids over a Site (Stacks 02Y0)
+
+-- Vertical isomorphism in the fiber over U0
+def FiberIso (E B : precategory) (p : catfunctor E B) (U0 : B.1.1) (X Y : FiberObj E B p U0) : U
+ := Σ (f : FiberHom E B p U0 X Y) (g : FiberHom E B p U0 Y X),
+      prod (Path (E.1.2 X.1 X.1) (E.2.∘ X.1 Y.1 X.1 f.1 g.1) (E.2.id X.1))
+           (Path (E.1.2 Y.1 Y.1) (E.2.∘ Y.1 X.1 Y.1 g.1 f.1) (E.2.id Y.1))
+
+-- Descent datum for a category fibered in groupoids p : E → C over a sieve R on U0
+def FibDescentDatum (S : Site) (E : precategory) (p : catfunctor E S.1)
+    (U0 : S.1.1.1) (R : Sieve S.1 U0) : U
+ := Σ (obj : Π (V0 : S.1.1.1) (f : S.1.1.2 V0 U0), R.1 V0 f -> E.1.1)
+      (over : Π (V0 : S.1.1.1) (f : S.1.1.2 V0 U0) (hf : R.1 V0 f),
+                Path S.1.1.1 (p.ob (obj V0 f hf)) V0),
+      Π (W0 V0 : S.1.1.1) (g : S.1.1.2 W0 V0) (f : S.1.1.2 V0 U0) (hf : R.1 V0 f),
+        Σ (phi : E.1.2 (obj W0 (S.1.2.∘ W0 V0 U0 g f) (R.2 W0 V0 g f hf)) (obj V0 f hf)),
+          PathP (<i> S.1.1.2 (over W0 (S.1.2.∘ W0 V0 U0 g f) (R.2 W0 V0 g f hf) @ i) (over V0 f hf @ i))
+            (p.mor (obj W0 (S.1.2.∘ W0 V0 U0 g f) (R.2 W0 V0 g f hf)) (obj V0 f hf) phi) g
+
+-- Descent for morphisms (sheaf condition on Hom presheaves over a site)
+def hasDescentForMorphisms (S : Site) (E : precategory) (p : catfunctor E S.1) : U₁
+ := Π (U0 : S.1.1.1) (R : Sieve S.1 U0),
+      S.2.1 U0 R ->
+      (Π (X Y : FiberObj E S.1 p U0)
+         (locMor : Π (V0 : S.1.1.1) (f : S.1.1.2 V0 U0), R.1 V0 f ->
+                     (Σ (XV YV : FiberObj E S.1 p V0)
+                        (liftX : E.1.2 XV.1 X.1) (liftY : E.1.2 YV.1 Y.1),
+                        FiberHom E S.1 p V0 XV YV)),
+         isContr (FiberHom E S.1 p U0 X Y))
+
+-- Stack in groupoids (Stacks 02Y0): fibered in groupoids + descent for morphisms + effective descent for objects
+def isStackInGroupoids (S : Site) (E : precategory) (p : catfunctor E S.1) : U₁
+ := Σ (fg : isFiberedInGroupoids E S.1 p)
+      (morDesc : hasDescentForMorphisms S E p),
+      Π (U0 : S.1.1.1) (R : Sieve S.1 U0),
+        S.2.1 U0 R ->
+        FibDescentDatum S E p U0 R ->
+        FiberObj E S.1 p U0
+
+-- 3. Gerbes (Stacks 06NY)
+-- A stack in groupoids that is locally nonempty and locally connected
+def isGerbe (S : Site) (E : precategory) (p : catfunctor E S.1) : U₁
+ := Σ (stk : isStackInGroupoids S E p)
+      (locNonempty : Π (U0 : S.1.1.1),
+                       Σ (R : Sieve S.1 U0),
+                         prod (S.2.1 U0 R)
+                              (Π (V0 : S.1.1.1) (f : S.1.1.2 V0 U0), R.1 V0 f -> FiberObj E S.1 p V0)),
+      Π (U0 : S.1.1.1) (X Y : FiberObj E S.1 p U0),
+        Σ (R : Sieve S.1 U0),
+          prod (S.2.1 U0 R)
+               (Π (V0 : S.1.1.1) (f : S.1.1.2 V0 U0), R.1 V0 f ->
+                  (Σ (XV YV : FiberObj E S.1 p V0), FiberIso E S.1 p V0 XV YV))

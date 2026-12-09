@@ -1,0 +1,118 @@
+{- Triangulated Categories & Exact Functors:
+   https://anders.groupoid.space/stacks/derived/triangulated/
+
+   Faithful port from StacksCore & StacksFrontier/CategoryTheory/Triangulated:
+   - Stacks 014M: Pre-triangulated and triangulated categories (TR1-TR4)
+   - Stacks 014Q: Exact (triangulated) functors between triangulated categories
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module triangulated where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/equivalence
+
+-- 1. Shift Autoequivalence & Candidate Triangles (Stacks 014M)
+
+def ShiftAutoEquiv (C : precategory) : U
+ := Σ (T : catfunctor C C), StrongEquivalence C C
+
+def CandidateTriangle (C : precategory) (T : catfunctor C C) : U
+ := Σ (X Y Z : C.1.1)
+      (f : C.1.2 X Y)
+      (g : C.1.2 Y Z),
+      C.1.2 Z (T.ob X)
+
+-- Morphism of candidate triangles (u, v, w) commuting with (f, g, h)
+def TriangleMor (C : precategory) (T : catfunctor C C)
+    (t1 t2 : CandidateTriangle C T) : U
+ := Σ (u : C.1.2 t1.1 t2.1)
+      (v : C.1.2 t1.2.1 t2.2.1)
+      (w : C.1.2 t1.2.2.1 t2.2.2.1)
+      (c1 : Path (C.1.2 t1.1 t2.2.1)
+              (C.2.∘ t1.1 t1.2.1 t2.2.1 t1.2.2.2.1 v)
+              (C.2.∘ t1.1 t2.1 t2.2.1 u t2.2.2.2.1))
+      (c2 : Path (C.1.2 t1.2.1 t2.2.2.1)
+              (C.2.∘ t1.2.1 t1.2.2.1 t2.2.2.1 t1.2.2.2.2.1 w)
+              (C.2.∘ t1.2.1 t2.2.1 t2.2.2.1 v t2.2.2.2.2.1)),
+      Path (C.1.2 t1.2.2.1 (T.ob t2.1))
+        (C.2.∘ t1.2.2.1 (T.ob t1.1) (T.ob t2.1) t1.2.2.2.2.2 (T.mor t1.1 t2.1 u))
+        (C.2.∘ t1.2.2.1 t2.2.2.1 (T.ob t2.1) w t2.2.2.2.2.2)
+
+-- Rotation of a triangle: (X → Y → Z → T X) ↦ (Y → Z → T X → T Y) with -T(f)
+-- (Recorded with an explicit negation / sign automorphism on Hom(T X, T Y) in additive settings)
+def isTriangleIso (C : precategory) (T : catfunctor C C)
+    (t1 t2 : CandidateTriangle C T) (m : TriangleMor C T t1 t2) : U
+ := prod (Σ (uInv : C.1.2 t2.1 t1.1),
+           prod (Path (C.1.2 t1.1 t1.1) (C.2.∘ t1.1 t2.1 t1.1 m.1 uInv) (C.2.id t1.1))
+                (Path (C.1.2 t2.1 t2.1) (C.2.∘ t2.1 t1.1 t2.1 uInv m.1) (C.2.id t2.1)))
+         (prod (Σ (vInv : C.1.2 t2.2.1 t1.2.1),
+                  prod (Path (C.1.2 t1.2.1 t1.2.1) (C.2.∘ t1.2.1 t2.2.1 t1.2.1 m.2.1 vInv) (C.2.id t1.2.1))
+                       (Path (C.1.2 t2.2.1 t2.2.1) (C.2.∘ t2.2.1 t1.2.1 t2.2.1 vInv m.2.1) (C.2.id t2.2.1)))
+               (Σ (wInv : C.1.2 t2.2.2.1 t1.2.2.1),
+                  prod (Path (C.1.2 t1.2.2.1 t1.2.2.1) (C.2.∘ t1.2.2.1 t2.2.2.1 t1.2.2.1 m.2.2.1 wInv) (C.2.id t1.2.2.1))
+                       (Path (C.1.2 t2.2.2.1 t2.2.2.1) (C.2.∘ t2.2.2.1 t1.2.2.1 t2.2.2.1 wInv m.2.2.1) (C.2.id t2.2.2.1))))
+
+-- 2. Triangulated Category Axioms TR1–TR4 (Stacks 014M)
+
+def isTriangulated (C : precategory) (T : catfunctor C C) (zeroOb : C.1.1)
+    (dist : CandidateTriangle C T -> U) : U
+ := Σ (tr1Replete : Π (t1 t2 : CandidateTriangle C T),
+                      dist t1 -> (Σ (m : TriangleMor C T t1 t2), isTriangleIso C T t1 t2 m) -> dist t2)
+      (tr1Id : Π (X : C.1.1) (zMor : C.1.2 X zeroOb) (hMor : C.1.2 zeroOb (T.ob X)),
+                 dist (X, (X, (zeroOb, (C.2.id X, (zMor, hMor))))))
+      (tr1Cone : Π (X Y : C.1.1) (f : C.1.2 X Y),
+                   Σ (Z : C.1.1) (g : C.1.2 Y Z) (h : C.1.2 Z (T.ob X)),
+                     dist (X, (Y, (Z, (f, (g, h))))))
+      (tr2 : Π (X Y Z : C.1.1) (f : C.1.2 X Y) (g : C.1.2 Y Z) (h : C.1.2 Z (T.ob X))
+               (negTf : C.1.2 (T.ob X) (T.ob Y)),
+               dist (X, (Y, (Z, (f, (g, h))))) ->
+               dist (Y, (Z, (T.ob X, (g, (h, negTf))))))
+      (tr3 : Π (t1 t2 : CandidateTriangle C T),
+               dist t1 -> dist t2 ->
+               (Π (u : C.1.2 t1.1 t2.1) (v : C.1.2 t1.2.1 t2.2.1),
+                 Path (C.1.2 t1.1 t2.2.1)
+                   (C.2.∘ t1.1 t1.2.1 t2.2.1 t1.2.2.2.1 v)
+                   (C.2.∘ t1.1 t2.1 t2.2.1 u t2.2.2.2.1) ->
+                 (Σ (w : C.1.2 t1.2.2.1 t2.2.2.1)
+                    (c1 : Path (C.1.2 t1.1 t2.2.1)
+                            (C.2.∘ t1.1 t1.2.1 t2.2.1 t1.2.2.2.1 v)
+                            (C.2.∘ t1.1 t2.1 t2.2.1 u t2.2.2.2.1))
+                    (c2 : Path (C.1.2 t1.2.1 t2.2.2.1)
+                            (C.2.∘ t1.2.1 t1.2.2.1 t2.2.2.1 t1.2.2.2.2.1 w)
+                            (C.2.∘ t1.2.1 t2.2.1 t2.2.2.1 v t2.2.2.2.2.1)),
+                    Path (C.1.2 t1.2.2.1 (T.ob t2.1))
+                      (C.2.∘ t1.2.2.1 (T.ob t1.1) (T.ob t2.1) t1.2.2.2.2.2 (T.mor t1.1 t2.1 u))
+                      (C.2.∘ t1.2.2.1 t2.2.2.1 (T.ob t2.1) w t2.2.2.2.2.2)))),
+      -- TR4 (Octahedral axiom): given f : X → Y, g : Y → Z and cones Z', X', Y',
+      -- there exists a distinguished triangle Z' → Y' → X' → T(Z') making the octahedron commute
+      Π (X Y Z Z' X' Y' : C.1.1)
+        (f : C.1.2 X Y) (g : C.1.2 Y Z)
+        (i1 : C.1.2 Y Z') (d1 : C.1.2 Z' (T.ob X))
+        (i2 : C.1.2 Z Y') (d2 : C.1.2 Y' (T.ob X))
+        (i3 : C.1.2 Z X') (d3 : C.1.2 X' (T.ob Y)),
+        dist (X, (Y, (Z', (f, (i1, d1))))) ->
+        dist (X, (Z, (Y', (C.2.∘ X Y Z f g, (i2, d2))))) ->
+        dist (Y, (Z, (X', (g, (i3, d3))))) ->
+        (Σ (u : C.1.2 Z' Y') (v : C.1.2 Y' X') (w : C.1.2 X' (T.ob Z')),
+          prod (dist (Z', (Y', (X', (u, (v, w))))))
+               (prod (Path (C.1.2 Y Y') (C.2.∘ Y Z' Y' i1 u) (C.2.∘ Y Z Y' g i2))
+                     (Path (C.1.2 Y' (T.ob Y)) (C.2.∘ Y' X' (T.ob Y) v d3) (C.2.∘ Y' (T.ob X) (T.ob Y) d2 (T.mor X Y f)))))
+
+-- 3. Exact Functor between Triangulated Categories (Stacks 014Q)
+
+def ExactFunctor (C D : precategory) (TC : catfunctor C C) (TD : catfunctor D D)
+    (distC : CandidateTriangle C TC -> U) (distD : CandidateTriangle D TD -> U) : U
+ := Σ (F : catfunctor C D)
+      (xi : natiso C D (compFunctor C C D TC F) (compFunctor C D D F TD)),
+      Π (t : CandidateTriangle C TC),
+        distC t ->
+        distD (F.ob t.1, (F.ob t.2.1, (F.ob t.2.2.1,
+          (F.mor t.1 t.2.1 t.2.2.2.1,
+           (F.mor t.2.1 t.2.2.1 t.2.2.2.2.1,
+            D.2.∘ (F.ob t.2.2.1) (F.ob (TC.ob t.1)) (TD.ob (F.ob t.1))
+              (F.mor t.2.2.1 (TC.ob t.1) t.2.2.2.2.2) (xi.1.1 t.1))))))

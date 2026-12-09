@@ -1,0 +1,151 @@
+{- Multiplicative Subsets, Local Rings, Localization & Flatness:
+   https://anders.groupoid.space/stacks/commutative/localization/
+
+   Faithful port from StacksCore & StacksFrontier:
+   - Stacks 00CN: Multiplicatively closed subsets S ⊆ R and S⁻¹M
+   - Stacks 07BI & 00E9 (1)⇔(3): Local rings via unique maximal ideal & unit sum criterion
+   - Stacks 00DJ: Flat R-modules via tensor product preservation of monomorphisms
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module localization where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/cohomology/hom_tensor
+import library/stacks/commutative/spectrum
+
+-- Units in a commutative ring
+def isCommUnit (R : abring) (u : R.1.1) : U
+ := Σ (v : R.1.1), Path R.1.1 (ringMul (abring' R) u v) (ringOne (abring' R))
+
+-- 1. Multiplicative Subsets & Module Localization (Stacks 00CN)
+
+def MultiplicativeSubset (R : abring) : U₁
+ := Σ (mem : R.1.1 -> U)
+      (level : Π (x : R.1.1), isProp (mem x))
+      (hasOne : mem (ringOne (abring' R))),
+      Π (x y : R.1.1), mem x -> mem y -> mem (ringMul (abring' R) x y)
+
+-- Saturated multiplicative subset: x · y ∈ S implies x ∈ S and y ∈ S
+def isSaturatedMult (R : abring) (S : MultiplicativeSubset R) : U
+ := Π (x y : R.1.1), S.1 (ringMul (abring' R) x y) -> prod (S.1 x) (S.1 y)
+
+-- Complement of a prime ideal is a saturated multiplicative subset (Stacks 00CN)
+def primeComplMult (R : abring) (P : PrimeSpectrum R) : MultiplicativeSubset R
+ := (λ (x : R.1.1), ¬ (P.1.1.1 x),
+     λ (x : R.1.1), propPi (P.1.1.1 x) (λ (_ : P.1.1.1 x), 𝟎)
+       (λ (_ : P.1.1.1 x) (a b : 𝟎), ind₀ (Path 𝟎 a b) a),
+     P.2.1,
+     λ (x y : R.1.1) (hx : ¬ (P.1.1.1 x)) (hy : ¬ (P.1.1.1 y)) (hxy : P.1.1.1 (ringMul (abring' R) x y)),
+       +-rec (P.1.1.1 x) (P.1.1.1 y) 𝟎 hx hy (P.2.2 x y hxy))
+
+-- Universal property of ring localization S⁻¹R (Stacks 00CN)
+def isInvertedIn (R B : abring) (S : MultiplicativeSubset R) (g : ringhom (abring' R) (abring' B)) : U
+ := Π (s : R.1.1), S.1 s -> isCommUnit B (g.1 s)
+
+def RingLocalizationAt (R : abring) (S : MultiplicativeSubset R) : U₁
+ := Σ (SR : abring)
+      (loc : ringhom (abring' R) (abring' SR))
+      (sUnit : isInvertedIn R SR S loc),
+      Π (B : abring) (g : ringhom (abring' R) (abring' B)),
+        isInvertedIn R B S g ->
+        isContr (Σ (gbar : ringhom (abring' SR) (abring' B)),
+                   Path (ringhom (abring' R) (abring' B))
+                     (ringhomComp (abring' R) (abring' SR) (abring' B) loc gbar) g)
+
+-- 2. Local Rings: Stacks 07BI & Stacks 00E9 (1) ⇔ (3)
+
+-- Stacks 07BI (unique maximal ideal wording)
+def isLocalRingMax (R : abring) : U₁
+ := Σ (M : idealProp (abring' R))
+      (isMax : isMaximalIdeal R M),
+      Π (N : idealProp (abring' R)), isMaximalIdeal R N -> idealSubset R N M
+
+-- Stacks 00E9 clause (3) / Mathlib IsLocalRing wording:
+-- nontrivial and a + b = 1 implies a is a unit or b is a unit
+def isLocalRing (R : abring) : U
+ := Σ (nontriv : isNonTrivialRing (abring' R)),
+      Π (a b : R.1.1), Path R.1.1 (ringAdd (abring' R) a b) (ringOne (abring' R)) ->
+        + (isCommUnit R a) (isCommUnit R b)
+
+def LocalRing : U₁ := Σ (R : abring), isLocalRing R
+
+-- Constructive bridge: in a local ring (00E9), non-units are closed under addition
+-- Proof: if a + b were a unit with inverse u, then (ua) + (ub) = 1, so ua or ub is a unit,
+-- making a or b a unit.
+def nonUnitAddClosed (R : abring) (loc : isLocalRing R) (a b : R.1.1)
+    (na : ¬ (isCommUnit R a)) (nb : ¬ (isCommUnit R b))
+  : ¬ (isCommUnit R (ringAdd (abring' R) a b))
+ := λ (uab : isCommUnit R (ringAdd (abring' R) a b)),
+      +-rec
+        (isCommUnit R (ringMul (abring' R) uab.1 a))
+        (isCommUnit R (ringMul (abring' R) uab.1 b))
+        𝟎
+        (λ (hUnitA : isCommUnit R (ringMul (abring' R) uab.1 a)),
+           na (ringMul (abring' R) hUnitA.1 uab.1,
+               pcomp R.1.1 (ringMul (abring' R) a (ringMul (abring' R) hUnitA.1 uab.1))
+                 (ringMul (abring' R) (ringMul (abring' R) uab.1 a) hUnitA.1)
+                 (ringOne (abring' R))
+                 (pcomp R.1.1 (ringMul (abring' R) a (ringMul (abring' R) hUnitA.1 uab.1))
+                   (ringMul (abring' R) (ringMul (abring' R) a hUnitA.1) uab.1)
+                   (ringMul (abring' R) (ringMul (abring' R) uab.1 a) hUnitA.1)
+                   (ringMulAssoc (abring' R) a hUnitA.1 uab.1)
+                   (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) a hUnitA.1) uab.1)
+                     (ringMul (abring' R) uab.1 (ringMul (abring' R) a hUnitA.1))
+                     (ringMul (abring' R) (ringMul (abring' R) uab.1 a) hUnitA.1)
+                     (abringMulComm R (ringMul (abring' R) a hUnitA.1) uab.1)
+                     (ringMulAssoc (abring' R) uab.1 a hUnitA.1)))
+                 hUnitA.2))
+        (λ (hUnitB : isCommUnit R (ringMul (abring' R) uab.1 b)),
+           nb (ringMul (abring' R) hUnitB.1 uab.1,
+               pcomp R.1.1 (ringMul (abring' R) b (ringMul (abring' R) hUnitB.1 uab.1))
+                 (ringMul (abring' R) (ringMul (abring' R) uab.1 b) hUnitB.1)
+                 (ringOne (abring' R))
+                 (pcomp R.1.1 (ringMul (abring' R) b (ringMul (abring' R) hUnitB.1 uab.1))
+                   (ringMul (abring' R) (ringMul (abring' R) b hUnitB.1) uab.1)
+                   (ringMul (abring' R) (ringMul (abring' R) uab.1 b) hUnitB.1)
+                   (ringMulAssoc (abring' R) b hUnitB.1 uab.1)
+                   (pcomp R.1.1 (ringMul (abring' R) (ringMul (abring' R) b hUnitB.1) uab.1)
+                     (ringMul (abring' R) uab.1 (ringMul (abring' R) b hUnitB.1))
+                     (ringMul (abring' R) (ringMul (abring' R) uab.1 b) hUnitB.1)
+                     (abringMulComm R (ringMul (abring' R) b hUnitB.1) uab.1)
+                     (ringMulAssoc (abring' R) uab.1 b hUnitB.1)))
+                 hUnitB.2))
+        (loc.2 (ringMul (abring' R) uab.1 a) (ringMul (abring' R) uab.1 b)
+          (pcomp R.1.1 (ringAdd (abring' R) (ringMul (abring' R) uab.1 a) (ringMul (abring' R) uab.1 b))
+            (ringMul (abring' R) uab.1 (ringAdd (abring' R) a b))
+            (ringOne (abring' R))
+            (sym R.1.1 (ringMul (abring' R) uab.1 (ringAdd (abring' R) a b))
+              (ringAdd (abring' R) (ringMul (abring' R) uab.1 a) (ringMul (abring' R) uab.1 b))
+              (ringLDistr (abring' R) uab.1 a b))
+            (pcomp R.1.1 (ringMul (abring' R) uab.1 (ringAdd (abring' R) a b))
+              (ringMul (abring' R) (ringAdd (abring' R) a b) uab.1)
+              (ringOne (abring' R))
+              (abringMulComm R uab.1 (ringAdd (abring' R) a b))
+              uab.2)))
+
+-- Local ring homomorphism: maps non-units to non-units (equivalently f(x) unit => x unit)
+def isLocalRingHom (R S : abring) (f : ringhom (abring' R) (abring' S)) : U
+ := Π (x : R.1.1), isCommUnit S (f.1 x) -> isCommUnit R x
+
+-- 3. Flat Modules (Stacks 00DJ)
+
+def isInjModMap (R : ring) (M N : lmodule R) (f : lmodulehom R M N) : U
+ := Π (x y : M.1.1.1), Path N.1.1.1 (f.1 x) (f.1 y) -> Path M.1.1.1 x y
+
+-- Flat R-module F: functor (- ⊗_R F) preserves injective R-module homomorphisms
+def isFlatModule (R : abring) (F : lmodule (abring' R)) : U₁
+ := Π (M N : lmodule (abring' R)) (f : lmodulehom (abring' R) M N)
+      (TM : TensorProduct R M F) (TN : TensorProduct R N F)
+      (fTen : lmodulehom (abring' R) TM.1 TN.1),
+      (Π (m : M.1.1.1) (y : F.1.1.1),
+        Path TN.1.1.1.1 (fTen.1 (TM.2.1.1 m y)) (TN.2.1.1 (f.1 m) y)) ->
+      isInjModMap (abring' R) M N f ->
+      isInjModMap (abring' R) TM.1 TN.1 fTen

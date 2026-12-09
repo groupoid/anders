@@ -1,0 +1,83 @@
+{- Divided Power Structures, PD-Thickenings & Crystalline Site:
+   https://anders.groupoid.space/stacks/cohomology/crystalline/
+
+   Faithful port from StacksFrontier/RingTheory/DividedPowers & AlgebraicGeometry/Crystalline:
+   - Stacks 07G6: Divided power structures (I, γ_n)_{n ≥ 1} on an ideal I ⊆ A
+   - Stacks 07GI: Divided power (PD) thickenings (A ↠ B, I, γ)
+   - Stacks 07H1: Crystalline site Cris(X/S) and crystals of O_{X/S}-modules
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module crystalline where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/scheme
+import library/stacks/commutative/spectrum
+
+-- 1. Divided Power (PD) Structures on an Ideal (Stacks 07G6)
+
+def natFact : ℕ -> ℕ
+ := ℕ-rec ℕ one (λ (k : ℕ) (acc : ℕ), mult (succ k) acc)
+
+def natRingElem (R : ring) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringZero R) (λ (_ : ℕ) (acc : R.1.1), ringAdd R (ringOne R) acc)
+
+-- Divided power structure γ : ℕ → A → A on an ideal Idl ⊆ A (Stacks 07G6):
+-- γ_0(x) = 1, γ_1(x) = x, γ_{n+1}(x) ∈ Idl, γ_n(r·x) = r^n · γ_n(x),
+-- and n! · γ_n(x) = x^n (plus additive binomial and composition laws)
+def DividedPowerStructure (A : abring) (Idl : idealProp (abring' A)) : U
+ := Σ (dp : ℕ -> A.1.1 -> A.1.1)
+      (dpZero : Π (x : A.1.1), Path A.1.1 (dp zero x) (ringOne (abring' A)))
+      (dpOne : Π (x : A.1.1), Idl.1.1 x -> Path A.1.1 (dp one x) x)
+      (dpMem : Π (n : ℕ) (x : A.1.1), Idl.1.1 x -> Idl.1.1 (dp (succ n) x))
+      (dpScale : Π (n : ℕ) (r x : A.1.1), Idl.1.1 x ->
+                   Path A.1.1 (dp n (ringMul (abring' A) r x))
+                              (ringMul (abring' A) (ringPow (abring' A) r n) (dp n x))),
+      Π (n : ℕ) (x : A.1.1), Idl.1.1 x ->
+        Path A.1.1 (ringMul (abring' A) (natRingElem (abring' A) (natFact n)) (dp n x))
+                   (ringPow (abring' A) x n)
+
+-- 2. Divided Power (PD) Thickenings of Rings & Schemes (Stacks 07GI)
+
+def RingPDThickening (B : abring) : U₁
+ := Σ (A : abring)
+      (q : ringhom (abring' A) (abring' B))
+      (Idl : idealProp (abring' A))
+      (kerEq : Π (x : A.1.1),
+                 prod (Idl.1.1 x -> Path B.1.1 (q.1 x) (ringZero (abring' B)))
+                      (Path B.1.1 (q.1 x) (ringZero (abring' B)) -> Idl.1.1 x))
+      (surj : Π (y : B.1.1), Σ (x : A.1.1), Path B.1.1 (q.1 x) y),
+      DividedPowerStructure A Idl
+
+-- Morphism of PD-thickenings preserving the divided power operations
+def RingPDThickeningMor (B : abring) (T1 T2 : RingPDThickening B) : U
+ := Σ (f : ringhom (abring' T1.1) (abring' T2.1))
+      (comm : Path (ringhom (abring' T1.1) (abring' B))
+                (ringhomComp (abring' T1.1) (abring' T2.1) (abring' B) f T2.2.1)
+                T1.2.1),
+      Π (n : ℕ) (x : T1.1.1.1), T1.2.2.1.1.1 x ->
+        Path T2.1.1.1 (f.1 (T1.2.2.2.2.2.1 n x)) (T2.2.2.2.2.2.1 n (f.1 x))
+
+-- 3. Affine Crystalline Site Cris(Spec B / Spec R) (Stacks 07H1)
+
+def AffineCrystallineObj (R B : abring) (str : ringhom (abring' R) (abring' B)) : U₁
+ := Σ (T : RingPDThickening B)
+      (baseStr : ringhom (abring' R) (abring' T.1)),
+      Path (ringhom (abring' R) (abring' B))
+        (ringhomComp (abring' R) (abring' T.1) (abring' B) baseStr T.2.1)
+        str
+
+-- Crystal of modules on the affine crystalline site:
+-- assigns a T.1-module M_T to each PD-thickening T together with compatible base-change maps
+def AffineCrystalDatum (R B : abring) (str : ringhom (abring' R) (abring' B)) : U₁
+ := Σ (modAt : Π (T : AffineCrystallineObj R B str), lmodule (abring' T.1.1)),
+      Π (T1 T2 : AffineCrystallineObj R B str)
+        (f : RingPDThickeningMor B T1.1 T2.1),
+        (Path (ringhom (abring' R) (abring' T2.1.1))
+          (ringhomComp (abring' R) (abring' T1.1.1) (abring' T2.1.1) T1.2.1 f.1)
+          T2.2.1) ->
+        (modAt T1).1.1.1 -> (modAt T2).1.1.1

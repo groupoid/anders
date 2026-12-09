@@ -1,0 +1,89 @@
+{- Naive Cotangent Complex & Cotangent Complex Triangle:
+   https://anders.groupoid.space/stacks/derived/cotangent/
+
+   Faithful port from StacksFrontier/Cotangent & StacksFrontier/RingTheory/NaiveCotangent:
+   - Stacks 00S0: Naive cotangent complex NL_{A/R} of a surjective presentation P → A
+   - Stacks 08T3: Fundamental distinguished triangle L_{B/A} ⊗_B C → L_{C/A} → L_{C/B} → L_{B/A} ⊗_B C[1]
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cotangent where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/homology
+import library/mathematics/cohomology/hom_tensor
+import library/mathematics/cohomology/cochain
+import library/stacks/commutative/differentials
+
+-- 1. Two-Term Complex & Naive Cotangent Complex NL_{A/R} (Stacks 00S0)
+
+def cotZeroAbGroup : abgroup
+ := (groupUnit.1, (groupUnit.2, λ (_ _ : 𝟏), <_> ★))
+
+def zeroAbHom (A B : abgroup) : abgrouphom A B
+ := (λ (_ : A.1.1), idCGroup B,
+     λ (_ _ : A.1.1), sym B.1.1 (opCGroup B (idCGroup B) (idCGroup B)) (idCGroup B) ((hasIdCGroup B).1 (idCGroup B)))
+
+def twoTermObj (M0 M1 : abgroup) (n : ℕ) : abgroup
+ := __ind_nat (λ (_ : ℕ), abgroup) M0
+      (λ (k : ℕ) (_ : abgroup), __ind_nat (λ (_ : ℕ), abgroup) M1 (λ (_ : ℕ) (_ : abgroup), cotZeroAbGroup) k) n
+
+def twoTermDiff (M0 M1 : abgroup) (d0 : abgrouphom M0 M1) (n : ℕ)
+  : abgrouphom (twoTermObj M0 M1 n) (twoTermObj M0 M1 (succ n))
+ := __ind_nat (λ (k : ℕ), abgrouphom (twoTermObj M0 M1 k) (twoTermObj M0 M1 (succ k)))
+      d0
+      (λ (k : ℕ) (_ : abgrouphom (twoTermObj M0 M1 k) (twoTermObj M0 M1 (succ k))),
+         zeroAbHom (twoTermObj M0 M1 (succ k)) (twoTermObj M0 M1 (succ (succ k))))
+      n
+
+def twoTermD2 (M0 M1 : abgroup) (d0 : abgrouphom M0 M1) (n : ℕ)
+  : Π (x : (twoTermObj M0 M1 n).1.1),
+      Path (twoTermObj M0 M1 (succ2 n)).1.1
+        ((twoTermDiff M0 M1 d0 (succ n)).1 ((twoTermDiff M0 M1 d0 n).1 x))
+        (idCGroup (twoTermObj M0 M1 (succ2 n)))
+ := __ind_nat
+      (λ (k : ℕ), Π (x : (twoTermObj M0 M1 k).1.1),
+                    Path (twoTermObj M0 M1 (succ2 k)).1.1
+                      ((twoTermDiff M0 M1 d0 (succ k)).1 ((twoTermDiff M0 M1 d0 k).1 x))
+                      (idCGroup (twoTermObj M0 M1 (succ2 k))))
+      (λ (x : M0.1.1), <_> ★)
+      (λ (k : ℕ)
+         (_ : Π (x : (twoTermObj M0 M1 k).1.1),
+                Path (twoTermObj M0 M1 (succ2 k)).1.1
+                  ((twoTermDiff M0 M1 d0 (succ k)).1 ((twoTermDiff M0 M1 d0 k).1 x))
+                  (idCGroup (twoTermObj M0 M1 (succ2 k))))
+         (x : (twoTermObj M0 M1 (succ k)).1.1),
+         <_> ★)
+      n
+
+def twoTermComplex (M0 M1 : abgroup) (d0 : abgrouphom M0 M1) : cochainComplex
+ := (twoTermObj M0 M1, (twoTermDiff M0 M1 d0, twoTermD2 M0 M1 d0))
+
+-- Naive cotangent complex datum NL_{A/R} = (I/I² → A ⊗_P Ω_{P/R}) (Stacks 00S0)
+-- with surjective presentation P → A and exact conormal sequence I/I² → A ⊗_P Ω_{P/R} → Ω_{A/R} → 0
+def NaiveCotangentDatum (R A : abring) (phi : ringhom (abring' R) (abring' A)) : U₁
+ := Σ (P : abring)
+      (rToP : ringhom (abring' R) (abring' P))
+      (pToA : ringhom (abring' P) (abring' A))
+      (surj : Π (a : A.1.1), Σ (p : P.1.1), Path A.1.1 (pToA.1 p) a)
+      (conormal : lmodule (abring' A))
+      (omegaP : KaehlerDifferential R P rToP)
+      (baseOmega : lmodule (abring' A))
+      (conormalMap : lmodulehom (abring' A) conormal baseOmega)
+      (omegaA : KaehlerDifferential R A phi)
+      (projMap : lmodulehom (abring' A) baseOmega omegaA.1),
+      (Π (x : conormal.1.1.1),
+        Path omegaA.1.1.1.1 (projMap.1 (conormalMap.1 x)) (modZero (abring' A) omegaA.1))
+
+-- 2. Cotangent Complex Triangle Data for a Tower R → A → B (Stacks 08T3)
+
+def CotangentTowerTriangle (R A B : abring)
+    (f : ringhom (abring' R) (abring' A))
+    (g : ringhom (abring' A) (abring' B)) : U₁
+ := Σ (L_AR_baseB L_BR L_BA : cochainComplex)
+      (i : cochainMap L_AR_baseB L_BR),
+      cochainMap L_BR L_BA

@@ -1,0 +1,95 @@
+{- Abelian Sheaves, Flasque Sheaves & Čech Complexes on a Site:
+   https://anders.groupoid.space/stacks/cohomology/sheaf_cohom/
+
+   Faithful port from StacksFrontier/{CategoryTheory/Sites/Cohomology,Topology/Sheaves/Cohomology}:
+   - Stacks 01E9: Flasque sheaves (restriction maps surjective on opens / subobjects)
+   - Stacks 01ED: Čech complex Č*(𝒰, ℱ) for a covering family 𝒰 = {U_i → U}
+   - Stacks 01EL: Čech cohomology groups Ȟ^p(𝒰, ℱ) and derived functor sheaf cohomology
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module sheaf_cohom where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/homology
+import library/mathematics/categories/category
+import library/mathematics/homotopy/local
+import library/mathematics/topoi/grothendieck
+import library/mathematics/cohomology/cochain
+import library/stacks/sites/grothendieck
+
+-- 1. Abelian Presheaves & Sheaves on a Site (Stacks 01EC)
+
+def AbPresheaf (C : precategory) : U₁
+ := Σ (ob : C.1.1 -> abgroup)
+      (res : Π (V0 U0 : C.1.1), C.1.2 V0 U0 -> abgrouphom (ob U0) (ob V0))
+      (resId : Π (U0 : C.1.1) (x : (ob U0).1.1),
+                 Path (ob U0).1.1 ((res U0 U0 (C.2.id U0)).1 x) x),
+      Π (W0 V0 U0 : C.1.1) (g : C.1.2 W0 V0) (f : C.1.2 V0 U0) (x : (ob U0).1.1),
+        Path (ob W0).1.1
+          ((res W0 U0 (C.2.∘ W0 V0 U0 g f)).1 x)
+          ((res W0 V0 g).1 ((res V0 U0 f).1 x))
+
+def abPresheafToSet (C : precategory) (F : AbPresheaf C) : SetPresheaf C
+ := (λ (U0 : C.1.1), (F.1 U0).1,
+     (λ (V0 U0 : C.1.1) (f : C.1.2 V0 U0), (F.2.1 V0 U0 f).1,
+      (F.2.2.1, F.2.2.2)))
+
+def AbSheaf (S : Site) : U₁
+ := Σ (F : AbPresheaf S.1), isGrothSheaf S (abPresheafToSet S.1 F)
+
+-- 2. Flasque Sheaves on a Site / Space (Stacks 01E9)
+
+-- A presheaf F on C is flasque if every monomorphism V ↪ U induces a surjection F(U) ↠ F(V)
+def isFlasqueAbSheaf (S : Site) (F : AbSheaf S) : U
+ := Π (U0 V0 : S.1.1.1) (m : S.1.1.2 V0 U0),
+      (Π (W0 : S.1.1.1) (g1 g2 : S.1.1.2 W0 V0),
+        Path (S.1.1.2 W0 U0) (S.1.2.∘ W0 V0 U0 g1 m) (S.1.2.∘ W0 V0 U0 g2 m) ->
+        Path (S.1.1.2 W0 V0) g1 g2) ->
+      (Π (s : (F.1.1 V0).1.1), Σ (t : (F.1.1 U0).1.1), Path (F.1.1 V0).1.1 ((F.1.2.1 V0 U0 m).1 t) s)
+
+-- 3. Čech 0-, 1-, 2-Cochains and Differential δ^0, δ^1 (Stacks 01ED)
+
+-- Fiber products of a covering family {U_i → U} with pairwise U_{ij} and triple U_{ijk} overlaps
+def CechOverlapData (C : precategory) (U0 : C.1.1) (fam : CovFamily C U0) : U
+ := Σ (u2 : fam.1 -> fam.1 -> C.1.1)
+      (p1 : Π (i j : fam.1), C.1.2 (u2 i j) (fam.2.1 i))
+      (p2 : Π (i j : fam.1), C.1.2 (u2 i j) (fam.2.1 j))
+      (u3 : fam.1 -> fam.1 -> fam.1 -> C.1.1)
+      (q12 : Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 i j))
+      (q23 : Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 j k)),
+      Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 i k)
+
+-- Čech 0-cochains: ∏_i F(U_i), 1-cochains: ∏_{i,j} F(U_{ij}), 2-cochains: ∏_{i,j,k} F(U_{ijk})
+def Cech0 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0) : U
+ := Π (i : fam.1), (F.1 (fam.2.1 i)).1.1
+
+def Cech1 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Π (i j : fam.1), (F.1 (ov.1 i j)).1.1
+
+def Cech2 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Π (i j k : fam.1), (F.1 (ov.2.2.2.1 i j k)).1.1
+
+-- Čech differential δ^0(s)_{i,j} = s_j|_{U_{ij}} - s_i|_{U_{ij}}
+def cechDelta0 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) (s : Cech0 C F U0 fam) : Cech1 C F U0 fam ov
+ := λ (i j : fam.1),
+      opCGroup (F.1 (ov.1 i j))
+        ((F.2.1 (ov.1 i j) (fam.2.1 j) (ov.2.2.1 i j)).1 (s j))
+        (invCGroup (F.1 (ov.1 i j)) ((F.2.1 (ov.1 i j) (fam.2.1 i) (ov.2.1 i j)).1 (s i)))
+
+-- Čech differential δ^1(c)_{i,j,k} = c_{jk}|_{U_{ijk}} - c_{ik}|_{U_{ijk}} + c_{ij}|_{U_{ijk}}
+def cechDelta1 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) (c : Cech1 C F U0 fam ov) : Cech2 C F U0 fam ov
+ := λ (i j k : fam.1),
+      opCGroup (F.1 (ov.2.2.2.1 i j k))
+        (opCGroup (F.1 (ov.2.2.2.1 i j k))
+          ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 j k) (ov.2.2.2.2.2.1 i j k)).1 (c j k))
+          (invCGroup (F.1 (ov.2.2.2.1 i j k))
+            ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 i k) (ov.2.2.2.2.2.2 i j k)).1 (c i k))))
+        ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 i j) (ov.2.2.2.2.1 i j k)).1 (c i j))

@@ -1,0 +1,108 @@
+{- Henselian and Strictly Henselian Local Rings:
+   https://anders.groupoid.space/stacks/commutative/henselian/
+
+   Faithful port from StacksFrontier/RingTheory/Henselian/Definition.lean:
+   - Stacks 04GF: Henselian local rings via lifting simple roots of monic polynomials
+     from the residue field κ = R/𝔪, and strictly henselian local rings (κ separably closed)
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module henselian where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/stacks/commutative/spectrum
+import library/stacks/commutative/localization
+
+-- Polynomials over R represented by degree n and coefficient map ℕ → R (c_k = 0 for k > n)
+def PolyCoeffs (R : abring) : U := ℕ -> R.1.1
+
+def isMonicCoeffs (R : abring) (n : ℕ) (c : PolyCoeffs R) : U
+ := Path R.1.1 (c n) (ringOne (abring' R))
+
+-- Horner/power evaluation of Σ_{k ≤ n} c_k x^k
+def evalPolyUpTo (R : abring) (c : PolyCoeffs R) (x : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (c zero)
+      (λ (k : ℕ) (acc : R.1.1),
+        ringAdd (abring' R) acc (ringMul (abring' R) (c (succ k)) (ringPow (abring' R) x (succ k))))
+
+-- Formal derivative coefficients: (Df)_k = (k + 1) · f_{k+1}
+def natMulRing (R : ring) (r : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringZero R) (λ (_ : ℕ) (acc : R.1.1), ringAdd R r acc)
+
+def derivCoeffs (R : abring) (c : PolyCoeffs R) : PolyCoeffs R
+ := λ (k : ℕ), natMulRing (abring' R) (c (succ k)) (succ k)
+
+-- Residue-field lift datum for a local ring (R, 𝔪, κ) with residue map res : R → κ
+def ResidueFieldData (R : abring) : U₁
+ := Σ (loc : isLocalRing R)
+      (maxId : idealProp (abring' R))
+      (isMax : isMaximalIdeal R maxId)
+      (kappa : field)
+      (res : ringhom (abring' R) (fieldToRing kappa)),
+      Π (x : R.1.1),
+        prod (maxId.1.1 x -> Path kappa.1.1.1 (res.1 x) (fieldZero kappa))
+             (Path kappa.1.1.1 (res.1 x) (fieldZero kappa) -> maxId.1.1 x)
+
+def mapPolyCoeffs (R S : abring) (f : ringhom (abring' R) (abring' S)) (c : PolyCoeffs R) : PolyCoeffs S
+ := λ (k : ℕ), f.1 (c k)
+
+-- Exact Cauchy convolution (p * q)_k = Σ_{i=0..k} p(i) * q(k - i)
+def natSub : ℕ -> ℕ -> ℕ
+ := ℕ-rec (ℕ -> ℕ) (λ (m : ℕ), m)
+      (λ (_ : ℕ) (prev : ℕ -> ℕ) (m : ℕ),
+        ℕ-rec ℕ zero (λ (m' : ℕ) (_ : ℕ), prev m') m)
+
+def polyMulTerm (R : abring) (p q : PolyCoeffs R) (k : ℕ) : ℕ -> R.1.1
+ := ℕ-rec R.1.1
+      (ringMul (abring' R) (p zero) (q k))
+      (λ (i : ℕ) (acc : R.1.1),
+        ringAdd (abring' R) acc (ringMul (abring' R) (p (succ i)) (q (natSub (succ i) k))))
+
+def polyMulCoeffs (R : abring) (p q : PolyCoeffs R) : PolyCoeffs R
+ := λ (k : ℕ), polyMulTerm R p q k k
+
+def polyAddCoeffs (R : abring) (p q : PolyCoeffs R) : PolyCoeffs R
+ := λ (k : ℕ), ringAdd (abring' R) (p k) (q k)
+
+-- Separable polynomial over K: gcd(f, f') = 1 in K[X] via Bézout identity u·f + v·f' = 1
+def isSeparablePoly (K : field) (n : ℕ) (c : PolyCoeffs K.1) : U
+ := Σ (u v : PolyCoeffs K.1),
+      prod (Path K.1.1.1
+              (polyAddCoeffs K.1 (polyMulCoeffs K.1 u c) (polyMulCoeffs K.1 v (derivCoeffs K.1 c)) zero)
+              (fieldOne K))
+           (Π (k : ℕ),
+              Path K.1.1.1
+                (polyAddCoeffs K.1 (polyMulCoeffs K.1 u c) (polyMulCoeffs K.1 v (derivCoeffs K.1 c)) (succ k))
+                (fieldZero K))
+
+-- Separably closed field: every monic separable polynomial over K has a root in K
+def isSepClosedField (K : field) : U
+ := Π (n : ℕ) (c : PolyCoeffs K.1),
+      isMonicCoeffs K.1 n c ->
+      isSeparablePoly K n c ->
+      (Σ (r : K.1.1.1), Path K.1.1.1 (evalPolyUpTo K.1 c r n) (fieldZero K))
+
+-- Stacks 04GF Part 1: Henselian local ring
+-- Every simple root a₀ ∈ κ of f̄ (where f is monic) lifts to a root a ∈ R of f
+def isHenselianLocalRing (R : abring) (rf : ResidueFieldData R) : U
+ := Π (n : ℕ) (c : PolyCoeffs R),
+      isMonicCoeffs R n c ->
+      (Π (a0 : rf.2.2.2.1.1.1.1),
+        Path rf.2.2.2.1.1.1.1
+          (evalPolyUpTo rf.2.2.2.1.1 (mapPolyCoeffs R rf.2.2.2.1.1 rf.2.2.2.2.1 c) a0 n)
+          (fieldZero rf.2.2.2.1) ->
+        ¬ (Path rf.2.2.2.1.1.1.1
+             (evalPolyUpTo rf.2.2.2.1.1 (mapPolyCoeffs R rf.2.2.2.1.1 rf.2.2.2.2.1 (derivCoeffs R c)) a0 n)
+             (fieldZero rf.2.2.2.1)) ->
+        (Σ (a : R.1.1),
+          prod (Path R.1.1 (evalPolyUpTo R c a n) (ringZero (abring' R)))
+               (Path rf.2.2.2.1.1.1.1 (rf.2.2.2.2.1.1 a) a0)))
+
+-- Stacks 04GF Part 2: Strictly Henselian local ring
+def isStrictlyHenselianLocalRing (R : abring) (rf : ResidueFieldData R) : U
+ := prod (isHenselianLocalRing R rf) (isSepClosedField rf.2.2.2.1)

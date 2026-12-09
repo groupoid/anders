@@ -8,19 +8,17 @@ type cmdline =
   | Help
   | Trace
   | Silent
-  | Irrelevance
 
 let help =
 "
  Home: https://homotopy.dev/
  Use:
 
-    exec := anders | anders list
-    list := []     | comm list
-    comm := check <filename> | silent
-          | parse <filename> | trace
-          | lex <filename>   | irrelevance
-          | repl             | help
+    <exec> := anders <list>
+    <list> := comm <list>   | []
+    <comm> := lex <file>    | repl
+            | parse <filen> | trace
+            | check <file>  | silent
 "
 
 let cmd : cmdline -> unit = function
@@ -31,7 +29,6 @@ let cmd : cmdline -> unit = function
   | Help               -> print_endline Repl.banner; print_endline help
   | Trace              -> Prefs.indices := true; Serial.set "trace" "true"
   | Silent             -> Prefs.verbose := false
-  | Irrelevance        -> Serial.set "irrelevance" "true"
 
 let rec parseArgs : string list -> cmdline list = function
   | [] -> []
@@ -42,7 +39,6 @@ let rec parseArgs : string list -> cmdline list = function
   | "help"        :: rest             -> Help               :: parseArgs rest
   | "trace"       :: rest             -> Trace              :: parseArgs rest
   | "silent"      :: rest             -> Silent             :: parseArgs rest
-  | "irrelevance" :: rest             -> Irrelevance        :: parseArgs rest
   | x :: xs -> Printf.printf "Unknown command “%s”\n" x; parseArgs xs
 
 let defaults = function

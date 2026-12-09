@@ -1,0 +1,110 @@
+{- Linear Types in Modal HTS: https://anders.groupoid.space/foundations/mltt/linear/
+   - Lolli (⊸), Tensor (⊗), Unit with β and η rules.
+   - Currying adjunction ⊗ ⊣ ⊸.
+   - Exponential modality ! derived from the kernel comonad ♭ (Benton LNL / Girard).
+
+   Girard decomposition:   A → B  ≃  ♭ A ⊸ B   (modal Π: (x :_♭ A) → B)
+
+   NOTE: the kernel has no context splitting, so linearity of the *bodies* is a discipline,
+   not enforced; the rules below are the specification realised in the cartesian
+   kernel together with the ♭ comonad that stands for the unrestricted (crisp) fragment.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module linear where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/modal/flat
+
+--- Lolli: Formation, Introduction, Elimination, Computation, Uniqueness
+def Lolli (A B : U) : U := A → B
+def lam⊸ (A B : U) (b : A → B) : Lolli A B := λ (x : A), b x
+def app⊸ (A B : U) (f : Lolli A B) (a : A) : B := f a
+def ⊸-β (A B : U) (b : A → B) (a : A)
+  : Path B (app⊸ A B (lam⊸ A B b) a) (b a) := idp B (b a)
+def ⊸-η (A B : U) (f : Lolli A B)
+  : Path (Lolli A B) f (lam⊸ A B (λ (x : A), app⊸ A B f x)) := idp (Lolli A B) f
+
+--- Tensor: Formation, Introduction, Elimination, Computation, Uniqueness
+def Tensor (A B : U) : U := prod A B
+def pair⊗ (A B : U) (a : A) (b : B) : Tensor A B := (a, b)
+def let⊗ (A B : U) (C : Tensor A B → U)
+    (c : Π (a : A) (b : B), C (pair⊗ A B a b)) (p : Tensor A B) : C p
+  := c p.1 p.2
+def ⊗-β (A B : U) (C : Tensor A B → U)
+    (c : Π (a : A) (b : B), C (pair⊗ A B a b)) (a : A) (b : B)
+  : Path (C (pair⊗ A B a b)) (let⊗ A B C c (pair⊗ A B a b)) (c a b)
+  := idp (C (pair⊗ A B a b)) (c a b)
+def ⊗-η (A B : U) (p : Tensor A B)
+  : Path (Tensor A B) p (let⊗ A B (λ (_ : Tensor A B), Tensor A B) (pair⊗ A B) p)
+  := idp (Tensor A B) p
+
+--- Tensor Unit
+def Unit⊗ : U := 𝟏
+def let𝟏 (C : 𝟏 → U) (c : C ★) (p : 𝟏) : C p := ind-unit C c p
+
+--- Currying: ⊗ ⊣ ⊸
+def curry⊸ (A B C : U) (f : Lolli (Tensor A B) C) : Lolli A (Lolli B C)
+  := λ (a : A), λ (b : B), f (pair⊗ A B a b)
+def uncurry⊸ (A B C : U) (g : Lolli A (Lolli B C)) : Lolli (Tensor A B) C
+  := λ (p : Tensor A B), g p.1 p.2
+def curry-uncurry (A B C : U) (g : Lolli A (Lolli B C))
+  : Path (Lolli A (Lolli B C)) (curry⊸ A B C (uncurry⊸ A B C g)) g
+  := idp (Lolli A (Lolli B C)) g
+def uncurry-curry (A B C : U) (f : Lolli (Tensor A B) C)
+  : Path (Lolli (Tensor A B) C) (uncurry⊸ A B C (curry⊸ A B C f)) f
+  := idp (Lolli (Tensor A B) C) f
+
+--- Symmetric Monoidal Structure
+def swap⊗ (A B : U) (p : Tensor A B) : Tensor B A := pair⊗ B A p.2 p.1
+def swap⊗-inv (A B : U) (p : Tensor A B)
+  : Path (Tensor A B) (swap⊗ B A (swap⊗ A B p)) p := idp (Tensor A B) p
+def assoc⊗ (A B C : U) (p : Tensor (Tensor A B) C) : Tensor A (Tensor B C)
+  := pair⊗ A (Tensor B C) p.1.1 (pair⊗ B C p.1.2 p.2)
+def unassoc⊗ (A B C : U) (p : Tensor A (Tensor B C)) : Tensor (Tensor A B) C
+  := pair⊗ (Tensor A B) C (pair⊗ A B p.1 p.2.1) p.2.2
+def assoc⊗-inv (A B C : U) (p : Tensor (Tensor A B) C)
+  : Path (Tensor (Tensor A B) C) (unassoc⊗ A B C (assoc⊗ A B C p)) p
+  := idp (Tensor (Tensor A B) C) p
+def unit-l⊗ (A : U) (p : Tensor Unit⊗ A) : A := p.2
+def unit-r⊗ (A : U) (p : Tensor A Unit⊗) : A := p.1
+
+--- Exponential Modality ! := ♭ (comonad)
+def Bang (A : U) : U := ♭ A
+def der (A : U) (x : Bang A) : A := ♭-counit x
+def dig (A : U) : Bang A → Bang (Bang A)
+  := ind-♭ A (λ (_ : ♭ A), ♭ A) (λ (a : A), ♭-unit (♭-unit a))
+def Bang-map (A B : U) (f : A → B) : Bang A → Bang B
+  := ind-♭ A (λ (_ : ♭ A), B) (λ (a : A), ♭-unit (f a))
+def der-β (A : U) (a : A) : Path A (der A (♭-unit a)) a := idp A a
+def dig-β (A : U) (a : A)
+  : Path (Bang (Bang A)) (dig A (♭-unit a)) (♭-unit (♭-unit a))
+  := idp (Bang (Bang A)) (♭-unit (♭-unit a))
+
+--- Comonoid Structure: weakening and contraction on !A
+def weak (A : U) (x : Bang A) : Unit⊗ := ★
+def contraction (A : U) (x : Bang A) : Tensor (Bang A) (Bang A) := pair⊗ (Bang A) (Bang A) x x
+
+--- Seely Isomorphisms: !(A × B) ≃ !A ⊗ !B
+def seely-lr (A B : U) (x : Bang (Tensor A B)) : Tensor (Bang A) (Bang B)
+  := pair⊗ (Bang A) (Bang B)
+       (Bang-map (Tensor A B) A (λ (p : Tensor A B), p.1) x)
+       (Bang-map (Tensor A B) B (λ (p : Tensor A B), p.2) x)
+def seely-rl (A B : U) (p : Tensor (Bang A) (Bang B)) : Bang (Tensor A B)
+  := ♭-counit (ind-♭ A (λ (_ : ♭ A), ♭ B → ♭ (Tensor A B))
+       (λ (a : A), ♭-unit (λ (y : ♭ B),
+          ind-♭ B (λ (_ : ♭ B), Tensor A B) (λ (b : B), ♭-unit (pair⊗ A B a b)) y)) p.1) p.2
+def seely-β (A B : U) (a : A) (b : B)
+  : Path (Bang (Tensor A B))
+      (seely-rl A B (pair⊗ (Bang A) (Bang B) (♭-unit a) (♭-unit b)))
+      (♭-unit (pair⊗ A B a b))
+  := idp (Bang (Tensor A B)) (♭-unit (pair⊗ A B a b))
+
+--- Girard Decomposition: Modal Pi (x :_♭ A) → B is  ♭ A ⊸ B
+def Impl (A B : U) : U := Lolli (Bang A) B
+def lam! (A B : U) (g : A → B) : Impl A B := λ (x : Bang A), g (der A x)
+def app! (A B : U) (f : Impl A B) (a : A) : B := f (♭-unit a)
+def !-β (A B : U) (g : A → B) (a : A)
+  : Path B (app! A B (lam! A B g) a) (g a) := idp B (g a)
+def !-η (A B : U) (f : Impl A B)
+  : Path (Impl A B) f (lam! A B (app! A B f)) := idp (Impl A B) f

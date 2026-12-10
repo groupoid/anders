@@ -1,0 +1,230 @@
+{- Set-family six-functor model: f_! ⊣ f* ⊣ f_*, tensor-hom, Frobenius, Beck–Chevalley.
+   Axiom-free. Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module setfamily where
+import library/foundations/univalent/path
+import library/foundations/mltt/sigma
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
+
+def mkEquiv (A B : U) (f : A → B) (g : B → A)
+    (s : Π (y : B), Path B (f (g y)) y)
+    (t : Π (x : A), Path A (g (f x)) x)
+  : equiv A B
+ := (f, isoToEquiv A B f g s t)
+
+def pathPToSubst (Y : U) (B : Y → U) (y0 y1 : Y) (p : Path Y y0 y1)
+    (b0 : B y0) (b1 : B y1) (q : PathP (<i> B (p @ i)) b0 b1)
+  : Path (B y1) (subst Y B y0 y1 p b0) b1
+ := <i> transp (<j> B (p @ (i ∨ j))) i (q @ i)
+
+def sumFam (X Y : U) (f : X → Y) (A : X → U) : Y → U
+ := λ (y : Y), Σ (x : X), prod (Path Y (f x) y) (A x)
+
+def prodFam (X Y : U) (f : X → Y) (A : X → U) : Y → U
+ := λ (y : Y), Π (x : X), Path Y (f x) y → A x
+
+def reindex (X Y : U) (f : X → Y) (B : Y → U) : X → U
+ := λ (x : X), B (f x)
+
+def homFam (X : U) (A B : X → U) : U
+ := Π (x : X), A x → B x
+
+def shriekToStar (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (ψ : Π (y : Y), sumFam X Y f A y → B y)
+  : Π (x : X), A x → B (f x)
+ := λ (x : X) (a : A x), ψ (f x) (x, (idp Y (f x), a))
+
+def starToShriek (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (φ : Π (x : X), A x → B (f x))
+  : Π (y : Y), sumFam X Y f A y → B y
+ := λ (y : Y) (s : sumFam X Y f A y), subst Y B (f s.1) y s.2.1 (φ s.1 s.2.2)
+
+def shriekStarRound (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (φ : Π (x : X), A x → B (f x))
+  : Path (Π (x : X), A x → B (f x))
+      (shriekToStar X Y f A B (starToShriek X Y f A B φ)) φ
+ := piext X (λ (x : X), A x → B (f x))
+      (shriekToStar X Y f A B (starToShriek X Y f A B φ)) φ
+      (λ (x : X), funext (A x) (B (f x))
+        (shriekToStar X Y f A B (starToShriek X Y f A B φ) x) (φ x)
+        (λ (a : A x),
+          sym (B (f x)) (φ x a) (subst Y B (f x) (f x) (idp Y (f x)) (φ x a))
+            (subst-comp Y B (f x) (φ x a))))
+
+def starShriekRound (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (ψ : Π (y : Y), sumFam X Y f A y → B y)
+  : Path (Π (y : Y), sumFam X Y f A y → B y)
+      (starToShriek X Y f A B (shriekToStar X Y f A B ψ)) ψ
+ := piext Y (λ (y : Y), sumFam X Y f A y → B y)
+      (starToShriek X Y f A B (shriekToStar X Y f A B ψ)) ψ
+      (λ (y : Y), funext (sumFam X Y f A y) (B y)
+        (starToShriek X Y f A B (shriekToStar X Y f A B ψ) y) (ψ y)
+        (λ (s : sumFam X Y f A y),
+          pathPToSubst Y B (f s.1) y s.2.1
+            (ψ (f s.1) (s.1, (idp Y (f s.1), s.2.2)))
+            (ψ y s)
+            (<i> ψ (s.2.1 @ i) (s.1, (<j> s.2.1 @ (i ∧ j), s.2.2)))))
+
+def setShriekStarAdj (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+  : equiv (Π (y : Y), sumFam X Y f A y → B y) (Π (x : X), A x → B (f x))
+ := mkEquiv (Π (y : Y), sumFam X Y f A y → B y) (Π (x : X), A x → B (f x))
+      (shriekToStar X Y f A B) (starToShriek X Y f A B)
+      (shriekStarRound X Y f A B) (starShriekRound X Y f A B)
+
+def pullToPush (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (φ : Π (x : X), B (f x) → A x)
+  : Π (y : Y), B y → prodFam X Y f A y
+ := λ (y : Y) (b : B y) (x : X) (p : Path Y (f x) y),
+      φ x (subst Y B y (f x) (sym Y (f x) y p) b)
+
+def pushToPull (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (ψ : Π (y : Y), B y → prodFam X Y f A y)
+  : Π (x : X), B (f x) → A x
+ := λ (x : X) (b : B (f x)), ψ (f x) b x (idp Y (f x))
+
+def pushPullRound (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (φ : Π (x : X), B (f x) → A x)
+  : Path (Π (x : X), B (f x) → A x)
+      (pushToPull X Y f A B (pullToPush X Y f A B φ)) φ
+ := piext X (λ (x : X), B (f x) → A x)
+      (pushToPull X Y f A B (pullToPush X Y f A B φ)) φ
+      (λ (x : X), funext (B (f x)) (A x)
+        (pushToPull X Y f A B (pullToPush X Y f A B φ) x) (φ x)
+        (λ (b : B (f x)),
+          <i> φ x (sym (B (f x)) b (subst Y B (f x) (f x) (idp Y (f x)) b)
+                (subst-comp Y B (f x) b) @ i)))
+
+def pullPushRound (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+    (ψ : Π (y : Y), B y → prodFam X Y f A y)
+  : Path (Π (y : Y), B y → prodFam X Y f A y)
+      (pullToPush X Y f A B (pushToPull X Y f A B ψ)) ψ
+ := piext Y (λ (y : Y), B y → prodFam X Y f A y)
+      (pullToPush X Y f A B (pushToPull X Y f A B ψ)) ψ
+      (λ (y : Y), funext (B y) (prodFam X Y f A y)
+        (pullToPush X Y f A B (pushToPull X Y f A B ψ) y) (ψ y)
+        (λ (b : B y),
+          piext X (λ (x : X), Path Y (f x) y → A x)
+            (pullToPush X Y f A B (pushToPull X Y f A B ψ) y b) (ψ y b)
+            (λ (x : X), funext (Path Y (f x) y) (A x)
+              (pullToPush X Y f A B (pushToPull X Y f A B ψ) y b x) (ψ y b x)
+              (λ (p : Path Y (f x) y),
+                <i> ψ (p @ i) (transp (<j> B (p @ (i ∨ -j))) i b) x (<j> p @ (i ∧ j))))))
+
+def setStarPushAdj (X Y : U) (f : X → Y) (A : X → U) (B : Y → U)
+  : equiv (Π (x : X), B (f x) → A x) (Π (y : Y), B y → prodFam X Y f A y)
+ := mkEquiv (Π (x : X), B (f x) → A x) (Π (y : Y), B y → prodFam X Y f A y)
+      (pullToPush X Y f A B) (pushToPull X Y f A B)
+      (pullPushRound X Y f A B) (pushPullRound X Y f A B)
+
+def famTensor (X : U) (A B : X → U) : X → U
+ := λ (x : X), prod (A x) (B x)
+
+def famIHom (X : U) (A B : X → U) : X → U
+ := λ (x : X), A x → B x
+
+def curryFam (X : U) (A B C : X → U)
+    (φ : homFam X (famTensor X A B) C)
+  : homFam X A (famIHom X B C)
+ := λ (x : X) (a : A x) (b : B x), φ x (a, b)
+
+def uncurryFam (X : U) (A B C : X → U)
+    (ψ : homFam X A (famIHom X B C))
+  : homFam X (famTensor X A B) C
+ := λ (x : X) (p : prod (A x) (B x)), ψ x p.1 p.2
+
+def curryUncurry (X : U) (A B C : X → U) (φ : homFam X (famTensor X A B) C)
+  : Path (homFam X (famTensor X A B) C) (uncurryFam X A B C (curryFam X A B C φ)) φ
+ := <_> φ
+
+def uncurryCurry (X : U) (A B C : X → U) (ψ : homFam X A (famIHom X B C))
+  : Path (homFam X A (famIHom X B C)) (curryFam X A B C (uncurryFam X A B C ψ)) ψ
+ := <_> ψ
+
+def setTensorHomAdj (X : U) (A B C : X → U)
+  : equiv (homFam X (famTensor X A B) C) (homFam X A (famIHom X B C))
+ := mkEquiv (homFam X (famTensor X A B) C) (homFam X A (famIHom X B C))
+      (curryFam X A B C) (uncurryFam X A B C)
+      (uncurryCurry X A B C) (curryUncurry X A B C)
+
+def frobLeft (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y) : U
+ := Σ (x : X), prod (Path Y (f x) y) (prod (A x) (B (f x)))
+
+def frobRight (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y) : U
+ := prod (sumFam X Y f A y) (B y)
+
+def frobTo (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y)
+    (t : frobLeft X Y f A B y)
+  : frobRight X Y f A B y
+ := ((t.1, (t.2.1, t.2.2.1)), subst Y B (f t.1) y t.2.1 t.2.2.2)
+
+def frobFrom (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y)
+    (q : frobRight X Y f A B y)
+  : frobLeft X Y f A B y
+ := (q.1.1, (q.1.2.1, (q.1.2.2, subst Y B y (f q.1.1) (sym Y (f q.1.1) y q.1.2.1) q.2)))
+
+def frobSection (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y)
+    (q : frobRight X Y f A B y)
+  : Path (frobRight X Y f A B y) (frobTo X Y f A B y (frobFrom X Y f A B y q)) q
+ := <i> ((q.1.1, (q.1.2.1, q.1.2.2)),
+         trans⁻¹-trans (B (f q.1.1)) (B y) (<j> B (q.1.2.1 @ j)) q.2 @ i)
+
+def frobRetract (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y)
+    (t : frobLeft X Y f A B y)
+  : Path (frobLeft X Y f A B y) (frobFrom X Y f A B y (frobTo X Y f A B y t)) t
+ := <i> (t.1, (t.2.1, (t.2.2.1,
+         sym (B (f t.1)) t.2.2.2
+           (subst Y B y (f t.1) (sym Y (f t.1) y t.2.1) (subst Y B (f t.1) y t.2.1 t.2.2.2))
+           (trans-trans⁻¹ (B (f t.1)) (B y) (<j> B (t.2.1 @ j)) t.2.2.2) @ i)))
+
+def setFrobenius (X Y : U) (f : X → Y) (A : X → U) (B : Y → U) (y : Y)
+  : equiv (frobLeft X Y f A B y) (frobRight X Y f A B y)
+ := mkEquiv (frobLeft X Y f A B y) (frobRight X Y f A B y)
+      (frobTo X Y f A B y) (frobFrom X Y f A B y)
+      (frobSection X Y f A B y) (frobRetract X Y f A B y)
+
+def pbObj (X S S' : U) (f : X → S) (g : S' → S) : U
+ := Σ (x : X), Σ (s0 : S'), Path S (f x) (g s0)
+
+def bcRight (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S') : U
+ := Σ (z : pbObj X S S' f g), prod (Path S' (z.2.1) s') (A z.1)
+
+def bcLeft (X S : U) (f : X → S) (A : X → U) (s : S) : U
+ := sumFam X S f A s
+
+def bcTo (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S')
+    (t : bcLeft X S f A (g s'))
+  : bcRight X S S' f g A s'
+ := ((t.1, (s', t.2.1)), (idp S' s', t.2.2))
+
+def bcFrom (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S')
+    (w : bcRight X S S' f g A s')
+  : bcLeft X S f A (g s')
+ := (w.1.1, (pcomp S (f w.1.1) (g w.1.2.1) (g s') w.1.2.2 (cong S' S g w.1.2.1 s' w.2.1), w.2.2))
+
+def bcSection (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S')
+    (t : bcLeft X S f A (g s'))
+  : Path (bcLeft X S f A (g s')) (bcFrom X S S' f g A s' (bcTo X S S' f g A s' t)) t
+ := <i> (t.1, (sym (Path S (f t.1) (g s')) (t.2.1)
+              (pcomp S (f t.1) (g s') (g s') (t.2.1) (idp S (g s')))
+              (comp-Path-right S (f t.1) (g s') (t.2.1)) @ i, t.2.2))
+
+def bcRetract (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S')
+    (w : bcRight X S S' f g A s')
+  : Path (bcRight X S S' f g A s') w (bcTo X S S' f g A s' (bcFrom X S S' f g A s' w))
+ := <i> ((w.1.1, (w.2.1 @ i,
+            <j> hcomp S (∂ j ∨ -i)
+                  (λ (k : I), [(j = 0) → f w.1.1, (j = 1) → g (w.2.1 @ (i ∧ k)), (i = 0) → w.1.2.2 @ j])
+                  (w.1.2.2 @ j))),
+         (<j> w.2.1 @ (i ∨ j), w.2.2))
+
+def setBeckChevalley (X S S' : U) (f : X → S) (g : S' → S) (A : X → U) (s' : S')
+  : equiv (bcLeft X S f A (g s')) (bcRight X S S' f g A s')
+ := mkEquiv (bcLeft X S f A (g s')) (bcRight X S S' f g A s')
+      (bcTo X S S' f g A s') (bcFrom X S S' f g A s')
+      (λ (w : bcRight X S S' f g A s'),
+        sym (bcRight X S S' f g A s') w (bcTo X S S' f g A s' (bcFrom X S S' f g A s' w))
+          (bcRetract X S S' f g A s' w))
+      (bcSection X S S' f g A s')
+

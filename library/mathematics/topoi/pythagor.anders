@@ -1,0 +1,228 @@
+{- Classifying toposes of the Pythagorean interpretations.
+   https://anders.groupoid.space/mathematics/topoi/pythagor/
+
+   Each theory is the category of its Set-models — the pair (Ob, Hom)
+   from library/mathematics/algebra/pythagor.anders — together with the
+   Pythagorean sequent, which holds in every model.
+
+   A geometric morphism of classifying toposes is recorded by the action of
+   its inverse image on those models: forgetting structure, or passing from
+   an oriented spherical triangle to its elliptic quadrances.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module pythagor where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/algebra/pythagor
+import library/mathematics/analysis/hilbert
+import library/mathematics/categories/category
+import library/mathematics/topoi/grothendieck
+
+------------------------------------------------------------------------
+-- 1. A Pythagorean theory, presented by Ob, Hom, and its sequent
+------------------------------------------------------------------------
+
+-- Mod_Set(T) ≃ Hom_Topos(Set, E_T). The classifying topos E_T is the
+-- sheaf topos on the opposite of the finitely presented models; what is
+-- stored here is the category of all Set-models and the sequent it carries.
+-- Sequents land in U₁. Noetherian induction quantifies over every predicate,
+-- and that predicate type is large. A sequent that is small is embedded by
+-- pairing it with an element of U; the second projection is the sequent.
+def PythTheory : U₂
+ := Σ (C : cat₁)
+      (sequent : C.1 → U₁),
+      Π (X : C.1), sequent X
+
+def PythOb (T : PythTheory) : U₁ := T.1.1
+def PythHom (T : PythTheory) (X Y : PythOb T) : U := T.1.2 X Y
+def PythSequent (T : PythTheory) (X : PythOb T) : U₁ := T.2.1 X
+def PythHolds (T : PythTheory) (X : PythOb T) : PythSequent T X := T.2.2 X
+
+def pythPad (A : U) : U₁ := Σ (_ : U), A
+def pythIn (A : U) (a : A) : pythPad A := (𝟏, a)
+def pythOut (A : U) (p : pythPad A) : A := p.2
+
+-- Inverse image of a geometric morphism E_S → E_T, acting on Set-models.
+-- S is the theory with more structure; T is the theory it is interpreted in.
+def PythInverseImage (S T : PythTheory) : U₁
+ := Σ (obF : PythOb S → PythOb T)
+      (homF : Π (X Y : PythOb S), PythHom S X Y → PythHom T (obF X) (obF Y)),
+      Π (X : PythOb S), PythSequent S X → PythSequent T (obF X)
+
+------------------------------------------------------------------------
+-- 2. The theories
+------------------------------------------------------------------------
+
+-- Arithmetic: √p is irrational in a prime Noetherian Euclid semigroup.
+def euclidSequent (X : EuclidOb) : U₁
+ := Π (p : X.1), prime X.1 X.2 p → noether X.1 (multiple X.1 X.2 p) → isNotSquare X.1 X.2 p
+
+def EuclidTheory : PythTheory
+ := (EuclidCat, euclidSequent, λ (X : EuclidOb) (p : X.1), Sq2 X.1 X.2 p)
+
+-- Geometric axiom: 2 is not a square.
+def sqrt2Sequent (X : Sqrt2Ob) : U := isNotSquareRing X.1
+
+def Sqrt2Theory : PythTheory
+ := (Sqrt2Cat, λ (X : Sqrt2Ob), pythPad (sqrt2Sequent X), λ (X : Sqrt2Ob), pythIn (sqrt2Sequent X) X.2)
+
+-- Bare commutative rings. The Pythagorean sequent is not yet stated.
+def RingTheory : PythTheory
+ := (CommRingCat, λ (_ : CommRingOb), pythPad 𝟏, λ (_ : CommRingOb), pythIn 𝟏 ★)
+
+-- Differentiated identity, valid in every differential ring:
+-- x² + y² = 1 ⊢ (x Dx + x Dx) + (y Dy + y Dy) = 0.
+def diffSequent (X : DiffRingOb) : U
+ := Π (x y : diffCar X),
+      Path (diffCar X) (pythAdd (diffRing X) (pythSq (diffRing X) x) (pythSq (diffRing X) y)) (pythOne (diffRing X))
+      → Path (diffCar X)
+          (pythAdd (diffRing X)
+            (pythAdd (diffRing X) (pythMul (diffRing X) x (diffD X x)) (pythMul (diffRing X) x (diffD X x)))
+            (pythAdd (diffRing X) (pythMul (diffRing X) y (diffD X y)) (pythMul (diffRing X) y (diffD X y))))
+          (pythZero (diffRing X))
+
+def DiffTheory : PythTheory
+ := (DiffRingCat, λ (X : DiffRingOb), pythPad (diffSequent X), λ (X : DiffRingOb), pythIn (diffSequent X) (diffPythagoras X))
+
+-- Trigonometric algebras: the identity is part of the object.
+def trigSequent (P : TrigAlgOb) : U
+ := Path (diffCar (trigDiff P))
+      (pythAdd (diffRing (trigDiff P)) (pythSq (diffRing (trigDiff P)) (trigS P)) (pythSq (diffRing (trigDiff P)) (trigC P)))
+      (pythOne (diffRing (trigDiff P)))
+
+def TrigTheory : PythTheory
+ := (TrigAlgCat, λ (P : TrigAlgOb), pythPad (trigSequent P), λ (P : TrigAlgOb), pythIn (trigSequent P) (trigPyth P))
+
+-- Vector spaces over a fixed field. The generalized theorem needs a form,
+-- so the sequent of Vect itself is trivial.
+def VectTheory (F : field) : PythTheory
+ := (VectCat F, λ (_ : VectOb F), pythPad 𝟏, λ (_ : VectOb F), pythIn 𝟏 ★)
+
+-- Modules underlying inner product spaces, again with a trivial sequent.
+def ModOb (R : abring) : U₁ := lmodule (pythRing R)
+def ModHom (R : abring) (M N : ModOb R) : U := lmodulehom (pythRing R) M N
+def ModCat (R : abring) : cat₁ := (ModOb R, ModHom R)
+
+def ModTheory (R : abring) : PythTheory
+ := (ModCat R, λ (_ : ModOb R), pythPad 𝟏, λ (_ : ModOb R), pythIn 𝟏 ★)
+
+-- Generalized Pythagorean theorem: x ⊥ y ⊢ ‖x + y‖² = ‖x‖² + ‖y‖².
+def ipsSequent (R : abring) (H : IpsOb R) : U
+ := Π (x y : hCar R H), hOrth R H x y →
+      Path (hRCar R) (hNormSq R H (hAdd R H x y)) (hRAdd R (hNormSq R H x) (hNormSq R H y))
+
+def IpsTheory (R : abring) : PythTheory
+ := (IpsCat R, λ (H : IpsOb R), pythPad (ipsSequent R H), λ (H : IpsOb R), pythIn (ipsSequent R H) (hPythagoras R H))
+
+-- Spherical Pythagoras: cos c = cos a · cos b, with each leg on the circle.
+def sphSequent (X : SphOb) : U
+ := Path (sphR X).1.1 (sphCc X) (pythMul (sphR X) (sphCa X) (sphCb X))
+
+def SphTheory : PythTheory
+ := (SphCat, λ (X : SphOb), pythPad (sphSequent X), λ (X : SphOb), pythIn (sphSequent X) (sphPyth X))
+
+-- Elliptic Pythagoras: q_c = q_a + q_b − q_a · q_b.
+def ellSequent (X : EllOb) : U := isEllQuad (ellR X) (ellQa X) (ellQb X) (ellQc X)
+
+def EllTheory : PythTheory
+ := (EllCat, λ (X : EllOb), pythPad (ellSequent X), λ (X : EllOb), pythIn (ellSequent X) (ellPyth X))
+
+-- Hyperbolic Pythagoras: cosh c = cosh a · cosh b, on the hyperbola cosh² − sinh² = 1.
+def hypSequent (X : HypOb) : U
+ := Path (hypR X).1.1 (hypChc X) (pythMul (hypR X) (hypCha X) (hypChb X))
+
+def HypTheory : PythTheory
+ := (HypCat, λ (X : HypOb), pythPad (hypSequent X), λ (X : HypOb), pythIn (hypSequent X) (hypPyth X))
+
+-- Hyperbolic quadrance: q_c = q_a + q_b + q_a · q_b.
+def hypQuadSequent (X : HypQuadOb) : U := isHypQuad (hypQR X) (hypQa X) (hypQb X) (hypQc X)
+
+def HypQuadTheory : PythTheory
+ := (HypQuadCat, λ (X : HypQuadOb), pythPad (hypQuadSequent X), λ (X : HypQuadOb), pythIn (hypQuadSequent X) (hypQPyth X))
+
+------------------------------------------------------------------------
+-- 3. Geometric morphisms, as inverse images on models
+------------------------------------------------------------------------
+
+-- E_trig → E_diff. Inverse image forgets (s, c). The differentiated identity
+-- is a theorem of every differential ring, so it is the sequent of the image.
+def trigDiffOb (P : TrigAlgOb) : DiffRingOb := trigDiff P
+
+def trigDiffHom (P Q : TrigAlgOb) (f : TrigAlgHom P Q) : DiffRingHom (trigDiffOb P) (trigDiffOb Q)
+ := f.1
+
+def trigDiffStar : PythInverseImage TrigTheory DiffTheory
+ := (trigDiffOb, trigDiffHom,
+     λ (P : TrigAlgOb) (_ : pythPad (trigSequent P)),
+       pythIn (diffSequent (trigDiff P)) (diffPythagoras (trigDiff P)))
+
+-- E_diff → E_ring. Inverse image forgets the derivation.
+-- The differentiated identity mentions D, so it is not a sequent of T_ring;
+-- what is transported is the underlying ring of each differential model.
+def diffForget (X : DiffRingOb) : CommRingOb := diffRing X
+
+def diffForgetHom (X Y : DiffRingOb) (f : DiffRingHom X Y) : CommRingHom (diffForget X) (diffForget Y)
+ := f.1
+
+def diffRingStar : PythInverseImage DiffTheory RingTheory
+ := (diffForget, diffForgetHom, λ (X : DiffRingOb) (_ : pythPad (diffSequent X)), pythIn 𝟏 ★)
+
+-- E_√2 → E_ring. Inverse image forgets the axiom "2 is not a square".
+def sqrt2Forget (X : Sqrt2Ob) : CommRingOb := X.1
+
+def sqrt2ForgetHom (X Y : Sqrt2Ob) (f : Sqrt2Hom X Y) : CommRingHom (sqrt2Forget X) (sqrt2Forget Y)
+ := f
+
+def sqrt2RingStar : PythInverseImage Sqrt2Theory RingTheory
+ := (sqrt2Forget, sqrt2ForgetHom, λ (X : Sqrt2Ob) (_ : pythPad (sqrt2Sequent X)), pythIn 𝟏 ★)
+
+-- E_ips → E_mod. Inverse image forgets the inner product.
+-- The generalized theorem is the sequent of IpsTheory; on the underlying module it is no longer stated.
+def ipsForget (R : abring) (H : IpsOb R) : ModOb R := ipsModule R H
+
+def ipsForgetHom (R : abring) (H K : IpsOb R) (f : IpsHom R H K) : ModHom R (ipsForget R H) (ipsForget R K)
+ := ipsToLinear R H K f
+
+def ipsModStar (R : abring) : PythInverseImage (IpsTheory R) (ModTheory R)
+ := (ipsForget R, ipsForgetHom R, λ (H : IpsOb R) (_ : pythPad (ipsSequent R H)), pythIn 𝟏 ★)
+
+-- Over a field, the underlying module is the underlying vector space.
+def ipsForgetVect (F : field) (H : IpsOb F.1) : VectOb F := H.1
+
+def ipsForgetVectHom (F : field) (H K : IpsOb F.1) (f : IpsHom F.1 H K) : VectHom F (ipsForgetVect F H) (ipsForgetVect F K)
+ := ipsToLinear F.1 H K f
+
+def ipsVectStar (F : field) : PythInverseImage (IpsTheory F.1) (VectTheory F)
+ := (ipsForgetVect F, ipsForgetVectHom F, λ (H : IpsOb F.1) (_ : pythPad (ipsSequent F.1 H)), pythIn 𝟏 ★)
+
+-- E_sph → E_ell. Inverse image sends a right spherical triangle to the
+-- elliptic quadrances q = sin² of its sides.
+def sphEllStar : PythInverseImage SphTheory EllTheory
+ := (sphToEll, sphToEllHom,
+     λ (X : SphOb) (_ : pythPad (sphSequent X)), pythIn (ellSequent (sphToEll X)) (ellPyth (sphToEll X)))
+
+-- E_sph → E_ring, E_ell → E_ring, E_hyp → E_ring, E_hypquad → E_ring.
+def sphForget (X : SphOb) : CommRingOb := sphR X
+def sphForgetHom (X Y : SphOb) (f : SphHom X Y) : CommRingHom (sphForget X) (sphForget Y) := f.1
+def sphRingStar : PythInverseImage SphTheory RingTheory
+ := (sphForget, sphForgetHom, λ (X : SphOb) (_ : pythPad (sphSequent X)), pythIn 𝟏 ★)
+
+def ellForget (X : EllOb) : CommRingOb := ellR X
+def ellForgetHom (X Y : EllOb) (f : EllHom X Y) : CommRingHom (ellForget X) (ellForget Y) := f.1
+def ellRingStar : PythInverseImage EllTheory RingTheory
+ := (ellForget, ellForgetHom, λ (X : EllOb) (_ : pythPad (ellSequent X)), pythIn 𝟏 ★)
+
+def hypForget (X : HypOb) : CommRingOb := hypR X
+def hypForgetHom (X Y : HypOb) (f : HypHom X Y) : CommRingHom (hypForget X) (hypForget Y) := f.1
+def hypRingStar : PythInverseImage HypTheory RingTheory
+ := (hypForget, hypForgetHom, λ (X : HypOb) (_ : pythPad (hypSequent X)), pythIn 𝟏 ★)
+
+def hypQuadForget (X : HypQuadOb) : CommRingOb := hypQR X
+def hypQuadForgetHom (X Y : HypQuadOb) (f : HypQuadHom X Y) : CommRingHom (hypQuadForget X) (hypQuadForget Y) := f.1
+def hypQuadRingStar : PythInverseImage HypQuadTheory RingTheory
+ := (hypQuadForget, hypQuadForgetHom, λ (X : HypQuadOb) (_ : pythPad (hypQuadSequent X)), pythIn 𝟏 ★)

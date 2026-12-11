@@ -1,7 +1,7 @@
 # Future Anders Book
 
-This note is the closed list of future theory modules.
-Each path is a placeholder in a directory that already exists.
+This note is the closed list of theory modules.
+Each section is one paragraph. Each item is one module.
 
 ## Scope
 
@@ -16,11 +16,11 @@ Philosophy stays essays. Discrete mathematics has no subject directory in the cu
 
 Physical theories are filed by their formalism in the directories that exist.
 The Stacks Project chapters that already have a file stay in that file.
-The `stacks/` rows below are the algebraic-geometry theories that have no file yet.
+The `stacks/` rows below are the algebraic-geometry theories of this menu.
 
 ## foundations/logic
 
-Different Logics.
+Logic is the theory of propositions and of the principles that govern proofs.
 
 - `foundations/logic/classical.anders` — classical logic, excluded middle, choice, and foundational axioms.
 - `foundations/logic/constructive.anders` — constructive and predicative mathematics.
@@ -28,13 +28,13 @@ Different Logics.
 
 ## foundations/mltt
 
-The existing files are Martin-Löf type theory, including the cubical interval.
+Martin-Löf type theory is the theory of types, terms, and identity, including the cubical interval.
 
 - `foundations/mltt/observational.anders` — higher observational type theory.
 
 ## foundations/modal
 
-Flat, sharp, the infinitesimal shape ℑ and the de Rham stack, the twisted modality, and simplicial type theory have files.
+Modalities are operators on types: flat, sharp, the infinitesimal shape and the de Rham stack, the twisted modality, and simplicial type theory, together with the modules below.
 
 - `foundations/modal/shape.anders` — the shape modality and the points-to-pieces transform.
 - `foundations/modal/reduction.anders` — the reduction modality and the infinitesimal flat modality, the two modalities adjoining ℑ.
@@ -42,8 +42,7 @@ Flat, sharp, the infinitesimal shape ℑ and the de Rham stack, the twisted moda
 
 ## mathematics/algebra
 
-Universal algebra, groups, rings, Hopf algebras, homology of chain complexes, and Lie and Leibniz algebras have files.
-Differential algebra of rings is `pythagor.anders` together with `stacks/commutative/differentials.anders`.
+Algebra is the theory of operations and equations: universal algebra, groups, rings, Hopf algebras, chain homology, Lie and Leibniz algebras, and differential algebra, together with the modules below.
 
 - `mathematics/algebra/representation.anders` — representation theory and ∞-representations.
 - `mathematics/algebra/operad.anders` — operads, monads, higher algebraic theories, and cohomology of operads.
@@ -52,7 +51,7 @@ Differential algebra of rings is `pythagor.anders` together with `stacks/commuta
 
 ## mathematics/categories
 
-The existing files are 1-category theory, monoidal and symmetric monoidal categories, Kan extensions, and descent.
+Category theory is the theory of composition, from ordinary, monoidal, and symmetric categories through Kan extensions and descent to the higher theories below.
 
 - `mathematics/categories/bicategory.anders` — bicategories and tricategories.
 - `mathematics/categories/quasicategory.anders` — quasi-categories, complete Segal spaces, Kan complexes, and Θ-spaces.
@@ -65,13 +64,13 @@ The existing files are 1-category theory, monoidal and symmetric monoidal catego
 
 ## mathematics/topoi
 
-Grothendieck toposes, cohesive toposes, and (∞,1)-toposes have files.
+A topos supports logic and sheaves. Grothendieck toposes, cohesive toposes, and (∞,1)-toposes sit with the module below.
 
 - `mathematics/topoi/elementary.anders` — elementary toposes.
 
 ## mathematics/homotopy
 
-Synthetic homotopy, spheres, simplicial sets, and spectra.
+Homotopy theory studies spaces through paths, spheres, simplicial sets, and spectra, together with the variants below.
 
 - `mathematics/homotopy/equivariant.anders` — equivariant homotopy theory, including global and equivariant stable homotopy.
 - `mathematics/homotopy/rational.anders` — rational homotopy theory, including rational parameterized stable homotopy.
@@ -87,7 +86,7 @@ Synthetic homotopy, spheres, simplicial sets, and spectra.
 
 ## mathematics/cohomology
 
-Cohomology Theories.
+Cohomology assigns algebraic invariants to spaces, algebras, and stacks.
 
 - `mathematics/cohomology/supergeo.anders` — Supergeometry.
 - `mathematics/cohomology/brst.anders` — BV-BRST.
@@ -108,7 +107,7 @@ Cohomology Theories.
 
 ## mathematics/geometry
 
-Synthetic Geometry.
+Geometry is the theory of spaces with smooth, metric, causal, or field-theoretic structure.
 
 - `mathematics/geometry/cartan.anders` — Cartan geometry.
 - `mathematics/geometry/manifold.anders` — Formal Manifolds.
@@ -145,9 +144,10 @@ Synthetic Geometry.
 
 ## mathematics/analysis
 
-General topology, real and complex analysis, measure, distributions, Hilbert space, and the Riemann hypothesis have files.
+Analysis is the theory of limits, measure, operators, and quantum systems. General topology, real and complex analysis, measure, distributions, Hilbert space, and the Riemann hypothesis sit with the modules below.
 
-- `mathematics/analysis/quantun.anders` — Quantum mechanics and quantum information.
+- `mathematics/analysis/quantum.anders` — quantum mechanics.
+- `mathematics/analysis/qinfo.anders` — quantum information.
 - `mathematics/analysis/bell.anders` — Bell’s theorem.
 - `mathematics/analysis/kochenspecker.anders` — Kochen–Specker theorem.
 - `mathematics/analysis/gleason.anders` — Gleason’s theorem.
@@ -163,7 +163,7 @@ General topology, real and complex analysis, measure, distributions, Hilbert spa
 
 ## stacks/commutative
 
-Galois theory has a file.
+Commutative algebra is the theory of rings, from Galois theory and differentials to the constructions below.
 
 - `stacks/commutative/almost.anders` — almost rings.
 - `stacks/commutative/f1.anders` — geometry over the field with one element.
@@ -172,7 +172,7 @@ Galois theory has a file.
 
 ## stacks/sites
 
-The fpqc topology has a file. Grothendieck topologies of this menu are Zariski, étale, smooth, fppf, fpqc, and Nisnevich.
+A site is a category with coverings. This menu is Zariski, étale, smooth, fppf, fpqc, and Nisnevich.
 
 - `stacks/sites/zariski.anders` — the Zariski site.
 - `mathematics/geometry/nisnevich.anders` — The Nisnevich topology.
@@ -182,26 +182,25 @@ The fpqc topology has a file. Grothendieck topologies of this menu are Zariski, 
 
 ## stacks/schemes
 
-Schemes, affine and projective schemes, morphisms, divisors, blow-ups, formal schemes, and group schemes have files.
+Scheme theory is the geometry of rings: affine and projective schemes, morphisms, divisors, blow-ups, formal schemes, and group schemes, together with the module below.
 
 - `stacks/schemes/indscheme.anders` — ind-schemes.
 
 ## stacks/spaces
 
-Algebraic spaces, algebraic stacks, Artin stacks, and moduli stacks have files.
+Algebraic spaces, algebraic stacks, Artin stacks, and moduli stacks sit with the module below.
 
 - `stacks/spaces/dm.anders` — Deligne–Mumford stacks.
 
 ## stacks/varieties
 
-Varieties, curves, surfaces, Chow groups, and arithmetic geometry have files.
+Varieties, curves, surfaces, Chow groups, and arithmetic geometry sit with the module below.
 
 - `stacks/varieties/abelian_var.anders` — abelian varieties.
 
 ## stacks/cohomology
 
-Sheaf cohomology, coherent cohomology, étale cohomology, crystalline cohomology,
-pro-étale cohomology, de Rham cohomology, and Weil cohomology have files.
+Cohomology of schemes records sheaf, coherent, étale, crystalline, pro-étale, de Rham, and Weil invariants, together with the theories below.
 
 - `stacks/cohomology/syntomic.anders` — syntomic cohomology.
 - `stacks/cohomology/ladic.anders` — ℓ-adic cohomology.
@@ -210,14 +209,14 @@ pro-étale cohomology, de Rham cohomology, and Weil cohomology have files.
 
 ## stacks/derived
 
-The derived category, triangulated categories, and derived quasi-coherent sheaves have files.
+Derived geometry replaces rings by complexes and spectra. The derived category, triangulated categories, and derived quasi-coherent sheaves sit with the modules below.
 
 - `stacks/derived/spectral.anders` — spectral algebraic geometry, derived schemes, and dg-schemes.
 - `stacks/derived/mirror.anders` — homological mirror symmetry, the A-model, and the B-model.
 
 ## stacks/deformations
 
-Schlessinger’s conditions, Artin approximation, and obstruction theory have files.
+Deformation theory studies how a geometric object moves in a family. Schlessinger’s conditions, Artin approximation, and obstruction theory sit with the module below.
 
 - `stacks/deformations/derived_def.anders` — derived deformation theory.
 

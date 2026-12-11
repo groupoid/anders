@@ -140,7 +140,7 @@ Category theory is the theory of composition: precategories, functors, natural t
 - `mathematics/categories/cartesian.anders` — coslice categories.
 - `mathematics/categories/symmetric.anders` — products, braidings, and symmetric monoidal data on a precategory.
 - `mathematics/categories/monoidal.anders` — symmetric monoidal categories, enriched categories and functors.
-- `mathematics/categories/enriched.anders` — a V-natural transformation, as components from the monoidal unit into the enriched hom.
+- `mathematics/categories/enriched.anders` — a V-natural transformation from the monoidal unit into the enriched hom.
 - `mathematics/categories/abelian.anders` — zero objects and binary products and coproducts.
 - `mathematics/categories/kan.anders` — left and right Kan extensions.
 - `mathematics/categories/fibered.anders` — fibered categories and Grothendieck fibrations.

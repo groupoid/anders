@@ -244,3 +244,8 @@ Benevolent Dictator for Life
 ----------------------------
 
 * Namdak Tonpa
+
+Copyright
+---------
+
+* Groupoid Infinity

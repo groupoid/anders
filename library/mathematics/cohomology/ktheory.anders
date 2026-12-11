@@ -6,9 +6,17 @@
    monoid homomorphism, and it is the group completion: a monoid
    homomorphism into an abelian group extends uniquely along it.
 
-   A vector bundle is data. The spectral sequences of stable.anders stay
-   in that file. Commutative monoids and abelian groups are large, so
-   this file does not package the completion as a small precategory.
+   Theorem. In every instance of the generic AlgebraicSpectralTable of
+   stable.anders, the degree-zero coefficient of the complex K-theory
+   unit KU and of the real K-theory unit KO is the initial abelian group
+   of the algebra row. The inclusion of (ℕ, +) into that group extends
+   uniquely along the Grothendieck group. The inhabitant is ktheoryTable.
+
+   A vector bundle is data. Commutative monoids and abelian groups are
+   large, so this file does not package the completion as a small
+   precategory. K₀ of a ring and topological K⁰(X) are not constructed:
+   the monoid of finitely generated projectives, and Whitney sum of
+   vector bundles, are not in the library.
 
    Port of cubicaltt k_theory.txt (Linus Börjesson). The relation prel
    keeps the witness k, which the set quotient quotients by.
@@ -32,7 +40,17 @@ import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/extensionality
 import library/mathematics/algebra/group
+import library/foundations/univalent/hedberg
+import library/mathematics/algebra/int
+import library/mathematics/cohomology/stable
+import library/mathematics/analysis/fredholm
 import library/mathematics/homotopy/setquot
+
+-- A space, a bundle on it, and a rank.
+def VectorBundle : U₁
+ := Σ (space : U)
+      (fiber : space -> U),
+      Π (x : space), fiber x -> ℕ
 
 def forgetfulAb (g : abgroup) : cmonoid := (g.1, (g.2.1.1, g.2.2))
 
@@ -588,3 +606,92 @@ def grothendieck-contraction (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forg
 def grothendieckunivprop (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
   : isContr (grothendieckext m A f)
  := (grothendieck-center m A f, grothendieck-contraction m A f)
+
+-- The additive monoid of the natural numbers, and its group completion.
+-- Positive integers are inr; inl n is −(n + 1).
+
+def natSet : isSet ℕ := hedberg ℕ natDec
+
+def natCMonoid : cmonoid
+ := ((ℕ, natSet),
+     ((plus, plus-assoc, zero, (λ (n : ℕ), <_> n, plus-zero-r)),
+      plus-comm))
+
+-- natToZ is the inclusion already declared in fredholm.anders.
+
+def natToZ-plus (a b : ℕ) : Path ℤ (natToZ (plus a b)) (addZ (natToZ a) (natToZ b))
+ := ℕ-ind (λ (k : ℕ), Path ℤ (natToZ (plus k b)) (addZ (natToZ k) (natToZ b)))
+      (<_> natToZ b)
+      (λ (k : ℕ) (ih : Path ℤ (natToZ (plus k b)) (addZ (natToZ k) (natToZ b))),
+        <i> sucZ (ih @ i))
+      a
+
+def natToZHom : cmonoidhom natCMonoid (forgetfulAb ZAbGroup)
+ := (natToZ, (natToZ-plus, idp ℤ zeroZ))
+
+
+
+-- Parameters of the generic 7-row table. Every AlgebraicSpectralTable built
+-- by buildAlgebraicSpectralTable arises from one of these.
+def spectralParams : U₁
+ := Σ (abTensor : abgroup → abgroup → abgroup)
+      (chTensor : cochainComplex → cochainComplex → cochainComplex)
+      (superTensor : SuperAbGroup → SuperAbGroup → SuperAbGroup)
+      (cohomAdd : OrdinaryCohomObj → OrdinaryCohomObj → OrdinaryCohomObj)
+      (cohomMul : OrdinaryCohomObj → OrdinaryCohomObj → OrdinaryCohomObj)
+      (kuSmash : GradedAb → GradedAb → GradedAb)
+      (koSmash : GradedAb → GradedAb → GradedAb)
+      (sphere : StableSpectrum)
+      (wedge : StableSpectrum → StableSpectrum → StableSpectrum),
+      StableSpectrum → StableSpectrum → StableSpectrum
+
+def paramsTable (p : spectralParams) : AlgebraicSpectralTable
+ := buildAlgebraicSpectralTable
+      p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1
+      p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
+      p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2
+
+def ktheoryTableAlgebra (p : spectralParams) : abgroup
+ := rowInitialUnit ((paramsTable p).1)
+
+def ktheoryTableKU0 (p : spectralParams) : abgroup
+ := (rowInitialUnit ((paramsTable p).2.2.2.2.1)) zeroZ
+
+def ktheoryTableKO0 (p : spectralParams) : abgroup
+ := (rowInitialUnit ((paramsTable p).2.2.2.2.2.1)) zeroZ
+
+-- abgroup : U₁, so an abelian group is not a type. KU₀, KO₀, and the
+-- algebra row's unit are the same element of abgroup: every predicate
+-- B : abgroup → U of one holds of the others.
+def ktheoryTableZ (p : spectralParams)
+  : Π (B : abgroup → U), B ZAbGroup → B (ktheoryTableAlgebra p)
+ := λ (B : abgroup → U) (b : B ZAbGroup), b
+
+def ktheoryTableKU0-eq (p : spectralParams)
+  : Π (B : abgroup → U), B (ktheoryTableAlgebra p) → B (ktheoryTableKU0 p)
+ := λ (B : abgroup → U) (b : B (ktheoryTableAlgebra p)), b
+
+def ktheoryTableKO0-eq (p : spectralParams)
+  : Π (B : abgroup → U), B (ktheoryTableAlgebra p) → B (ktheoryTableKO0 p)
+ := λ (B : abgroup → U) (b : B (ktheoryTableAlgebra p)), b
+
+def ktheoryTableHom
+  : abgrouphom (grothendieck natCMonoid) ZAbGroup
+ := grothendiecklem4 natCMonoid ZAbGroup natToZHom
+
+def ktheoryTableUnique
+  : isContr (grothendieckext natCMonoid ZAbGroup natToZHom)
+ := grothendieckunivprop natCMonoid ZAbGroup natToZHom
+
+-- Theorem. Degree zero of either K-theory row is the algebra row's ℤ,
+-- and group completion sends (ℕ, +) there along natToZ.
+def ktheoryTable (p : spectralParams)
+  : Σ (ku : Π (B : abgroup → U), B (ktheoryTableAlgebra p) → B (ktheoryTableKU0 p))
+      (ko : Π (B : abgroup → U), B (ktheoryTableAlgebra p) → B (ktheoryTableKO0 p))
+      (iota : cmonoidhom natCMonoid (forgetfulAb (ktheoryTableAlgebra p)))
+      (hom : abgrouphom (grothendieck natCMonoid) ZAbGroup),
+      isContr (grothendieckext natCMonoid ZAbGroup natToZHom)
+ := (ktheoryTableKU0-eq p,
+     (ktheoryTableKO0-eq p,
+      (ktheoryTableZ p (λ (A : abgroup), cmonoidhom natCMonoid (forgetfulAb A)) natToZHom,
+       (ktheoryTableHom, ktheoryTableUnique))))

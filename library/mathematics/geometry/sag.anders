@@ -1,26 +1,568 @@
 {- Synthetic Algebraic Geometry:
    https://anders.groupoid.space/mathematics/geometry/sag/
 
-   Synthetic algebraic geometry is a carrier of types in the internal language of a Zariski topos. Schemes as functors of points stay in scheme.anders.
-   Named theorems of this theory are further data.
+   The affine line is a commutative ring R. Schemes in the sense of
+   Cherubini–Coquand–Hutzler are types, not ringed spaces; the functor
+   of points stays in scheme.anders. Finitely presented algebras are a
+   supplied class: the library does not construct R[X₁,…,Xₙ]/(f₁,…,fₘ).
+
+   Proved from the ring, before any axiom:
+   units are a proposition, are regular, and are closed under
+   multiplication and inverses (CCH Definition 1.3.3, Lemma 1.3.4);
+   the canonical map A → (Spec A → R) is a ring homomorphism;
+   Spec is contravariant on R-algebra homomorphisms (Definition 1.3.10);
+   Spec R is a point.
+
+   Proved from locality (CCH Definition 1.3.1, Axiom Loc):
+   the two formulations of a local ring agree;
+   the non-units are an ideal;
+   a unimodular pair is a Zariski cover of Spec A.
+   From locality and one algebra at which evaluation is an equivalence:
+   Spec A is empty if and only if 1 = 0 in A (Proposition 2.2.2).
+
+   The triple (Loc, SQC, Z-choice) is the structure sagFoundation.
+   SQC and Z-choice are not theorems.
 
    Future development:
    https://ncatlab.org/nlab/show/synthetic+algebraic+geometry
+   https://ncatlab.org/nlab/show/synthetic+quasi-coherence
    https://ncatlab.org/nlab/show/internal+language+of+a+topos
 
    Founding papers:
    Ingo Blechschmidt, Using the internal language of toposes in algebraic geometry, PhD thesis, University of Augsburg, 2017.
+   https://www.ingo-blechschmidt.eu/
+   Felix Cherubini, Thierry Coquand, Matthias Hutzler, A foundation for synthetic algebraic geometry, Mathematical Structures in Computer Science 34, Special Issue 9: Advances in Homotopy type theory (2024), 1008–1053.
+   https://doi.org/10.1017/S0960129524000239
+   https://arxiv.org/abs/2307.00073
+
+   The shape of the three axioms in homotopy type theory was noted by David Jaz Myers in 2018 and presented in 2019.
+   https://www.felix-cherubini.de/abstracts.html#myers
 
    Authoritative accounts:
-   Anders Kock, Synthetic Differential Geometry, 2nd ed., London Mathematical Society Lecture Note Series 333, Cambridge University Press, 2006.
+   Anders Kock, Synthetic Differential Geometry, 2nd ed., London Mathematical Society Lecture Note Series 333, Cambridge University Press, 2006, §I.12.
+   https://users-math.au.dk/kock/sdg99.pdf
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module sag where
 import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/bool
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/hs
+import library/mathematics/homotopy/truncation
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/subgroup
+import library/mathematics/geometry/sdg
 
--- A space with a ring of functions at each point.
-def SyntheticScheme : U₁
- := Σ (space : U)
-      (functions : space -> U)
-      (add : Π (x : space), functions x -> functions x -> functions x),
-      Π (x : space), functions x -> functions x -> functions x
+------------------------------------------------------------------------
+-- 1. Mere disjunction
+------------------------------------------------------------------------
+
+def sagMere (A : U) : U := ‖_‖₋₁ A
+
+def sagMereIn (A : U) (a : A) : sagMere A := trunc₁ A zero a
+
+def sagMereProp (A : U) : isProp (sagMere A)
+ := λ (u v : sagMere A),
+      pcomp (sagMere A) u (hub 𝟐 A (ind₂ (λ (_ : 𝟐), sagMere A) u v)) v
+        (sym (sagMere A) (hub 𝟐 A (ind₂ (λ (_ : 𝟐), sagMere A) u v)) u
+          (spoke 𝟐 A (ind₂ (λ (_ : 𝟐), sagMere A) u v) 0₂))
+        (spoke 𝟐 A (ind₂ (λ (_ : 𝟐), sagMere A) u v) 1₂)
+
+def sagMereRec (B P : U) (pP : isProp P) (f : B → P) : sagMere B → P
+ := trunc-ind B zero (λ (_ : sagMere B), P) f
+      (λ (_ : sphere zero → hs (sphere zero) B) (nF : 𝟐 → P), nF 0₂)
+      (λ (_ : sphere zero → hs (sphere zero) B) (nF : 𝟐 → P) (s : 𝟐),
+        lemPropPathP (λ (_ : I), P) (λ (_ : I), pP) (nF 0₂) (nF s))
+
+def sagBotProp : isProp 𝟎 := λ (a b : 𝟎), ind₀ (Path 𝟎 a b) a
+
+def sagNegProp (A : U) : isProp (A → 𝟎)
+ := propPi A (λ (_ : A), 𝟎) (λ (_ : A), sagBotProp)
+
+------------------------------------------------------------------------
+-- 2. Units. CCH Definition 1.3.1 and Lemma 1.3.4
+------------------------------------------------------------------------
+
+def sagUnit (R : abring) (x : sdgCar R) : U
+ := Σ (y : sdgCar R), Path (sdgCar R) (sdgMul R x y) (sdgOne R)
+
+def sagUnitInvUnique (R : abring) (x y z : sdgCar R)
+    (py : Path (sdgCar R) (sdgMul R x y) (sdgOne R))
+    (pz : Path (sdgCar R) (sdgMul R x z) (sdgOne R))
+  : Path (sdgCar R) y z
+ := pcomp (sdgCar R) y (sdgMul R (sdgOne R) y) z
+      (sym (sdgCar R) (sdgMul R (sdgOne R) y) y (sdgMulOneL R y))
+      (pcomp (sdgCar R) (sdgMul R (sdgOne R) y) (sdgMul R (sdgMul R z x) y) z
+        (sdgMulCongR R (sdgOne R) (sdgMul R z x) y
+          (sym (sdgCar R) (sdgMul R z x) (sdgOne R)
+            (pcomp (sdgCar R) (sdgMul R z x) (sdgMul R x z) (sdgOne R) (sdgMulComm R z x) pz)))
+        (pcomp (sdgCar R) (sdgMul R (sdgMul R z x) y) (sdgMul R z (sdgMul R x y)) z
+          (sym (sdgCar R) (sdgMul R z (sdgMul R x y)) (sdgMul R (sdgMul R z x) y) (sdgMulAssoc R z x y))
+          (pcomp (sdgCar R) (sdgMul R z (sdgMul R x y)) (sdgMul R z (sdgOne R)) z
+            (sdgMulCongL R z (sdgMul R x y) (sdgOne R) py)
+            (sdgMulOneR R z))))
+
+def sagUnitProp (R : abring) (x : sdgCar R) : isProp (sagUnit R x)
+ := λ (u v : sagUnit R x),
+      lemSig (sdgCar R) (λ (y : sdgCar R), Path (sdgCar R) (sdgMul R x y) (sdgOne R))
+        (λ (y : sdgCar R), sdgCarSet R (sdgMul R x y) (sdgOne R))
+        u v (sagUnitInvUnique R x u.1 v.1 u.2 v.2)
+
+def sagUnitOne (R : abring) : sagUnit R (sdgOne R)
+ := (sdgOne R, sdgMulOneL R (sdgOne R))
+
+def sagUnitCong (R : abring) (a b : sdgCar R) (p : Path (sdgCar R) a b) (u : sagUnit R b) : sagUnit R a
+ := (u.1, pcomp (sdgCar R) (sdgMul R a u.1) (sdgMul R b u.1) (sdgOne R) (sdgMulCongR R a b u.1 p) u.2)
+
+def sagUnitInv (R : abring) (x : sdgCar R) (u : sagUnit R x) : sagUnit R u.1
+ := (x, pcomp (sdgCar R) (sdgMul R u.1 x) (sdgMul R x u.1) (sdgOne R) (sdgMulComm R u.1 x) u.2)
+
+-- If x · i is a unit then x is a unit.
+def sagUnitLeft (R : abring) (x i : sdgCar R) (u : sagUnit R (sdgMul R x i)) : sagUnit R x
+ := (sdgMul R i u.1,
+     pcomp (sdgCar R) (sdgMul R x (sdgMul R i u.1)) (sdgMul R (sdgMul R x i) u.1) (sdgOne R)
+       (sdgMulAssoc R x i u.1) u.2)
+
+def sagMulNegL (R : abring) (a b : sdgCar R)
+  : Path (sdgCar R) (sdgMul R (sdgNeg R a) b) (sdgNeg R (sdgMul R a b))
+ := groupInvUnique (sdgGp R) (sdgMul R a b) (sdgMul R (sdgNeg R a) b)
+      (pcomp (sdgCar R) (sdgAdd R (sdgMul R a b) (sdgMul R (sdgNeg R a) b))
+                       (sdgMul R (sdgAdd R a (sdgNeg R a)) b) (sdgZero R)
+        (sym (sdgCar R) (sdgMul R (sdgAdd R a (sdgNeg R a)) b)
+             (sdgAdd R (sdgMul R a b) (sdgMul R (sdgNeg R a) b))
+             (sdgRDistr R b a (sdgNeg R a)))
+        (pcomp (sdgCar R) (sdgMul R (sdgAdd R a (sdgNeg R a)) b) (sdgMul R (sdgZero R) b) (sdgZero R)
+          (sdgMulCongR R (sdgAdd R a (sdgNeg R a)) (sdgZero R) b (sdgAddNegR R a))
+          (sdgMulZeroL R b)))
+
+def sagMulNegR (R : abring) (a b : sdgCar R)
+  : Path (sdgCar R) (sdgMul R a (sdgNeg R b)) (sdgNeg R (sdgMul R a b))
+ := groupInvUnique (sdgGp R) (sdgMul R a b) (sdgMul R a (sdgNeg R b))
+      (pcomp (sdgCar R) (sdgAdd R (sdgMul R a b) (sdgMul R a (sdgNeg R b)))
+                       (sdgMul R a (sdgAdd R b (sdgNeg R b))) (sdgZero R)
+        (sym (sdgCar R) (sdgMul R a (sdgAdd R b (sdgNeg R b)))
+             (sdgAdd R (sdgMul R a b) (sdgMul R a (sdgNeg R b)))
+             (sdgLDistr R a b (sdgNeg R b)))
+        (pcomp (sdgCar R) (sdgMul R a (sdgAdd R b (sdgNeg R b))) (sdgMul R a (sdgZero R)) (sdgZero R)
+          (sdgMulCongL R a (sdgAdd R b (sdgNeg R b)) (sdgZero R) (sdgAddNegR R b))
+          (sdgMulZeroR R a)))
+
+def sagUnitNeg (R : abring) (x : sdgCar R) (u : sagUnit R x) : sagUnit R (sdgNeg R x)
+ := (sdgNeg R u.1,
+     pcomp (sdgCar R) (sdgMul R (sdgNeg R x) (sdgNeg R u.1)) (sdgNeg R (sdgMul R x (sdgNeg R u.1))) (sdgOne R)
+       (sagMulNegL R x (sdgNeg R u.1))
+       (pcomp (sdgCar R) (sdgNeg R (sdgMul R x (sdgNeg R u.1))) (sdgNeg R (sdgNeg R (sdgMul R x u.1))) (sdgOne R)
+         (sdgNegCong R (sdgMul R x (sdgNeg R u.1)) (sdgNeg R (sdgMul R x u.1)) (sagMulNegR R x u.1))
+         (pcomp (sdgCar R) (sdgNeg R (sdgNeg R (sdgMul R x u.1))) (sdgMul R x u.1) (sdgOne R)
+           (sdgNegNeg R (sdgMul R x u.1)) u.2)))
+
+def sagUnitOfNeg (R : abring) (x : sdgCar R) (u : sagUnit R (sdgNeg R x)) : sagUnit R x
+ := sagUnitCong R x (sdgNeg R (sdgNeg R x)) (sym (sdgCar R) (sdgNeg R (sdgNeg R x)) x (sdgNegNeg R x))
+      (sagUnitNeg R (sdgNeg R x) u)
+
+-- An element is regular when multiplication by it is injective.
+def sagRegular (R : abring) (r : sdgCar R) : U
+ := Π (a b : sdgCar R), Path (sdgCar R) (sdgMul R r a) (sdgMul R r b) → Path (sdgCar R) a b
+
+def sagUnitRegular (R : abring) (x : sdgCar R) (u : sagUnit R x) : sagRegular R x
+ := λ (a b : sdgCar R) (p : Path (sdgCar R) (sdgMul R x a) (sdgMul R x b)),
+      pcomp (sdgCar R) a (sdgMul R (sdgOne R) a) b
+        (sym (sdgCar R) (sdgMul R (sdgOne R) a) a (sdgMulOneL R a))
+        (pcomp (sdgCar R) (sdgMul R (sdgOne R) a) (sdgMul R (sdgMul R u.1 x) a) b
+          (sdgMulCongR R (sdgOne R) (sdgMul R u.1 x) a
+            (sym (sdgCar R) (sdgMul R u.1 x) (sdgOne R)
+              (pcomp (sdgCar R) (sdgMul R u.1 x) (sdgMul R x u.1) (sdgOne R) (sdgMulComm R u.1 x) u.2)))
+          (pcomp (sdgCar R) (sdgMul R (sdgMul R u.1 x) a) (sdgMul R u.1 (sdgMul R x a)) b
+            (sym (sdgCar R) (sdgMul R u.1 (sdgMul R x a)) (sdgMul R (sdgMul R u.1 x) a) (sdgMulAssoc R u.1 x a))
+            (pcomp (sdgCar R) (sdgMul R u.1 (sdgMul R x a)) (sdgMul R u.1 (sdgMul R x b)) b
+              (sdgMulCongL R u.1 (sdgMul R x a) (sdgMul R x b) p)
+              (pcomp (sdgCar R) (sdgMul R u.1 (sdgMul R x b)) (sdgMul R (sdgMul R u.1 x) b) b
+                (sdgMulAssoc R u.1 x b)
+                (pcomp (sdgCar R) (sdgMul R (sdgMul R u.1 x) b) (sdgMul R (sdgOne R) b) b
+                  (sdgMulCongR R (sdgMul R u.1 x) (sdgOne R) b
+                    (pcomp (sdgCar R) (sdgMul R u.1 x) (sdgMul R x u.1) (sdgOne R) (sdgMulComm R u.1 x) u.2))
+                  (sdgMulOneL R b))))))
+
+def sagRegularMul (R : abring) (f g : sdgCar R) (rf : sagRegular R f) (rg : sagRegular R g)
+  : sagRegular R (sdgMul R f g)
+ := λ (a b : sdgCar R) (p : Path (sdgCar R) (sdgMul R (sdgMul R f g) a) (sdgMul R (sdgMul R f g) b)),
+      rg a b (rf (sdgMul R g a) (sdgMul R g b)
+        (pcomp (sdgCar R) (sdgMul R f (sdgMul R g a)) (sdgMul R (sdgMul R f g) a) (sdgMul R f (sdgMul R g b))
+          (sdgMulAssoc R f g a)
+          (pcomp (sdgCar R) (sdgMul R (sdgMul R f g) a) (sdgMul R (sdgMul R f g) b) (sdgMul R f (sdgMul R g b))
+            p
+            (sym (sdgCar R) (sdgMul R f (sdgMul R g b)) (sdgMul R (sdgMul R f g) b) (sdgMulAssoc R f g b)))))
+
+------------------------------------------------------------------------
+-- 3. Local rings. CCH Definition 1.3.1
+--    1 ≠ 0, and x + y invertible implies that x is invertible or y is.
+------------------------------------------------------------------------
+
+def sagIsLocal (R : abring) : U
+ := Σ (nontriv : Path (sdgCar R) (sdgOne R) (sdgZero R) → 𝟎),
+      Π (x y : sdgCar R), sagUnit R (sdgAdd R x y) → sagMere (+ (sagUnit R x) (sagUnit R y))
+
+def sagIsLocalSplit (R : abring) : U
+ := Σ (nontriv : Path (sdgCar R) (sdgOne R) (sdgZero R) → 𝟎),
+      Π (x : sdgCar R), sagMere (+ (sagUnit R x) (sagUnit R (sdgSub R (sdgOne R) x)))
+
+def sagAddCompl (R : abring) (x : sdgCar R)
+  : Path (sdgCar R) (sdgAdd R x (sdgSub R (sdgOne R) x)) (sdgOne R)
+ := pcomp (sdgCar R) (sdgAdd R x (sdgAdd R (sdgOne R) (sdgNeg R x)))
+                    (sdgAdd R (sdgAdd R x (sdgOne R)) (sdgNeg R x)) (sdgOne R)
+      (sdgAddAssoc R x (sdgOne R) (sdgNeg R x))
+      (pcomp (sdgCar R) (sdgAdd R (sdgAdd R x (sdgOne R)) (sdgNeg R x))
+                       (sdgAdd R (sdgAdd R (sdgOne R) x) (sdgNeg R x)) (sdgOne R)
+        (sdgAddCongR R (sdgAdd R x (sdgOne R)) (sdgAdd R (sdgOne R) x) (sdgNeg R x) (sdgAddComm R x (sdgOne R)))
+        (pcomp (sdgCar R) (sdgAdd R (sdgAdd R (sdgOne R) x) (sdgNeg R x))
+                         (sdgAdd R (sdgOne R) (sdgAdd R x (sdgNeg R x))) (sdgOne R)
+          (sym (sdgCar R) (sdgAdd R (sdgOne R) (sdgAdd R x (sdgNeg R x)))
+               (sdgAdd R (sdgAdd R (sdgOne R) x) (sdgNeg R x))
+               (sdgAddAssoc R (sdgOne R) x (sdgNeg R x)))
+          (pcomp (sdgCar R) (sdgAdd R (sdgOne R) (sdgAdd R x (sdgNeg R x)))
+                           (sdgAdd R (sdgOne R) (sdgZero R)) (sdgOne R)
+            (sdgAddCongL R (sdgOne R) (sdgAdd R x (sdgNeg R x)) (sdgZero R) (sdgAddNegR R x))
+            (sdgAddZeroR R (sdgOne R)))))
+
+def sagLocalToSplit (R : abring) (L : sagIsLocal R) (x : sdgCar R)
+  : sagMere (+ (sagUnit R x) (sagUnit R (sdgSub R (sdgOne R) x)))
+ := L.2 x (sdgSub R (sdgOne R) x)
+      (sagUnitCong R (sdgAdd R x (sdgSub R (sdgOne R) x)) (sdgOne R) (sagAddCompl R x) (sagUnitOne R))
+
+-- From a + b = 1, the right summand is 1 − a.
+def sagUnitSumRight (R : abring) (a b : sdgCar R) (p : Path (sdgCar R) (sdgAdd R a b) (sdgOne R))
+  : Path (sdgCar R) b (sdgSub R (sdgOne R) a)
+ := pcomp (sdgCar R) b (sdgAdd R (sdgZero R) b) (sdgSub R (sdgOne R) a)
+      (sym (sdgCar R) (sdgAdd R (sdgZero R) b) b (sdgAddZeroL R b))
+      (pcomp (sdgCar R) (sdgAdd R (sdgZero R) b) (sdgAdd R (sdgAdd R (sdgNeg R a) a) b) (sdgSub R (sdgOne R) a)
+        (sdgAddCongR R (sdgZero R) (sdgAdd R (sdgNeg R a) a) b
+          (sym (sdgCar R) (sdgAdd R (sdgNeg R a) a) (sdgZero R) (sdgAddNegL R a)))
+        (pcomp (sdgCar R) (sdgAdd R (sdgAdd R (sdgNeg R a) a) b)
+                         (sdgAdd R (sdgNeg R a) (sdgAdd R a b)) (sdgSub R (sdgOne R) a)
+          (sym (sdgCar R) (sdgAdd R (sdgNeg R a) (sdgAdd R a b))
+               (sdgAdd R (sdgAdd R (sdgNeg R a) a) b)
+               (sdgAddAssoc R (sdgNeg R a) a b))
+          (pcomp (sdgCar R) (sdgAdd R (sdgNeg R a) (sdgAdd R a b))
+                           (sdgAdd R (sdgNeg R a) (sdgOne R)) (sdgSub R (sdgOne R) a)
+            (sdgAddCongL R (sdgNeg R a) (sdgAdd R a b) (sdgOne R) p)
+            (sdgAddComm R (sdgNeg R a) (sdgOne R)))))
+
+def sagDistrUnit (R : abring) (x y : sdgCar R) (u : sagUnit R (sdgAdd R x y))
+  : Path (sdgCar R) (sdgAdd R (sdgMul R x u.1) (sdgMul R y u.1)) (sdgOne R)
+ := pcomp (sdgCar R) (sdgAdd R (sdgMul R x u.1) (sdgMul R y u.1))
+                    (sdgMul R (sdgAdd R x y) u.1) (sdgOne R)
+      (sym (sdgCar R) (sdgMul R (sdgAdd R x y) u.1)
+           (sdgAdd R (sdgMul R x u.1) (sdgMul R y u.1))
+           (sdgRDistr R u.1 x y)) u.2
+
+def sagSplitToLocal (R : abring) (S : sagIsLocalSplit R) : sagIsLocal R
+ := (S.1,
+     λ (x y : sdgCar R) (u : sagUnit R (sdgAdd R x y)),
+       sagMereRec (+ (sagUnit R (sdgMul R x u.1)) (sagUnit R (sdgSub R (sdgOne R) (sdgMul R x u.1))))
+         (sagMere (+ (sagUnit R x) (sagUnit R y)))
+         (sagMereProp (+ (sagUnit R x) (sagUnit R y)))
+         (λ (w : + (sagUnit R (sdgMul R x u.1)) (sagUnit R (sdgSub R (sdgOne R) (sdgMul R x u.1)))),
+            +-ind (sagUnit R (sdgMul R x u.1)) (sagUnit R (sdgSub R (sdgOne R) (sdgMul R x u.1)))
+              (λ (_ : + (sagUnit R (sdgMul R x u.1)) (sagUnit R (sdgSub R (sdgOne R) (sdgMul R x u.1)))),
+                 sagMere (+ (sagUnit R x) (sagUnit R y)))
+              (λ (uz : sagUnit R (sdgMul R x u.1)),
+                 sagMereIn (+ (sagUnit R x) (sagUnit R y)) (inl (sagUnit R x) (sagUnit R y) (sagUnitLeft R x u.1 uz)))
+              (λ (us : sagUnit R (sdgSub R (sdgOne R) (sdgMul R x u.1))),
+                 sagMereIn (+ (sagUnit R x) (sagUnit R y))
+                   (inr (sagUnit R x) (sagUnit R y)
+                     (sagUnitLeft R y u.1
+                       (sagUnitCong R (sdgMul R y u.1) (sdgSub R (sdgOne R) (sdgMul R x u.1))
+                         (sagUnitSumRight R (sdgMul R x u.1) (sdgMul R y u.1) (sagDistrUnit R x y u)) us))))
+              w)
+         (S.2 (sdgMul R x u.1)))
+
+def sagLocalToSplitPack (R : abring) (L : sagIsLocal R) : sagIsLocalSplit R
+ := (L.1, sagLocalToSplit R L)
+
+------------------------------------------------------------------------
+-- 4. The non-units of a local ring are an ideal
+------------------------------------------------------------------------
+
+def sagZeroNotUnit (R : abring) (nt : Path (sdgCar R) (sdgOne R) (sdgZero R) → 𝟎)
+    (u : sagUnit R (sdgZero R)) : 𝟎
+ := nt (pcomp (sdgCar R) (sdgOne R) (sdgMul R (sdgZero R) u.1) (sdgZero R)
+      (sym (sdgCar R) (sdgMul R (sdgZero R) u.1) (sdgOne R) u.2)
+      (sdgMulZeroL R u.1))
+
+def sagNonunitIdeal (R : abring) (L : sagIsLocal R) : idealProp (abring' R)
+ := ((λ (x : sdgCar R), sagUnit R x → 𝟎,
+      (λ (x : sdgCar R), sagNegProp (sagUnit R x),
+       (λ (u : sagUnit R (sdgZero R)), sagZeroNotUnit R L.1 u,
+        (λ (x : sdgCar R) (hx : sagUnit R x → 𝟎) (u : sagUnit R (sdgNeg R x)), hx (sagUnitOfNeg R x u),
+         (λ (x y : sdgCar R) (hx : sagUnit R x → 𝟎) (hy : sagUnit R y → 𝟎)
+            (u : sagUnit R (sdgAdd R x y)),
+            sagMereRec (+ (sagUnit R x) (sagUnit R y)) 𝟎 sagBotProp
+              (λ (w : + (sagUnit R x) (sagUnit R y)),
+                 +-ind (sagUnit R x) (sagUnit R y) (λ (_ : + (sagUnit R x) (sagUnit R y)), 𝟎) hx hy w)
+              (L.2 x y u),
+          ★))))),
+     (λ (r x : sdgCar R) (hx : sagUnit R x → 𝟎) (u : sagUnit R (sdgMul R r x)),
+        hx (sagUnitLeft R x r
+             (sagUnitCong R (sdgMul R x r) (sdgMul R r x) (sdgMulComm R x r) u)),
+      λ (x r : sdgCar R) (hx : sagUnit R x → 𝟎) (u : sagUnit R (sdgMul R x r)),
+        hx (sagUnitLeft R x r u)))
+
+------------------------------------------------------------------------
+-- 5. R-algebras and the synthetic spectrum. CCH Definitions 1.3.9–1.3.12
+------------------------------------------------------------------------
+
+def sagAlgebra (R : abring) : U₁
+ := Σ (A : abring), ringhom (abring' R) (abring' A)
+
+def sagSelf (R : abring) : sagAlgebra R
+ := (R, ringhomId (abring' R))
+
+def sagRingHomProp (R S : abring) (f : sdgCar R → sdgCar S) : isProp (isRingHom (abring' R) (abring' S) f)
+ := propSig
+      (Π (x y : sdgCar R), Path (sdgCar S) (f (sdgAdd R x y)) (sdgAdd S (f x) (f y)))
+      (λ (_ : Π (x y : sdgCar R), Path (sdgCar S) (f (sdgAdd R x y)) (sdgAdd S (f x) (f y))),
+        Σ (presMul : Π (x y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y))),
+          Path (sdgCar S) (f (sdgOne R)) (sdgOne S))
+      (propPi (sdgCar R)
+        (λ (x : sdgCar R), Π (y : sdgCar R), Path (sdgCar S) (f (sdgAdd R x y)) (sdgAdd S (f x) (f y)))
+        (λ (x : sdgCar R), propPi (sdgCar R)
+          (λ (y : sdgCar R), Path (sdgCar S) (f (sdgAdd R x y)) (sdgAdd S (f x) (f y)))
+          (λ (y : sdgCar R), sdgCarSet S (f (sdgAdd R x y)) (sdgAdd S (f x) (f y)))))
+      (λ (_ : Π (x y : sdgCar R), Path (sdgCar S) (f (sdgAdd R x y)) (sdgAdd S (f x) (f y))),
+        propSig
+          (Π (x y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y)))
+          (λ (_ : Π (x y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y))),
+            Path (sdgCar S) (f (sdgOne R)) (sdgOne S))
+          (propPi (sdgCar R)
+            (λ (x : sdgCar R), Π (y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y)))
+            (λ (x : sdgCar R), propPi (sdgCar R)
+              (λ (y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y)))
+              (λ (y : sdgCar R), sdgCarSet S (f (sdgMul R x y)) (sdgMul S (f x) (f y)))))
+          (λ (_ : Π (x y : sdgCar R), Path (sdgCar S) (f (sdgMul R x y)) (sdgMul S (f x) (f y))),
+            sdgCarSet S (f (sdgOne R)) (sdgOne S)))
+
+def sagRingHomPath (R S : abring) (f g : ringhom (abring' R) (abring' S))
+    (h : Path (sdgCar R → sdgCar S) f.1 g.1)
+  : Path (ringhom (abring' R) (abring' S)) f g
+ := lemSig (sdgCar R → sdgCar S) (isRingHom (abring' R) (abring' S)) (sagRingHomProp R S) f g h
+
+def sagIsAlgHom (R : abring) (A B : sagAlgebra R) (f : ringhom (abring' A.1) (abring' B.1)) : U
+ := Π (r : sdgCar R), Path (sdgCar B.1) (f.1 (A.2.1 r)) (B.2.1 r)
+
+def sagAlgHom (R : abring) (A B : sagAlgebra R) : U
+ := Σ (f : ringhom (abring' A.1) (abring' B.1)), sagIsAlgHom R A B f
+
+def sagAlgHomProp (R : abring) (A B : sagAlgebra R) (f : ringhom (abring' A.1) (abring' B.1))
+  : isProp (sagIsAlgHom R A B f)
+ := propPi (sdgCar R) (λ (r : sdgCar R), Path (sdgCar B.1) (f.1 (A.2.1 r)) (B.2.1 r))
+      (λ (r : sdgCar R), sdgCarSet B.1 (f.1 (A.2.1 r)) (B.2.1 r))
+
+-- Spec A = Hom_{R-Alg}(A, R).
+def sagSpec (R : abring) (A : sagAlgebra R) : U
+ := Σ (f : ringhom (abring' A.1) (abring' R)), sagIsAlgHom R A (sagSelf R) f
+
+def sagSpecSelf (R : abring) : isContr (sagSpec R (sagSelf R))
+ := ((ringhomId (abring' R), λ (r : sdgCar R), <_> r),
+     λ (phi : sagSpec R (sagSelf R)),
+       lemSig (ringhom (abring' R) (abring' R))
+         (λ (f : ringhom (abring' R) (abring' R)), sagIsAlgHom R (sagSelf R) (sagSelf R) f)
+         (λ (f : ringhom (abring' R) (abring' R)), sagAlgHomProp R (sagSelf R) (sagSelf R) f)
+         (ringhomId (abring' R), λ (r : sdgCar R), <_> r) phi
+         (sagRingHomPath R R (ringhomId (abring' R)) phi.1
+           (funext (sdgCar R) (sdgCar R) (ringhomId (abring' R)).1 phi.1.1
+             (λ (r : sdgCar R), sym (sdgCar R) (phi.1.1 r) r (phi.2 r)))))
+
+def sagSpecPre (R : abring) (A B : sagAlgebra R) (phi : sagAlgHom R A B) (x : sagSpec R B) : sagSpec R A
+ := (ringhomComp (abring' A.1) (abring' B.1) (abring' R) phi.1 x.1,
+     λ (r : sdgCar R),
+       pcomp (sdgCar R) (x.1.1 (phi.1.1 (A.2.1 r))) (x.1.1 (B.2.1 r)) r
+         (cong (sdgCar B.1) (sdgCar R) x.1.1 (phi.1.1 (A.2.1 r)) (B.2.1 r) (phi.2 r))
+         (x.2 r))
+
+-- Canonical map A → (Spec A → R), a ↦ (φ ↦ φ(a)). SQC says this is an equivalence.
+def sagEval (R : abring) (A : sagAlgebra R) (a : sdgCar A.1) : sagSpec R A → sdgCar R
+ := λ (phi : sagSpec R A), phi.1.1 a
+
+def sagEvalAdd (R : abring) (A : sagAlgebra R) (a b : sdgCar A.1)
+  : Path (sagSpec R A → sdgCar R) (sagEval R A (sdgAdd A.1 a b))
+      (λ (phi : sagSpec R A), sdgAdd R (sagEval R A a phi) (sagEval R A b phi))
+ := funext (sagSpec R A) (sdgCar R) (sagEval R A (sdgAdd A.1 a b))
+      (λ (phi : sagSpec R A), sdgAdd R (phi.1.1 a) (phi.1.1 b))
+      (λ (phi : sagSpec R A), phi.1.2.1 a b)
+
+def sagEvalMul (R : abring) (A : sagAlgebra R) (a b : sdgCar A.1)
+  : Path (sagSpec R A → sdgCar R) (sagEval R A (sdgMul A.1 a b))
+      (λ (phi : sagSpec R A), sdgMul R (sagEval R A a phi) (sagEval R A b phi))
+ := funext (sagSpec R A) (sdgCar R) (sagEval R A (sdgMul A.1 a b))
+      (λ (phi : sagSpec R A), sdgMul R (phi.1.1 a) (phi.1.1 b))
+      (λ (phi : sagSpec R A), phi.1.2.2.1 a b)
+
+def sagEvalOne (R : abring) (A : sagAlgebra R)
+  : Path (sagSpec R A → sdgCar R) (sagEval R A (sdgOne A.1)) (λ (_ : sagSpec R A), sdgOne R)
+ := funext (sagSpec R A) (sdgCar R) (sagEval R A (sdgOne A.1)) (λ (_ : sagSpec R A), sdgOne R)
+      (λ (phi : sagSpec R A), phi.1.2.2.2)
+
+def sagEvalLinear (R : abring) (A : sagAlgebra R) (r : sdgCar R)
+  : Path (sagSpec R A → sdgCar R) (sagEval R A (A.2.1 r)) (λ (_ : sagSpec R A), r)
+ := funext (sagSpec R A) (sdgCar R) (sagEval R A (A.2.1 r)) (λ (_ : sagSpec R A), r)
+      (λ (phi : sagSpec R A), phi.2 r)
+
+-- D(f) and V(f).
+def sagD (R : abring) (A : sagAlgebra R) (f : sdgCar A.1) (x : sagSpec R A) : U
+ := sagUnit R (x.1.1 f)
+
+def sagV (R : abring) (A : sagAlgebra R) (f : sdgCar A.1) (x : sagSpec R A) : U
+ := Path (sdgCar R) (x.1.1 f) (sdgZero R)
+
+def sagD2 (R : abring) (A : sagAlgebra R) (f g : sdgCar A.1) (x : sagSpec R A) : U
+ := sagMere (+ (sagD R A f x) (sagD R A g x))
+
+def sagV2 (R : abring) (A : sagAlgebra R) (f g : sdgCar A.1) (x : sagSpec R A) : U
+ := prod (sagV R A f x) (sagV R A g x)
+
+-- A pair is unimodular when it generates the unit ideal.
+def sagUnimodular (A : abring) (f g : sdgCar A) : U
+ := Σ (a b : sdgCar A), Path (sdgCar A) (sdgAdd A (sdgMul A a f) (sdgMul A b g)) (sdgOne A)
+
+def sagHomZero (R S : abring) (f : ringhom (abring' R) (abring' S))
+  : Path (sdgCar S) (f.1 (sdgZero R)) (sdgZero S)
+ := sdgCancelAddL S (f.1 (sdgZero R)) (f.1 (sdgZero R)) (sdgZero S)
+      (pcomp (sdgCar S) (sdgAdd S (f.1 (sdgZero R)) (f.1 (sdgZero R)))
+                       (f.1 (sdgAdd R (sdgZero R) (sdgZero R)))
+                       (sdgAdd S (f.1 (sdgZero R)) (sdgZero S))
+        (sym (sdgCar S) (f.1 (sdgAdd R (sdgZero R) (sdgZero R)))
+             (sdgAdd S (f.1 (sdgZero R)) (f.1 (sdgZero R)))
+             (f.2.1 (sdgZero R) (sdgZero R)))
+        (pcomp (sdgCar S) (f.1 (sdgAdd R (sdgZero R) (sdgZero R)))
+                         (f.1 (sdgZero R))
+                         (sdgAdd S (f.1 (sdgZero R)) (sdgZero S))
+          (cong (sdgCar R) (sdgCar S) f.1 (sdgAdd R (sdgZero R) (sdgZero R)) (sdgZero R) (sdgAddZeroL R (sdgZero R)))
+          (sym (sdgCar S) (sdgAdd S (f.1 (sdgZero R)) (sdgZero S)) (f.1 (sdgZero R))
+             (sdgAddZeroR S (f.1 (sdgZero R))))))
+
+-- A unimodular pair covers Spec A: every point lands in D(f) or in D(g).
+def sagUnimodularImage (R : abring) (A : sagAlgebra R) (f g a b : sdgCar A.1)
+    (p : Path (sdgCar A.1) (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)) (sdgOne A.1))
+    (phi : sagSpec R A)
+  : Path (sdgCar R) (sdgAdd R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g))) (sdgOne R)
+ := pcomp (sdgCar R)
+      (sdgAdd R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+      (phi.1.1 (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)))
+      (sdgOne R)
+      (pcomp (sdgCar R)
+        (sdgAdd R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+        (sdgAdd R (phi.1.1 (sdgMul A.1 a f)) (phi.1.1 (sdgMul A.1 b g)))
+        (phi.1.1 (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)))
+        (pcomp (sdgCar R)
+          (sdgAdd R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+          (sdgAdd R (phi.1.1 (sdgMul A.1 a f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+          (sdgAdd R (phi.1.1 (sdgMul A.1 a f)) (phi.1.1 (sdgMul A.1 b g)))
+          (sdgAddCongR R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (phi.1.1 (sdgMul A.1 a f))
+             (sdgMul R (phi.1.1 b) (phi.1.1 g))
+             (sym (sdgCar R) (phi.1.1 (sdgMul A.1 a f)) (sdgMul R (phi.1.1 a) (phi.1.1 f)) (phi.1.2.2.1 a f)))
+          (sdgAddCongL R (phi.1.1 (sdgMul A.1 a f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)) (phi.1.1 (sdgMul A.1 b g))
+             (sym (sdgCar R) (phi.1.1 (sdgMul A.1 b g)) (sdgMul R (phi.1.1 b) (phi.1.1 g)) (phi.1.2.2.1 b g))))
+        (sym (sdgCar R) (phi.1.1 (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)))
+             (sdgAdd R (phi.1.1 (sdgMul A.1 a f)) (phi.1.1 (sdgMul A.1 b g)))
+             (phi.1.2.1 (sdgMul A.1 a f) (sdgMul A.1 b g))))
+      (pcomp (sdgCar R) (phi.1.1 (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g))) (phi.1.1 (sdgOne A.1)) (sdgOne R)
+        (cong (sdgCar A.1) (sdgCar R) phi.1.1 (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)) (sdgOne A.1) p)
+        phi.1.2.2.2)
+
+def sagUnimodularCovers (R : abring) (L : sagIsLocal R) (A : sagAlgebra R)
+    (f g a b : sdgCar A.1)
+    (p : Path (sdgCar A.1) (sdgAdd A.1 (sdgMul A.1 a f) (sdgMul A.1 b g)) (sdgOne A.1))
+    (phi : sagSpec R A)
+  : sagMere (+ (sagD R A f phi) (sagD R A g phi))
+ := sagMereRec (+ (sagUnit R (sdgMul R (phi.1.1 a) (phi.1.1 f))) (sagUnit R (sdgMul R (phi.1.1 b) (phi.1.1 g))))
+      (sagMere (+ (sagD R A f phi) (sagD R A g phi)))
+      (sagMereProp (+ (sagD R A f phi) (sagD R A g phi)))
+      (λ (w : + (sagUnit R (sdgMul R (phi.1.1 a) (phi.1.1 f))) (sagUnit R (sdgMul R (phi.1.1 b) (phi.1.1 g)))),
+         +-ind (sagUnit R (sdgMul R (phi.1.1 a) (phi.1.1 f))) (sagUnit R (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+           (λ (_ : + (sagUnit R (sdgMul R (phi.1.1 a) (phi.1.1 f))) (sagUnit R (sdgMul R (phi.1.1 b) (phi.1.1 g)))),
+              sagMere (+ (sagD R A f phi) (sagD R A g phi)))
+           (λ (uf : sagUnit R (sdgMul R (phi.1.1 a) (phi.1.1 f))),
+              sagMereIn (+ (sagD R A f phi) (sagD R A g phi))
+                (inl (sagD R A f phi) (sagD R A g phi) (sagUnitLeft R (phi.1.1 f) (phi.1.1 a)
+                  (sagUnitCong R (sdgMul R (phi.1.1 f) (phi.1.1 a)) (sdgMul R (phi.1.1 a) (phi.1.1 f))
+                    (sdgMulComm R (phi.1.1 f) (phi.1.1 a)) uf))))
+           (λ (ug : sagUnit R (sdgMul R (phi.1.1 b) (phi.1.1 g))),
+              sagMereIn (+ (sagD R A f phi) (sagD R A g phi))
+                (inr (sagD R A f phi) (sagD R A g phi) (sagUnitLeft R (phi.1.1 g) (phi.1.1 b)
+                  (sagUnitCong R (sdgMul R (phi.1.1 g) (phi.1.1 b)) (sdgMul R (phi.1.1 b) (phi.1.1 g))
+                    (sdgMulComm R (phi.1.1 g) (phi.1.1 b)) ug))))
+           w)
+      (L.2 (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g))
+        (sagUnitCong R (sdgAdd R (sdgMul R (phi.1.1 a) (phi.1.1 f)) (sdgMul R (phi.1.1 b) (phi.1.1 g)))
+           (sdgOne R) (sagUnimodularImage R A f g a b p phi) (sagUnitOne R)))
+
+------------------------------------------------------------------------
+-- 6. Weak Nullstellensatz. CCH Proposition 2.2.2
+------------------------------------------------------------------------
+
+def sagFromEquiv (A B : U) (f : A → B) (e : isEquiv A B f) (x y : A) (p : Path B (f x) (f y)) : Path A x y
+ := pcomp A x (inv-equiv A B (f, e) (f x)) y
+      (sym A (inv-equiv A B (f, e) (f x)) x (sec-equiv A B (f, e) x))
+      (pcomp A (inv-equiv A B (f, e) (f x)) (inv-equiv A B (f, e) (f y)) y
+        (cong B A (inv-equiv A B (f, e)) (f x) (f y) p)
+        (sec-equiv A B (f, e) y))
+
+-- 1 = 0 in A leaves Spec A empty, because 1 ≠ 0 in R.
+def sagSpecZero (R : abring) (A : sagAlgebra R)
+    (nt : Path (sdgCar R) (sdgOne R) (sdgZero R) → 𝟎)
+    (deg : Path (sdgCar A.1) (sdgOne A.1) (sdgZero A.1))
+    (phi : sagSpec R A) : 𝟎
+ := nt (pcomp (sdgCar R) (sdgOne R) (phi.1.1 (sdgOne A.1)) (sdgZero R)
+      (sym (sdgCar R) (phi.1.1 (sdgOne A.1)) (sdgOne R) phi.1.2.2.2)
+      (pcomp (sdgCar R) (phi.1.1 (sdgOne A.1)) (phi.1.1 (sdgZero A.1)) (sdgZero R)
+        (cong (sdgCar A.1) (sdgCar R) phi.1.1 (sdgOne A.1) (sdgZero A.1) deg)
+        (sagHomZero A.1 R phi.1)))
+
+-- If evaluation is an equivalence and Spec A is empty, then 1 = 0 in A.
+def sagSpecEmpty (R : abring) (A : sagAlgebra R)
+    (e : isEquiv (sdgCar A.1) (sagSpec R A → sdgCar R) (sagEval R A))
+    (no : sagSpec R A → 𝟎)
+  : Path (sdgCar A.1) (sdgOne A.1) (sdgZero A.1)
+ := sagFromEquiv (sdgCar A.1) (sagSpec R A → sdgCar R) (sagEval R A) e (sdgOne A.1) (sdgZero A.1)
+      (pcomp (sagSpec R A → sdgCar R) (sagEval R A (sdgOne A.1))
+             (λ (_ : sagSpec R A), sdgOne R) (sagEval R A (sdgZero A.1))
+        (sagEvalOne R A)
+        (pcomp (sagSpec R A → sdgCar R) (λ (_ : sagSpec R A), sdgOne R)
+               (λ (_ : sagSpec R A), sdgZero R) (sagEval R A (sdgZero A.1))
+          (funext (sagSpec R A) (sdgCar R) (λ (_ : sagSpec R A), sdgOne R) (λ (_ : sagSpec R A), sdgZero R)
+            (λ (phi : sagSpec R A), ind₀ (Path (sdgCar R) (sdgOne R) (sdgZero R)) (no phi)))
+          (funext (sagSpec R A) (sdgCar R) (λ (_ : sagSpec R A), sdgZero R) (sagEval R A (sdgZero A.1))
+            (λ (phi : sagSpec R A), sym (sdgCar R) (phi.1.1 (sdgZero A.1)) (sdgZero R) (sagHomZero A.1 R phi.1)))))
+
+------------------------------------------------------------------------
+-- 7. The three axioms. CCH §2.1
+--    Finitely presented algebras, their unimodular covers, and the
+--    two axioms SQC and Z-choice are data. Locality is the field loc.
+------------------------------------------------------------------------
+
+-- A type is qc-affine when it is the spectrum of a supplied finitely presented algebra.
+def sagIsQcAffine (R : abring) (FP : U₁) (alg : FP → sagAlgebra R) (X : U) : U₁
+ := Σ (A : FP), equiv X (sagSpec R (alg A))
+
+-- On the affine line, an R-module is the internal notion of a quasi-coherent sheaf.
+-- Blechschmidt, Theorem 8.3. This is the synthetic definition, not an equivalence
+-- with an externally constructed sheaf.
+def sagAffineQc (R : abring) : U₁ := lmodule (abring' R)
+
+def sagFoundation (R : abring) : U₂
+ := Σ (loc : sagIsLocal R)
+      (FP : U₁)
+      (algebra : FP → sagAlgebra R)
+      (sqc : Π (A : FP), isEquiv (sdgCar (algebra A).1) (sagSpec R (algebra A) → sdgCar R) (sagEval R (algebra A)))
+      (cover : FP → U)
+      (piece : Π (A : FP) (c : cover A) (x : sagSpec R (algebra A)), U),
+      Π (A : FP) (B : sagSpec R (algebra A) → U),
+        (Π (x : sagSpec R (algebra A)), sagMere (B x)) →
+        sagMere (Σ (c : cover A), Π (x : sagSpec R (algebra A)), piece A c x → B x)

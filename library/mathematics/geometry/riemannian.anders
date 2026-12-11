@@ -1,27 +1,122 @@
 {- Riemannian Geometry:
    https://anders.groupoid.space/mathematics/geometry/riemannian/
 
-   Riemannian geometry is a carrier of manifolds and a carrier of metric data. Euclidean, hyperbolic, and elliptic geometry are this theory.
-   Named theorems of this theory are further data.
+   A Riemannian manifold here is a V-manifold together with a symmetric
+   pairing of its formal discs. The model is a homogeneous pointed type,
+   in the sense of disc.anders: a neutral element, and a translation
+   carrying that element to every point. A V-atlas is a span from this
+   model to the carrier, both legs formally etale, the leg to the carrier
+   surjective. The pairing assigns to each point a symmetric
+   abelian-group-valued function of two neighbouring points. Pullback
+   along a map of carriers is the differential of that map, and it
+   respects composition by the chain rule for formal discs.
+
+   Signature, positive-definiteness, the Levi-Civita connection, and
+   curvature are further data.
 
    Future development:
    https://ncatlab.org/nlab/show/Riemannian+geometry
-   https://ncatlab.org/nlab/show/hyperbolic+geometry
-   https://ncatlab.org/nlab/show/elliptic+geometry
+   https://ncatlab.org/nlab/show/Riemannian+manifold
+   https://ncatlab.org/nlab/show/V-manifold
+   https://ncatlab.org/nlab/show/Levi-Civita+connection
+   https://ncatlab.org/nlab/show/Riemann+curvature
 
    Founding papers:
-   Bernhard Riemann, Ueber die Hypothesen, welche der Geometrie zu Grunde liegen, Abhandlungen der Koeniglichen Gesellschaft der Wissenschaften zu Goettingen 13 (1868).
+   Bernhard Riemann, Ueber die Hypothesen, welche der Geometrie zu Grunde liegen,
+   Abhandlungen der Koeniglichen Gesellschaft der Wissenschaften zu Goettingen 13 (1868).
+
+   Anders orbit:
+   Felix Cherubini, Cartan Geometry in Modal Homotopy Type Theory, arXiv:1806.05966.
+   The formal disc and the etale square are the ones used below.
+   Urs Schreiber, Michael Shulman, Quantum Gauge Field Theory in Cohesive Homotopy Type Theory,
+   arXiv:1408.0054, EPTCS 158 (2014) 109-126, doi:10.4204/EPTCS.158.8.
+   The infinitesimal shape modality is the one whose fibre is the formal disc.
 
    Authoritative accounts:
    Manfredo do Carmo, Riemannian Geometry, Birkhauser, 1992.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module riemannian where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/truncation
+import library/mathematics/algebra/group
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/etale
 
--- A metric on the tangent spaces of a carrier of points.
-def RiemannianMetric : U₁
- := Σ (point : U)
-      (tangent : point -> U)
-      (metric : Π (x : point), tangent x -> tangent x -> U),
-      Π (x : point) (u v : tangent x), metric x u v -> metric x v u
+------------------------------------------------------------------------
+-- 1. V-atlas. Both legs are formally etale, and the carrier is covered.
+------------------------------------------------------------------------
+
+def riemannVAtlas (lin : U) (M : U) : U₁
+ := Σ (dom : U)
+      (intoLin : dom → lin)
+      (intoM : dom → M)
+      (etLin : isÉtaleMap dom lin intoLin)
+      (etM : isÉtaleMap dom M intoM),
+      isSurjective dom M intoM
+
+-- Typical formal disc of the homogeneous model, at the neutral element.
+def riemannModelDisc (lin : U) (H : is-homogeneous lin) : U
+ := 𝔻 lin H.1
+
+------------------------------------------------------------------------
+-- 2. Symmetric pairing of formal discs, and its pullback along d.
+------------------------------------------------------------------------
+
+def riemannPair (M : U) (A : abgroup) : U
+ := Σ (val : Π (x : M), 𝔻 M x → 𝔻 M x → A.1.1),
+      Π (x : M) (u v : 𝔻 M x), Path A.1.1 (val x u v) (val x v u)
+
+def riemannPull (M N : U) (A : abgroup) (f : M → N) (met : riemannPair N A) : riemannPair M A
+ := (λ (x : M) (u v : 𝔻 M x), met.1 (f x) (d M N f x u) (d M N f x v),
+     λ (x : M) (u v : 𝔻 M x), met.2 (f x) (d M N f x u) (d M N f x v))
+
+-- Pullback along a composite is the composite of the pullbacks.
+def riemannPullComp (M N P : U) (A : abgroup) (f : M → N) (g : N → P)
+    (met : riemannPair P A) (x : M) (u v : 𝔻 M x)
+  : Path A.1.1
+      ((riemannPull M P A (∘ M N P g f) met).1 x u v)
+      ((riemannPull M N A f (riemannPull N P A g met)).1 x u v)
+ := pcomp A.1.1
+      (met.1 ((∘ M N P g f) x) (d M P (∘ M N P g f) x u) (d M P (∘ M N P g f) x v))
+      (met.1 ((∘ M N P g f) x)
+        ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) u)
+        (d M P (∘ M N P g f) x v))
+      (met.1 ((∘ M N P g f) x)
+        ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) u)
+        ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) v))
+      (cong (𝔻 P ((∘ M N P g f) x)) A.1.1
+        (λ (w : 𝔻 P ((∘ M N P g f) x)), met.1 ((∘ M N P g f) x) w (d M P (∘ M N P g f) x v))
+        (d M P (∘ M N P g f) x u)
+        ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) u)
+        (happly (𝔻 M x) (𝔻 P ((∘ M N P g f) x))
+          (d M P (∘ M N P g f) x)
+          (∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P (g (f x))) (d N P g (f x)) (d M N f x))
+          (diff-comp M N P f g x) u))
+      (cong (𝔻 P ((∘ M N P g f) x)) A.1.1
+        (met.1 ((∘ M N P g f) x)
+          ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) u))
+        (d M P (∘ M N P g f) x v)
+        ((∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x)) (d N P g (f x)) (d M N f x)) v)
+        (happly (𝔻 M x) (𝔻 P ((∘ M N P g f) x))
+          (d M P (∘ M N P g f) x)
+          (∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P (g (f x))) (d N P g (f x)) (d M N f x))
+          (diff-comp M N P f g x) v))
+
+------------------------------------------------------------------------
+-- 3. The container: homogeneous model, V-atlas, symmetric disc pairing.
+------------------------------------------------------------------------
+
+def RiemannianVManifold (lin : U) (M : U) : U₁
+ := Σ (H : is-homogeneous lin)
+      (atlas : riemannVAtlas lin M)
+      (A : abgroup),
+      riemannPair M A
+
+def riemannHom (lin : U) (M : U) (R : RiemannianVManifold lin M) : is-homogeneous lin := R.1
+def riemannAtlas (lin : U) (M : U) (R : RiemannianVManifold lin M) : riemannVAtlas lin M := R.2.1
+def riemannScalars (lin : U) (M : U) (R : RiemannianVManifold lin M) : abgroup := R.2.2.1
+def riemannMetric (lin : U) (M : U) (R : RiemannianVManifold lin M) : riemannPair M (riemannScalars lin M R) := R.2.2.2

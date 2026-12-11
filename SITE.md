@@ -139,7 +139,12 @@ Schemes as functors of points and the Nisnevich topology have files.
 - `mathematics/geometry/orbifold.anders` — orbifolds.
 - `mathematics/geometry/optics.anders` — waves and optics.
 - `mathematics/geometry/yangmills.anders` — Yang–Mills theory, QED, QCD, instantons, and higher gauge theory.
-- `mathematics/geometry/lorentz.anders` — Lorentzian geometry, special and general relativity, black holes, Kaluza–Klein theory, and gravity as a BF-theory.
+- `mathematics/geometry/lorentz.anders` — Lorentzian geometry: signature, causal structure, and time orientation.
+- `mathematics/geometry/special_rel.anders` — special relativity.
+- `mathematics/geometry/general_rel.anders` — general relativity.
+- `mathematics/geometry/blackhole.anders` — black holes.
+- `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory.
+- `mathematics/geometry/bfgravity.anders` — gravity as a BF-theory.
 - `mathematics/geometry/supergravity.anders` — supergravity.
 - `mathematics/geometry/quantization.anders` — prequantum geometry, geometric quantization, and deformation quantization.
 - `mathematics/geometry/tqft.anders` — topological quantum field theory, Chern–Simons theory, Dijkgraaf–Witten theory, and AKSZ theory.

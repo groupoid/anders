@@ -119,6 +119,8 @@ Features
 Canonical Equations
 -------------------
 
+Type-checker foundational equations that are specification.
+
 ```
 transpⁱ N φ u₀ = u₀
 transpⁱ U φ A = A
@@ -157,8 +159,8 @@ hcompⁱ (♭ A) [φ ↦ ♭-unit u] (♭-unit u₀) = ♭-unit (hcompⁱ A [φ 
 hсomp-Fillⁱ A [φ ↦ u] u₀ = hcompʲ A [φ ↦ u(i/i∧j), (i=0) ↦ u₀] u₀ : A
 ```
 
-Next Versions
--------------
+Next Versions for Ulrik
+-----------------------
 
 * Simplicial Type Theory (Modal Pi and Twisted primitives)
 * Simplicial version of Yoneda Embedding
@@ -223,6 +225,11 @@ Intel i5-12400 or Apple M4: Compilation in 2 sec and full library checking in 4 
 3.70s user 0.13s system 99% cpu 3.867 total
 ```
 
+🧊 Anders Library
+=================
+
+Anders Library contains three volumes `foundations`, `mathematics`, and `stacks` with modules indexed at [LIBRARY.md](LIBRARY.md).
+
 Mentions
 --------
 
@@ -232,4 +239,4 @@ Mentions
 * Максим Сохацький. <a href="https://www.youtube.com/watch?v=KHDgytozLv4">Презентація кубічного CCHM прувера Anders 0.7.2</a>. 2021-07-18
 * Максим Сохацький. <a href="https://tonpa.guru/stream/2022/2022-01-17%20Anders.htm">Anders: верификатор математики</a>. 2022-01-17
 * Максим Сохацький. <a href="https://groupoid.github.io/anders/doc/anders.pdf">Anders: Modal Homotopy Type System</a>. 2022-01-17
-* Максим Сохацький. <a href="https://axio.groupoid.space">Система формальних мов Групоїд Інфініті</a>. 2024-11-26
+

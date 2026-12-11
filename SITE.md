@@ -1,4 +1,4 @@
-# Future Anders Book
+# Anders Library
 
 This note is the closed list of theory modules.
 Each section is one paragraph. Each item is one module.

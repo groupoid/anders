@@ -5,12 +5,7 @@ Each section is one directory and one paragraph. Each item is one module.
 
 ## Scope
 
-The tree has three divisions: `foundations`, `mathematics`, and `stacks`.
-One theory has one module. A wiki page belongs to exactly one module.
-Adding a theory means editing this note first.
-People, seminars, references, redirects, and history have no module.
-Discrete mathematics has no subject directory.
-Physical theories are filed by the subject of their formalism.
+The tree has three divisions: `foundations`, `mathematics`, and `stacks`. One theory has one module.
 
 ## foundations/logic
 
@@ -144,7 +139,7 @@ Category theory is the theory of composition: precategories, functors, natural t
 - `mathematics/categories/universal.anders` — initial and terminal arrows.
 - `mathematics/categories/cartesian.anders` — coslice categories.
 - `mathematics/categories/symmetric.anders` — products, braidings, and symmetric monoidal data on a precategory.
-- `mathematics/categories/monoidal.anders` — monoidal categories, symmetric monoidal categories, monoid objects, enriched categories, and enriched functors.
+- `mathematics/categories/monoidal.anders` — symmetric monoidal categories, enriched categories and functors.
 - `mathematics/categories/enriched.anders` — a V-natural transformation, as components from the monoidal unit into the enriched hom.
 - `mathematics/categories/abelian.anders` — zero objects and binary products and coproducts.
 - `mathematics/categories/kan.anders` — left and right Kan extensions.
@@ -165,8 +160,8 @@ Category theory is the theory of composition: precategories, functors, natural t
 
 A topos supports logic and sheaves. The modules run from an elementary topos through Grothendieck, cohesive, and (∞,1)-toposes, with coverings and the étale topos of a scheme.
 
-- `mathematics/topoi/topos.anders` — elementary topos theory, including the topos of sets.
-- `mathematics/topoi/elementary.anders` — objects, homs, a terminal object, products, a subobject classifier, power objects, and one direction of the transpose.
+- `mathematics/topoi/topos.anders` — objects, homs, a terminal object, products, a subobject classifier, power objects.
+- `mathematics/topoi/elementary.anders` — elementary topos theory, including the topos of sets.
 - `mathematics/topoi/grothendieck.anders` — presheaves, sieves, and separated presheaves.
 - `mathematics/topoi/cohesive.anders` — a cohesive system and a differential-cohesive system.
 - `mathematics/topoi/higher.anders` — object classifiers and descent for an (∞,1)-topos.
@@ -234,7 +229,9 @@ Cohomology assigns algebraic invariants to spaces, algebras, and stacks, from co
 - `mathematics/cohomology/cochain.anders` — cochain complexes and differential graded algebras.
 - `mathematics/cohomology/hom_tensor.anders` — Hom, tensor product, and the tensor-hom adjunction.
 - `mathematics/cohomology/z_cohom.anders` — cohomology with integer coefficients.
-- `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface, Čech cohomology, group cohomology, and Chevalley–Eilenberg cohomology.
+- `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface.
+- `mathematics/cohomology/cech.anders` — Čech cohomology.
+- `mathematics/cohomology/chevalley.anders` —  Chevalley–Eilenberg cohomology.
 - `mathematics/cohomology/mayer_vietoris.anders` — the Mayer–Vietoris sequence of a pushout.
 - `mathematics/cohomology/cellular_cohom.anders` — cellular cohomology and a cohomology ring.
 - `mathematics/cohomology/stable.anders` — spectra and the nine spectral sequences.

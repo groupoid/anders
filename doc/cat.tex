@@ -1,165 +1,553 @@
 \documentclass[11pt]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb,amsthm}
-\usepackage{hyperref}
-\usepackage{listings}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[hidelinks]{hyperref}
 
-\title{Category Theory for Anders}
+\title{Category Theory}
 \author{Groupoid Infinity}
-\date{May 2026}
+\date{December 2026}
 
-\newcommand{\catC}{\mathcal{C}}
-\newcommand{\catD}{\mathcal{D}}
-\newcommand{\op}{^\text{op}}
+\newcommand{\U}{\mathcal{U}}
+\newcommand{\op}{^{\mathrm{op}}}
+\newcommand{\Ob}{\mathrm{Ob}}
+\newcommand{\Hom}{\mathrm{Hom}}
+\newcommand{\id}{\mathrm{id}}
+\newcommand{\SET}{\mathbf{Set}}
+\newcommand{\CAT}{\mathbf{CAT}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{theorem}[definition]{Theorem}
+\theoremstyle{remark}
+\newtheorem{remark}[definition]{Remark}
 
 \begin{document}
-
 \maketitle
 
 \begin{abstract}
-This article describes the design and implementation of the categorical library in the Anders proof assistant.
-We focus on incorporating the design principles from Jacques Carette et al (2021) formalization in Agda,
-specifically regarding definitional duality and the use of redundant properties for free op-theorems
-in non-cubical foundations, with native cubical Rezk competion for univalent categories.
+This note records the category theory formalized in the Anders library.
+The ambient theory is Martin-L\"of type theory with the cubical interval.
+A statement labelled Theorem or Proposition is inhabited in the library.
+A statement labelled Definition introduces either a type or a structure,
+and a structure is data: an inhabitant is a witness of that structure,
+not an existence theorem.
+The constructions live in \texttt{library/mathematics/categories}.
 \end{abstract}
 
 \tableofcontents
 
-\section{Introduction}
+\section{Universes and paths}
 
-The Anders \footnote{\url{https://github.com/groupoid/anders}} categorical library is designed to be a minimal yet powerful
-implementation of category theory in a pure Martin-Löf Type Theory (MLTT)
-with cubical CCHM extensions. The library \footnote{\url{./library/mathematics/categories}}
-prioritizes proof-relevance (even for units), univalence, and duality-friendliness.
+The universes satisfy $\U\in\U_1\in\U_2$ and are not cumulative.
+Identity is the cubical path type, written $x=_A y$.
+The unit type $\mathbf{1}$ is proof-relevant: a path $\mathbf{1}\ni x=y$ is data, and the contractibility of $\mathbf{1}$ is a construction, not a judgmental collapse.
+Hom-types of a precategory are sets, in the sense that their identity types are propositions.
 
-\section{Definitional Duality}
+Throughout, a \emph{set} is a type whose identity types are propositions, and a \emph{proposition} is a type whose identity types are contractible.
+Equivalences are maps whose fibres are contractible.
+The univalence map sends an equivalence $A\simeq B$ to a path $A=_{\U} B$.
 
-In Anders, leveraging its native cubical foundations (such as CCHM),
-the opposite category operation $(\cdot)\op$ is a definitional involution:
+\section{Precategories}
+\label{sec:precats}
 
-\begin{equation}
-    (\catC\op)\op \equiv \catC
-\end{equation}
+The constructions of this section are those of \texttt{category.anders}.
 
-This property provides "duality for free," where any result established for a category $\catC$
-is immediately applicable to its dual without the need for explicit transport along an isomorphism.
+\begin{definition}
+A \emph{category graph} in $\U$ is a pair $(\Ob, \Hom)$ with $\Ob:\U$ and $\Hom:\Ob\to\Ob\to\U$.
+A category graph in $\U_1$ is the same datum with $\Ob:\U_1$ and $\Hom$ landing in $\U$.
+\end{definition}
 
-We have retained the precategory signature with additional (redundant in cubical setting)
-properties --- specifically symmetric laws like \texttt{assoc-inv} and \texttt{id-id} ---
-primarily to ensure compatibility for proof extraction to Coq/HoTT and other
-formalizations \footnote{\url{https://christine.groupoid.space}} that lack a multidimensional interval. While the Agda
-formalization \cite{carette2021} introduces these properties to achieve
-definitional duality in systems where it is not native, in Anders they
-are not strictly required for duality purposes. Instead, their inclusion
-is a deliberate design choice to facilitate interoperability and extraction
-to systems without native cubical support.
+\begin{definition}
+A \emph{precategory} $\mathcal{C}$ is a category graph equipped with
+\begin{align*}
+\id_x&:\Hom(x,x),\\
+{-}\circ{-}&:\Hom(y,z)\to\Hom(x,y)\to\Hom(x,z),
+\end{align*}
+such that every hom-type is a set, together with paths
+\begin{align*}
+\id_y\circ f &= f, &
+f\circ\id_x &= f,\\
+(h\circ g)\circ f &= h\circ(g\circ f), &
+h\circ(g\circ f) &= (h\circ g)\circ f,\\
+\id_x\circ\id_x &= \id_x.
+\end{align*}
+The two associativity paths and the path $\id\circ\id=\id$ are part of the structure.
+\end{definition}
 
-\newpage
-\section{Cubical Foundations}
+\begin{definition}
+An \emph{isomorphism} from $A$ to $B$ is a pair of arrows $f:A\to B$ and $g:B\to A$ with paths $g\circ f=\id_A$ and $f\circ g=\id_B$.
+Write $\mathrm{Iso}(A,B)$ for this type.
+A precategory is \emph{univalent} when, for every object $A$, the type
+\[
+\sum_{B}\mathrm{Iso}(A,B)
+\]
+is contractible.
+A \emph{category} is a univalent precategory.
+\end{definition}
 
-Unlike the Agda formalization which often relies on setoids to maintain compatibility with different Agda modes,
-Anders is natively cubical. This allows us to use Path types for equality between morphisms, which are
-proof-relevant by default.
+\begin{remark}
+Contractibility of $\sum_B\mathrm{Iso}(A,B)$ is the univalence condition on objects.
+The identity isomorphism exhibits a point of that sum, so the condition is equivalent to the assertion that the map $(A=B)\to\mathrm{Iso}(A,B)$ is an equivalence.
+The library states the contractible-sum form and does not repackage it as a named equivalence $\mathrm{idtoiso}$.
+\end{remark}
 
-Working with $hSet$ in HoTT offers several significant advantages over a setoid-based approach:
+\begin{definition}
+An object $\bot$ is \emph{initial} when $\Hom(\bot,x)$ is contractible for every $x$.
+An object $\top$ is \emph{terminal} when $\Hom(x,\top)$ is contractible for every $x$.
+A \emph{zero object} is an object that is both initial and terminal.
+\end{definition}
 
-\begin{itemize}
-    \item \textbf{Definitional Simplification}: By using $hSets$, we avoid the overhead of manually managing equivalence relations and congruence proofs.
-    \item \textbf{Path-Based Equality}: Native Path types allow us to leverage cubical primitives for transport and composition, which is more direct than setoid-based rewriting.
-    \item \textbf{Univalence Integration}: Univalent categories require an equivalence between paths and isomorphisms; this is a natural statement in HoTT/Cubical but becomes highly complex when using setoids to represent the underlying "sets".
-    \item \textbf{Higher Structures}: HoTT allows for a more uniform treatment of higher categories, where the 0-type (hSet) restriction on morphisms can be naturally generalized to higher groupoids.
-\end{itemize}
+\begin{definition}
+A \emph{cospan} is an object $X$ with two arrows into $X$.
+A \emph{cone} on a cospan is an object $W$ with two arrows into the feet of the cospan whose two composites into $X$ are path-equal.
+A cone $E$ is a \emph{pullback cone} in the sense of the library when some cone admits a contractible type of cone-morphisms into $E$.
+\end{definition}
 
-A univalent category in Anders is a precategory where the map from paths between
-objects to isomorphisms is an equivalence.
+\begin{remark}
+The homotopy pullback of two maps into a common codomain is defined in the homotopy library as the type of triples $(a,b,p)$ with $p$ a path between the two images.
+That type is the corner of a pullback square in the usual sense: the map it induces into itself is an equivalence.
+The pullback cone of the present section is the record just defined.
+\end{remark}
 
-\section{Core Library Structure}
+\section{The opposite precategory}
+\label{sec:opposite}
 
-The core library consists of the following modules:
-\begin{itemize}
-    \item \texttt{category.anders}: Basic definitions of precategories and categories.
-    \item \texttt{functor.anders}: Functors and their compositions.
-    \item \texttt{natural.anders}: Natural transformations and isomorphisms.
-    \item \texttt{adjunction.anders}: Adjunctions between categories.
-    \item \texttt{yoneda.anders}: Yoneda lemma.
-    \item \texttt{universal.anders}: Universal Mapping Property.
-\end{itemize}
+\begin{definition}
+The \emph{opposite} $\mathcal{C}\op$ of a precategory $\mathcal{C}$ has the same objects, with
+\[
+\Hom_{\mathcal{C}\op}(A,B):\equiv\Hom_{\mathcal{C}}(B,A),
+\]
+identity arrows unchanged, and composition reversed.
+The left unit law of $\mathcal{C}\op$ is the right unit law of $\mathcal{C}$, and the associativity path of $\mathcal{C}\op$ is the inverse associativity path of $\mathcal{C}$.
+\end{definition}
 
-\section{Natural Transformations and Isomorphisms}
+\begin{proposition}
+\label{prop:op-involution}
+The opposite operation is a definitional involution: the path
+\[
+(\mathcal{C}\op)\op \;=\; \mathcal{C}
+\]
+in the type of precategories is the reflexivity path of $\mathcal{C}$.
+\end{proposition}
 
-Natural transformations are implemented as Sigma types consisting of the component map $\eta$ and a naturality condition.
-We have formalized the definitional duality for natural transformations: if $\alpha : F \Rightarrow G$ is a natural
-transformation between functors $F, G : \catC \to \catD$, then $\alpha$ also defines a natural transformation
-$\alpha\op : G\op \Rightarrow F\op$ between the dual functors. In Anders, this duality is definitional,
-meaning $(\alpha\op)\op \equiv \alpha$ (after normalization process).
+\begin{remark}
+The inverse associativity law and the law $\id\circ\id=\id$ are the data which make the swap in the previous definition type-check without inverting a path.
+In a cubical theory those two paths are redundant for the mathematics of one precategory.
+They are retained so that opposition is a definitional involution, in the sense of Hu and Carette, and so that the same signature extracts to systems whose identity type is not cubical.
+Any construction on a precategory transports along the reflexivity path of Proposition~\ref{prop:op-involution} to the corresponding construction on the double opposite.
+\end{remark}
 
-\section{Adjunctions}
+\section{Functors and natural transformations}
+\label{sec:functors}
 
-Adjunctions $L \dashv R$ between categories $\catC$ and $\catD$ are defined via the unit-counit formulation:
+Functors are defined in \texttt{functor.anders}, and natural transformations in \texttt{natural.anders}.
 
-\begin{itemize}
-    \item A unit natural transformation $\eta : \text{id}_\catC \Rightarrow R \circ L$.
-    \item A counit natural transformation $\varepsilon : L \circ R \Rightarrow \text{id}_\catD$.
-    \item Two triangle identities (zig and zag).
-\end{itemize}
+\begin{definition}
+A \emph{functor} $F:\mathcal{C}\to\mathcal{D}$ is an object map, an arrow map, a path $F(\id_x)=\id_{Fx}$, and a path $F(g\circ f)=F(g)\circ F(f)$.
+The identity functor and the composite of two functors are functors.
+Opposition extends to functors: $F:\mathcal{C}\to\mathcal{D}$ determines $F\op:\mathcal{C}\op\to\mathcal{D}\op$ by the same object map and the same arrow map read in the opposite direction.
+\end{definition}
 
-Due to the current limitations of the Anders compiler regarding named projections within nested Sigma types,
-the implementation uses numeric indices (e.g., \texttt{u.1} for $\eta$) to ensure stable typechecking.
+\begin{definition}
+A \emph{natural transformation} $\alpha:F\Rightarrow G$ is a family of components $\alpha_x:Fx\to Gx$ such that for every arrow $f:x\to y$ the naturality square commutes up to a path.
+A \emph{natural isomorphism} is a natural transformation equipped with a natural inverse and the two unit laws on components.
+\end{definition}
 
-\section{Equivalences of Categories}
+\begin{proposition}
+A natural transformation $\alpha:F\Rightarrow G$ determines a natural transformation $\alpha\op:G\op\Rightarrow F\op$ whose components are those of $\alpha$ and whose naturality paths are the inverses of those of $\alpha$.
+The same clause, with the two inverse laws exchanged, sends natural isomorphisms to natural isomorphisms.
+Reversing a natural isomorphism and then reversing the reversed isomorphism returns the original components.
+\end{proposition}
 
-A strong equivalence between two categories $\catC$ and $\catD$ is a pair of functors $F : \catC \to \catD$ and $G : \catD \to \catC$ equipped with natural isomorphisms:
+Vertical composition of natural transformations and right whiskering are defined in \texttt{kan.anders}.
+The composite of the components is the component of the composite, and the naturality path of a whiskering $\sigma*K$ is the naturality path of $\sigma$ evaluated on the image of an arrow under $K$.
 
-\begin{itemize}
-    \item $\eta : \text{id}_\catC \cong G \circ F$
-    \item $\varepsilon : F \circ G \cong \text{id}_\catD$
-\end{itemize}
+\section{Adjunctions and universal arrows}
+\label{sec:adjunctions}
 
-We have implemented \texttt{opEquivalence}, which shows that an equivalence $e : \catC \cong \catD$ induces
-an equivalence $e\op : \catC\op \cong \catD\op$. To ensure definitional duality, we utilize \texttt{symNatIso}
-to adjust the directions of the unit and counit in the dualized structure.
+Adjunctions are defined in \texttt{adjunction.anders}.
+Coslices and universal arrows are defined in \texttt{cartesian.anders} and \texttt{universal.anders}.
 
-\section{The Category of Categories}
+\begin{definition}
+Functors $L:\mathcal{C}\to\mathcal{D}$ and $R:\mathcal{D}\to\mathcal{C}$ are \emph{adjoint}, written $L\dashv R$, when they are equipped with a unit $\eta:\id_{\mathcal{C}}\Rightarrow R\circ L$, a counit $\varepsilon:L\circ R\Rightarrow\id_{\mathcal{D}}$, and paths expressing the two triangle identities
+\begin{align*}
+\varepsilon_{LA}\circ L(\eta_A)&=\id_{LA},&
+R(\varepsilon_B)\circ\eta_{RB}&=\id_{RB}.
+\end{align*}
+The unit is the first field of this structure and the counit is the second.
+\end{definition}
 
-The category of small precategories, denoted $\mathcal{CAT}$, is formalized as a large category (of type $U_2$).
-The objects are precategories of type $U_1$, and morphisms are functors of type $U$. While $\mathcal{CAT}$ is
-naturally a $2$-category, we provide its $1$-categorical structure by specifying identity functors and functor
-composition. The operation of taking the opposite category is currently provided as a definitional involution
-on the objects of $\mathcal{CAT}$.
+\begin{definition}
+The \emph{left adjunct} of an arrow $f:LA\to B$ is $R(f)\circ\eta_A:A\to RB$.
+The \emph{right adjunct} of an arrow $g:A\to RB$ is $\varepsilon_B\circ L(g):LA\to B$.
+\end{definition}
 
-\section{The Yoneda Lemma}
+The two adjuncts are the transpose operations associated with the unit and the counit.
+The library constructs the two maps and does not record a separate proof that they are mutually inverse.
 
-The Yoneda Lemma is a fundamental result in category theory that relates natural transformations between a
-hom-functor and an arbitrary functor to the values of that functor. For a small precategory $\catC$, an
-object $A \in \catC$, and a functor $F : \catC \to \mathcal{SET}$, the lemma states:
+\begin{definition}
+Given a functor $F:\mathcal{D}\to\mathcal{C}$ and an object $a$ of $\mathcal{C}$, the \emph{coslice} under $a$ along $F$ has objects pairs $(y,u)$ with $u:a\to Fy$, and arrows the arrows of $\mathcal{D}$ which commute with the structure maps into $\mathcal{C}$.
+A \emph{universal arrow} from $a$ to $F$ is an initial object of this coslice.
+The slice over an object of $\mathcal{C}\op$ is the coslice of the opposite data, and a terminal arrow is a terminal object of that slice.
+\end{definition}
 
-\begin{equation}
-    \text{Nat}(\catC(A, -), F) \cong F(A)
-\end{equation}
+\begin{theorem}
+\label{thm:universal-adjoint}
+Let $F:\mathcal{D}\to\mathcal{C}$ be a functor, and suppose that every object of $\mathcal{C}$ admits a universal arrow into $F$.
+The object-assignment of these universal arrows extends to a functor $L:\mathcal{C}\to\mathcal{D}$, and $L\dashv F$.
+The unit at $a$ is the structure arrow of the universal arrow from $a$, and the counit at $d$ is the unique arrow of $\mathcal{D}$ induced by the identity arrow of $Fd$.
+\end{theorem}
 
-Our implementation addresses several technical challenges inherent in formalizing the Yoneda Lemma:
+\section{Equivalences and the category of categories}
+\label{sec:equivalence}
 
-\begin{itemize}
-    \item \textbf{Large Target Category}: Standard functors in our library are restricted to small precategories. Since $\mathcal{SET}$ is a large category, we manually define \texttt{catfunSET} and \texttt{nattransSET} using Sigma types that accommodate objects from higher universes.
-    \item \textbf{Cubical Isomorphism}: The isomorphism is established via the projection of \texttt{YonedaMap} and its inverse \texttt{YonedaInv}. The computability property of beta reduction $\texttt{Yoneda-$\beta$}$ holds definitionally, while uniqueness property of isomorphism inverse $\texttt{Yoneda-$\eta$}$ is proved by establishing a path between natural transformations.
-    \item \textbf{Proof Relevance}: Proof Irrelevance is disabled even for Units, Path proofs are relevant by design.
-    \item \textbf{Identification of Transformations}: To prove that two natural transformations are equal, we utilize \texttt{nattransSET-isProp}, which shows that the naturality condition for functors into $\mathcal{SET}$ is a mere proposition. This allows us to use \texttt{lemSig'} from the foundation library to establish the equality by only checking the component map $\eta$.
-\end{itemize}
+Equivalences are defined in \texttt{equivalence.anders}, the large graph of precategories in \texttt{cat.anders}, and path groupoids in \texttt{groupoid.anders}.
 
-\newpage
-\section{Conclusion}
+\begin{definition}
+A \emph{strong equivalence} between precategories $\mathcal{C}$ and $\mathcal{D}$ is a pair of functors $F:\mathcal{C}\to\mathcal{D}$ and $G:\mathcal{D}\to\mathcal{C}$ with natural isomorphisms $\id_{\mathcal{C}}\cong G\circ F$ and $F\circ G\cong\id_{\mathcal{D}}$.
+\end{definition}
 
-The Anders categorical library continues to expand by incorporating higher-level structures while
-maintaining strict adherence to definitional duality and cubical principles. The use of symmetric
-laws and explicit path-based proofs allows for a clean and performant formalization that avoids
-the overhead of traditional setoid-based approaches preserving their compatibility with this categorical base library.
+\begin{proposition}
+The identity functor, twice, with the identity natural isomorphisms, is a strong equivalence of a precategory with itself.
+A strong equivalence $\mathcal{C}\simeq\mathcal{D}$ determines a strong equivalence $\mathcal{C}\op\simeq\mathcal{D}\op$.
+The unit and the counit of the opposite equivalence are the opposites of the original unit and counit, each reversed so that the unit runs from the identity functor to the composite and the counit runs from the composite to the identity functor.
+\end{proposition}
+
+\begin{definition}
+The \emph{large graph of small precategories} is the category graph $\CAT$ in $\U_2$ whose objects are precategories and whose arrows $A\to B$ are functors $A\to B$.
+\end{definition}
+
+Identity and composition of functors supply the identity and composition of this graph.
+The type of small precategories lives in $\U_1$, so $\CAT$ is not an element of the type of small precategories.
+Opposition is an involution on the objects of $\CAT$ by Proposition~\ref{prop:op-involution}.
+The library records the graph and the functor operations, and does not assemble them into a single precategory structure in $\U_2$.
+
+\begin{definition}
+The \emph{path groupoid} of a type $X$ is the category graph with objects the elements of $X$ and arrows the paths.
+If $X$ is a groupoid in the homotopical sense, this graph carries the structure of a categorical groupoid: path concatenation as composition, path inversion as the inverse operation, and the cubical groupoid laws of paths as the unit, inverse, and associativity paths.
+\end{definition}
+
+\section{The Yoneda lemma}
+\label{sec:yoneda}
+
+The constructions of this section are those of \texttt{yoneda.anders}.
+Small functors of \S\ref{sec:functors} land in small precategories.
+The category of sets is large, so functors into sets are introduced by a separate sum.
+
+\begin{definition}
+A \emph{functor into sets} on a small precategory $\mathcal{C}$ is an assignment $A\mapsto FA$ of a set to each object, an action of arrows by functions, a path expressing preservation of identities, and a path expressing preservation of composition.
+A \emph{natural transformation} of two such functors is a family of functions between the underlying types of the sets, natural up to a path.
+The \emph{covariant hom-functor} at an object $A$ sends $X$ to the hom-set $\Hom(A,X)$, with postcomposition as the action on arrows.
+\end{definition}
+
+\begin{definition}
+The \emph{Yoneda map} sends a natural transformation $\alpha$ from the hom-functor at $A$ to $F$ to the element $\alpha_A(\id_A)$ of $FA$.
+The \emph{Yoneda inverse} sends an element $u:FA$ to the natural transformation whose component at $X$ is the function $f\mapsto F(f)(u)$.
+\end{definition}
+
+\begin{theorem}
+\label{thm:yoneda}
+The Yoneda map and the Yoneda inverse are mutually inverse up to path.
+\begin{enumerate}
+\item The composite of the inverse followed by the map sends $u$ to $F(\id_A)(u)$, and the identity law of $F$ is a path from this element to $u$.
+\item The composite of the map followed by the inverse is path-equal to the identity transformation.
+The component functions agree by naturality at $\id_A$ and by the left unit law.
+The naturality datum of a transformation into sets is a proposition, because its values are paths in a set, so two transformations with path-equal components are path-equal.
+\end{enumerate}
+\end{theorem}
+
+\begin{remark}
+The first clause is the computation of the composite down to the identity law of $F$.
+The second clause uses that the naturality predicate is a proposition, together with the identification of pairs whose second component lies in a proposition family.
+Proof-relevance of the unit type is not used to identify naturality proofs: the identification rests on the set structure of the values of $F$.
+\end{remark}
+
+\section{Cartesian closure and monoidal structure}
+\label{sec:monoidal}
+
+Binary products with their universal property, exponentials, and a terminal object form the cartesian-closed structure, defined in \texttt{cartesian.anders}.
+A monoidal structure with its coherences is defined in \texttt{monoidal.anders}.
+The product of two precategories, and the braided and symmetric structures, are defined in \texttt{symmetric.anders}.
+
+\begin{definition}
+A precategory is \emph{cartesian closed} when it is equipped with a binary product operation, two projections, and for every pair of arrows into the factors a contractible type of mediating arrows; with an exponential operation and an evaluation arrow, and for every arrow out of a product a contractible type of curried arrows; and with a terminal object.
+\end{definition}
+
+\begin{definition}
+A \emph{monoidal structure} on a precategory is a tensor operation on objects and on arrows, a unit object, an associator isomorphism, and left and right unitor isomorphisms, together with a path for the triangle coherence and a path for the pentagon coherence.
+A \emph{symmetric} structure on a monoidal structure is a braiding $A\otimes B\to B\otimes A$ whose two composites with the swapped braiding are the identity.
+A \emph{monoid object} is an object $A$ with a multiplication $A\otimes A\to A$ and a unit $I\to A$ satisfying the associativity pentagon of a monoid and the two unit laws, up to path.
+\end{definition}
+
+\begin{definition}
+Let $\mathcal{V}$ be a monoidal category.
+A \emph{$\mathcal{V}$-enriched category} consists of a type of objects, a hom-object in $\mathcal{V}$ for each pair of objects, an identity arrow out of the unit of $\mathcal{V}$, and a composition arrow out of the tensor of hom-objects, satisfying the two unit laws and the associativity law in $\mathcal{V}$.
+A \emph{$\mathcal{V}$-functor} is an object map and a family of arrows between hom-objects preserving identities and composition up to path in $\mathcal{V}$.
+\end{definition}
+
+The product precategory $\mathcal{C}\times\mathcal{D}$ has pairs as objects and pairs of arrows as arrows, with composition and the set structure taken componentwise.
+A functor out of a product reverses to a functor out of the swapped product by swapping the pairs in the object and arrow maps.
+
+The monoidal structure of \texttt{symmetric.anders} records a tensor functor out of the product precategory and a unit object, together with the further fields of a braiding and a symmetry.
+The pentagon and triangle are the fields of the structure in \texttt{monoidal.anders}.
+
+\section{Abelian structure}
+\label{sec:abelian}
+
+The record of this section is that of \texttt{abelian.anders}.
+
+\begin{definition}
+An arrow $f:Y\to Z$ is \emph{monic} when equal composites into $Z$ through $f$ yield equal arrows into $Y$.
+An arrow $f:X\to Y$ is \emph{epic} when equal composites out of $X$ through $f$ yield equal arrows out of $Y$.
+\end{definition}
+
+\begin{definition}
+The \emph{abelian structure} on a precategory consists of a zero object; a binary operation on objects equipped with two projections; a binary operation on objects equipped with two coprojections; one arrow which is merely monic; one arrow which is merely epic; and mere witnesses that every monic arrow, and every epic arrow, underlies an arrow of that respective class in the sense of the kernel and cokernel fields of the record.
+\end{definition}
+
+\begin{remark}
+The two binary operations are the product and coproduct clauses of the record, and they carry projections and coprojections.
+The contractible type of mediating arrows is the product clause of the cartesian-closed structure, not a field of the abelian structure.
+The monic and epic clauses are the kernel and cokernel clauses of the record: each is existence of one arrow of that class, and the universal mapping property of a kernel is not a field.
+The source of the shape of the record is the analysis of abelian categories in univalent type theory given by Elinder.
+\end{remark}
+
+\section{Fibrations}
+\label{sec:fibrations}
+
+The constructions of this section are those of \texttt{fibered.anders}.
+
+\begin{definition}
+The \emph{arrow precategory} of a precategory $\mathcal{B}$ has arrows of $\mathcal{B}$ as objects.
+An arrow from $f$ to $g$ is a commutative square from $f$ to $g$, and the hom-types are sets because the hom-types of $\mathcal{B}$ are sets.
+Domain and codomain are functors from the arrow precategory to $\mathcal{B}$.
+\end{definition}
+
+\begin{definition}
+An arrow $\varphi$ of a functor $p:\mathcal{E}\to\mathcal{B}$ is \emph{strong cartesian} when every arrow of $\mathcal{E}$ lying over a factorization of $p(\varphi)$ admits a unique lift through $\varphi$, in the contractible sense of the library.
+\emph{Strong cocartesian} arrows are the dual class.
+An arrow is \emph{cartesian} when the same lifting property is required for arrows into the codomain of $\varphi$ over the identity of the base.
+\end{definition}
+
+\begin{proposition}
+The composite of two strong cartesian arrows is strong cartesian.
+\end{proposition}
+
+\begin{definition}
+A \emph{cloven fibration} $p:\mathcal{E}\to\mathcal{B}$ is a functor such that every arrow $u:A\to p(X)$ of $\mathcal{B}$ admits a chosen strong cartesian lift with codomain $X$ lying over $u$.
+A \emph{cloven cofibration} is the dual structure.
+A \emph{bifibration} is a functor equipped with both cleavage structures.
+A \emph{split fibration} is a cloven fibration with a chosen cleavage compatible with identities and composition on the nose, in the sense of the fields of that structure.
+The \emph{fibre} over an object $b$ is the type of objects sent to $b$ and the type of arrows sent to $\id_b$.
+\end{definition}
+
+\begin{definition}
+Given a family of precategories indexed by the objects of $\mathcal{B}$ and a reindexing functor along each arrow of $\mathcal{B}$, the \emph{Grothendieck graph} has as objects the pairs of a base object and an object of the corresponding precategory.
+An arrow from $(a,x)$ to $(b,y)$ is a base arrow $u:a\to b$ together with an arrow of the fibre over $a$ from $x$ to the reindexing of $y$ along $u$.
+\end{definition}
+
+The library records the objects and arrows of this graph.
+Cartesian functors between fibrations over a fixed base, their identities and composites, fibred adjunctions, the pseudomap form of an adjunction, and the data of fibred sums and fibred products are structures in the same module.
+A fibred sum is a left adjoint to reindexing, and a fibred product is a right adjoint to reindexing, each packaged as the fields of the corresponding structure.
+
+\section{Comprehension categories}
+\label{sec:comprehension}
+
+The constructions of this section are those of \texttt{comprehension.anders}.
+
+\begin{definition}
+A \emph{comprehension category} over a base precategory $\mathcal{B}$, with total precategory $\mathcal{E}$, is a functor $P:\mathcal{E}\to\mathcal{B}^{\to}$ such that the composite of $P$ with the codomain functor is a cloven fibration, and $P$ sends strong cartesian arrows to pullback squares in $\mathcal{B}$.
+The \emph{context extension} of an object $A$ of $\mathcal{E}$ is the domain of $P(A)$, the \emph{base} of $A$ is the codomain of $P(A)$, and the \emph{projection} of $A$ is the arrow $P(A)$ itself.
+A \emph{term} of $A$ is a section of this projection.
+The comprehension category is \emph{full} when $P$ is full and faithful.
+It is \emph{split} when the fibration is split and the base has a terminal object.
+\end{definition}
+
+\begin{definition}
+A comprehension category \emph{has identity types} when for each object $A$ there is an identity object, a reflexivity section, and a mediating arrow for the usual elimination square, unique up to the contractibility clause of that structure.
+It \emph{has a Tarski universe} when there is an object $\mathrm{U}$ over the terminal object and an object $\mathrm{El}$ whose base is the context extension of $\mathrm{U}$.
+A comprehension category is \emph{closed} when it is full, the base has a terminal object, dependent products exist over a projection, and strong dependent sums exist and are isomorphic, in the base, to the extended context they classify.
+\end{definition}
+
+\begin{definition}
+The following structures on a base precategory $\mathcal{B}$ are recorded as equivalent presentations of the same data.
+\begin{enumerate}
+\item A \emph{category with families}: a presheaf of types, a presheaf of terms, context extension, and the universal property of extension.
+\item A \emph{category with attributes}: a fibration of types with chosen context extension.
+\item A \emph{contextual category}: a category with attributes equipped with a length function to the natural numbers and a unique father of each positive-length object.
+\item A \emph{display-map category}: a class of arrows stable under the pullbacks required by the structure.
+\item A \emph{natural model}: a representable natural transformation from terms to types.
+\end{enumerate}
+An \emph{MLTT-75 model} is a closed comprehension category read as a category of contexts, a family of types in each context, a family of terms of each type, and context extension.
+\end{definition}
+
+\begin{proposition}
+Let $\mathcal{B}$ be a precategory for which the codomain functor of the arrow precategory is a cloven fibration with the pullback lifts required by the structure.
+The identity functor of the arrow precategory is then a full comprehension category over $\mathcal{B}$.
+\end{proposition}
+
+\section{Monads and descent}
+\label{sec:descent}
+
+The constructions of this section are those of \texttt{descent.anders}.
+
+\begin{definition}
+A \emph{monad} on a precategory $\mathcal{C}$ is an endofunctor $T$ with a unit $\eta:\id\Rightarrow T$ and a multiplication $\mu:T\circ T\Rightarrow T$, and paths for the two unit laws and the associativity law of a monad.
+An adjunction $L\dashv R$ determines a monad $R\circ L$ whose multiplication is $R\varepsilon L$.
+\end{definition}
+
+\begin{definition}
+An \emph{Eilenberg--Moore algebra} for a monad $T$ is an object $A$ with a structure arrow $TA\to A$ satisfying the unit and multiplication laws up to path.
+A homomorphism of algebras is an arrow of $\mathcal{C}$ commuting with the structure arrows.
+Homomorphisms form a set, and algebras and homomorphisms form a precategory.
+The forgetful functor from this precategory to $\mathcal{C}$ sends an algebra to its carrier.
+\end{definition}
+
+\begin{definition}
+A bifibration is a \emph{Chevalley bifibration} when the canonical comparison from the strong cocartesian lift of a composite to the composite of the lifts is an isomorphism, in the sense of the fields of that structure.
+\end{definition}
+
+\begin{definition}
+A \emph{descent datum} for a pair of parallel functors is an object of the domain of the first together with an isomorphism between its two images satisfying the cocycle field of the structure.
+A \emph{B\'enabou--Roubaud structure} for an adjunction and a functor $\Psi$ into a category of descent data is a strong equivalence between the category of descent data and the Eilenberg--Moore category of the induced monad, together with the two natural isomorphisms which commute with $\Psi$ and with the two forgetful functors.
+A functor is a \emph{descent morphism} when it is full and faithful, and an \emph{effective descent morphism} when it is one half of a strong equivalence.
+A functor \emph{reflects isomorphisms} when every arrow which becomes an isomorphism is an isomorphism.
+A functor is \emph{faithful} when path-equal images of arrows come from path-equal arrows.
+\end{definition}
+
+\begin{proposition}
+\label{prop:faithful-descent}
+Let $a^*$, $\Psi$, and $U$ be functors, and suppose the composite $U\circ\Psi$ is path-equal to $a^*$.
+If $a^*$ is faithful, then $\Psi$ is faithful.
+\end{proposition}
+
+The B\'enabou--Roubaud structure is the data of the comparison equivalence.
+Proposition~\ref{prop:faithful-descent} is the faithfulness clause used in the criterion for effective descent, in the direction from the pulled-back functor to $\Psi$.
+
+\section{Kan extensions}
+\label{sec:kan}
+
+The constructions of this section are those of \texttt{kan.anders}.
+
+\begin{definition}
+A \emph{left Kan extension} of a functor $F:\mathcal{C}\to\mathcal{E}$ along $K:\mathcal{C}\to\mathcal{D}$ is a functor $L:\mathcal{D}\to\mathcal{E}$ with a natural transformation $\eta:F\Rightarrow L\circ K$ such that, for every functor $G:\mathcal{D}\to\mathcal{E}$ and every $\alpha:F\Rightarrow G\circ K$, the type of natural transformations $\sigma:L\Rightarrow G$ satisfying $\alpha_x=\sigma_{Kx}\circ\eta_x$ for every object $x$ is contractible.
+A \emph{right Kan extension} is the dual universal pair $(R,\varepsilon:R\circ K\Rightarrow F)$.
+A functor \emph{admits all left Kan extensions along $K$} when every $F$ admits one, and likewise on the right.
+\end{definition}
+
+The contractibility clause is the pointwise form of the universal property, stated on components.
+Vertical composition supplies the pasting of the unit of a left extension with a whiskered transformation.
+
+\section{The structure identity principle}
+\label{sec:sip}
+
+The constructions of this section are those of \texttt{sip.anders}, after the HoTT Book, \S9.8.
+
+\begin{definition}
+A \emph{notion of structure} is a family $P:\U\to\U$.
+The type of \emph{$P$-structured types} is $\sum_{X:\U}PX$.
+Given a relation $\mathrm{Iso}_P$ between structures over an equivalence of carriers, a \emph{structure-preserving equivalence} is an equivalence of carriers together with a witness of $\mathrm{Iso}_P$.
+The relation is a \emph{standard notion of structure} when a witness of $\mathrm{Iso}_P$ over an equivalence $e$ produces a path between the two structures lying over the univalence path of $e$.
+\end{definition}
+
+\begin{theorem}
+\label{thm:sip}
+Let $\mathrm{Iso}_P$ be a standard notion of structure.
+Every structure-preserving equivalence determines a path between the corresponding structured types.
+If $P$ is proposition-valued, the identity relation on structures over an equivalence is standard, and every equivalence of carriers of two structured types determines a path of structured types.
+\end{theorem}
+
+\begin{proposition}
+Two sets with equivalent carriers are path-equal as sets.
+Two pointed types related by an equivalence which sends the source point to the target point are path-equal as pointed types.
+The pointed relation, which holds when the equivalence sends the point to the point, is a standard notion of structure.
+\end{proposition}
+
+The path of sets is the special case of Theorem~\ref{thm:sip} in which the structure ``being a set'' is a proposition.
+The path of pointed types is the general case, applied to the family $X\mapsto X$.
+
+\section{Homomorphisms, images, and dualities}
+\label{sec:spt}
+
+The constructions of this section are those of \texttt{spt.anders}.
+
+\begin{theorem}
+\label{thm:first-iso}
+Let $\varphi:G\to H$ be a homomorphism of groups which admits a section on elements: every element of $H$ is merely the image of a chosen element of $G$, with a path witnessing the image equation.
+The induced homomorphism $G/\ker\varphi\to H$ is an equivalence.
+The factorization triangle commutes by the computation of the quotient map.
+\end{theorem}
+
+The hypothesis is split surjectivity on the nose of elements, which is stronger than mere surjectivity.
+Injectivity of the induced homomorphism is constructed before the equivalence, from the usual relation between equality of images and membership of the quotient of two elements in the kernel.
+
+\begin{definition}
+A \emph{free object} on an object $X$ of $\mathcal{D}$, relative to a functor $U:\mathcal{C}\to\mathcal{D}$, is a universal arrow from $X$ to $U$.
+\emph{Homomorphism-preservation data} on a precategory is a factorization of every arrow as an epic followed by a monic, with the uniqueness fields of that structure.
+\end{definition}
+
+\begin{theorem}
+\label{thm:galois}
+For a function $f:X\to Y$ of types, preimage of subtypes preserves identities, composition, the empty subtype, the total subtype, binary and indexed unions, binary and indexed intersections, and complements.
+Direct image is left adjoint to preimage: a subtype $A\subseteq X$ is contained in $f^{-1}(B)$ if and only if $f_!(A)$ is contained in $B$.
+\end{theorem}
+
+\begin{definition}
+A \emph{categorical inverse-image structure} assigns to each arrow $f:X\to Y$ a pullback action $f^*$ on subobjects, with the preservation fields of that structure.
+A \emph{geometric morphism} $\mathcal{E}\to\mathcal{F}$ is a functor $f^*:\mathcal{F}\to\mathcal{E}$ with a right adjoint, such that $f^*$ preserves the finite limits named in the structure.
+\end{definition}
+
+\begin{theorem}
+The preimage of an ideal along a ring homomorphism is an ideal.
+The preimage of a prime ideal along a homomorphism of commutative rings is a prime ideal.
+\end{theorem}
+
+\begin{definition}
+A \emph{Boolean algebra} is a set with the operations and equations of a complemented distributive lattice, as fields of that structure.
+A \emph{Stone duality} between a precategory of Boolean algebras and a precategory of Stone spaces is a pair of contravariant functors, an adjunction, and a family of isomorphisms exhibiting both triangle composites as isomorphic to the identity.
+A \emph{Gelfand duality} is the same shape of data for commutative $C^*$-algebras and compact Hausdorff spaces.
+A \emph{solution-set condition} at an object $X$ for a functor $G$ is a family of objects and arrows from $X$ into their images through which every arrow from $X$ into an image factors.
+\emph{Adjoint-functor data} for $G$ is a solution set at every object together with a functor left adjoint to $G$.
+\end{definition}
+
+The duality and adjoint-functor structures are the data of those theorems.
+An inhabitant is a witness that the stated functors and isomorphisms have been supplied.
 
 \begin{thebibliography}{9}
+
+\bibitem{hottbook}
+The Univalent Foundations Program.
+\textit{Homotopy Type Theory: Univalent Foundations of Mathematics}.
+Institute for Advanced Study, 2013.
+
 \bibitem{carette2021}
-Jason Z. S. Hu and Jacques Carette.
-\textit{Formalizing Category Theory in Agda}.
-CPP 2021.
+Jason Z.~S. Hu and Jacques Carette.
+Formalizing category theory in Agda.
+In \textit{Proceedings of the 10th ACM SIGPLAN International Conference on Certified Programs and Proofs}, 2021.
+
+\bibitem{maclane}
+Saunders Mac~Lane.
+\textit{Categories for the Working Mathematician}.
+Second edition, Springer, 1998.
+
+\bibitem{kelly}
+G.~M. Kelly.
+\textit{Basic Concepts of Enriched Category Theory}.
+London Mathematical Society Lecture Note Series~64, Cambridge University Press, 1982.
+
+\bibitem{jacobs}
+Bart Jacobs.
+\textit{Categorical Logic and Type Theory}.
+Studies in Logic and the Foundations of Mathematics~141, Elsevier, 1999.
+
+\bibitem{elinder}
+David Elinder.
+Investigating abelian categories in univalent type theory.
+Master's thesis, Chalmers University of Technology, 2021.
+
 \end{thebibliography}
 
 \end{document}

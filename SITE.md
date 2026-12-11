@@ -14,20 +14,13 @@ A page does not open a new path. Adding a theory means editing this note first.
 People, seminars, references, redirects, and history essays have no module.
 Philosophy stays essays. Discrete mathematics has no subject directory in the current tree, so it has no path.
 
-Models of one theory share its module. Kan complexes, Θ-spaces, quasi-categories, and complete Segal
-spaces share `quasicategory.anders`. Bicategories and tricategories share `bicategory.anders`.
-Complicial sets, (∞,n)-categories, and the algebraic definitions of Batanin, Trimble,
-and Grothendieck–Maltsiniotis share `complicial.anders`. Global equivariant homotopy
-and equivariant stable homotopy share `homotopy/equivariant.anders`.
-Rational parameterized stable homotopy shares `homotopy/rational.anders`.
-
 Physical theories are filed by their formalism in the directories that exist.
 The Stacks Project chapters that already have a file stay in that file.
 The `stacks/` rows below are the algebraic-geometry theories that have no file yet.
 
 ## foundations/logic
 
-Set theory and structural set theory are `set_theory.anders`.
+Different Logics.
 
 - `foundations/logic/classical.anders` — classical logic, excluded middle, choice, and foundational axioms.
 - `foundations/logic/constructive.anders` — constructive and predicative mathematics.
@@ -78,8 +71,7 @@ Grothendieck toposes, cohesive toposes, and (∞,1)-toposes have files.
 
 ## mathematics/homotopy
 
-Synthetic homotopy, spheres, simplicial sets, and spectra have files.
-Stable homotopy and the nine spectral sequences are `cohomology/stable.anders`.
+Synthetic homotopy, spheres, simplicial sets, and spectra.
 
 - `mathematics/homotopy/equivariant.anders` — equivariant homotopy theory, including global and equivariant stable homotopy.
 - `mathematics/homotopy/rational.anders` — rational homotopy theory, including rational parameterized stable homotopy.
@@ -95,12 +87,12 @@ Stable homotopy and the nine spectral sequences are `cohomology/stable.anders`.
 
 ## mathematics/cohomology
 
-Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface, Čech cohomology, group cohomology, and Chevalley–Eilenberg cohomology are `eilenberg.anders`.
-The nine spectral sequences, including the chromatic spectral sequence and the Hochschild–Serre spectral sequence, are `stable.anders`.
-BV-BRST is `brst.anders`.
-Supergeometry is `supergeo.anders`.
-Étale, crystalline, and de Rham cohomology have files.
+Cohomology Theories.
 
+- `mathematics/cohomology/supergeo.anders` — Supergeometry.
+- `mathematics/cohomology/brst.anders` — BV-BRST.
+- `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface, Čech cohomology, group cohomology, and Chevalley–Eilenberg.
+- `mathematics/cohomology/stable.anders` — The nine spectral sequences, including the chromatic spectral sequence and the Hochschild–Serre.
 - `mathematics/cohomology/ktheory.anders` — topological and algebraic K-theory.
 - `mathematics/cohomology/elliptic.anders` — elliptic cohomology and tmf.
 - `mathematics/cohomology/cobordism.anders` — complex cobordism.
@@ -116,12 +108,17 @@ Supergeometry is `supergeo.anders`.
 
 ## mathematics/geometry
 
-Synthetic differential geometry, including microlinearity and the integration axiom as further structure of that theory, is `sdg.anders`.
-Manifolds, bundles, and Cartan geometry are `manifold.anders`, `bundle.anders`, and `cartan.anders`.
-`cartan.anders` holds connections, curvature, differential forms, and Klein geometry.
-Lorentzian geometry, special relativity, general relativity, black holes, Kaluza–Klein theory, and gravity as a BF-theory are `lorentz.anders`, `special_rel.anders`, `general_rel.anders`, `blackhole.anders`, `kaluzaklein.anders`, and `bfgravity.anders`.
-Schemes as functors of points and the Nisnevich topology have files.
+Synthetic Geometry.
 
+- `mathematics/geometry/cartan.anders` — Cartan geometry.
+- `mathematics/geometry/manifold.anders` — Formal Manifolds.
+- `mathematics/geometry/sdg.anders` — Synthetic differential geometry, including microlinearity and the integration.
+- `mathematics/geometry/lorentz.anders` — Lorentzian geometry.
+- `mathematics/geometry/special_rel.anders` — Special Relativity.
+- `mathematics/geometry/general_rel.anders` — General Relativity.
+- `mathematics/geometry/blackhole.anders` — Black Holes.
+- `mathematics/geometry/bfgravity.anders` — BF-theory.
+- `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory.
 - `mathematics/geometry/diffeology.anders` — diffeological spaces and Frölicher spaces.
 - `mathematics/geometry/smoothset.anders` — smooth sets, sheaves on Cartesian spaces.
 - `mathematics/geometry/smoothgrpd.anders` — Lie groupoids and smooth ∞-groupoids.
@@ -150,11 +147,14 @@ Schemes as functors of points and the Nisnevich topology have files.
 
 General topology, real and complex analysis, measure, distributions, Hilbert space, and the Riemann hypothesis have files.
 
+- `mathematics/analysis/quantun.anders` — Quantum mechanics and quantum information.
+- `mathematics/analysis/bell.anders` — Bell’s theorem.
+- `mathematics/analysis/kochenspecker.anders` — Kochen–Specker theorem.
+- `mathematics/analysis/gleason.anders` — Gleason’s theorem.
 - `mathematics/analysis/probability.anders` — probability.
 - `mathematics/analysis/nonstandard.anders` — nonstandard analysis.
 - `mathematics/analysis/operator.anders` — operator algebras.
 - `mathematics/analysis/fourier.anders` — Fourier analysis.
-- `mathematics/analysis/quantum.anders` — quantum mechanics and quantum information, including Bell’s theorem, the Kochen–Specker theorem, and Gleason’s theorem.
 - `mathematics/analysis/aqft.anders` — the Wightman axioms, Haag–Kastler nets, modular theory, and the spin-statistics theorem.
 - `mathematics/analysis/renormalization.anders` — perturbative quantum field theory, renormalization, and effective field theory.
 - `mathematics/analysis/pathintegral.anders` — path-integral quantization.
@@ -172,12 +172,10 @@ Galois theory has a file.
 
 ## stacks/sites
 
-The fpqc topology has a file.
-The Nisnevich topology is `mathematics/geometry/nisnevich.anders`.
-With the two modules below and the two that follow them, the Grothendieck topologies of this menu are Zariski, étale, smooth, fppf, fpqc, and Nisnevich.
-Syntomic cohomology is under `stacks/cohomology`.
+The fpqc topology has a file. Grothendieck topologies of this menu are Zariski, étale, smooth, fppf, fpqc, and Nisnevich.
 
 - `stacks/sites/zariski.anders` — the Zariski site.
+- `mathematics/geometry/nisnevich.anders` — The Nisnevich topology.
 - `stacks/sites/etale.anders` — the étale site.
 - `stacks/sites/smooth.anders` — the smooth site.
 - `stacks/sites/fppf.anders` — the fppf site.
@@ -202,7 +200,8 @@ Varieties, curves, surfaces, Chow groups, and arithmetic geometry have files.
 
 ## stacks/cohomology
 
-Sheaf cohomology, coherent cohomology, étale cohomology, crystalline cohomology, pro-étale cohomology, de Rham cohomology, and Weil cohomology have files.
+Sheaf cohomology, coherent cohomology, étale cohomology, crystalline cohomology,
+pro-étale cohomology, de Rham cohomology, and Weil cohomology have files.
 
 - `stacks/cohomology/syntomic.anders` — syntomic cohomology.
 - `stacks/cohomology/ladic.anders` — ℓ-adic cohomology.

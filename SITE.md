@@ -1,224 +1,434 @@
 # Anders Library
 
-This note is the closed list of theory modules.
-Each section is one paragraph. Each item is one module.
+This note lists every module in `library/`.
+Each section is one directory and one paragraph. Each item is one module.
 
 ## Scope
 
-The scope is the theory menu of the nLab mathematics hub, the physics hub,
-and the algebraic-geometry theories that sit beside the Stacks Project in `stacks/`.
-One theory has one module. A wiki page is assigned to exactly one existing file,
-named in the line under its directory, or to exactly one path below.
-A page does not open a new path. Adding a theory means editing this note first.
-
-People, seminars, references, redirects, and history essays have no module.
-Philosophy stays essays. Discrete mathematics has no subject directory in the current tree, so it has no path.
-
-Physical theories are filed by their formalism in the directories that exist.
-The Stacks Project chapters that already have a file stay in that file.
-The `stacks/` rows below are the algebraic-geometry theories of this menu.
+The tree has three divisions: `foundations`, `mathematics`, and `stacks`.
+One theory has one module. A wiki page belongs to exactly one module.
+Adding a theory means editing this note first.
+People, seminars, references, redirects, and history have no module.
+Discrete mathematics has no subject directory.
+Physical theories are filed by the subject of their formalism.
 
 ## foundations/logic
 
-Logic is the theory of propositions and of the principles that govern proofs.
+Logic is the theory of propositions, proofs, and the languages that state them: Hilbert systems, constructive sets, the internal language, and the encodings of classical principles.
 
-- `foundations/logic/classical.anders` — classical logic, excluded middle, choice, and foundational axioms.
-- `foundations/logic/constructive.anders` — constructive and predicative mathematics.
-- `foundations/logic/internal.anders` — internal language.
+- `foundations/logic/systems.anders` — Hilbert-style deductive systems for propositional logic.
+- `foundations/logic/hlyvenko.anders` — the double-negation translation between intuitionistic and classical propositional logic.
+- `foundations/logic/favonia.anders` — transport, coercion, and congruence, and a nonduality encoding.
+- `foundations/logic/kraus.anders` — categories with families as an internal model of type theory.
+- `foundations/logic/awodey.anders` — an impredicative encoding of inductive types.
+- `foundations/logic/mipham.anders` — ten unit types naming the stages of Mipham's formal philosophy.
+- `foundations/logic/sentence.anders` — two sentence codes, a sentence and its negation, with negation an involution.
+- `foundations/logic/set_theory.anders` — Aczel's iterative hierarchy as constructive set theory.
+- `foundations/logic/classical.anders` — excluded middle as a type, and a choice function on a relation.
+- `foundations/logic/constructive.anders` — a Bishop set.
+- `foundations/logic/internal.anders` — the Mitchell–Bénabou language of an elementary topos.
+- `foundations/logic/ch.anders` — a port of the Flypitch encoding of the continuum hypothesis.
+- `foundations/logic/rh.anders` — an encoding of the Nielsen–Semita text of the Riemann hypothesis.
 
 ## foundations/mltt
 
-Martin-Löf type theory is the theory of types, terms, and identity, including the cubical interval.
+Martin-Löf type theory is the theory of types and terms: empty and unit types, products, sums, numbers, finite collections, and a syntax of the theory.
 
-- `foundations/mltt/observational.anders` — higher observational type theory.
+- `foundations/mltt/proto.anders` — negation and composition of functions.
+- `foundations/mltt/pi.anders` — dependent products.
+- `foundations/mltt/sigma.anders` — dependent sums.
+- `foundations/mltt/inductive.anders` — induction for the empty type and the unit type.
+- `foundations/mltt/bool.anders` — booleans.
+- `foundations/mltt/either.anders` — coproducts.
+- `foundations/mltt/nat.anders` — natural numbers.
+- `foundations/mltt/natw.anders` — homotopy natural numbers.
+- `foundations/mltt/fin.anders` — finite sets.
+- `foundations/mltt/list.anders` — lists.
+- `foundations/mltt/vec.anders` — vectors.
+- `foundations/mltt/maybe.anders` — the option type.
+- `foundations/mltt/linear.anders` — linear implication.
+- `foundations/mltt/lambda.anders` — a tagged syntax of variables, universes, products, abstractions, and applications.
+- `foundations/mltt/mltt.anders` — a reality check of paths, identity, and the dependent product.
+- `foundations/mltt/observational.anders` — observational equality.
+
+## foundations/univalent
+
+Univalent foundations takes identity to be a path and cuts propositions, sets, and equivalences out of paths.
+
+- `foundations/univalent/path.anders` — path types.
+- `foundations/univalent/equiv.anders` — equivalences.
+- `foundations/univalent/iso.anders` — isomorphisms.
+- `foundations/univalent/extensionality.anders` — function extensionality.
+- `foundations/univalent/prop.anders` — propositions.
+- `foundations/univalent/hedberg.anders` — stability and discreteness, and the sets they determine.
+- `foundations/univalent/cartesian.anders` — coercion along the endpoints of the interval.
 
 ## foundations/modal
 
-Modalities are operators on types: flat, sharp, the infinitesimal shape and the de Rham stack, the twisted modality, and simplicial type theory, together with the modules below.
+A modality is an operator on types, with the flat, sharp, infinitesimal, shape, reduction, rheonomy, and twisted operators, and the modal dependent product of simplicial type theory.
 
-- `foundations/modal/shape.anders` — the shape modality and the points-to-pieces transform.
-- `foundations/modal/reduction.anders` — the reduction modality and the infinitesimal flat modality, the two modalities adjoining ℑ.
-- `foundations/modal/rheonomy.anders` — the fermionic, bosonic, and rheonomy modalities.
+- `foundations/modal/modality.anders` — a modality.
+- `foundations/modal/flat.anders` — the flat modality.
+- `foundations/modal/sharp.anders` — the sharp modality.
+- `foundations/modal/infinitesimal.anders` — the infinitesimal modality ℑ, coreduction, and the de Rham stack.
+- `foundations/modal/shape.anders` — the shape modality, with unit and multiplication.
+- `foundations/modal/reduction.anders` — reduction and the infinitesimal-flat modality, the two operators adjoining ℑ.
+- `foundations/modal/rheonomy.anders` — the fermionic, bosonic, and rheonomy operators.
+- `foundations/modal/twisted.anders` — the twisted modality.
+- `foundations/modal/stt.anders` — the modal dependent product of simplicial type theory.
 
 ## mathematics/algebra
 
-Algebra is the theory of operations and equations: universal algebra, groups, rings, Hopf algebras, chain homology, Lie and Leibniz algebras, and differential algebra, together with the modules below.
+Algebra is the theory of operations and equations, from monoids, groups, and rings through Hopf, Lie, and universal algebra to representations, operads, and higher rings.
 
-- `mathematics/algebra/representation.anders` — representation theory and ∞-representations.
-- `mathematics/algebra/operad.anders` — operads, monads, higher algebraic theories, and cohomology of operads.
-- `mathematics/algebra/linfty.anders` — L∞-algebras, Lie n-algebras, and their deformation theory.
-- `mathematics/algebra/einfinity.anders` — A∞-rings and E∞-rings.
-
-## mathematics/categories
-
-Category theory is the theory of composition, from ordinary, monoidal, and symmetric categories through Kan extensions and descent to the higher theories below.
-
-- `mathematics/categories/bicategory.anders` — bicategories and tricategories.
-- `mathematics/categories/quasicategory.anders` — quasi-categories, complete Segal spaces, Kan complexes, and Θ-spaces.
-- `mathematics/categories/complicial.anders` — complicial sets, (∞,n)-categories, and the algebraic ∞-categories of Batanin, Trimble, and Grothendieck–Maltsiniotis.
-- `mathematics/categories/modelcat.anders` — model categories and homotopical categories.
-- `mathematics/categories/enriched.anders` — enriched categories.
-- `mathematics/categories/infinity_monoidal.anders` — symmetric monoidal (∞,1)-categories.
-- `mathematics/categories/dgcat.anders` — dg-categories and A∞-categories.
-- `mathematics/categories/cobordism.anders` — the (∞,n)-category of cobordisms and the cobordism hypothesis.
-
-## mathematics/topoi
-
-A topos supports logic and sheaves. Grothendieck toposes, cohesive toposes, and (∞,1)-toposes sit with the module below.
-
-- `mathematics/topoi/elementary.anders` — elementary toposes.
-
-## mathematics/homotopy
-
-Homotopy theory studies spaces through paths, spheres, simplicial sets, and spectra, together with the variants below.
-
-- `mathematics/homotopy/equivariant.anders` — equivariant homotopy theory, including global and equivariant stable homotopy.
-- `mathematics/homotopy/rational.anders` — rational homotopy theory, including rational parameterized stable homotopy.
-- `mathematics/homotopy/chromatic.anders` — chromatic homotopy theory.
-- `mathematics/homotopy/padic.anders` — p-adic homotopy theory.
-- `mathematics/homotopy/directed.anders` — directed homotopy theory.
-- `mathematics/homotopy/proper.anders` — proper homotopy theory.
-- `mathematics/homotopy/parameterized.anders` — parameterized homotopy theory.
-- `mathematics/homotopy/persistent.anders` — persistent homotopy theory.
-- `mathematics/homotopy/discrete.anders` — discrete homotopy theory.
-- `mathematics/homotopy/localic.anders` — localic homotopy theory.
-- `mathematics/homotopy/spin.anders` — spin, string, and fivebrane structures.
-
-## mathematics/cohomology
-
-Cohomology assigns algebraic invariants to spaces, algebras, and stacks.
-
-- `mathematics/cohomology/supergeo.anders` — Supergeometry.
-- `mathematics/cohomology/brst.anders` — BV-BRST.
-- `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface, Čech cohomology, group cohomology, and Chevalley–Eilenberg.
-- `mathematics/cohomology/stable.anders` — The nine spectral sequences, including the chromatic spectral sequence and the Hochschild–Serre.
-- `mathematics/cohomology/ktheory.anders` — topological and algebraic K-theory.
-- `mathematics/cohomology/elliptic.anders` — elliptic cohomology and tmf.
-- `mathematics/cohomology/cobordism.anders` — complex cobordism.
-- `mathematics/cohomology/motivic.anders` — motivic cohomology.
-- `mathematics/cohomology/hochschild.anders` — Hochschild cohomology and cyclic cohomology.
-- `mathematics/cohomology/differential.anders` — differential cohomology, Deligne cohomology, and Chern–Weil classes.
-- `mathematics/cohomology/dolbeault.anders` — Dolbeault cohomology.
-- `mathematics/cohomology/equivariant.anders` — equivariant cohomology.
-- `mathematics/cohomology/hyper.anders` — hypercohomology.
-- `mathematics/cohomology/relative.anders` — relative cohomology.
-- `mathematics/cohomology/twisted_cohom.anders` — twisted cohomology and local systems.
-- `mathematics/cohomology/anomaly.anders` — quantum anomalies and the Green–Schwarz mechanism.
-
-## mathematics/geometry
-
-Geometry is the theory of spaces with smooth, metric, causal, or field-theoretic structure.
-
-- `mathematics/geometry/cartan.anders` — Cartan geometry.
-- `mathematics/geometry/manifold.anders` — Formal Manifolds.
-- `mathematics/geometry/sdg.anders` — Synthetic differential geometry, including microlinearity and the integration.
-- `mathematics/geometry/lorentz.anders` — Lorentzian geometry.
-- `mathematics/geometry/special_rel.anders` — Special Relativity.
-- `mathematics/geometry/general_rel.anders` — General Relativity.
-- `mathematics/geometry/blackhole.anders` — Black Holes.
-- `mathematics/geometry/bfgravity.anders` — BF-theory.
-- `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory.
-- `mathematics/geometry/diffeology.anders` — diffeological spaces and Frölicher spaces.
-- `mathematics/geometry/smoothset.anders` — smooth sets, sheaves on Cartesian spaces.
-- `mathematics/geometry/smoothgrpd.anders` — Lie groupoids and smooth ∞-groupoids.
-- `mathematics/geometry/liegroup.anders` — Lie groups, Lie 2-groups, and smooth ∞-groups.
-- `mathematics/geometry/difftop.anders` — differential topology: Morse theory, surgery, and the h-cobordism theorem.
-- `mathematics/geometry/sag.anders` — synthetic algebraic geometry.
-- `mathematics/geometry/symplectic.anders` — symplectic, Poisson, and multisymplectic geometry.
-- `mathematics/geometry/riemannian.anders` — Riemannian geometry, including Euclidean, hyperbolic, and elliptic geometry.
-- `mathematics/geometry/complex.anders` — complex manifolds.
-- `mathematics/geometry/conformal.anders` — conformal geometry, vertex algebras, and the WZW model.
-- `mathematics/geometry/jet.anders` — jet bundles, D-modules, and the variational bicomplex.
-- `mathematics/geometry/lagrangian.anders` — Lagrangian and Hamiltonian mechanics.
-- `mathematics/geometry/fieldtheory.anders` — classical field theory.
-- `mathematics/geometry/noncommutative.anders` — noncommutative geometry and noncommutative algebraic geometry.
-- `mathematics/geometry/higher.anders` — higher differential geometry, derived smooth manifolds, and dg-manifolds.
-- `mathematics/geometry/orbifold.anders` — orbifolds.
-- `mathematics/geometry/optics.anders` — waves and optics.
-- `mathematics/geometry/yangmills.anders` — Yang–Mills theory, QED, QCD, instantons, and higher gauge theory.
-- `mathematics/geometry/supergravity.anders` — supergravity.
-- `mathematics/geometry/quantization.anders` — prequantum geometry, geometric quantization, and deformation quantization.
-- `mathematics/geometry/tqft.anders` — topological quantum field theory, Chern–Simons theory, Dijkgraaf–Witten theory, and AKSZ theory.
-- `mathematics/geometry/string.anders` — sigma-models, string theory, the B-field, the RR-field, the C-field, and the 6d (2,0) theory.
-- `mathematics/geometry/standard.anders` — the Standard Model and grand unified theories.
+- `mathematics/algebra/group.anders` — monoids, groups, and abelian groups.
+- `mathematics/algebra/subgroup.anders` — subgroups, normal subgroups, and factor groups.
+- `mathematics/algebra/ring.anders` — rings, ideals, and modules.
+- `mathematics/algebra/field.anders` — integral domains, division rings, and fields.
+- `mathematics/algebra/int.anders` — integers.
+- `mathematics/algebra/order.anders` — ordered commutative rings.
+- `mathematics/algebra/linear.anders` — vector spaces and linear maps.
+- `mathematics/algebra/ualgebra.anders` — Birkhoff signatures and their algebras.
+- `mathematics/algebra/hopfalg.anders` — Hopf algebras and convolution.
+- `mathematics/algebra/lie.anders` — Lie algebras and Leibniz algebras.
+- `mathematics/algebra/super.anders` — ℤ/2-graded modules and superalgebras.
+- `mathematics/algebra/homology.anders` — kernels, images, and the homology of group homomorphisms.
+- `mathematics/algebra/representation.anders` — a monoid acting on a carrier, with unit and associativity paths.
+- `mathematics/algebra/operad.anders` — a graded family of operations with a left unit.
+- `mathematics/algebra/linfty.anders` — a graded carrier with a differential and a binary bracket.
+- `mathematics/algebra/einfinity.anders` — a monoid whose higher homotopies are further data.
+- `mathematics/algebra/pythagor.anders` — the irrationality of √p and the categories underlying the Pythagorean interpretations.
+- `mathematics/algebra/algebra.anders` — the aggregator of the basic algebraic modules.
 
 ## mathematics/analysis
 
-Analysis is the theory of limits, measure, operators, and quantum systems. General topology, real and complex analysis, measure, distributions, Hilbert space, and the Riemann hypothesis sit with the modules below.
+Analysis is the theory of limits, measure, operators, and quantum systems, from general topology and the real line through distributions and Hilbert space to quantum mechanics and field theory.
 
-- `mathematics/analysis/quantum.anders` — quantum mechanics.
-- `mathematics/analysis/qinfo.anders` — quantum information.
-- `mathematics/analysis/bell.anders` — Bell’s theorem.
-- `mathematics/analysis/kochenspecker.anders` — Kochen–Specker theorem.
-- `mathematics/analysis/gleason.anders` — Gleason’s theorem.
-- `mathematics/analysis/probability.anders` — probability.
-- `mathematics/analysis/nonstandard.anders` — nonstandard analysis.
-- `mathematics/analysis/operator.anders` — operator algebras.
-- `mathematics/analysis/fourier.anders` — Fourier analysis.
-- `mathematics/analysis/aqft.anders` — the Wightman axioms, Haag–Kastler nets, modular theory, and the spin-statistics theorem.
-- `mathematics/analysis/renormalization.anders` — perturbative quantum field theory, renormalization, and effective field theory.
-- `mathematics/analysis/pathintegral.anders` — path-integral quantization.
-- `mathematics/analysis/integrable.anders` — integrable systems.
-- `mathematics/analysis/thermo.anders` — thermodynamics and statistical mechanics.
+- `mathematics/analysis/topology.anders` — propositions and sets in the next universe, as the language of general topology.
+- `mathematics/analysis/borel.anders` — Borel sets and σ-algebras generated by a family.
+- `mathematics/analysis/real.anders` — real numbers and the Escardó–Simpson interval object.
+- `mathematics/analysis/complex.anders` — complex analysis.
+- `mathematics/analysis/laurent.anders` — an ordered metric line and its Laurent analogues.
+- `mathematics/analysis/distribution.anders` — distributions in the sense of Schwartz.
+- `mathematics/analysis/hilbert.anders` — Hilbert space and inner product spaces.
+- `mathematics/analysis/l2.anders` — L² spaces.
+- `mathematics/analysis/fredholm.anders` — normed spaces, the Bochner integral, and Fredholm operators.
+- `mathematics/analysis/riemann.anders` — the Riemann hypothesis as the critical-line formula and as a Π₀₁ sentence.
+- `mathematics/analysis/probability.anders` — a probability space.
+- `mathematics/analysis/nonstandard.anders` — a hyperreal line.
+- `mathematics/analysis/operator.anders` — a star-algebra of operators on a Hilbert space.
+- `mathematics/analysis/fourier.anders` — a Fourier pair.
+- `mathematics/analysis/quantum.anders` — a quantum system: an inner product space and observables acting on its carrier.
+- `mathematics/analysis/qinfo.anders` — a quantum channel between two quantum systems.
+- `mathematics/analysis/bell.anders` — a Bell experiment: settings, observables, and a scalar correlation.
+- `mathematics/analysis/kochenspecker.anders` — a valuation of the observables of a quantum system.
+- `mathematics/analysis/gleason.anders` — a measure on the observables of a quantum system.
+- `mathematics/analysis/aqft.anders` — a net of local algebras.
+- `mathematics/analysis/renormalization.anders` — a renormalization flow.
+- `mathematics/analysis/pathintegral.anders` — an amplitude of histories.
+- `mathematics/analysis/integrable.anders` — commuting flows.
+- `mathematics/analysis/thermo.anders` — an equilibrium state, with energy, entropy, and temperature.
+
+## mathematics/categories
+
+Category theory is the theory of composition: precategories, functors, natural transformations, limits, monads, monoidal structure, and the higher carriers of bicategories, quasi-categories, model categories, and dg-categories.
+
+- `mathematics/categories/category.anders` — categories and precategories.
+- `mathematics/categories/functor.anders` — functors and their composition.
+- `mathematics/categories/natural.anders` — natural transformations.
+- `mathematics/categories/cat.anders` — the category of small precategories and functors.
+- `mathematics/categories/groupoid.anders` — groupoids, as categories in which every arrow is an isomorphism.
+- `mathematics/categories/equivalence.anders` — strong equivalence and opposite equivalence.
+- `mathematics/categories/yoneda.anders` — the Hom functor and the Yoneda map.
+- `mathematics/categories/adjunction.anders` — adjunctions.
+- `mathematics/categories/universal.anders` — initial and terminal arrows.
+- `mathematics/categories/cartesian.anders` — coslice categories.
+- `mathematics/categories/symmetric.anders` — products, braidings, and symmetric monoidal data on a precategory.
+- `mathematics/categories/monoidal.anders` — monoidal categories, symmetric monoidal categories, monoid objects, enriched categories, and enriched functors.
+- `mathematics/categories/enriched.anders` — a V-natural transformation, as components from the monoidal unit into the enriched hom.
+- `mathematics/categories/abelian.anders` — zero objects and binary products and coproducts.
+- `mathematics/categories/kan.anders` — left and right Kan extensions.
+- `mathematics/categories/fibered.anders` — fibered categories and Grothendieck fibrations.
+- `mathematics/categories/comprehension.anders` — comprehension categories.
+- `mathematics/categories/descent.anders` — monads, Chevalley bifibrations, and descent.
+- `mathematics/categories/sip.anders` — the structure identity principle.
+- `mathematics/categories/spt.anders` — structure-preserving theorems for group homomorphisms.
+- `mathematics/categories/bicategory.anders` — objects, 1-cells, 2-cells, and identity 2-cells.
+- `mathematics/categories/quasicategory.anders` — simplices, faces, and degeneracies.
+- `mathematics/categories/complicial.anders` — a simplicial set with a marking.
+- `mathematics/categories/modelcat.anders` — objects, homs, weak equivalences, fibrations, and cofibrations.
+- `mathematics/categories/infinity_monoidal.anders` — objects, homs, a tensor, a unit, and a braiding 1-cell.
+- `mathematics/categories/dgcat.anders` — objects, graded homs, a differential, and composition.
+- `mathematics/categories/cobordism.anders` — closed manifolds, bordisms, identities, and composition.
+
+## mathematics/topoi
+
+A topos supports logic and sheaves. The modules run from an elementary topos through Grothendieck, cohesive, and (∞,1)-toposes, with coverings and the étale topos of a scheme.
+
+- `mathematics/topoi/topos.anders` — elementary topos theory, including the topos of sets.
+- `mathematics/topoi/elementary.anders` — objects, homs, a terminal object, products, a subobject classifier, power objects, and one direction of the transpose.
+- `mathematics/topoi/grothendieck.anders` — presheaves, sieves, and separated presheaves.
+- `mathematics/topoi/cohesive.anders` — a cohesive system and a differential-cohesive system.
+- `mathematics/topoi/higher.anders` — object classifiers and descent for an (∞,1)-topos.
+- `mathematics/topoi/covering.anders` — covering spaces and path lifting.
+- `mathematics/topoi/brouwer.anders` — retractions and the shape of a type, as the setting of Brouwer's theorem.
+- `mathematics/topoi/etale_topos.anders` — formally étale ring homomorphisms and the étale topos of a scheme.
+- `mathematics/topoi/pythagor.anders` — the classifying toposes of the Pythagorean interpretations.
+
+## mathematics/homotopy
+
+Homotopy theory studies spaces through paths, spheres, cells, and spectra, together with colimits, truncations, and the equivariant, rational, chromatic, and directed variants.
+
+- `mathematics/homotopy/homotopy.anders` — homotopy groups.
+- `mathematics/homotopy/loop.anders` — loop spaces of pointed types.
+- `mathematics/homotopy/suspension.anders` — suspension.
+- `mathematics/homotopy/join.anders` — the join.
+- `mathematics/homotopy/pushout.anders` — homotopy pushouts.
+- `mathematics/homotopy/pullback.anders` — homotopy pullbacks and homotopy fibers.
+- `mathematics/homotopy/coequalizer.anders` — coequalizers.
+- `mathematics/homotopy/colim.anders` — colimits.
+- `mathematics/homotopy/quotient.anders` — quotients.
+- `mathematics/homotopy/quotient2.anders` — 2-quotients and bigons.
+- `mathematics/homotopy/setquot.anders` — set quotients.
+- `mathematics/homotopy/truncation.anders` — truncation.
+- `mathematics/homotopy/constcubes.anders` — squares and the constant cubes of a path.
+- `mathematics/homotopy/S1.anders` — the circle.
+- `mathematics/homotopy/S2.anders` — the 2-sphere.
+- `mathematics/homotopy/S3.anders` — the 3-sphere.
+- `mathematics/homotopy/Sn.anders` — the n-sphere.
+- `mathematics/homotopy/Snw.anders` — the n-sphere as a W-type.
+- `mathematics/homotopy/RPn.anders` — real projective space.
+- `mathematics/homotopy/hopf.anders` — the Hopf fibration.
+- `mathematics/homotopy/hs.anders` — the hub-and-spoke disk.
+- `mathematics/homotopy/hsw.anders` — the hub-and-spoke higher inductive type through W-types and coequalizers.
+- `mathematics/homotopy/KG1.anders` — the Eilenberg–MacLane space K(G, 1).
+- `mathematics/homotopy/KGn.anders` — Eilenberg–MacLane spaces K(G, n).
+- `mathematics/homotopy/wedge.anders` — the wedge sum.
+- `mathematics/homotopy/smash.anders` — the smash product.
+- `mathematics/homotopy/cw.anders` — CW complexes by cell attachment.
+- `mathematics/homotopy/simplicial.anders` — simplicial sets, horns, and Kan complexes.
+- `mathematics/homotopy/james.anders` — the James construction.
+- `mathematics/homotopy/higher_groups.anders` — higher groups and the long exact sequence as data.
+- `mathematics/homotopy/connectivity.anders` — connectivity, with Blakers–Massey, Freudenthal, and Seifert–van Kampen as data.
+- `mathematics/homotopy/localization.anders` — localization and fracture squares as data.
+- `mathematics/homotopy/bsu.anders` — the classifying spaces BSU and BSO.
+- `mathematics/homotopy/tspectra.anders` — T-spectra in the sense of Jardine.
+- `mathematics/homotopy/local.anders` — Jardine's local homotopy theory.
+- `mathematics/homotopy/imaginaroid.anders` — the Cayley–Dickson construction through imaginaroids.
+- `mathematics/homotopy/equivariant.anders` — a monoid acting on a space, with unit and associativity paths.
+- `mathematics/homotopy/rational.anders` — a Sullivan algebra: generators, a product, and a differential.
+- `mathematics/homotopy/chromatic.anders` — a chromatic tower of spectra.
+- `mathematics/homotopy/padic.anders` — a space with a tower of approximations.
+- `mathematics/homotopy/directed.anders` — a directed space, with reflexive and composable dipaths.
+- `mathematics/homotopy/proper.anders` — a proper map, sending compact subspaces to compact subspaces.
+- `mathematics/homotopy/parameterized.anders` — an ex-space: a base, a fiber, and a section.
+- `mathematics/homotopy/persistent.anders` — a persistence module, levels indexed by the natural numbers.
+- `mathematics/homotopy/discrete.anders` — a directed graph with an opposite edge.
+- `mathematics/homotopy/localic.anders` — a locale: opens, inclusion, and a meet.
+- `mathematics/homotopy/spin.anders` — successive lifts of a frame through spin, string, and fivebrane.
+
+## mathematics/cohomology
+
+Cohomology assigns algebraic invariants to spaces, algebras, and stacks, from cochain complexes and Eilenberg–MacLane cohomology through the six functors to K-theory and differential characters.
+
+- `mathematics/cohomology/cochain.anders` — cochain complexes and differential graded algebras.
+- `mathematics/cohomology/hom_tensor.anders` — Hom, tensor product, and the tensor-hom adjunction.
+- `mathematics/cohomology/z_cohom.anders` — cohomology with integer coefficients.
+- `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface, Čech cohomology, group cohomology, and Chevalley–Eilenberg cohomology.
+- `mathematics/cohomology/mayer_vietoris.anders` — the Mayer–Vietoris sequence of a pushout.
+- `mathematics/cohomology/cellular_cohom.anders` — cellular cohomology and a cohomology ring.
+- `mathematics/cohomology/stable.anders` — spectra and the nine spectral sequences.
+- `mathematics/cohomology/operations.anders` — cohomology operations, Steenrod squares, and the Bockstein.
+- `mathematics/cohomology/setfamily.anders` — the six functors on families of sets.
+- `mathematics/cohomology/yoga.anders` — the six-functor formalism.
+- `mathematics/cohomology/derived.anders` — projective and injective modules, resolutions, and derived functors.
+- `mathematics/cohomology/etale_cohom.anders` — the étale site and étale sheaves.
+- `mathematics/cohomology/crystalline.anders` — infinitesimal thickenings and crystalline cohomology.
+- `mathematics/cohomology/derham_cohom.anders` — the de Rham complex in the infinitesimal modality.
+- `mathematics/cohomology/brst.anders` — BRST cohomology of a ℤ/2-graded algebra and the BV formalism.
+- `mathematics/cohomology/supergeo.anders` — supergeometry and the BRST cohomology of super-objects.
+- `mathematics/cohomology/ktheory.anders` — a vector bundle, as the carrier of topological K-theory.
+- `mathematics/cohomology/elliptic.anders` — an elliptic curve with an endomorphism of its spectrum.
+- `mathematics/cohomology/cobordism.anders` — a cobordism class of a manifold with boundary.
+- `mathematics/cohomology/motivic.anders` — motivic coefficients indexed by bidegree.
+- `mathematics/cohomology/hochschild.anders` — an algebra and its Hochschild cochains.
+- `mathematics/cohomology/differential.anders` — a differential character and its curvature.
+- `mathematics/cohomology/dolbeault.anders` — bigraded forms with ∂ and ∂̄.
+- `mathematics/cohomology/equivariant.anders` — cochains with an equivariance map for a group action.
+- `mathematics/cohomology/hyper.anders` — a hypercochain: an open cover, a complex, and a differential.
+- `mathematics/cohomology/relative.anders` — cochains of a pair of a space and a subspace.
+- `mathematics/cohomology/twisted_cohom.anders` — a local system.
+- `mathematics/cohomology/anomaly.anders` — a phase of a field and an endomap of that phase.
+
+## mathematics/geometry
+
+Geometry is the theory of spaces with smooth, algebraic, metric, causal, or field structure, from formal manifolds and Cartan geometry through synthetic differential geometry to gravity, gauge theory, and the standard model.
+
+- `mathematics/geometry/manifold.anders` — formal manifolds and G-structures.
+- `mathematics/geometry/bundle.anders` — families and fibrations.
+- `mathematics/geometry/cartan.anders` — Cartan connections, differential forms, and Klein geometry.
+- `mathematics/geometry/disc.anders` — the infinitesimal disk, the neighbour relation, and the infinitesimal shape.
+- `mathematics/geometry/sdg.anders` — synthetic differential geometry after Kock, with the Kock–Lawvere axiom as data of a ring.
+- `mathematics/geometry/derham.anders` — the de Rham complex and integration.
+- `mathematics/geometry/etale.anders` — étale maps.
+- `mathematics/geometry/scheme.anders` — schemes as functors of points.
+- `mathematics/geometry/nisnevich.anders` — the Nisnevich site and A¹-homotopy theory.
+- `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
+- `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
+- `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid.
+- `mathematics/geometry/liegroup.anders` — a Lie group: multiplication, inverse, unit, and a chart.
+- `mathematics/geometry/difftop.anders` — a Morse function.
+- `mathematics/geometry/sag.anders` — a synthetic scheme: a space and a sheaf of functions with addition and multiplication.
+- `mathematics/geometry/symplectic.anders` — a symplectic form.
+- `mathematics/geometry/riemannian.anders` — a Riemannian metric.
+- `mathematics/geometry/complex.anders` — a complex atlas.
+- `mathematics/geometry/conformal.anders` — a conformal class of metrics.
+- `mathematics/geometry/jet.anders` — a jet space.
+- `mathematics/geometry/lagrangian.anders` — a Lagrangian density on configurations and velocities.
+- `mathematics/geometry/fieldtheory.anders` — a classical field and its Lagrangian.
+- `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
+- `mathematics/geometry/special_rel.anders` — special relativity as a parallelizable Lorentzian structure.
+- `mathematics/geometry/general_rel.anders` — general relativity as a Cartan connection with a Lorentz reduction.
+- `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime.
+- `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory as gravity on a total space with a fiber connection.
+- `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.
+- `mathematics/geometry/krein.anders` — Krein spaces.
+- `mathematics/geometry/noncommutative.anders` — a spectral triple.
+- `mathematics/geometry/higher.anders` — a derived manifold.
+- `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.
+- `mathematics/geometry/optics.anders` — a ray, a wave, and propagation.
+- `mathematics/geometry/yangmills.anders` — a Yang–Mills connection and its curvature.
+- `mathematics/geometry/supergravity.anders` — a supergravity multiplet: bosons, fermions, and a supersymmetry operator.
+- `mathematics/geometry/quantization.anders` — a prequantum map from a classical carrier to a quantum carrier.
+- `mathematics/geometry/tqft.anders` — a topological field theory: manifolds, bordisms, states, and evolution.
+- `mathematics/geometry/string.anders` — a string sigma-model: a worldsheet in a target, with a B-field.
+- `mathematics/geometry/standard.anders` — the gauge, fermion, and Higgs carriers of the Standard Model.
 
 ## stacks/commutative
 
-Commutative algebra is the theory of rings, from Galois theory and differentials to the constructions below.
+Commutative algebra is the theory of rings and their ideals, from localization, dimension, and differentials through Galois theory to almost rings, Witt vectors, and p-divisible groups.
 
-- `stacks/commutative/almost.anders` — almost rings.
-- `stacks/commutative/f1.anders` — geometry over the field with one element.
-- `stacks/commutative/witt.anders` — Witt vectors.
-- `stacks/commutative/pdivisible.anders` — p-divisible groups.
+- `stacks/commutative/localization.anders` — multiplicative sets, local rings, and localization.
+- `stacks/commutative/spectrum.anders` — the prime spectrum and the Zariski topology.
+- `stacks/commutative/noetherian.anders` — Noetherian and Artinian rings, and Krull dimension.
+- `stacks/commutative/flatness.anders` — faithfully flat algebras.
+- `stacks/commutative/henselian.anders` — Henselian and strictly Henselian local rings.
+- `stacks/commutative/valuation.anders` — valuation rings, discrete valuation rings, and completion.
+- `stacks/commutative/regular.anders` — regular sequences, depth, and Cohen–Macaulay rings.
+- `stacks/commutative/differentials.anders` — derivations and Kähler differentials.
+- `stacks/commutative/dualizing.anders` — dualizing modules.
+- `stacks/commutative/galois.anders` — Galois extensions and the Brauer group.
+- `stacks/commutative/divided_powers.anders` — divided-power ideals.
+- `stacks/commutative/rig.anders` — Tate algebras and affinoid algebras.
+- `stacks/commutative/almost.anders` — an almost ring, a ring with an ideal of almost-zero elements.
+- `stacks/commutative/f1.anders` — a scheme over the field with one element, as a combinatorial carrier.
+- `stacks/commutative/witt.anders` — Witt vectors, with ghost components and Verschiebung.
+- `stacks/commutative/pdivisible.anders` — a p-divisible group, as a tower of levels.
 
 ## stacks/sites
 
-A site is a category with coverings. This menu is Zariski, étale, smooth, fppf, fpqc, and Nisnevich.
+A site is a category with coverings. The modules run from a pretopology through the Zariski, étale, smooth, fppf, and fpqc topologies to sheaves, modules, and stacks in groupoids. The Nisnevich site lives with geometry.
 
+- `stacks/sites/grothendieck.anders` — Grothendieck pretopologies.
 - `stacks/sites/zariski.anders` — the Zariski site.
-- `mathematics/geometry/nisnevich.anders` — The Nisnevich topology.
 - `stacks/sites/etale.anders` — the étale site.
 - `stacks/sites/smooth.anders` — the smooth site.
 - `stacks/sites/fppf.anders` — the fppf site.
+- `stacks/sites/fpqc.anders` — fpqc covers and faithfully flat descent.
+- `stacks/sites/effective.anders` — effective faithfully flat descent for modules.
+- `stacks/sites/sheafification.anders` — sheafification and points of a site.
+- `stacks/sites/hypercover.anders` — Čech nerves and hypercovers.
+- `stacks/sites/gluing.anders` — Artin gluing of toposes.
+- `stacks/sites/modules.anders` — ringed sites and sheaves of modules.
+- `stacks/sites/topoi.anders` — geometric morphisms and locally ringed sites.
+- `stacks/sites/stacks_fib.anders` — categories fibered in groupoids, stacks, and gerbes.
 
 ## stacks/schemes
 
-Scheme theory is the geometry of rings: affine and projective schemes, morphisms, divisors, blow-ups, formal schemes, and group schemes, together with the module below.
+Scheme theory is the geometry of rings: affine and projective schemes, morphisms, divisors, blow-ups, formal schemes, group schemes, and ind-schemes.
 
-- `stacks/schemes/indscheme.anders` — ind-schemes.
+- `stacks/schemes/affine.anders` — affine schemes and the Spec/Γ adjunction.
+- `stacks/schemes/schemes.anders` — glueing of schemes and the valuative criteria.
+- `stacks/schemes/morphisms.anders` — closed immersions, separated morphisms, and finite morphisms.
+- `stacks/schemes/proj.anders` — graded rings and projective space.
+- `stacks/schemes/divisors.anders` — invertible sheaves and Cartier divisors.
+- `stacks/schemes/blowup.anders` — blow-ups and the exceptional divisor.
+- `stacks/schemes/group_schemes.anders` — group schemes and the additive and multiplicative groups.
+- `stacks/schemes/limits.anders` — filtered limits of rings and schemes.
+- `stacks/schemes/formal.anders` — formal schemes and the theorem on formal functions as data.
+- `stacks/schemes/indscheme.anders` — an ind-scheme, as a tower of schemes.
 
 ## stacks/spaces
 
-Algebraic spaces, algebraic stacks, Artin stacks, and moduli stacks sit with the module below.
+Algebraic spaces and algebraic stacks are the quotients of schemes by étale and smooth groupoids, together with their morphisms, sheaves, and moduli.
 
-- `stacks/spaces/dm.anders` — Deligne–Mumford stacks.
+- `stacks/spaces/groupoids.anders` — groupoid schemes and equivalence relations.
+- `stacks/spaces/alg_spaces.anders` — algebraic spaces as étale equivalence relations.
+- `stacks/spaces/space_morph.anders` — morphisms of algebraic spaces.
+- `stacks/spaces/alg_stacks.anders` — algebraic stacks and a Deligne–Mumford atlas as data.
+- `stacks/spaces/dm.anders` — a Deligne–Mumford atlas.
+- `stacks/spaces/artin.anders` — Artin's representability axioms.
+- `stacks/spaces/stack_sheaves.anders` — quasi-coherent modules on an algebraic stack.
+- `stacks/spaces/quot.anders` — Quot, Hilbert, and Grassmann functors.
+- `stacks/spaces/moduli.anders` — quotient stacks and coarse moduli spaces.
 
 ## stacks/varieties
 
-Varieties, curves, surfaces, Chow groups, and arithmetic geometry sit with the module below.
+A variety is an integral scheme of finite type over a field. The modules add curves, surfaces, cycles, abelian varieties, and arithmetic.
 
-- `stacks/varieties/abelian_var.anders` — abelian varieties.
+- `stacks/varieties/varieties.anders` — varieties over a field and their function fields.
+- `stacks/varieties/curves.anders` — algebraic curves, genus, and stable curves.
+- `stacks/varieties/surfaces.anders` — algebraic surfaces and the intersection form.
+- `stacks/varieties/resolution.anders` — resolution of surface singularities.
+- `stacks/varieties/chow.anders` — algebraic cycles and Chow groups.
+- `stacks/varieties/semistable.anders` — semistable reduction.
+- `stacks/varieties/abelian_var.anders` — an abelian variety as a commutative group of points.
+- `stacks/varieties/arithmetic.anders` — adèles, cyclotomic extensions, and Drinfeld modules.
 
 ## stacks/cohomology
 
-Cohomology of schemes records sheaf, coherent, étale, crystalline, pro-étale, de Rham, and Weil invariants, together with the theories below.
+Cohomology of schemes records sheaf, coherent, étale, crystalline, pro-étale, de Rham, Hodge, syntomic, ℓ-adic, rigid, and Weil invariants.
 
-- `stacks/cohomology/syntomic.anders` — syntomic cohomology.
-- `stacks/cohomology/ladic.anders` — ℓ-adic cohomology.
-- `stacks/cohomology/rigid.anders` — rigid cohomology.
-- `stacks/cohomology/hodge.anders` — Hodge cohomology.
+- `stacks/cohomology/sheaf_cohom.anders` — abelian sheaves and the Čech complex.
+- `stacks/cohomology/coherent_cohom.anders` — coherent cohomology and Serre vanishing as data.
+- `stacks/cohomology/etale.anders` — étale morphisms and the small étale site of a scheme.
+- `stacks/cohomology/fundamental.anders` — the étale fundamental group.
+- `stacks/cohomology/crystalline.anders` — divided powers and the crystalline site.
+- `stacks/cohomology/pro_etale.anders` — the pro-étale topology and continuous cohomology.
+- `stacks/cohomology/derham.anders` — the algebraic de Rham complex and the Hodge filtration.
+- `stacks/cohomology/proper_bc.anders` — proper base change and compactly supported pushforward as data.
+- `stacks/cohomology/weil.anders` — the axioms of a Weil cohomology.
+- `stacks/cohomology/syntomic.anders` — syntomic coefficients.
+- `stacks/cohomology/ladic.anders` — ℓ-adic coefficients.
+- `stacks/cohomology/rigid.anders` — rigid coefficients and restriction.
+- `stacks/cohomology/hodge.anders` — a Hodge filtration and complex conjugation.
 
 ## stacks/derived
 
-Derived geometry replaces rings by complexes and spectra. The derived category, triangulated categories, and derived quasi-coherent sheaves sit with the modules below.
+Derived geometry replaces rings by complexes and spectra: shifts, cones, the derived category, perfect complexes, the cotangent complex, derived varieties, spectral rings, and mirror pairs.
 
-- `stacks/derived/spectral.anders` — spectral algebraic geometry, derived schemes, and dg-schemes.
-- `stacks/derived/mirror.anders` — homological mirror symmetry, the A-model, and the B-model.
+- `stacks/derived/abelian.anders` — short exact sequences and the snake lemma as data.
+- `stacks/derived/complexes.anders` — homotopies of cochain maps and mapping cones.
+- `stacks/derived/triangulated.anders` — triangulated categories and exact functors.
+- `stacks/derived/derived_cat.anders` — the derived category as roofs of quasi-isomorphisms.
+- `stacks/derived/perfect.anders` — perfect complexes and K-injective complexes.
+- `stacks/derived/duality.anders` — dualizing complexes and Grothendieck–Serre duality as data.
+- `stacks/derived/cotangent.anders` — the naive cotangent complex.
+- `stacks/derived/derived_var.anders` — simplicial commutative rings and derived intersections.
+- `stacks/derived/derived_qcoh.anders` — the derived category of quasi-coherent sheaves.
+- `stacks/derived/spectral.anders` — a spectral ring.
+- `stacks/derived/mirror.anders` — a mirror pair, comparing a Fukaya carrier with a derived carrier.
 
 ## stacks/deformations
 
-Deformation theory studies how a geometric object moves in a family. Schlessinger’s conditions, Artin approximation, and obstruction theory sit with the module below.
+Deformation theory studies how a geometric object moves in a family: square-zero thickenings, predeformations, Schlessinger's conditions, obstructions, Artin approximation, and derived thickenings.
 
-- `stacks/deformations/derived_def.anders` — derived deformation theory.
+- `stacks/deformations/thickenings.anders` — square-zero extensions.
+- `stacks/deformations/predeformation.anders` — Artinian local algebras and predeformation functors.
+- `stacks/deformations/schlessinger.anders` — Schlessinger's conditions and versal hulls as data.
+- `stacks/deformations/obstructions.anders` — obstruction theories for lifts of modules.
+- `stacks/deformations/artin_def.anders` — formal objects and Artin algebraization as data.
+- `stacks/deformations/derived_def.anders` — a classical point, its derived thickenings, and an obstruction map.
 
 ## Author
 

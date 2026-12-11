@@ -1,0 +1,119 @@
+{- Streams: https://anders.groupoid.space/foundations/mltt/stream/
+
+   A stream is a function from the natural numbers. Head, tail, and cons
+   are the cubicaltt stream operations, and the cons equations of fib,
+   seq, ones, and zeros are proved. Bisimilarity is the pointwise path.
+   It is equal to the path type of streams.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module stream where
+import library/foundations/mltt/nat
+import library/foundations/univalent/extensionality
+import library/foundations/univalent/iso
+
+def stream (A : U) : U := ℕ → A
+def stream-head (A : U) (xs : stream A) : A := xs zero
+def stream-tail (A : U) (xs : stream A) : stream A := λ (n : ℕ), xs (succ n)
+def stream-cons (A : U) (x : A) (xs : stream A) : stream A := ind-nat (λ (_ : ℕ), A) x (λ (n : ℕ) (_ : A), xs n)
+
+def stream-cons-head (A : U) (x : A) (xs : stream A)
+  : Path A (stream-head A (stream-cons A x xs)) x
+ := idp A x
+
+def stream-cons-tail (A : U) (x : A) (xs : stream A)
+  : Path (stream A) (stream-tail A (stream-cons A x xs)) xs
+ := idp (stream A) xs
+
+def stream-eta (A : U) (xs : stream A)
+  : Path (stream A) (stream-cons A (stream-head A xs) (stream-tail A xs)) xs
+ := funext ℕ A (stream-cons A (stream-head A xs) (stream-tail A xs)) xs
+      (ind-nat (λ (n : ℕ), Path A (stream-cons A (stream-head A xs) (stream-tail A xs) n) (xs n)) (idp A (xs zero))
+        (λ (n : ℕ) (_ : Path A (stream-cons A (stream-head A xs) (stream-tail A xs) n) (xs n)), idp A (xs (succ n))))
+
+def fib-step (p : ℕ × ℕ) : ℕ × ℕ := (p.2, plus p.1 p.2)
+def fib-state (a b : ℕ) : stream (ℕ × ℕ) := ℕ-iter (ℕ × ℕ) (a, b) fib-step
+def fib (a b : ℕ) : stream ℕ := λ (n : ℕ), (fib-state a b n).1
+
+def fib-shift (a b : ℕ)
+  : Π (n : ℕ), Path (ℕ × ℕ) (fib-state a b (succ n)) (fib-state b (plus a b) n)
+ := ind-nat (λ (n : ℕ), Path (ℕ × ℕ) (fib-state a b (succ n)) (fib-state b (plus a b) n))
+      (idp (ℕ × ℕ) (b, plus a b))
+      (λ (n : ℕ) (ih : Path (ℕ × ℕ) (fib-state a b (succ n)) (fib-state b (plus a b) n)),
+        cong (ℕ × ℕ) (ℕ × ℕ) fib-step (fib-state a b (succ n)) (fib-state b (plus a b) n) ih)
+
+def fib-cons (a b : ℕ)
+  : Path (stream ℕ) (fib a b) (stream-cons ℕ a (fib b (plus a b)))
+ := funext ℕ ℕ (fib a b) (stream-cons ℕ a (fib b (plus a b)))
+      (ind-nat (λ (n : ℕ), Path ℕ (fib a b n) (stream-cons ℕ a (fib b (plus a b)) n))
+        (idp ℕ a)
+        (λ (n : ℕ) (_ : Path ℕ (fib a b n) (stream-cons ℕ a (fib b (plus a b)) n)),
+          cong (ℕ × ℕ) ℕ (λ (p : ℕ × ℕ), p.1) (fib-state a b (succ n)) (fib-state b (plus a b) n) (fib-shift a b n)))
+
+def seq (start : ℕ) : stream ℕ
+ := λ (n : ℕ), plus start n
+
+def seq-cons (start : ℕ)
+  : Path (stream ℕ) (seq start) (stream-cons ℕ start (seq (succ start)))
+ := funext ℕ ℕ (seq start) (stream-cons ℕ start (seq (succ start)))
+      (ind-nat (λ (n : ℕ), Path ℕ (plus start n) (stream-cons ℕ start (seq (succ start)) n))
+        (plus-zero-r start)
+        (λ (n : ℕ) (_ : Path ℕ (plus start n) (stream-cons ℕ start (seq (succ start)) n)),
+          plus-succ-r start n))
+
+def ones : stream ℕ := λ (_ : ℕ), one
+def zeros : stream ℕ := λ (_ : ℕ), zero
+def nats : stream ℕ := seq zero
+
+def ones-cons : Path (stream ℕ) ones (stream-cons ℕ one ones)
+ := funext ℕ ℕ ones (stream-cons ℕ one ones)
+      (ind-nat (λ (n : ℕ), Path ℕ (ones n) (stream-cons ℕ one ones n))
+        (idp ℕ one)
+        (λ (n : ℕ) (_ : Path ℕ (ones n) (stream-cons ℕ one ones n)), idp ℕ one))
+
+def zeros-cons : Path (stream ℕ) zeros (stream-cons ℕ zero zeros)
+ := funext ℕ ℕ zeros (stream-cons ℕ zero zeros)
+      (ind-nat (λ (n : ℕ), Path ℕ (zeros n) (stream-cons ℕ zero zeros n))
+        (idp ℕ zero)
+        (λ (n : ℕ) (_ : Path ℕ (zeros n) (stream-cons ℕ zero zeros n)), idp ℕ zero))
+
+def nats-cons : Path (stream ℕ) nats (stream-cons ℕ zero (seq one))
+ := seq-cons zero
+
+-- Bisimilarity is the pointwise path. consB is its introduction form.
+
+def Bisimilar (A : U) (xs ys : stream A) : U
+ := Π (n : ℕ), Path A (xs n) (ys n)
+
+def consB (A : U) (xs ys : stream A)
+    (h : Path A (stream-head A xs) (stream-head A ys))
+    (t : Bisimilar A (stream-tail A xs) (stream-tail A ys))
+  : Bisimilar A xs ys
+ := ind-nat (λ (n : ℕ), Path A (xs n) (ys n)) h
+      (λ (n : ℕ) (_ : Path A (xs n) (ys n)), t n)
+
+def bisimilarityToPath (A : U) (xs ys : stream A) (b : Bisimilar A xs ys)
+  : Path (stream A) xs ys
+ := funext ℕ A xs ys b
+
+def PathToBisimilarity (A : U) (xs ys : stream A) (eq : Path (stream A) xs ys)
+  : Bisimilar A xs ys
+ := happly ℕ A xs ys eq
+
+def idToId (A : U) (xs ys : stream A) (eq : Path (stream A) xs ys)
+  : Path (Path (stream A) xs ys)
+      (bisimilarityToPath A xs ys (PathToBisimilarity A xs ys eq)) eq
+ := funext-η ℕ A xs ys eq
+
+def bisimilarityToBisimilarity (A : U) (xs ys : stream A) (b : Bisimilar A xs ys)
+  : Path (Bisimilar A xs ys)
+      (PathToBisimilarity A xs ys (bisimilarityToPath A xs ys b)) b
+ := idp (Bisimilar A xs ys) b
+
+def bisimilarityIsPath (A : U) (xs ys : stream A)
+  : PathP (<_> U) (Bisimilar A xs ys) (Path (stream A) xs ys)
+ := iso→Path (Bisimilar A xs ys) (Path (stream A) xs ys)
+      (bisimilarityToPath A xs ys)
+      (PathToBisimilarity A xs ys)
+      (idToId A xs ys)
+      (bisimilarityToBisimilarity A xs ys)

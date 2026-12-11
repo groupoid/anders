@@ -1,8 +1,17 @@
 {- K-theory:
    https://anders.groupoid.space/mathematics/cohomology/ktheory/
 
-   K-theory assigns a carrier of classes to a carrier of bundles. The spectral sequences of stable.anders stay in that file.
-   Named theorems of this theory are further data.
+   The Grothendieck group of a commutative monoid is constructed as the
+   set quotient of pairs. It is an abelian group, the canonical map is a
+   monoid homomorphism, and it is the group completion: a monoid
+   homomorphism into an abelian group extends uniquely along it.
+
+   A vector bundle is data. The spectral sequences of stable.anders stay
+   in that file. Commutative monoids and abelian groups are large, so
+   this file does not package the completion as a small precategory.
+
+   Port of cubicaltt k_theory.txt (Linus Börjesson). The relation prel
+   keeps the witness k, which the set quotient quotients by.
 
    Future development:
    https://ncatlab.org/nlab/show/K-theory
@@ -17,11 +26,565 @@
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module ktheory where
-import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/setquot
 
--- A space, a bundle on it, and a rank.
-def VectorBundle : U₁
- := Σ (space : U)
-      (fiber : space -> U),
-      Π (x : space), fiber x -> ℕ
+def forgetfulAb (g : abgroup) : cmonoid := (g.1, (g.2.1.1, g.2.2))
+
+def opm (m : cmonoid) : m.1.1 → m.1.1 → m.1.1 := m.2.1.1
+def idm (m : cmonoid) : m.1.1 := m.2.1.2.2.1
+def ascm (m : cmonoid) : isAssoc m.1.1 (opm m) := m.2.1.2.1
+def cmm (m : cmonoid) : isComm m.1.1 (opm m) := m.2.2
+def lidm (m : cmonoid) : hasLId m.1.1 (opm m) (idm m) := m.2.1.2.2.2.1
+def ridm (m : cmonoid) : hasRId m.1.1 (opm m) (idm m) := m.2.1.2.2.2.2
+
+def k-trans (A : U) (a b c : A) (p : Path A a b) (q : Path A b c) : Path A a c
+ := pcomp A a b c p q
+
+def k-interchange (m : cmonoid) (a b c d : m.1.1)
+  : Path m.1.1 (opm m (opm m a b) (opm m c d)) (opm m (opm m a c) (opm m b d))
+ := k-trans m.1.1 (opm m (opm m a b) (opm m c d)) (opm m a (opm m b (opm m c d))) (opm m (opm m a c) (opm m b d))
+      (sym m.1.1 (opm m a (opm m b (opm m c d))) (opm m (opm m a b) (opm m c d)) (ascm m a b (opm m c d)))
+      (k-trans m.1.1 (opm m a (opm m b (opm m c d))) (opm m a (opm m (opm m b c) d)) (opm m (opm m a c) (opm m b d))
+        (cong m.1.1 m.1.1 (opm m a) (opm m b (opm m c d)) (opm m (opm m b c) d) (ascm m b c d))
+        (k-trans m.1.1 (opm m a (opm m (opm m b c) d)) (opm m a (opm m (opm m c b) d)) (opm m (opm m a c) (opm m b d))
+          (cong m.1.1 m.1.1 (λ (z : m.1.1), opm m a (opm m z d)) (opm m b c) (opm m c b) (cmm m b c))
+          (k-trans m.1.1 (opm m a (opm m (opm m c b) d)) (opm m a (opm m c (opm m b d))) (opm m (opm m a c) (opm m b d))
+            (cong m.1.1 m.1.1 (opm m a) (opm m (opm m c b) d) (opm m c (opm m b d))
+              (sym m.1.1 (opm m c (opm m b d)) (opm m (opm m c b) d) (ascm m c b d)))
+            (ascm m a c (opm m b d)))))
+
+def k-slide (m : cmonoid) (a b c : m.1.1)
+  : Path m.1.1 (opm m a (opm m b c)) (opm m (opm m a c) b)
+ := k-trans m.1.1 (opm m a (opm m b c)) (opm m (opm m a b) c) (opm m (opm m a c) b)
+      (ascm m a b c)
+      (k-trans m.1.1 (opm m (opm m a b) c) (opm m (opm m b a) c) (opm m (opm m a c) b)
+        (cong m.1.1 m.1.1 (λ (z : m.1.1), opm m z c) (opm m a b) (opm m b a) (cmm m a b))
+        (k-trans m.1.1 (opm m (opm m b a) c) (opm m b (opm m a c)) (opm m (opm m a c) b)
+          (sym m.1.1 (opm m b (opm m a c)) (opm m (opm m b a) c) (ascm m b a c))
+          (cmm m b (opm m a c))))
+
+def k-right-comm (m : cmonoid) (a b c : m.1.1)
+  : Path m.1.1 (opm m (opm m a b) c) (opm m (opm m a c) b)
+ := k-trans m.1.1 (opm m (opm m a b) c) (opm m a (opm m b c)) (opm m (opm m a c) b)
+      (sym m.1.1 (opm m a (opm m b c)) (opm m (opm m a b) c) (ascm m a b c))
+      (k-trans m.1.1 (opm m a (opm m b c)) (opm m a (opm m c b)) (opm m (opm m a c) b)
+        (cong m.1.1 m.1.1 (opm m a) (opm m b c) (opm m c b) (cmm m b c))
+        (ascm m a c b))
+
+-- cubicaltt pair, pop, pid
+def kpair (m : cmonoid) : U := m.1.1 × m.1.1
+def pop (m : cmonoid) (x y : kpair m) : kpair m := (opm m x.1 y.1, opm m x.2 y.2)
+def pid (m : cmonoid) : kpair m := (idm m, idm m)
+
+def pasc (m : cmonoid) (x y z : kpair m)
+  : Path (kpair m) (pop m x (pop m y z)) (pop m (pop m x y) z)
+ := <i> (ascm m x.1 y.1 z.1 @ i, ascm m x.2 y.2 z.2 @ i)
+
+def pcm (m : cmonoid) (x y : kpair m)
+  : Path (kpair m) (pop m x y) (pop m y x)
+ := <i> (cmm m x.1 y.1 @ i, cmm m x.2 y.2 @ i)
+
+-- (a, b) ~ (c, d) when some k satisfies k + (a + d) = k + (c + b)
+def prel (m : cmonoid) (a b : kpair m) : U
+ := Σ (k : m.1.1), Path m.1.1 (opm m k (opm m a.1 b.2)) (opm m k (opm m b.1 a.2))
+
+def prel-pop-r (m : cmonoid) (x y y' : kpair m) (r : prel m y y')
+  : prel m (pop m x y) (pop m x y')
+ := (r.1,
+     k-trans m.1.1
+       (opm m r.1 (opm m (opm m x.1 y.1) (opm m x.2 y'.2)))
+       (opm m r.1 (opm m (opm m x.1 x.2) (opm m y.1 y'.2)))
+       (opm m r.1 (opm m (opm m x.1 y'.1) (opm m x.2 y.2)))
+       (cong m.1.1 m.1.1 (opm m r.1) (opm m (opm m x.1 y.1) (opm m x.2 y'.2)) (opm m (opm m x.1 x.2) (opm m y.1 y'.2))
+         (k-interchange m x.1 y.1 x.2 y'.2))
+       (k-trans m.1.1
+         (opm m r.1 (opm m (opm m x.1 x.2) (opm m y.1 y'.2)))
+         (opm m (opm m r.1 (opm m y.1 y'.2)) (opm m x.1 x.2))
+         (opm m r.1 (opm m (opm m x.1 y'.1) (opm m x.2 y.2)))
+         (k-slide m r.1 (opm m x.1 x.2) (opm m y.1 y'.2))
+         (k-trans m.1.1
+           (opm m (opm m r.1 (opm m y.1 y'.2)) (opm m x.1 x.2))
+           (opm m (opm m r.1 (opm m y'.1 y.2)) (opm m x.1 x.2))
+           (opm m r.1 (opm m (opm m x.1 y'.1) (opm m x.2 y.2)))
+           (cong m.1.1 m.1.1 (λ (z : m.1.1), opm m z (opm m x.1 x.2))
+             (opm m r.1 (opm m y.1 y'.2)) (opm m r.1 (opm m y'.1 y.2)) r.2)
+           (k-trans m.1.1
+             (opm m (opm m r.1 (opm m y'.1 y.2)) (opm m x.1 x.2))
+             (opm m r.1 (opm m (opm m x.1 x.2) (opm m y'.1 y.2)))
+             (opm m r.1 (opm m (opm m x.1 y'.1) (opm m x.2 y.2)))
+             (sym m.1.1 (opm m r.1 (opm m (opm m x.1 x.2) (opm m y'.1 y.2)))
+               (opm m (opm m r.1 (opm m y'.1 y.2)) (opm m x.1 x.2))
+               (k-slide m r.1 (opm m x.1 x.2) (opm m y'.1 y.2)))
+             (cong m.1.1 m.1.1 (opm m r.1)
+               (opm m (opm m x.1 x.2) (opm m y'.1 y.2)) (opm m (opm m x.1 y'.1) (opm m x.2 y.2))
+               (sym m.1.1 (opm m (opm m x.1 y'.1) (opm m x.2 y.2)) (opm m (opm m x.1 x.2) (opm m y'.1 y.2))
+                 (k-interchange m x.1 y'.1 x.2 y.2)))))))
+
+def prel-pop-l (m : cmonoid) (x x' y : kpair m) (r : prel m x x')
+  : prel m (pop m x y) (pop m x' y)
+ := (r.1,
+     k-trans m.1.1
+       (opm m r.1 (opm m (opm m x.1 y.1) (opm m x'.2 y.2)))
+       (opm m r.1 (opm m (opm m x.1 x'.2) (opm m y.1 y.2)))
+       (opm m r.1 (opm m (opm m x'.1 y.1) (opm m x.2 y.2)))
+       (cong m.1.1 m.1.1 (opm m r.1) (opm m (opm m x.1 y.1) (opm m x'.2 y.2)) (opm m (opm m x.1 x'.2) (opm m y.1 y.2))
+         (k-interchange m x.1 y.1 x'.2 y.2))
+       (k-trans m.1.1
+         (opm m r.1 (opm m (opm m x.1 x'.2) (opm m y.1 y.2)))
+         (opm m (opm m r.1 (opm m x.1 x'.2)) (opm m y.1 y.2))
+         (opm m r.1 (opm m (opm m x'.1 y.1) (opm m x.2 y.2)))
+         (ascm m r.1 (opm m x.1 x'.2) (opm m y.1 y.2))
+         (k-trans m.1.1
+           (opm m (opm m r.1 (opm m x.1 x'.2)) (opm m y.1 y.2))
+           (opm m (opm m r.1 (opm m x'.1 x.2)) (opm m y.1 y.2))
+           (opm m r.1 (opm m (opm m x'.1 y.1) (opm m x.2 y.2)))
+           (cong m.1.1 m.1.1 (λ (z : m.1.1), opm m z (opm m y.1 y.2))
+             (opm m r.1 (opm m x.1 x'.2)) (opm m r.1 (opm m x'.1 x.2)) r.2)
+           (k-trans m.1.1
+             (opm m (opm m r.1 (opm m x'.1 x.2)) (opm m y.1 y.2))
+             (opm m r.1 (opm m (opm m x'.1 x.2) (opm m y.1 y.2)))
+             (opm m r.1 (opm m (opm m x'.1 y.1) (opm m x.2 y.2)))
+             (sym m.1.1 (opm m r.1 (opm m (opm m x'.1 x.2) (opm m y.1 y.2)))
+               (opm m (opm m r.1 (opm m x'.1 x.2)) (opm m y.1 y.2))
+               (ascm m r.1 (opm m x'.1 x.2) (opm m y.1 y.2)))
+             (cong m.1.1 m.1.1 (opm m r.1)
+               (opm m (opm m x'.1 x.2) (opm m y.1 y.2)) (opm m (opm m x'.1 y.1) (opm m x.2 y.2))
+               (sym m.1.1 (opm m (opm m x'.1 y.1) (opm m x.2 y.2)) (opm m (opm m x'.1 x.2) (opm m y.1 y.2))
+                 (k-interchange m x'.1 y.1 x.2 y.2)))))))
+
+def prel-swap (m : cmonoid) (x y : kpair m) (r : prel m x y)
+  : prel m (x.2, x.1) (y.2, y.1)
+ := (r.1,
+     k-trans m.1.1 (opm m r.1 (opm m x.2 y.1)) (opm m r.1 (opm m y.1 x.2)) (opm m r.1 (opm m y.2 x.1))
+       (cong m.1.1 m.1.1 (opm m r.1) (opm m x.2 y.1) (opm m y.1 x.2) (cmm m x.2 y.1))
+       (k-trans m.1.1 (opm m r.1 (opm m y.1 x.2)) (opm m r.1 (opm m x.1 y.2)) (opm m r.1 (opm m y.2 x.1))
+         (sym m.1.1 (opm m r.1 (opm m x.1 y.2)) (opm m r.1 (opm m y.1 x.2)) r.2)
+         (cong m.1.1 m.1.1 (opm m r.1) (opm m x.1 y.2) (opm m y.2 x.1) (cmm m x.1 y.2))))
+
+def k-unit-ends (m : cmonoid) (a b : m.1.1) (p : Path m.1.1 a b)
+  : Path m.1.1 (opm m (idm m) (opm m a (idm m))) (opm m (idm m) (opm m (idm m) b))
+ := k-trans m.1.1 (opm m (idm m) (opm m a (idm m))) (opm m a (idm m)) (opm m (idm m) (opm m (idm m) b))
+      (lidm m (opm m a (idm m)))
+      (k-trans m.1.1 (opm m a (idm m)) a (opm m (idm m) (opm m (idm m) b))
+        (ridm m a)
+        (k-trans m.1.1 a b (opm m (idm m) (opm m (idm m) b))
+          p
+          (k-trans m.1.1 b (opm m (idm m) b) (opm m (idm m) (opm m (idm m) b))
+            (sym m.1.1 (opm m (idm m) b) b (lidm m b))
+            (cong m.1.1 m.1.1 (opm m (idm m)) b (opm m (idm m) b)
+              (sym m.1.1 (opm m (idm m) b) b (lidm m b))))))
+
+def prel-inv-l (m : cmonoid) (x : kpair m)
+  : prel m (pop m (x.2, x.1) x) (pid m)
+ := (idm m, k-unit-ends m (opm m x.2 x.1) (opm m x.1 x.2) (cmm m x.2 x.1))
+
+def prel-inv-r (m : cmonoid) (x : kpair m)
+  : prel m (pop m x (x.2, x.1)) (pid m)
+ := (idm m, k-unit-ends m (opm m x.1 x.2) (opm m x.2 x.1) (cmm m x.1 x.2))
+
+def qgroup (m : cmonoid) : U := setQuot (kpair m) (prel m)
+def setqgroup (m : cmonoid) : isSet (qgroup m) := setQuotIsSet (kpair m) (prel m)
+def qpr (m : cmonoid) (x : kpair m) : qgroup m := quotient (kpair m) (prel m) x
+def qid (m : cmonoid) : qgroup m := qpr m (pid m)
+
+def qop' (m : cmonoid) (x y : kpair m) : qgroup m := qpr m (pop m x y)
+def qinv' (m : cmonoid) (x : kpair m) : qgroup m := qpr m (x.2, x.1)
+
+def qop-r-resp (m : cmonoid) (x : kpair m) (y y' : kpair m) (r : prel m y y')
+  : Path (qgroup m) (qop' m x y) (qop' m x y')
+ := setQuotId (kpair m) (prel m) (pop m x y) (pop m x y') (prel-pop-r m x y y' r)
+
+def qop-l (m : cmonoid) (x : kpair m) : qgroup m → qgroup m
+ := setQuotLift (kpair m) (qgroup m) (prel m) (setqgroup m) (qop' m x) (qop-r-resp m x)
+
+def qop-l-resp (m : cmonoid) (x x' : kpair m) (r : prel m x x')
+  : Path (qgroup m → qgroup m) (qop-l m x) (qop-l m x')
+ := funext (qgroup m) (qgroup m) (qop-l m x) (qop-l m x')
+      (setQuotIndProp (kpair m) (prel m)
+        (λ (q : qgroup m), Path (qgroup m) (qop-l m x q) (qop-l m x' q))
+        (λ (y : kpair m), setQuotId (kpair m) (prel m) (pop m x y) (pop m x' y) (prel-pop-l m x x' y r))
+        (λ (q : qgroup m), setqgroup m (qop-l m x q) (qop-l m x' q)))
+
+def qop (m : cmonoid) (q0 q1 : qgroup m) : qgroup m
+ := setQuotLift (kpair m) (qgroup m → qgroup m) (prel m)
+      (setFun (qgroup m) (qgroup m) (setqgroup m))
+      (qop-l m) (qop-l-resp m) q0 q1
+
+def qinv-resp (m : cmonoid) (x y : kpair m) (r : prel m x y)
+  : Path (qgroup m) (qinv' m x) (qinv' m y)
+ := setQuotId (kpair m) (prel m) (x.2, x.1) (y.2, y.1) (prel-swap m x y r)
+
+def qinv (m : cmonoid) (q : qgroup m) : qgroup m
+ := setQuotLift (kpair m) (qgroup m) (prel m) (setqgroup m) (qinv' m) (qinv-resp m) q
+
+def qopeq (m : cmonoid) (x y : kpair m)
+  : Path (qgroup m) (qop m (qpr m x) (qpr m y)) (qop' m x y)
+ := idp (qgroup m) (qop' m x y)
+
+def qinveq (m : cmonoid) (x : kpair m)
+  : Path (qgroup m) (qinv m (qpr m x)) (qinv' m x)
+ := idp (qgroup m) (qinv' m x)
+
+def qasc (m : cmonoid) : isAssoc (qgroup m) (qop m)
+ := λ (q0 q1 q2 : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m a (qop m q1 q2)) (qop m (qop m a q1) q2))
+      (λ (x : kpair m),
+        setQuotIndProp (kpair m) (prel m)
+          (λ (b : qgroup m), Path (qgroup m) (qop m (qpr m x) (qop m b q2)) (qop m (qop m (qpr m x) b) q2))
+          (λ (y : kpair m),
+            setQuotIndProp (kpair m) (prel m)
+              (λ (c : qgroup m), Path (qgroup m) (qop m (qpr m x) (qop m (qpr m y) c)) (qop m (qop m (qpr m x) (qpr m y)) c))
+              (λ (z : kpair m), <i> qpr m (pasc m x y z @ i))
+              (λ (c : qgroup m), setqgroup m (qop m (qpr m x) (qop m (qpr m y) c)) (qop m (qop m (qpr m x) (qpr m y)) c))
+              q2)
+          (λ (b : qgroup m), setqgroup m (qop m (qpr m x) (qop m b q2)) (qop m (qop m (qpr m x) b) q2))
+          q1)
+      (λ (a : qgroup m), setqgroup m (qop m a (qop m q1 q2)) (qop m (qop m a q1) q2))
+      q0
+
+def qlid (m : cmonoid) : hasLId (qgroup m) (qop m) (qid m)
+ := λ (q : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m (qid m) a) a)
+      (λ (x : kpair m), <i> qpr m (lidm m x.1 @ i, lidm m x.2 @ i))
+      (λ (a : qgroup m), setqgroup m (qop m (qid m) a) a)
+      q
+
+def qrid (m : cmonoid) : hasRId (qgroup m) (qop m) (qid m)
+ := λ (q : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m a (qid m)) a)
+      (λ (x : kpair m), <i> qpr m (ridm m x.1 @ i, ridm m x.2 @ i))
+      (λ (a : qgroup m), setqgroup m (qop m a (qid m)) a)
+      q
+
+def qhli (m : cmonoid) : hasLInv (qgroup m) (qop m) (qid m) (qinv m)
+ := λ (q : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m (qinv m a) a) (qid m))
+      (λ (x : kpair m), setQuotId (kpair m) (prel m) (pop m (x.2, x.1) x) (pid m) (prel-inv-l m x))
+      (λ (a : qgroup m), setqgroup m (qop m (qinv m a) a) (qid m))
+      q
+
+def qhri (m : cmonoid) : hasRInv (qgroup m) (qop m) (qid m) (qinv m)
+ := λ (q : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m a (qinv m a)) (qid m))
+      (λ (x : kpair m), setQuotId (kpair m) (prel m) (pop m x (x.2, x.1)) (pid m) (prel-inv-r m x))
+      (λ (a : qgroup m), setqgroup m (qop m a (qinv m a)) (qid m))
+      q
+
+def qc (m : cmonoid) : isComm (qgroup m) (qop m)
+ := λ (q0 q1 : qgroup m),
+    setQuotIndProp (kpair m) (prel m)
+      (λ (a : qgroup m), Path (qgroup m) (qop m a q1) (qop m q1 a))
+      (λ (x : kpair m),
+        setQuotIndProp (kpair m) (prel m)
+          (λ (b : qgroup m), Path (qgroup m) (qop m (qpr m x) b) (qop m b (qpr m x)))
+          (λ (y : kpair m), <i> qpr m (pcm m x y @ i))
+          (λ (b : qgroup m), setqgroup m (qop m (qpr m x) b) (qop m b (qpr m x)))
+          q1)
+      (λ (a : qgroup m), setqgroup m (qop m a q1) (qop m q1 a))
+      q0
+
+def grothendieck (m : cmonoid) : abgroup
+ := ((qgroup m, setqgroup m),
+     (((qop m, qasc m, qid m, (qlid m, qrid m)), qinv m, (qhli m, qhri m)), qc m))
+
+-- Commutative-monoid homomorphisms remember the unit. Group homomorphisms
+-- prove it. Monoids and abelian groups are large, so the completion's
+-- universal property is the contractibility of extensions, not a small
+-- precategory adjoint.
+
+def isCMonoidHom (M N : cmonoid) (f : M.1.1 → N.1.1) : U
+ := Σ (pres : Π (a b : M.1.1), Path N.1.1 (f (opm M a b)) (opm N (f a) (f b))),
+      Path N.1.1 (f (idm M)) (idm N)
+
+def cmonoidhom (M N : cmonoid) : U
+ := Σ (f : M.1.1 → N.1.1), isCMonoidHom M N f
+
+def isCMonoidHomProp (M N : cmonoid) (f : M.1.1 → N.1.1) : isProp (isCMonoidHom M N f)
+ := λ (u v : isCMonoidHom M N f),
+    propSig
+      (Π (a b : M.1.1), Path N.1.1 (f (opm M a b)) (opm N (f a) (f b)))
+      (λ (w : Π (a b : M.1.1), Path N.1.1 (f (opm M a b)) (opm N (f a) (f b))),
+         Path N.1.1 (f (idm M)) (idm N))
+      (propPi2 M.1.1
+        (λ (a b : M.1.1), Path N.1.1 (f (opm M a b)) (opm N (f a) (f b)))
+        (λ (a b : M.1.1), N.1.2 (f (opm M a b)) (opm N (f a) (f b))))
+      (λ (w : Π (a b : M.1.1), Path N.1.1 (f (opm M a b)) (opm N (f a) (f b))),
+         N.1.2 (f (idm M)) (idm N))
+      u v
+
+def cmonoidhomIsSet (M N : cmonoid) : isSet (cmonoidhom M N)
+ := subSetIsSet (M.1.1 → N.1.1) (isCMonoidHom M N)
+      (setFun M.1.1 N.1.1 N.1.2) (isCMonoidHomProp M N)
+
+def cmonoidhomComp (M N P : cmonoid) (f : cmonoidhom M N) (g : cmonoidhom N P) : cmonoidhom M P
+ := (λ (x : M.1.1), g.1 (f.1 x),
+     (λ (a b : M.1.1),
+        k-trans P.1.1 (g.1 (f.1 (opm M a b))) (g.1 (opm N (f.1 a) (f.1 b))) (opm P (g.1 (f.1 a)) (g.1 (f.1 b)))
+          (cong N.1.1 P.1.1 g.1 (f.1 (opm M a b)) (opm N (f.1 a) (f.1 b)) (f.2.1 a b))
+          (g.2.1 (f.1 a) (f.1 b)),
+      k-trans P.1.1 (g.1 (f.1 (idm M))) (g.1 (idm N)) (idm P)
+        (cong N.1.1 P.1.1 g.1 (f.1 (idm M)) (idm N) f.2.2)
+        g.2.2))
+
+def abgroupToCMonoidHom (G H : abgroup) (f : abgrouphom G H)
+  : cmonoidhom (forgetfulAb G) (forgetfulAb H)
+ := (f.1, (f.2, grouphomPresId (abgroup' G) (abgroup' H) f))
+
+def abgrouphomOpProp (G H : abgroup) (f : G.1.1 → H.1.1) : isProp (isAbGroupHom G H f)
+ := propPi2 G.1.1
+      (λ (a b : G.1.1), Path H.1.1 (f (opCGroup G a b)) (opCGroup H (f a) (f b)))
+      (λ (a b : G.1.1), H.1.2 (f (opCGroup G a b)) (opCGroup H (f a) (f b)))
+
+-- π(x) = [(x, 0)]
+def grothendieckhom (m : cmonoid) : cmonoidhom m (forgetfulAb (grothendieck m))
+ := (λ (x : m.1.1), qpr m (x, idm m),
+     (λ (a b : m.1.1),
+        <i> qpr m (opm m a b, sym m.1.1 (opm m (idm m) (idm m)) (idm m) (lidm m (idm m)) @ i),
+      idp (qgroup m) (qid m)))
+
+-- a + b = c + d implies a − d = c − b
+def k-cross (A : abgroup) (a b c d : A.1.1)
+    (p : Path A.1.1 (opCGroup A a b) (opCGroup A c d))
+  : Path A.1.1 (opCGroup A a (invCGroup A d)) (opCGroup A c (invCGroup A b))
+ := k-trans A.1.1 (opCGroup A a (invCGroup A d)) (opCGroup A (opCGroup A a (idCGroup A)) (invCGroup A d)) (opCGroup A c (invCGroup A b))
+      (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A d)) a (opCGroup A a (idCGroup A))
+        (sym A.1.1 (opCGroup A a (idCGroup A)) a ((hasIdCGroup A).2 a)))
+      (k-trans A.1.1 (opCGroup A (opCGroup A a (idCGroup A)) (invCGroup A d))
+                     (opCGroup A (opCGroup A a (opCGroup A b (invCGroup A b))) (invCGroup A d))
+                     (opCGroup A c (invCGroup A b))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A a z) (invCGroup A d))
+           (idCGroup A) (opCGroup A b (invCGroup A b))
+           (sym A.1.1 (opCGroup A b (invCGroup A b)) (idCGroup A) ((hasInvCGroup A).2 b)))
+        (k-trans A.1.1 (opCGroup A (opCGroup A a (opCGroup A b (invCGroup A b))) (invCGroup A d))
+                       (opCGroup A (opCGroup A (opCGroup A a b) (invCGroup A b)) (invCGroup A d))
+                       (opCGroup A c (invCGroup A b))
+          (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A d))
+             (opCGroup A a (opCGroup A b (invCGroup A b))) (opCGroup A (opCGroup A a b) (invCGroup A b))
+             (isAssocCGroup A a b (invCGroup A b)))
+          (k-trans A.1.1 (opCGroup A (opCGroup A (opCGroup A a b) (invCGroup A b)) (invCGroup A d))
+                         (opCGroup A (opCGroup A (opCGroup A c d) (invCGroup A b)) (invCGroup A d))
+                         (opCGroup A c (invCGroup A b))
+            (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A z (invCGroup A b)) (invCGroup A d))
+               (opCGroup A a b) (opCGroup A c d) p)
+            (k-trans A.1.1 (opCGroup A (opCGroup A (opCGroup A c d) (invCGroup A b)) (invCGroup A d))
+                           (opCGroup A (opCGroup A (opCGroup A c d) (invCGroup A d)) (invCGroup A b))
+                           (opCGroup A c (invCGroup A b))
+              (k-right-comm (forgetfulAb A) (opCGroup A c d) (invCGroup A b) (invCGroup A d))
+              (k-trans A.1.1 (opCGroup A (opCGroup A (opCGroup A c d) (invCGroup A d)) (invCGroup A b))
+                             (opCGroup A (opCGroup A c (opCGroup A d (invCGroup A d))) (invCGroup A b))
+                             (opCGroup A c (invCGroup A b))
+                (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A b))
+                   (opCGroup A (opCGroup A c d) (invCGroup A d)) (opCGroup A c (opCGroup A d (invCGroup A d)))
+                   (sym A.1.1 (opCGroup A c (opCGroup A d (invCGroup A d)))
+                      (opCGroup A (opCGroup A c d) (invCGroup A d))
+                      (isAssocCGroup A c d (invCGroup A d))))
+                (k-trans A.1.1 (opCGroup A (opCGroup A c (opCGroup A d (invCGroup A d))) (invCGroup A b))
+                               (opCGroup A (opCGroup A c (idCGroup A)) (invCGroup A b))
+                               (opCGroup A c (invCGroup A b))
+                  (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A c z) (invCGroup A b))
+                     (opCGroup A d (invCGroup A d)) (idCGroup A) ((hasInvCGroup A).2 d))
+                  (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A b))
+                     (opCGroup A c (idCGroup A)) c ((hasIdCGroup A).2 c))))))))
+
+-- φ(a, b) = f(a) − f(b), on representatives
+def grothendiecklem0 (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) (x : kpair m) : A.1.1
+ := opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2))
+
+def grothendiecklem1 (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+    (x y : kpair m) (r : prel m x y)
+  : Path A.1.1 (grothendiecklem0 m A f x) (grothendiecklem0 m A f y)
+ := k-cross A (f.1 x.1) (f.1 y.2) (f.1 y.1) (f.1 x.2)
+      (k-trans A.1.1 (opCGroup A (f.1 x.1) (f.1 y.2)) (f.1 (opm m x.1 y.2)) (opCGroup A (f.1 y.1) (f.1 x.2))
+        (sym A.1.1 (f.1 (opm m x.1 y.2)) (opCGroup A (f.1 x.1) (f.1 y.2)) (f.2.1 x.1 y.2))
+        (k-trans A.1.1 (f.1 (opm m x.1 y.2)) (f.1 (opm m y.1 x.2)) (opCGroup A (f.1 y.1) (f.1 x.2))
+          (groupCancelL (abgroup' A) (f.1 r.1) (f.1 (opm m x.1 y.2)) (f.1 (opm m y.1 x.2))
+            (k-trans A.1.1 (opCGroup A (f.1 r.1) (f.1 (opm m x.1 y.2))) (f.1 (opm m r.1 (opm m x.1 y.2))) (opCGroup A (f.1 r.1) (f.1 (opm m y.1 x.2)))
+              (sym A.1.1 (f.1 (opm m r.1 (opm m x.1 y.2))) (opCGroup A (f.1 r.1) (f.1 (opm m x.1 y.2))) (f.2.1 r.1 (opm m x.1 y.2)))
+              (k-trans A.1.1 (f.1 (opm m r.1 (opm m x.1 y.2))) (f.1 (opm m r.1 (opm m y.1 x.2))) (opCGroup A (f.1 r.1) (f.1 (opm m y.1 x.2)))
+                (cong m.1.1 A.1.1 f.1 (opm m r.1 (opm m x.1 y.2)) (opm m r.1 (opm m y.1 x.2)) r.2)
+                (f.2.1 r.1 (opm m y.1 x.2)))))
+          (f.2.1 y.1 x.2)))
+
+def grothendiecklem2 (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) : qgroup m → A.1.1
+ := setQuotLift (kpair m) A.1.1 (prel m) A.1.2 (grothendiecklem0 m A f) (grothendiecklem1 m A f)
+
+def grothendiecklem3 (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) (x : kpair m)
+  : Path A.1.1 (grothendiecklem2 m A f (qpr m x)) (grothendiecklem0 m A f x)
+ := idp A.1.1 (grothendiecklem0 m A f x)
+
+def k-pres (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) (x y : kpair m)
+  : Path A.1.1 (grothendiecklem0 m A f (pop m x y))
+      (opCGroup A (grothendiecklem0 m A f x) (grothendiecklem0 m A f y))
+ := k-trans A.1.1
+      (opCGroup A (f.1 (opm m x.1 y.1)) (invCGroup A (f.1 (opm m x.2 y.2))))
+      (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (invCGroup A (f.1 (opm m x.2 y.2))))
+      (opCGroup A (opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2))) (opCGroup A (f.1 y.1) (invCGroup A (f.1 y.2))))
+      (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A (f.1 (opm m x.2 y.2))))
+         (f.1 (opm m x.1 y.1)) (opCGroup A (f.1 x.1) (f.1 y.1)) (f.2.1 x.1 y.1))
+      (k-trans A.1.1
+        (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (invCGroup A (f.1 (opm m x.2 y.2))))
+        (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (invCGroup A (opCGroup A (f.1 x.2) (f.1 y.2))))
+        (opCGroup A (opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2))) (opCGroup A (f.1 y.1) (invCGroup A (f.1 y.2))))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (invCGroup A z))
+           (f.1 (opm m x.2 y.2)) (opCGroup A (f.1 x.2) (f.1 y.2)) (f.2.1 x.2 y.2))
+        (k-trans A.1.1
+          (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (invCGroup A (opCGroup A (f.1 x.2) (f.1 y.2))))
+          (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (opCGroup A (invCGroup A (f.1 y.2)) (invCGroup A (f.1 x.2))))
+          (opCGroup A (opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2))) (opCGroup A (f.1 y.1) (invCGroup A (f.1 y.2))))
+          (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) z)
+             (invCGroup A (opCGroup A (f.1 x.2) (f.1 y.2))) (opCGroup A (invCGroup A (f.1 y.2)) (invCGroup A (f.1 x.2)))
+             (groupInvOp (abgroup' A) (f.1 x.2) (f.1 y.2)))
+          (k-trans A.1.1
+            (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (opCGroup A (invCGroup A (f.1 y.2)) (invCGroup A (f.1 x.2))))
+            (opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) (opCGroup A (invCGroup A (f.1 x.2)) (invCGroup A (f.1 y.2))))
+            (opCGroup A (opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2))) (opCGroup A (f.1 y.1) (invCGroup A (f.1 y.2))))
+            (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (opCGroup A (f.1 x.1) (f.1 y.1)) z)
+               (opCGroup A (invCGroup A (f.1 y.2)) (invCGroup A (f.1 x.2)))
+               (opCGroup A (invCGroup A (f.1 x.2)) (invCGroup A (f.1 y.2)))
+               (isCommCGroup A (invCGroup A (f.1 y.2)) (invCGroup A (f.1 x.2))))
+            (k-interchange (forgetfulAb A) (f.1 x.1) (f.1 y.1) (invCGroup A (f.1 x.2)) (invCGroup A (f.1 y.2))))))
+
+def grothendiecklem4 (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+  : abgrouphom (grothendieck m) A
+ := (grothendiecklem2 m A f,
+     λ (q0 q1 : qgroup m),
+       setQuotIndProp (kpair m) (prel m)
+         (λ (a : qgroup m), Path A.1.1 (grothendiecklem2 m A f (qop m a q1))
+            (opCGroup A (grothendiecklem2 m A f a) (grothendiecklem2 m A f q1)))
+         (λ (x : kpair m),
+           setQuotIndProp (kpair m) (prel m)
+             (λ (b : qgroup m), Path A.1.1 (grothendiecklem2 m A f (qop m (qpr m x) b))
+                (opCGroup A (grothendiecklem2 m A f (qpr m x)) (grothendiecklem2 m A f b)))
+             (λ (y : kpair m), k-pres m A f x y)
+             (λ (b : qgroup m), A.1.2 (grothendiecklem2 m A f (qop m (qpr m x) b))
+                (opCGroup A (grothendiecklem2 m A f (qpr m x)) (grothendiecklem2 m A f b)))
+             q1)
+         (λ (a : qgroup m), A.1.2 (grothendiecklem2 m A f (qop m a q1))
+            (opCGroup A (grothendiecklem2 m A f a) (grothendiecklem2 m A f q1)))
+         q0)
+
+-- [(a, b)] = π(a) − π(b)
+def k-split (m : cmonoid) (x : kpair m)
+  : Path (qgroup m) (qpr m x) (qop m (qpr m (x.1, idm m)) (qinv m (qpr m (x.2, idm m))))
+ := <i> qpr m (sym m.1.1 (opm m x.1 (idm m)) x.1 (ridm m x.1) @ i,
+               sym m.1.1 (opm m (idm m) x.2) x.2 (lidm m x.2) @ i)
+
+def k-hom-split (m : cmonoid) (A : abgroup) (g : abgrouphom (grothendieck m) A) (x : kpair m)
+  : Path A.1.1 (g.1 (qpr m x))
+      (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+ := k-trans A.1.1 (g.1 (qpr m x))
+      (g.1 (qop m (qpr m (x.1, idm m)) (qinv m (qpr m (x.2, idm m)))))
+      (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+      (cong (qgroup m) A.1.1 g.1 (qpr m x)
+         (qop m (qpr m (x.1, idm m)) (qinv m (qpr m (x.2, idm m)))) (k-split m x))
+      (k-trans A.1.1
+        (g.1 (qop m (qpr m (x.1, idm m)) (qinv m (qpr m (x.2, idm m)))))
+        (opCGroup A (g.1 (qpr m (x.1, idm m))) (g.1 (qinv m (qpr m (x.2, idm m)))))
+        (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+        (g.2 (qpr m (x.1, idm m)) (qinv m (qpr m (x.2, idm m))))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (g.1 (qpr m (x.1, idm m))) z)
+           (g.1 (qinv m (qpr m (x.2, idm m)))) (invCGroup A (g.1 (qpr m (x.2, idm m))))
+           (grouphomPresInv (abgroup' (grothendieck m)) (abgroup' A) g (qpr m (x.2, idm m)))))
+
+def grothendieck-comp (m : cmonoid) (A : abgroup) (g : abgrouphom (grothendieck m) A)
+  : cmonoidhom m (forgetfulAb A)
+ := cmonoidhomComp m (forgetfulAb (grothendieck m)) (forgetfulAb A)
+      (grothendieckhom m) (abgroupToCMonoidHom (grothendieck m) A g)
+
+def k-triangle-pt (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) (x : m.1.1)
+  : Path A.1.1 (f.1 x) (grothendiecklem0 m A f (x, idm m))
+ := k-trans A.1.1 (f.1 x) (opCGroup A (f.1 x) (idCGroup A)) (opCGroup A (f.1 x) (invCGroup A (f.1 (idm m))))
+      (sym A.1.1 (opCGroup A (f.1 x) (idCGroup A)) (f.1 x) ((hasIdCGroup A).2 (f.1 x)))
+      (k-trans A.1.1 (opCGroup A (f.1 x) (idCGroup A))
+                     (opCGroup A (f.1 x) (invCGroup A (idCGroup A)))
+                     (opCGroup A (f.1 x) (invCGroup A (f.1 (idm m))))
+        (cong A.1.1 A.1.1 (opCGroup A (f.1 x)) (idCGroup A) (invCGroup A (idCGroup A))
+           (sym A.1.1 (invCGroup A (idCGroup A)) (idCGroup A) (groupInvId (abgroup' A))))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (f.1 x) (invCGroup A z))
+           (idCGroup A) (f.1 (idm m))
+           (sym A.1.1 (f.1 (idm m)) (idCGroup A) f.2.2)))
+
+def grothendieck-ext-hom (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+  : abgrouphom (grothendieck m) A
+ := grothendiecklem4 m A f
+
+def k-triangle (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+  : Path (cmonoidhom m (forgetfulAb A)) f (grothendieck-comp m A (grothendieck-ext-hom m A f))
+ := lemSig (m.1.1 → A.1.1) (isCMonoidHom m (forgetfulAb A)) (isCMonoidHomProp m (forgetfulAb A))
+      f (grothendieck-comp m A (grothendieck-ext-hom m A f))
+      (funext m.1.1 A.1.1 f.1 (grothendieck-comp m A (grothendieck-ext-hom m A f)).1
+        (λ (x : m.1.1), k-triangle-pt m A f x))
+
+-- The underlying map of an extension. Paths of these maps are propositions,
+-- so the extension space can be compared without unfolding homomorphism proofs.
+def grothendieck-of (m : cmonoid) (A : abgroup) (g : abgrouphom (grothendieck m) A) : m.1.1 → A.1.1
+ := λ (x : m.1.1), g.1 ((grothendieckhom m).1 x)
+
+def k-agree (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+    (g : abgrouphom (grothendieck m) A)
+    (tri : Path (m.1.1 → A.1.1) f.1 (grothendieck-of m A g))
+    (x : kpair m)
+  : Path A.1.1 (grothendiecklem0 m A f x) (g.1 (qpr m x))
+ := k-trans A.1.1 (grothendiecklem0 m A f x)
+      (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+      (g.1 (qpr m x))
+      (k-trans A.1.1 (opCGroup A (f.1 x.1) (invCGroup A (f.1 x.2)))
+                     (opCGroup A (g.1 ((grothendieckhom m).1 x.1)) (invCGroup A (f.1 x.2)))
+                     (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A z (invCGroup A (f.1 x.2)))
+           (f.1 x.1) (g.1 ((grothendieckhom m).1 x.1))
+           (happly m.1.1 A.1.1 f.1 (grothendieck-of m A g) tri x.1))
+        (cong A.1.1 A.1.1 (λ (z : A.1.1), opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A z))
+           (f.1 x.2) (g.1 ((grothendieckhom m).1 x.2))
+           (happly m.1.1 A.1.1 f.1 (grothendieck-of m A g) tri x.2)))
+      (sym A.1.1 (g.1 (qpr m x))
+         (opCGroup A (g.1 (qpr m (x.1, idm m))) (invCGroup A (g.1 (qpr m (x.2, idm m)))))
+         (k-hom-split m A g x))
+
+def k-ext-hom (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+    (g : abgrouphom (grothendieck m) A)
+    (tri : Path (m.1.1 → A.1.1) f.1 (grothendieck-of m A g))
+  : Path (abgrouphom (grothendieck m) A) (grothendieck-ext-hom m A f) g
+ := lemSig (qgroup m → A.1.1) (isAbGroupHom (grothendieck m) A)
+      (abgrouphomOpProp (grothendieck m) A)
+      (grothendieck-ext-hom m A f) g
+      (funext (qgroup m) A.1.1 (grothendiecklem2 m A f) g.1
+        (setQuotIndProp (kpair m) (prel m)
+          (λ (q : qgroup m), Path A.1.1 (grothendiecklem2 m A f q) (g.1 q))
+          (k-agree m A f g tri)
+          (λ (q : qgroup m), A.1.2 (grothendiecklem2 m A f q) (g.1 q))))
+
+def grothendieckext (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A)) : U
+ := Σ (g : abgrouphom (grothendieck m) A),
+      Path (m.1.1 → A.1.1) f.1 (grothendieck-of m A g)
+
+def grothendieck-center (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+  : grothendieckext m A f
+ := (grothendieck-ext-hom m A f,
+     funext m.1.1 A.1.1 f.1 (grothendieck-of m A (grothendieck-ext-hom m A f))
+       (λ (x : m.1.1), k-triangle-pt m A f x))
+
+def grothendieck-contraction (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+    (y : grothendieckext m A f)
+  : Path (grothendieckext m A f) (grothendieck-center m A f) y
+ := lemSig (abgrouphom (grothendieck m) A)
+      (λ (g : abgrouphom (grothendieck m) A), Path (m.1.1 → A.1.1) f.1 (grothendieck-of m A g))
+      (λ (g : abgrouphom (grothendieck m) A),
+         setFun m.1.1 A.1.1 A.1.2 f.1 (grothendieck-of m A g))
+      (grothendieck-center m A f) y
+      (k-ext-hom m A f y.1 y.2)
+
+def grothendieckunivprop (m : cmonoid) (A : abgroup) (f : cmonoidhom m (forgetfulAb A))
+  : isContr (grothendieckext m A f)
+ := (grothendieck-center m A f, grothendieck-contraction m A f)

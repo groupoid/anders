@@ -240,3 +240,7 @@ Mentions
 * Максим Сохацький. <a href="https://tonpa.guru/stream/2022/2022-01-17%20Anders.htm">Anders: верификатор математики</a>. 2022-01-17
 * Максим Сохацький. <a href="https://groupoid.github.io/anders/doc/anders.pdf">Anders: Modal Homotopy Type System</a>. 2022-01-17
 
+Benevolent Dictator for Life
+----------------------------
+
+* Namdak Tonpa

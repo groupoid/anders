@@ -1,0 +1,169 @@
+{- Differential graded-commutative algebras:
+   https://anders.groupoid.space/mathematics/cohomology/dgca/
+
+   A differential graded-commutative algebra is a differential graded
+   algebra, as in cochain.anders, whose product satisfies
+   x cup y = (-1)^{p q} (y cup x). The sign is the parity of p * q:
+   the element when that product is even, and its inverse when odd.
+   Transport along plus-comm q p puts both products in degree p + q.
+   The Leibniz rule stays the one already required of a differential
+   graded algebra. It signs by the degree p alone.
+
+   Degree 1 times degree 1 is odd, so the sign is inversion. The
+   graded-commutativity field at that bidegree is the skew law.
+
+   On any abelian group, the complex that is that group in every
+   degree, with zero differential and zero product, is a differential
+   graded-commutative algebra. The free graded-commutative algebra is
+   not a term.
+
+   Future development:
+   https://ncatlab.org/nlab/show/differential+graded-commutative+algebra
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module dgca where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/cohomology/cochain
+
+def dgcaEven (n : ℕ) : 𝟐
+ := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (b : 𝟐), ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂ b) n
+
+def dgcaSign (A : abgroup) (p q : ℕ) (x : A.1.1) : A.1.1
+ := ind₂ (λ (_ : 𝟐), A.1.1) x (invCGroup A x) (dgcaEven (mult p q))
+
+def dgcaComm (A : DGA) : U
+ := Π (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1),
+      Path (A.1.1 (plus p q)).1.1
+        (A.2.1 p q x y)
+        (dgcaSign (A.1.1 (plus p q)) p q
+          (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus q p) (plus p q) (plus-comm q p)
+            (A.2.1 q p y x)))
+
+def dgca : U₁ := Σ (A : DGA), dgcaComm A
+
+def dgcaDGA (A : dgca) : DGA := A.1
+def dgcaGroup (A : dgca) (n : ℕ) : abgroup := A.1.1.1 n
+def dgcaDiff (A : dgca) (n : ℕ) : abgrouphom (dgcaGroup A n) (dgcaGroup A (succ n)) := A.1.1.2.1 n
+def dgcaCup (A : dgca) (p q : ℕ) : (dgcaGroup A p).1.1 → (dgcaGroup A q).1.1 → (dgcaGroup A (plus p q)).1.1
+ := A.1.2.1 p q
+
+-- Degree 1 times degree 1 is odd, so graded commutativity is skew.
+def dgcaSkew1 (A : dgca) (x y : (dgcaGroup A (succ zero)).1.1)
+  : Path (dgcaGroup A (plus (succ zero) (succ zero))).1.1
+      (dgcaCup A (succ zero) (succ zero) x y)
+      (invCGroup (dgcaGroup A (plus (succ zero) (succ zero)))
+        (subst ℕ (λ (k : ℕ), (dgcaGroup A k).1.1)
+          (plus (succ zero) (succ zero)) (plus (succ zero) (succ zero))
+          (plus-comm (succ zero) (succ zero))
+          (dgcaCup A (succ zero) (succ zero) y x)))
+ := A.2 (succ zero) (succ zero) x y
+
+------------------------------------------------------------------------
+-- The zero differential and the zero product on a constant complex.
+------------------------------------------------------------------------
+
+def dgcaZeroHom (B : abgroup) : abgrouphom B B
+ := (λ (_ : B.1.1), idCGroup B,
+     λ (_ _ : B.1.1),
+       sym B.1.1 (opCGroup B (idCGroup B) (idCGroup B)) (idCGroup B)
+         ((hasIdCGroup B).2 (idCGroup B)))
+
+def dgcaZeroComplex (B : abgroup) : cochainComplex
+ := (λ (_ : ℕ), B,
+     λ (_ : ℕ), dgcaZeroHom B,
+     λ (_ : ℕ) (_ : B.1.1), idp B.1.1 (idCGroup B))
+
+def dgcaZeroTransport (B : abgroup) (m k : ℕ) (e : Path ℕ m k) : B.1.1
+ := subst ℕ (λ (_ : ℕ), B.1.1) m k e (idCGroup B)
+
+def dgcaZeroTransportId (B : abgroup) (m k : ℕ) (e : Path ℕ m k)
+  : Path B.1.1 (dgcaZeroTransport B m k e) (idCGroup B)
+ := substAbZero (λ (_ : ℕ), B) m k e
+
+def dgcaZeroLeibSign (B : abgroup) (p q : ℕ)
+  : Path B.1.1
+      (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q)))
+      (idCGroup B)
+ := pcomp B.1.1
+      (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q)))
+      (natSign B p (idCGroup B))
+      (idCGroup B)
+      (cong B.1.1 B.1.1 (natSign B p)
+        (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q))
+        (idCGroup B)
+        (dgcaZeroTransportId B (plus p (succ q)) (succ (plus p q)) (plusSucc p q)))
+      (natSignZero B p)
+
+def dgcaZeroLeibniz (B : abgroup) (p q : ℕ) (_ _ : B.1.1)
+  : Path B.1.1
+      (idCGroup B)
+      (opCGroup B (idCGroup B)
+        (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+ := sym B.1.1
+      (opCGroup B (idCGroup B)
+        (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+      (idCGroup B)
+      (pcomp B.1.1
+        (opCGroup B (idCGroup B)
+          (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+        (opCGroup B (idCGroup B) (idCGroup B))
+        (idCGroup B)
+        (cong B.1.1 B.1.1 (opCGroup B (idCGroup B))
+          (natSign B p (dgcaZeroTransport B (plus p (succ q)) (succ (plus p q)) (plusSucc p q)))
+          (idCGroup B)
+          (dgcaZeroLeibSign B p q))
+        ((hasIdCGroup B).1 (idCGroup B)))
+
+def dgcaZeroDGA (B : abgroup) : DGA
+ := (dgcaZeroComplex B,
+     λ (_ _ : ℕ) (_ _ : B.1.1), idCGroup B,
+     λ (_ _ : ℕ) (_ : B.1.1), idp B.1.1 (idCGroup B),
+     λ (_ _ : ℕ) (_ : B.1.1), idp B.1.1 (idCGroup B),
+     dgcaZeroLeibniz B)
+
+def dgcaZeroCommEven (B : abgroup) (p q : ℕ)
+  : Path B.1.1 (idCGroup B) (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p))
+ := sym B.1.1
+      (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p))
+      (idCGroup B)
+      (dgcaZeroTransportId B (plus q p) (plus p q) (plus-comm q p))
+
+def dgcaZeroCommOdd (B : abgroup) (p q : ℕ)
+  : Path B.1.1
+      (idCGroup B)
+      (invCGroup B (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p)))
+ := sym B.1.1
+      (invCGroup B (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p)))
+      (idCGroup B)
+      (pcomp B.1.1
+        (invCGroup B (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p)))
+        (invCGroup B (idCGroup B))
+        (idCGroup B)
+        (cong B.1.1 B.1.1 (invCGroup B)
+          (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p))
+          (idCGroup B)
+          (dgcaZeroTransportId B (plus q p) (plus p q) (plus-comm q p)))
+        (groupInvId (abgroup' B)))
+
+def dgcaZeroComm (B : abgroup) (p q : ℕ) (_ _ : B.1.1)
+  : Path B.1.1
+      (idCGroup B)
+      (dgcaSign B p q (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p)))
+ := ind₂
+      (λ (b : 𝟐),
+        Path B.1.1 (idCGroup B)
+          (ind₂ (λ (_ : 𝟐), B.1.1)
+            (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p))
+            (invCGroup B (dgcaZeroTransport B (plus q p) (plus p q) (plus-comm q p)))
+            b))
+      (dgcaZeroCommEven B p q)
+      (dgcaZeroCommOdd B p q)
+      (dgcaEven (mult p q))
+
+def dgcaZero (B : abgroup) : dgca
+ := (dgcaZeroDGA B, dgcaZeroComm B)

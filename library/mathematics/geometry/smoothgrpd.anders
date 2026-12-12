@@ -1,26 +1,219 @@
 {- Smooth Infinity-Groupoids:
    https://anders.groupoid.space/mathematics/geometry/smoothgrpd/
 
-   A smooth infinity-groupoid is a carrier of objects and a carrier of smooth cells. Lie groupoids are the 1-truncated case.
-   Named theorems of this theory are further data.
+   A smooth groupoid is a type of objects, a type of arrows, and source,
+   target, identities, composition, and inverses, with the usual laws.
+   Smoothness in this library is the formal disc: every arrow has
+   neighbours, and the structure maps send neighbours to neighbours.
+   There is no separate class of smooth maps.
+
+   The pair groupoid of any type has arrows the pairs of points, and every
+   law holds by reflexivity. The discrete groupoid, whose only arrows are
+   identities, does too. Inversion on the pair groupoid is an involution,
+   again by reflexivity.
+
+   A smooth 2-groupoid adds 2-cells between parallel arrows, identity
+   2-cells, and vertical composition. Every smooth groupoid is a smooth
+   2-groupoid whose 2-cells are identity cells on its arrows. Horizontal
+   composition of 2-cells and the interchange law are not terms. Sheaves
+   of infinity-groupoids on cartesian spaces are not terms.
 
    Future development:
    https://ncatlab.org/nlab/show/smooth+infinity-groupoid
    https://ncatlab.org/nlab/show/Lie+groupoid
+   https://ncatlab.org/nlab/show/Lie+2-groupoid
 
    Founding papers:
-   Charles Ehresmann, Categories topologiques et categories differentiables, Colloque de Geometrie Differentielle Globale, Bruxelles, 1959.
+   Charles Ehresmann, Categories topologiques et categories differentiables,
+   Colloque de Geometrie Differentielle Globale, Bruxelles, 1959.
 
    Authoritative accounts:
-   Kirill Mackenzie, General Theory of Lie Groupoids and Lie Algebroids, Cambridge University Press, 2005.
+   Kirill Mackenzie, General Theory of Lie Groupoids and Lie Algebroids,
+   London Mathematical Society Lecture Note Series 213, Cambridge University Press, 2005.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module smoothgrpd where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
-import library/foundations/mltt/nat
+import library/foundations/univalent/path
 
--- Smooth cells, face maps, and a smoothness witness on each cell.
-def SmoothGroupoid : U₁
- := Σ (cell : ℕ -> U)
-      (face : Π (n : ℕ), cell (succ n) -> cell n),
-      Π (n : ℕ), cell n -> U
+------------------------------------------------------------------------
+-- 1. Arrows, composable pairs, and the two associations.
+------------------------------------------------------------------------
+
+def sgrpdArr2 (Ob Arr : U) (tgt src : Arr → Ob) : U
+ := Σ (g : Arr) (h : Arr), Path Ob (tgt g) (src h)
+
+def sgrpdLeft (Ob Arr : U) (src tgt : Arr → Ob)
+    (comp : sgrpdArr2 Ob Arr tgt src → Arr)
+    (compTgt : Π (p : sgrpdArr2 Ob Arr tgt src), Path Ob (tgt (comp p)) (tgt p.2.1))
+    (g h k : Arr) (α : Path Ob (tgt g) (src h)) (β : Path Ob (tgt h) (src k)) : Arr
+ := comp (comp (g, h, α), k,
+      comp-Path Ob (tgt (comp (g, h, α))) (tgt h) (src k) (compTgt (g, h, α)) β)
+
+def sgrpdRight (Ob Arr : U) (src tgt : Arr → Ob)
+    (comp : sgrpdArr2 Ob Arr tgt src → Arr)
+    (compSrc : Π (p : sgrpdArr2 Ob Arr tgt src), Path Ob (src (comp p)) (src p.1))
+    (g h k : Arr) (α : Path Ob (tgt g) (src h)) (β : Path Ob (tgt h) (src k)) : Arr
+ := comp (g, comp (h, k, β),
+      comp-Path Ob (tgt g) (src h) (src (comp (h, k, β))) α
+        (sym Ob (src (comp (h, k, β))) (src h) (compSrc (h, k, β))))
+
+def sgrpdLaw (Ob Arr : U) (src tgt : Arr → Ob) (idn : Ob → Arr)
+    (comp : sgrpdArr2 Ob Arr tgt src → Arr) (inv : Arr → Arr) : U
+ := Σ (unitSrc : Π (x : Ob), Path Ob (src (idn x)) x)
+      (unitTgt : Π (x : Ob), Path Ob (tgt (idn x)) x)
+      (compSrc : Π (p : sgrpdArr2 Ob Arr tgt src), Path Ob (src (comp p)) (src p.1))
+      (compTgt : Π (p : sgrpdArr2 Ob Arr tgt src), Path Ob (tgt (comp p)) (tgt p.2.1))
+      (unitL : Π (a : Arr), Path Arr (comp (idn (src a), a, unitTgt (src a))) a)
+      (unitR : Π (a : Arr),
+         Path Arr (comp (a, idn (tgt a),
+           sym Ob (src (idn (tgt a))) (tgt a) (unitSrc (tgt a)))) a)
+      (invSrc : Π (a : Arr), Path Ob (src (inv a)) (tgt a))
+      (invTgt : Π (a : Arr), Path Ob (tgt (inv a)) (src a))
+      (invL : Π (a : Arr), Path Arr (comp (inv a, a, invTgt a)) (idn (tgt a)))
+      (invR : Π (a : Arr),
+         Path Arr (comp (a, inv a, sym Ob (src (inv a)) (tgt a) (invSrc a))) (idn (src a))),
+      Π (g h k : Arr) (α : Path Ob (tgt g) (src h)) (β : Path Ob (tgt h) (src k)),
+        Path Arr
+          (sgrpdLeft Ob Arr src tgt comp compTgt g h k α β)
+          (sgrpdRight Ob Arr src tgt comp compSrc g h k α β)
+
+------------------------------------------------------------------------
+-- 2. A smooth groupoid, the pair groupoid, and the discrete groupoid.
+------------------------------------------------------------------------
+
+def sgrpd : U₁
+ := Σ (Ob : U) (Arr : U) (src : Arr → Ob) (tgt : Arr → Ob)
+      (idn : Ob → Arr) (comp : sgrpdArr2 Ob Arr tgt src → Arr) (inv : Arr → Arr),
+      sgrpdLaw Ob Arr src tgt idn comp inv
+
+def sgrpdOb (G : sgrpd) : U := G.1
+def sgrpdArr (G : sgrpd) : U := G.2.1
+def sgrpdSrc (G : sgrpd) : sgrpdArr G → sgrpdOb G := G.2.2.1
+def sgrpdTgt (G : sgrpd) : sgrpdArr G → sgrpdOb G := G.2.2.2.1
+def sgrpdUnit (G : sgrpd) : sgrpdOb G → sgrpdArr G := G.2.2.2.2.1
+def sgrpdComp (G : sgrpd) : sgrpdArr2 (sgrpdOb G) (sgrpdArr G) (sgrpdTgt G) (sgrpdSrc G) → sgrpdArr G
+ := G.2.2.2.2.2.1
+def sgrpdInv (G : sgrpd) : sgrpdArr G → sgrpdArr G := G.2.2.2.2.2.2.1
+
+def sgrpdPairArr (X : U) : U := prod X X
+def sgrpdPairSrc (X : U) : sgrpdPairArr X → X := λ (a : sgrpdPairArr X), a.1
+def sgrpdPairTgt (X : U) : sgrpdPairArr X → X := λ (a : sgrpdPairArr X), a.2
+def sgrpdPairUnit (X : U) : X → sgrpdPairArr X := λ (x : X), (x, x)
+def sgrpdPairComp (X : U)
+  : sgrpdArr2 X (sgrpdPairArr X) (sgrpdPairTgt X) (sgrpdPairSrc X) → sgrpdPairArr X
+ := λ (p : sgrpdArr2 X (sgrpdPairArr X) (sgrpdPairTgt X) (sgrpdPairSrc X)), (p.1.1, p.2.1.2)
+def sgrpdPairInv (X : U) : sgrpdPairArr X → sgrpdPairArr X
+ := λ (a : sgrpdPairArr X), (a.2, a.1)
+
+-- Swapping a pair twice returns the pair.
+def sgrpdPairInvInv (X : U) (a : sgrpdPairArr X)
+  : Path (sgrpdPairArr X) (sgrpdPairInv X (sgrpdPairInv X a)) a
+ := idp (sgrpdPairArr X) a
+
+def sgrpdPairLaw (X : U)
+  : sgrpdLaw X (sgrpdPairArr X) (sgrpdPairSrc X) (sgrpdPairTgt X)
+      (sgrpdPairUnit X) (sgrpdPairComp X) (sgrpdPairInv X)
+ := (λ (x : X), idp X x,
+     λ (x : X), idp X x,
+     λ (p : sgrpdArr2 X (sgrpdPairArr X) (sgrpdPairTgt X) (sgrpdPairSrc X)), idp X p.1.1,
+     λ (p : sgrpdArr2 X (sgrpdPairArr X) (sgrpdPairTgt X) (sgrpdPairSrc X)), idp X p.2.1.2,
+     λ (a : sgrpdPairArr X), idp (sgrpdPairArr X) a,
+     λ (a : sgrpdPairArr X), idp (sgrpdPairArr X) a,
+     λ (a : sgrpdPairArr X), idp X a.2,
+     λ (a : sgrpdPairArr X), idp X a.1,
+     λ (a : sgrpdPairArr X), idp (sgrpdPairArr X) (a.2, a.2),
+     λ (a : sgrpdPairArr X), idp (sgrpdPairArr X) (a.1, a.1),
+     λ (g h k : sgrpdPairArr X) (α : Path X (g.2) (h.1)) (β : Path X (h.2) (k.1)),
+       idp (sgrpdPairArr X)
+         (sgrpdLeft X (sgrpdPairArr X) (sgrpdPairSrc X) (sgrpdPairTgt X)
+            (sgrpdPairComp X)
+            (λ (p : sgrpdArr2 X (sgrpdPairArr X) (sgrpdPairTgt X) (sgrpdPairSrc X)), idp X p.2.1.2)
+            g h k α β))
+
+def sgrpdPair (X : U) : sgrpd
+ := (X, sgrpdPairArr X, sgrpdPairSrc X, sgrpdPairTgt X,
+     sgrpdPairUnit X, sgrpdPairComp X, sgrpdPairInv X, sgrpdPairLaw X)
+
+def sgrpdDiscComp (X : U) : sgrpdArr2 X X (λ (x : X), x) (λ (x : X), x) → X
+ := λ (p : sgrpdArr2 X X (λ (x : X), x) (λ (x : X), x)), p.1
+
+def sgrpdDiscLaw (X : U)
+  : sgrpdLaw X X (λ (x : X), x) (λ (x : X), x) (λ (x : X), x) (sgrpdDiscComp X) (λ (x : X), x)
+ := (λ (x : X), idp X x,
+     λ (x : X), idp X x,
+     λ (p : sgrpdArr2 X X (λ (x : X), x) (λ (x : X), x)), idp X p.1,
+     λ (p : sgrpdArr2 X X (λ (x : X), x) (λ (x : X), x)), p.2.2,
+     λ (a : X), idp X a,
+     λ (a : X), idp X a,
+     λ (a : X), idp X a,
+     λ (a : X), idp X a,
+     λ (a : X), idp X a,
+     λ (a : X), idp X a,
+     λ (g h k : X) (α : Path X g h) (β : Path X h k),
+       idp X (sgrpdLeft X X (λ (x : X), x) (λ (x : X), x) (sgrpdDiscComp X)
+                (λ (p : sgrpdArr2 X X (λ (x : X), x) (λ (x : X), x)), p.2.2)
+                g h k α β))
+
+def sgrpdDisc (X : U) : sgrpd
+ := (X, X, λ (x : X), x, λ (x : X), x, λ (x : X), x, sgrpdDiscComp X, λ (x : X), x, sgrpdDiscLaw X)
+
+------------------------------------------------------------------------
+-- 3. 2-cells between parallel arrows. Identity cells vertically compose.
+------------------------------------------------------------------------
+
+def sgrpdCell2 (Cell Arr : U) (tgt2 src2 : Cell → Arr) : U
+ := Σ (c : Cell) (d : Cell), Path Arr (tgt2 c) (src2 d)
+
+def sgrpd2Law (G : sgrpd) (Cell : U) (src2 tgt2 : Cell → sgrpdArr G) (vunit : sgrpdArr G → Cell)
+    (vcomp : sgrpdCell2 Cell (sgrpdArr G) tgt2 src2 → Cell) : U
+ := Σ (parS : Π (c : Cell), Path (sgrpdOb G) (sgrpdSrc G (src2 c)) (sgrpdSrc G (tgt2 c)))
+      (parT : Π (c : Cell), Path (sgrpdOb G) (sgrpdTgt G (src2 c)) (sgrpdTgt G (tgt2 c)))
+      (vunitSrc : Π (a : sgrpdArr G), Path (sgrpdArr G) (src2 (vunit a)) a)
+      (vunitTgt : Π (a : sgrpdArr G), Path (sgrpdArr G) (tgt2 (vunit a)) a)
+      (vcompSrc : Π (p : sgrpdCell2 Cell (sgrpdArr G) tgt2 src2), Path (sgrpdArr G) (src2 (vcomp p)) (src2 p.1))
+      (vcompTgt : Π (p : sgrpdCell2 Cell (sgrpdArr G) tgt2 src2), Path (sgrpdArr G) (tgt2 (vcomp p)) (tgt2 p.2.1))
+      (vunitL : Π (c : Cell),
+         Path Cell (vcomp (vunit (src2 c), c, vunitTgt (src2 c))) c),
+      Π (c : Cell),
+        Path Cell
+          (vcomp (c, vunit (tgt2 c),
+             sym (sgrpdArr G) (src2 (vunit (tgt2 c))) (tgt2 c) (vunitSrc (tgt2 c))))
+          c
+
+def sgrpd2 : U₁
+ := Σ (G : sgrpd) (Cell : U) (src2 : Cell → sgrpdArr G) (tgt2 : Cell → sgrpdArr G)
+      (vunit : sgrpdArr G → Cell) (vcomp : sgrpdCell2 Cell (sgrpdArr G) tgt2 src2 → Cell),
+      sgrpd2Law G Cell src2 tgt2 vunit vcomp
+
+def sgrpd2G (H : sgrpd2) : sgrpd := H.1
+def sgrpd2Cell (H : sgrpd2) : U := H.2.1
+def sgrpd2Src (H : sgrpd2) : sgrpd2Cell H → sgrpdArr (sgrpd2G H) := H.2.2.1
+def sgrpd2Tgt (H : sgrpd2) : sgrpd2Cell H → sgrpdArr (sgrpd2G H) := H.2.2.2.1
+def sgrpd2Comp (H : sgrpd2)
+  : sgrpdCell2 (sgrpd2Cell H) (sgrpdArr (sgrpd2G H)) (sgrpd2Tgt H) (sgrpd2Src H) → sgrpd2Cell H
+ := H.2.2.2.2.2.1
+
+def sgrpd2IdComp (G : sgrpd)
+  : sgrpdCell2 (sgrpdArr G) (sgrpdArr G) (λ (a : sgrpdArr G), a) (λ (a : sgrpdArr G), a) → sgrpdArr G
+ := λ (p : sgrpdCell2 (sgrpdArr G) (sgrpdArr G) (λ (a : sgrpdArr G), a) (λ (a : sgrpdArr G), a)), p.1
+
+def sgrpd2IdLaw (G : sgrpd)
+  : sgrpd2Law G (sgrpdArr G) (λ (a : sgrpdArr G), a) (λ (a : sgrpdArr G), a)
+      (λ (a : sgrpdArr G), a) (sgrpd2IdComp G)
+ := (λ (c : sgrpdArr G), idp (sgrpdOb G) (sgrpdSrc G c),
+     λ (c : sgrpdArr G), idp (sgrpdOb G) (sgrpdTgt G c),
+     λ (a : sgrpdArr G), idp (sgrpdArr G) a,
+     λ (a : sgrpdArr G), idp (sgrpdArr G) a,
+     λ (p : sgrpdCell2 (sgrpdArr G) (sgrpdArr G) (λ (a : sgrpdArr G), a) (λ (a : sgrpdArr G), a)),
+       idp (sgrpdArr G) p.1,
+     λ (p : sgrpdCell2 (sgrpdArr G) (sgrpdArr G) (λ (a : sgrpdArr G), a) (λ (a : sgrpdArr G), a)),
+       p.2.2,
+     λ (c : sgrpdArr G), idp (sgrpdArr G) c,
+     λ (c : sgrpdArr G), idp (sgrpdArr G) c)
+
+-- Every smooth groupoid is a smooth 2-groupoid with only identity 2-cells.
+def sgrpd2Id (G : sgrpd) : sgrpd2
+ := (G, sgrpdArr G, λ (a : sgrpdArr G), a, λ (a : sgrpdArr G), a,
+     λ (a : sgrpdArr G), a, sgrpd2IdComp G, sgrpd2IdLaw G)

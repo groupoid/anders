@@ -319,7 +319,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/fieldtheory.anders` — a field bundle and a local Lagrangian on its formal jet, with the covariant phase space as the critical locus of a supplied action.
 - `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
 - `mathematics/geometry/special_rel.anders` — special relativity as a parallelizable Lorentzian structure.
-- `mathematics/geometry/general_rel.anders` — general relativity as a Cartan connection with a Lorentz reduction.
+- `mathematics/geometry/general_rel.anders` — general relativity: a Cartan framing with a Lorentz reduction, a time-oriented spacetime, and Einstein's equation as the critical locus of a supplied action.
 - `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime.
 - `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory as gravity on a total space with a fiber connection.
 - `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.

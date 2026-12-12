@@ -1,0 +1,135 @@
+{- Smooth Manifolds:
+   https://anders.groupoid.space/mathematics/geometry/smoothmanifold/
+
+   A smooth chart is a span from a chart domain into a model and into the
+   carrier, both legs formally etale. A smooth atlas is a family of such
+   charts whose maps to the carrier are jointly surjective. In this
+   formal-disc reading every map of carriers is smooth: smoothness of the
+   manifold is the etale atlas, not a separate class of maps.
+
+   A transition is a map of chart domains over the carrier. The identity
+   is a transition, and transitions compose. One surjective chart is an
+   atlas. The total space of an atlas maps surjectively onto the carrier.
+   Supplied formal-disc trivializations make that total space a formal
+   atlas, and therefore a formal manifold in the sense of manifold.anders.
+
+   Etaleness of a composite, Hausdorff separation, second countability,
+   and the Whitney embedding are not terms. Disc triviality is not a
+   consequence of etaleness in this file.
+
+   Future development:
+   https://ncatlab.org/nlab/show/smooth+manifold
+   https://ncatlab.org/nlab/show/atlas
+   https://ncatlab.org/nlab/show/diffeomorphism
+
+   Founding papers:
+   Oswald Veblen, J. H. C. Whitehead, The Foundations of Differential Geometry, Cambridge University Press, 1932.
+   Hassler Whitney, Differentiable Manifolds, Annals of Mathematics 37 (1936) 645-680, doi:10.2307/1968482.
+
+   Anders orbit:
+   Felix Cherubini, Cartan Geometry in Modal Homotopy Type Theory, arXiv:1806.05966.
+   The formal disc and the etale square are the ones used below.
+
+   Authoritative accounts:
+   Anders Kock, Synthetic Differential Geometry, 2nd ed., London Mathematical Society Lecture Note Series 333, Cambridge University Press, 2006.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module smoothmanifold where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/hopf
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/etale
+import library/mathematics/geometry/manifold
+
+------------------------------------------------------------------------
+-- 1. An etale chart, and a jointly surjective atlas of them.
+------------------------------------------------------------------------
+
+def smoothChart (lin : U) (M : U) : U₁
+ := Σ (dom : U)
+      (intoLin : dom → lin)
+      (intoM : dom → M)
+      (etLin : isÉtaleMap dom lin intoLin),
+      isÉtaleMap dom M intoM
+
+def smoothAtlas (lin : U) (M : U) : U₁
+ := Σ (idx : U)
+      (chart : idx → smoothChart lin M),
+      Π (x : M), ‖_‖₋₁ (Σ (i : idx), fiber (chart i).1 M (chart i).2.2.1 x)
+
+-- A single chart whose map to the carrier is surjective is an atlas on the unit index.
+def smoothAtlasOfChart (lin : U) (M : U) (c : smoothChart lin M)
+    (s : isSurjective c.1 M c.2.2.1) : smoothAtlas lin M
+ := (𝟏,
+     λ (_ : 𝟏), c,
+     λ (x : M),
+       truncProp-rec (fiber c.1 M c.2.2.1 x)
+         (‖_‖₋₁ (Σ (_ : 𝟏), fiber c.1 M c.2.2.1 x))
+         (isProp-trunc-neg1 (Σ (_ : 𝟏), fiber c.1 M c.2.2.1 x))
+         (λ (fib : fiber c.1 M c.2.2.1 x),
+            trunc₁ (Σ (_ : 𝟏), fiber c.1 M c.2.2.1 x) zero (★, fib))
+         (s x))
+
+------------------------------------------------------------------------
+-- 2. The total space of an atlas covers the carrier.
+------------------------------------------------------------------------
+
+def smoothTotal (lin : U) (M : U) (A : smoothAtlas lin M) : U
+ := Σ (i : A.1), (A.2.1 i).1
+
+def smoothTotalMap (lin : U) (M : U) (A : smoothAtlas lin M) : smoothTotal lin M A → M
+ := λ (p : smoothTotal lin M A), (A.2.1 p.1).2.2.1 p.2
+
+def smoothAtlasWitness (lin : U) (M : U) (A : smoothAtlas lin M) (x : M)
+    (p : Σ (i : A.1), fiber (A.2.1 i).1 M (A.2.1 i).2.2.1 x)
+  : fiber (smoothTotal lin M A) M (smoothTotalMap lin M A) x
+ := ((p.1, p.2.1), p.2.2)
+
+def smoothAtlasSurj (lin : U) (M : U) (A : smoothAtlas lin M)
+  : isSurjective (smoothTotal lin M A) M (smoothTotalMap lin M A)
+ := λ (x : M),
+      truncProp-rec
+        (Σ (i : A.1), fiber (A.2.1 i).1 M (A.2.1 i).2.2.1 x)
+        (‖_‖₋₁ (fiber (smoothTotal lin M A) M (smoothTotalMap lin M A) x))
+        (isProp-trunc-neg1 (fiber (smoothTotal lin M A) M (smoothTotalMap lin M A) x))
+        (λ (p : Σ (i : A.1), fiber (A.2.1 i).1 M (A.2.1 i).2.2.1 x),
+           trunc₁ (fiber (smoothTotal lin M A) M (smoothTotalMap lin M A) x) zero
+             (smoothAtlasWitness lin M A x p))
+        (A.2.2 x)
+
+-- Disc trivializations are supplied. With them, the atlas is a formal manifold.
+def smoothToFormal (lin : U) (M : U) (e : lin) (A : smoothAtlas lin M)
+    (triv : Π (i : A.1) (u : (A.2.1 i).1),
+            equiv (𝔻 M ((A.2.1 i).2.2.1 u)) (𝔻 lin e))
+  : FormalAtlas lin e M
+ := (smoothTotal lin M A,
+     (smoothTotalMap lin M A, smoothAtlasSurj lin M A),
+     λ (p : smoothTotal lin M A), triv p.1 p.2)
+
+def smoothIsManifold (lin : U) (M : U) (e : lin) (A : smoothAtlas lin M)
+    (triv : Π (i : A.1) (u : (A.2.1 i).1),
+            equiv (𝔻 M ((A.2.1 i).2.2.1 u)) (𝔻 lin e))
+  : isManifold lin e M
+ := atlasImpliesManifold lin e M (smoothToFormal lin M e A triv)
+
+------------------------------------------------------------------------
+-- 3. Transitions over the carrier. The identity is one, and they compose.
+------------------------------------------------------------------------
+
+def smoothTri (lin : U) (M : U) (c d : smoothChart lin M) : U
+ := Σ (tau : c.1 → d.1),
+      Π (u : c.1), Path M (d.2.2.1 (tau u)) (c.2.2.1 u)
+
+def smoothTriId (lin : U) (M : U) (c : smoothChart lin M) : smoothTri lin M c c
+ := (id c.1, λ (u : c.1), idp M (c.2.2.1 u))
+
+def smoothTriComp (lin : U) (M : U) (c d e : smoothChart lin M)
+    (f : smoothTri lin M c d) (g : smoothTri lin M d e) : smoothTri lin M c e
+ := (∘ c.1 d.1 e.1 g.1 f.1,
+     λ (u : c.1),
+       pcomp M (e.2.2.1 (g.1 (f.1 u))) (d.2.2.1 (f.1 u)) (c.2.2.1 u)
+         (g.2 (f.1 u)) (f.2 u))

@@ -1,25 +1,202 @@
 {- L-infinity Algebras: https://anders.groupoid.space/mathematics/algebra/linfty/
 
-   An L-infinity algebra is a carrier with higher brackets as further data. Deformation theory is further data.
-   Named theorems of this theory are further data.
+   An L∞-algebra in the higher-bracket form of the nLab, graded by ℕ.
+   The degree is homological: the differential lowers degree by one, the
+   binary bracket has degree 0, and the ternary bracket has degree +1.
+   Inhabited equations are the ones the nLab writes in lowest degree:
+   the differential squares to zero, it is a derivation of the binary
+   bracket, the binary bracket is graded skew-symmetric, and on degree 0
+   the Jacobiator equals the differential of the ternary bracket.
+   The graded signs on degree 0 are +1, so that last equation is
+   [[x,y],z] + [[y,z],x] + [[x,z],y] = −∂[x,y,z].
 
-   Future development:
+   The unshuffle form of the Jacobi identity for arity greater than 3,
+   the same identity in positive degree, the Chevalley–Eilenberg coalgebra,
+   the rectification by dg-Lie algebras, and the L∞ operad are not terms.
+
    https://ncatlab.org/nlab/show/L-infinity-algebra
    https://ncatlab.org/nlab/show/Lie+n-algebra
 
-   Founding papers:
    Tom Lada, Jim Stasheff, Introduction to sh Lie algebras for physicists, arXiv:hep-th/9209099.
-
-   Authoritative accounts:
-   Tom Lada, Martin Markl, Strongly homotopy Lie algebras, arXiv:hep-th/9406095.
+   Tom Lada, Martin Markl, Strongly homotopy Lie algebras, Communications in Algebra 23 (1995), arXiv:hep-th/9406095.
+   Jim Stasheff, Differential graded Lie algebras, quasi-Hopf algebras and higher homotopy algebras, Lecture Notes in Mathematics 1510, Springer, 1992, doi:10.1007/BFb0101184.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module linfty where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
 
--- A graded carrier, a differential, and a binary bracket.
-def LInfinity : U₁
- := Σ (graded : ℕ -> U)
-      (diff : Π (n : ℕ), graded (succ n) -> graded n),
-      Π (n m : ℕ), graded n -> graded m -> graded n
+-- ============================================================================
+-- 1. ℕ-graded abelian groups
+-- ============================================================================
+
+def NGraded : U₁ := ℕ → abgroup
+
+def gCar (G : NGraded) (n : ℕ) : U := (G n).1.1
+
+def gAdd (G : NGraded) (n : ℕ) : gCar G n → gCar G n → gCar G n := opCGroup (G n)
+
+def gZero (G : NGraded) (n : ℕ) : gCar G n := idCGroup (G n)
+
+def gInv (G : NGraded) (n : ℕ) : gCar G n → gCar G n := invCGroup (G n)
+
+def gCast (G : NGraded) (n m : ℕ) (p : Path ℕ n m) (x : gCar G n) : gCar G m
+ := subst ℕ (gCar G) n m p x
+
+-- Even is 0₂. The successor flips the bit.
+def bracketParity (n : ℕ) : 𝟐
+ := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (b : 𝟐), ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂ b) n
+
+-- (-1)^n · x. Even leaves x, odd sends x to its inverse.
+def bracketSign (G : abgroup) (n : ℕ) (x : G.1.1) : G.1.1
+ := ind₂ (λ (_ : 𝟐), G.1.1) x (invCGroup G x) (bracketParity n)
+
+-- ============================================================================
+-- 2. Higher brackets
+-- ============================================================================
+
+-- Differential: a degree −1 homomorphism that squares to zero.
+def chainData (G : NGraded) : U
+ := Σ (diff : Π (n : ℕ), gCar G (succ n) → gCar G n)
+      (diffAdd : Π (n : ℕ), isAbGroupHom (G (succ n)) (G n) (diff n)),
+      Π (n : ℕ) (x : gCar G (succ (succ n))),
+        Path (gCar G n) (diff n (diff (succ n) x)) (gZero G n)
+
+-- Binary bracket of degree 0: biadditive, graded skew, and a derivation.
+def bracketData (G : NGraded) (diff : Π (n : ℕ), gCar G (succ n) → gCar G n) : U
+ := Σ (br : Π (i j : ℕ), gCar G i → gCar G j → gCar G (plus i j))
+      (brAddL : Π (i j : ℕ) (x y : gCar G i) (z : gCar G j),
+         Path (gCar G (plus i j))
+           (br i j (gAdd G i x y) z)
+           (gAdd G (plus i j) (br i j x z) (br i j y z)))
+      (brAddR : Π (i j : ℕ) (x : gCar G i) (y z : gCar G j),
+         Path (gCar G (plus i j))
+           (br i j x (gAdd G j y z))
+           (gAdd G (plus i j) (br i j x y) (br i j x z)))
+      (brSkew : Π (i j : ℕ) (x : gCar G i) (y : gCar G j),
+         Path (gCar G (plus i j))
+           (br i j x y)
+           (gCast G (plus j i) (plus i j) (plus-comm j i)
+              (bracketSign (G (plus j i)) (succ (mult i j)) (br j i y x)))),
+      Π (i j : ℕ) (x : gCar G (succ i)) (y : gCar G (succ j)),
+        Path (gCar G (plus i (succ j)))
+          (diff (plus i (succ j)) (br (succ i) (succ j) x y))
+          (gAdd G (plus i (succ j))
+             (br i (succ j) (diff i x) y)
+             (bracketSign (G (plus i (succ j))) (succ i)
+                (gCast G (succ (plus i j)) (plus i (succ j))
+                   (sym ℕ (plus i (succ j)) (succ (plus i j)) (plus-succ-r i j))
+                   (br (succ i) j x (diff j y)))))
+
+-- Ternary bracket of degree +1, with the degree-zero homotopy Jacobi identity.
+def ternaryData (G : NGraded)
+    (br : Π (i j : ℕ), gCar G i → gCar G j → gCar G (plus i j))
+    (diff : Π (n : ℕ), gCar G (succ n) → gCar G n) : U
+ := Σ (br3 : Π (i j k : ℕ),
+         gCar G i → gCar G j → gCar G k → gCar G (succ (plus (plus i j) k))),
+      Π (x y z : gCar G zero),
+        Path (gCar G zero)
+          (gAdd G zero (br zero zero (br zero zero x y) z)
+             (gAdd G zero (br zero zero (br zero zero y z) x)
+                           (br zero zero (br zero zero x z) y)))
+          (gInv G zero (diff zero (br3 zero zero zero x y z)))
+
+def isLInfinity (G : NGraded) : U
+ := Σ (ch : chainData G)
+      (bk : bracketData G ch.1),
+      ternaryData G bk.1 ch.1
+
+def LInfinity : U₁ := Σ (G : NGraded), isLInfinity G
+
+def linfG (L : LInfinity) : NGraded := L.1
+def linfDiff (L : LInfinity) (n : ℕ) : gCar (linfG L) (succ n) → gCar (linfG L) n
+ := L.2.1.1 n
+def linfBr (L : LInfinity) (i j : ℕ)
+  : gCar (linfG L) i → gCar (linfG L) j → gCar (linfG L) (plus i j)
+ := L.2.2.1.1 i j
+def linfBr3 (L : LInfinity) (i j k : ℕ)
+  : gCar (linfG L) i → gCar (linfG L) j → gCar (linfG L) k
+      → gCar (linfG L) (succ (plus (plus i j) k))
+ := L.2.2.2.1 i j k
+
+-- A differential of abelian groups sends zero to zero.
+def chainPresZero (G : NGraded)
+    (diff : Π (n : ℕ), gCar G (succ n) → gCar G n)
+    (diffAdd : Π (n : ℕ), isAbGroupHom (G (succ n)) (G n) (diff n))
+    (n : ℕ)
+  : Path (gCar G n) (diff n (gZero G (succ n))) (gZero G n)
+ := grouphomPresId (abgroup' (G (succ n))) (abgroup' (G n)) (diff n, diffAdd n)
+
+-- If the ternary bracket vanishes and the degree-zero Jacobiator vanishes,
+-- the degree-zero homotopy Jacobi identity holds.
+def strictHomotopyJacobi (G : NGraded) (L : isLInfinity G)
+    (vanish : Π (x y z : gCar G zero),
+       Path (gCar G one) (L.2.2.1 zero zero zero x y z) (gZero G one))
+    (strict : Π (x y z : gCar G zero),
+       Path (gCar G zero)
+         (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero x y) z)
+            (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero y z) x)
+                          (L.2.1.1 zero zero (L.2.1.1 zero zero x z) y)))
+         (gZero G zero))
+    (x y z : gCar G zero)
+  : Path (gCar G zero)
+      (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero x y) z)
+         (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero y z) x)
+                       (L.2.1.1 zero zero (L.2.1.1 zero zero x z) y)))
+      (gInv G zero (L.1.1 zero (L.2.2.1 zero zero zero x y z)))
+ := pcomp (gCar G zero)
+      (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero x y) z)
+         (gAdd G zero (L.2.1.1 zero zero (L.2.1.1 zero zero y z) x)
+                       (L.2.1.1 zero zero (L.2.1.1 zero zero x z) y)))
+      (gZero G zero)
+      (gInv G zero (L.1.1 zero (L.2.2.1 zero zero zero x y z)))
+      (strict x y z)
+      (sym (gCar G zero)
+         (gInv G zero (L.1.1 zero (L.2.2.1 zero zero zero x y z)))
+         (gZero G zero)
+         (pcomp (gCar G zero)
+            (gInv G zero (L.1.1 zero (L.2.2.1 zero zero zero x y z)))
+            (gInv G zero (L.1.1 zero (gZero G one)))
+            (gZero G zero)
+            (cong (gCar G one) (gCar G zero) (λ (w : gCar G one), gInv G zero (L.1.1 zero w))
+               (L.2.2.1 zero zero zero x y z) (gZero G one) (vanish x y z))
+            (pcomp (gCar G zero)
+               (gInv G zero (L.1.1 zero (gZero G one)))
+               (gInv G zero (gZero G zero))
+               (gZero G zero)
+               (cong (gCar G zero) (gCar G zero) (gInv G zero)
+                  (L.1.1 zero (gZero G one)) (gZero G zero)
+                  (chainPresZero G L.1.1 L.1.2.1 zero))
+               (groupInvId (abgroup' (G zero))))))
+
+-- ============================================================================
+-- 3. Morphisms
+-- ============================================================================
+
+def isLInfinityHom (X Y : LInfinity) (f : Π (n : ℕ), gCar (linfG X) n → gCar (linfG Y) n) : U
+ := Σ (add : Π (n : ℕ), isAbGroupHom (linfG X n) (linfG Y n) (f n))
+      (presDiff : Π (n : ℕ) (x : gCar (linfG X) (succ n)),
+         Path (gCar (linfG Y) n) (f n (linfDiff X n x)) (linfDiff Y n (f (succ n) x)))
+      (presBr : Π (i j : ℕ) (x : gCar (linfG X) i) (y : gCar (linfG X) j),
+         Path (gCar (linfG Y) (plus i j))
+           (f (plus i j) (linfBr X i j x y))
+           (linfBr Y i j (f i x) (f j y))),
+      Π (i j k : ℕ) (x : gCar (linfG X) i) (y : gCar (linfG X) j) (z : gCar (linfG X) k),
+        Path (gCar (linfG Y) (succ (plus (plus i j) k)))
+          (f (succ (plus (plus i j) k)) (linfBr3 X i j k x y z))
+          (linfBr3 Y i j k (f i x) (f j y) (f k z))
+
+def LInfinityHom (X Y : LInfinity) : U
+ := Σ (f : Π (n : ℕ), gCar (linfG X) n → gCar (linfG Y) n), isLInfinityHom X Y f
+
+def linfHomId (L : LInfinity) : LInfinityHom L L
+ := (λ (n : ℕ) (x : gCar (linfG L) n), x,
+     (λ (n : ℕ), λ (x y : gCar (linfG L) n), idp (gCar (linfG L) n) (gAdd (linfG L) n x y),
+      (λ (n : ℕ) (x : gCar (linfG L) (succ n)), idp (gCar (linfG L) n) (linfDiff L n x)),
+      (λ (i j : ℕ) (x : gCar (linfG L) i) (y : gCar (linfG L) j),
+         idp (gCar (linfG L) (plus i j)) (linfBr L i j x y)),
+      λ (i j k : ℕ) (x : gCar (linfG L) i) (y : gCar (linfG L) j) (z : gCar (linfG L) k),
+        idp (gCar (linfG L) (succ (plus (plus i j) k))) (linfBr3 L i j k x y z)))

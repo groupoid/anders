@@ -1,28 +1,310 @@
 {- Operads: https://anders.groupoid.space/mathematics/algebra/operad/
 
-   An operad is a carrier of operations. Algebras over it, and the cohomology of operads, are further data.
-   Named theorems of this theory are further data.
+   A non-symmetric operad of positive arity, in the partial-composition form
+   recorded on the nLab. The operation ops n has arity succ n. Composition
+   substitutes one operation into one input. The unit laws, the sequential
+   associativity of nested substitutions, and the interchange law for a
+   substitution into the first input followed by a later input are terms.
+   The interchange law for an arbitrary earlier input, the action of a
+   symmetric group, coloured operads, and the Boardman–Vogt tensor product
+   are not terms.
 
-   Future development:
+   An algebra is a map of operads into an endomorphism operad. The
+   endomorphism operad is inhabited, and its left unit computes. The terminal
+   operad is inhabited, and the two ways of substituting its binary operation
+   into itself agree.
+
    https://ncatlab.org/nlab/show/operad
-   https://ncatlab.org/nlab/show/monad
    https://ncatlab.org/nlab/show/algebra+over+an+operad
 
-   Founding papers:
    J. Peter May, The Geometry of Iterated Loop Spaces, Lecture Notes in Mathematics 271, Springer, 1972.
-
-   Authoritative accounts:
    Martin Markl, Steve Shnider, Jim Stasheff, Operads in Algebra, Topology and Physics, American Mathematical Society, 2002.
+   Igor Kriz, J. Peter May, Operads, algebras, modules and motives, Astérisque 233, Société Mathématique de France, 1995.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module operad where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
 import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
 
--- Operations graded by arity, with a left unit law.
-def Operad : U₁
- := Σ (ops : ℕ -> U)
-      (idOp : ops (succ zero))
-      (comp : Π (n k : ℕ), ops n -> ops k -> ops k),
-      Π (n : ℕ) (f : ops n), Path (ops n) (comp (succ zero) n idOp f) f
+-- ============================================================================
+-- 1. Finite positions
+-- ============================================================================
+
+def finEmb (n k : ℕ) (i : Fin n) : Fin (plus n k)
+ := Fin-ind (λ (m : ℕ) (_ : Fin m), Fin (plus m k))
+      (λ (m : ℕ), fzero (plus m k))
+      (λ (m : ℕ) (_ : Fin m) (ih : Fin (plus m k)), fsucc (plus m k) ih)
+      n i
+
+def finCast (n m : ℕ) (p : Path ℕ n m) (i : Fin n) : Fin m
+ := subst ℕ Fin n m p i
+
+-- The position of numeric value k inside a Fin with n unused places after it.
+def finNth (n k : ℕ) : Fin (succ (plus k n))
+ := ℕ-ind (λ (k : ℕ), Fin (succ (plus k n)))
+      (fzero n)
+      (λ (k : ℕ) (ih : Fin (succ (plus k n))), fsucc (succ (plus k n)) ih)
+      k
+
+-- Raise a position by p. The numeric value and the length both grow by p.
+def finRaise (p n : ℕ) (i : Fin n) : Fin (plus p n)
+ := ℕ-ind (λ (p : ℕ), Π (n : ℕ) (i : Fin n), Fin (plus p n))
+      (λ (n : ℕ) (i : Fin n), i)
+      (λ (p : ℕ) (ih : Π (n : ℕ) (i : Fin n), Fin (plus p n)) (n : ℕ) (i : Fin n),
+        fsucc (plus p n) (ih n i))
+      p n i
+
+-- Slot of an inner operation placed at an outer slot. Value is the sum of the two positions.
+def finJoin (m k : ℕ) (i : Fin (succ m)) (j : Fin (succ k)) : Fin (succ (plus m k))
+ := ℕ-ind (λ (m : ℕ), Π (i : Fin (succ m)) (j : Fin (succ k)), Fin (succ (plus m k)))
+      (λ (i : Fin (succ zero)) (j : Fin (succ k)),
+        +-ind 𝟏 (Fin zero) (λ (_ : Fin (succ zero)), Fin (succ k))
+          (ind₁ (λ (_ : 𝟏), Fin (succ k)) j)
+          (λ (e : Fin zero), ind₀ (Fin (succ k)) e)
+          i)
+      (λ (m : ℕ)
+         (ih : Π (i : Fin (succ m)) (j : Fin (succ k)), Fin (succ (plus m k)))
+         (i : Fin (succ (succ m)))
+         (j : Fin (succ k)),
+        +-ind 𝟏 (Fin (succ m))
+          (λ (_ : Fin (succ (succ m))), Fin (succ (plus (succ m) k)))
+          (ind₁ (λ (_ : 𝟏), Fin (succ (plus (succ m) k)))
+            (finCast (plus (succ k) (succ m)) (succ (plus (succ m) k))
+              (cong ℕ ℕ succ (plus k (succ m)) (plus (succ m) k) (plus-comm k (succ m)))
+              (finEmb (succ k) (succ m) j)))
+          (λ (i' : Fin (succ m)), fsucc (succ (plus m k)) (ih i' j))
+          i)
+      m i j
+
+-- After a substitution into the first input, a later slot moves forward by the inner index.
+def parShiftPath (m p : ℕ) : Path ℕ (plus p (succ (succ m))) (succ (plus (succ m) p))
+ := pcomp ℕ (plus p (succ (succ m))) (succ (plus p (succ m))) (succ (plus (succ m) p))
+      (plus-succ-r p (succ m))
+      (pcomp ℕ (succ (plus p (succ m))) (succ (succ (plus p m))) (succ (plus (succ m) p))
+        (cong ℕ ℕ succ (plus p (succ m)) (succ (plus p m)) (plus-succ-r p m))
+        (cong ℕ ℕ succ (succ (plus p m)) (succ (plus m p))
+          (cong ℕ ℕ succ (plus p m) (plus m p) (plus-comm p m))))
+
+def parShift (m p : ℕ) (j : Fin (succ m)) : Fin (succ (plus (succ m) p))
+ := finCast (plus p (succ (succ m))) (succ (plus (succ m) p))
+      (parShiftPath m p)
+      (finRaise p (succ (succ m)) (fsucc (succ m) j))
+
+def parArity (m k p : ℕ) : Path ℕ (plus (plus (succ m) p) k) (plus (plus (succ m) k) p)
+ := pcomp ℕ (plus (plus (succ m) p) k) (plus (succ m) (plus p k)) (plus (plus (succ m) k) p)
+      (sym ℕ (plus (succ m) (plus p k)) (plus (plus (succ m) p) k) (plus-assoc (succ m) p k))
+      (pcomp ℕ (plus (succ m) (plus p k)) (plus (succ m) (plus k p)) (plus (plus (succ m) k) p)
+        (cong ℕ ℕ (plus (succ m)) (plus p k) (plus k p) (plus-comm p k))
+        (plus-assoc (succ m) k p))
+
+-- ============================================================================
+-- 2. Curried arities and substitution of one operation into one input
+-- ============================================================================
+
+def Arr (A : U) (n : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U) A (λ (_ : ℕ) (X : U), A → X) n
+
+def feed (A : U) (k m : ℕ) (g : Arr A k) (rest : A → Arr A m) : Arr A (plus k m)
+ := ℕ-ind (λ (n : ℕ), Arr A n → (A → Arr A m) → Arr A (plus n m))
+      (λ (g : Arr A zero) (rest : A → Arr A m), rest g)
+      (λ (n : ℕ)
+         (ih : Arr A n → (A → Arr A m) → Arr A (plus n m))
+         (g : Arr A (succ n))
+         (rest : A → Arr A m),
+        λ (a : A), ih (g a) rest)
+      k g rest
+
+def arrCast (A : U) (n m : ℕ) (p : Path ℕ n m) (f : Arr A n) : Arr A m
+ := subst ℕ (Arr A) n m p f
+
+def arrFromPath (A : U) (n m : ℕ) (p : Path ℕ n m) (u : Arr A n) (v : Arr A m)
+    (q : PathP (<i> Arr A (p @ i)) u v)
+  : Path (Arr A m) (arrCast A n m p u) v
+ := <i> transp (<j> Arr A (p @ (i ∨ j))) i (q @ i)
+
+-- Arguments of g come first, then the remaining arguments of f.
+def arrFront (A : U) (m k : ℕ) (f : Arr A (succ m)) (g : Arr A (succ k)) : Arr A (succ (plus m k))
+ := arrCast A (succ (plus k m)) (succ (plus m k))
+      (cong ℕ ℕ succ (plus k m) (plus m k) (plus-comm k m))
+      (feed A (succ k) m g f)
+
+def arrInsert (A : U) (m k : ℕ) (i : Fin (succ m)) (f : Arr A (succ m)) (g : Arr A (succ k))
+  : Arr A (succ (plus m k))
+ := ℕ-ind (λ (m : ℕ), Π (i : Fin (succ m)) (f : Arr A (succ m)), Arr A (succ (plus m k)))
+      (λ (i : Fin (succ zero)) (f : Arr A (succ zero)),
+        +-ind 𝟏 (Fin zero) (λ (_ : Fin (succ zero)), Arr A (succ k))
+          (ind₁ (λ (_ : 𝟏), Arr A (succ k))
+            (arrCast A (succ (plus k zero)) (succ k)
+              (cong ℕ ℕ succ (plus k zero) k (plus-zero-r k))
+              (feed A (succ k) zero g f)))
+          (λ (e : Fin zero), ind₀ (Arr A (succ k)) e)
+          i)
+      (λ (m : ℕ)
+         (ih : Π (i : Fin (succ m)) (f : Arr A (succ m)), Arr A (succ (plus m k)))
+         (i : Fin (succ (succ m)))
+         (f : Arr A (succ (succ m))),
+        +-ind 𝟏 (Fin (succ m))
+          (λ (_ : Fin (succ (succ m))), Arr A (succ (plus (succ m) k)))
+          (ind₁ (λ (_ : 𝟏), Arr A (succ (plus (succ m) k))) (arrFront A (succ m) k f g))
+          (λ (i' : Fin (succ m)), λ (a : A), ih i' (f a))
+          i)
+      m i f
+
+-- Feeding the identity through every argument is the identity, along plus-zero-r.
+def feedZeroP (A : U) (k : ℕ) (g : Arr A k)
+  : PathP (<i> Arr A (plus-zero-r k @ i)) (feed A k zero g (id A)) g
+ := ℕ-ind (λ (k : ℕ), Π (g : Arr A k),
+             PathP (<i> Arr A (plus-zero-r k @ i)) (feed A k zero g (id A)) g)
+      (λ (g : A), idp A g)
+      (λ (k : ℕ)
+         (ih : Π (g : Arr A k),
+             PathP (<i> Arr A (plus-zero-r k @ i)) (feed A k zero g (id A)) g)
+         (g : Arr A (succ k)),
+        <i> λ (a : A), ih (g a) @ i)
+      k g
+
+-- The underlying substitution of a binary operation into its first input.
+def feedLeft (A : U) (μ : A → A → A)
+  : Path (A → A → A → A) (feed A two one μ μ) (λ (x y z : A), μ (μ x y) z)
+ := idp (A → A → A → A) (λ (x y z : A), μ (μ x y) z)
+
+-- ============================================================================
+-- 3. Non-symmetric operads
+-- ============================================================================
+
+-- ops n is the type of operations of arity succ n.
+def isOperad (ops : ℕ → U) : U
+ := Σ (eta : ops zero)
+      (circ : Π (m k : ℕ) (i : Fin (succ m)), ops m → ops k → ops (plus m k))
+      (unitL : Π (k : ℕ) (f : ops k),
+         Path (ops k) (circ zero k (fzero zero) eta f) f)
+      (unitR : Π (m : ℕ) (i : Fin (succ m)) (f : ops m),
+         Path (ops m)
+           (subst ℕ ops (plus m zero) m (plus-zero-r m) (circ m zero i f eta))
+           f)
+      (assocSeq : Π (m k p : ℕ) (i : Fin (succ m)) (j : Fin (succ k))
+                    (f : ops m) (g : ops k) (h : ops p),
+         Path (ops (plus (plus m k) p))
+           (circ (plus m k) p (finJoin m k i j) (circ m k i f g) h)
+           (subst ℕ ops (plus m (plus k p)) (plus (plus m k) p) (plus-assoc m k p)
+              (circ m (plus k p) i f (circ k p j g h)))),
+      Π (m k p : ℕ) (j : Fin (succ m)) (f : ops (succ m)) (g : ops k) (h : ops p),
+        Path (ops (plus (plus (succ m) k) p))
+          (circ (plus (succ m) k) p (fzero (plus (succ m) k))
+             (circ (succ m) k (fsucc (succ m) j) f g)
+             h)
+          (subst ℕ ops (plus (plus (succ m) p) k) (plus (plus (succ m) k) p) (parArity m k p)
+             (circ (plus (succ m) p) k (parShift m p j)
+                (circ (succ m) p (fzero (succ m)) f h)
+                g))
+
+def Operad : U₁ := Σ (ops : ℕ → U), isOperad ops
+
+def opOps (P : Operad) : ℕ → U := P.1
+def opUnit (P : Operad) : opOps P zero := P.2.1
+def opCirc (P : Operad) (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k)
+  : opOps P (plus m k)
+ := P.2.2.1 m k i f g
+
+def terminalPath (x y : 𝟏) : Path 𝟏 x y
+ := pcomp 𝟏 x ★ y (𝟏-contr x) (sym 𝟏 y ★ (𝟏-contr y))
+
+def terminalOperad : Operad
+ := (λ (_ : ℕ), 𝟏,
+     (★,
+      (λ (m k : ℕ) (i : Fin (succ m)) (f g : 𝟏), ★),
+      (λ (k : ℕ) (f : 𝟏), terminalPath ★ f),
+      (λ (m : ℕ) (i : Fin (succ m)) (f : 𝟏),
+         terminalPath (subst ℕ (λ (_ : ℕ), 𝟏) (plus m zero) m (plus-zero-r m) ★) f),
+      (λ (m k p : ℕ) (i : Fin (succ m)) (j : Fin (succ k)) (f g h : 𝟏),
+         terminalPath ★
+           (subst ℕ (λ (_ : ℕ), 𝟏) (plus m (plus k p)) (plus (plus m k) p) (plus-assoc m k p) ★)),
+      λ (m k p : ℕ) (j : Fin (succ m)) (f g h : 𝟏),
+        terminalPath ★
+          (subst ℕ (λ (_ : ℕ), 𝟏)
+             (plus (plus (succ m) p) k) (plus (plus (succ m) k) p) (parArity m k p) ★)))
+
+-- ============================================================================
+-- 4. Endomorphism operad
+-- ============================================================================
+
+def endOps (A : U) (n : ℕ) : U := Arr A (succ n)
+
+def endUnit (A : U) : endOps A zero := id A
+
+def endCirc (A : U) (m k : ℕ) (i : Fin (succ m)) (f : endOps A m) (g : endOps A k)
+  : endOps A (plus m k)
+ := arrInsert A m k i f g
+
+def endUnitL (A : U) (k : ℕ) (g : endOps A k)
+  : Path (endOps A k) (endCirc A zero k (fzero zero) (endUnit A) g) g
+ := arrFromPath A (succ (plus k zero)) (succ k)
+      (cong ℕ ℕ succ (plus k zero) k (plus-zero-r k))
+      (feed A (succ k) zero g (id A))
+      g
+      (feedZeroP A (succ k) g)
+
+-- ============================================================================
+-- 5. Morphisms and algebras
+-- ============================================================================
+
+def isOperadHom (P Q : Operad) (phi : Π (n : ℕ), opOps P n → opOps Q n) : U
+ := Σ (presUnit : Path (opOps Q zero) (phi zero (opUnit P)) (opUnit Q)),
+      Π (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k),
+        Path (opOps Q (plus m k))
+          (phi (plus m k) (opCirc P m k i f g))
+          (opCirc Q m k i (phi m f) (phi k g))
+
+def operadHom (P Q : Operad) : U
+ := Σ (phi : Π (n : ℕ), opOps P n → opOps Q n), isOperadHom P Q phi
+
+def operadHomId (P : Operad) : operadHom P P
+ := (λ (n : ℕ) (f : opOps P n), f,
+     (idp (opOps P zero) (opUnit P),
+      λ (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k),
+        idp (opOps P (plus m k)) (opCirc P m k i f g)))
+
+-- An algebra is an operad map into the endomorphism collection.
+-- The endomorphism collection carries circ and the left unit; the remaining
+-- endomorphism laws are the operad axioms applied to arrInsert, not a second structure.
+def isAlgebra (P : Operad) (A : U) : U
+ := Σ (act : Π (n : ℕ), opOps P n → endOps A n)
+      (actUnit : Path (endOps A zero) (act zero (opUnit P)) (endUnit A))
+      (actSeq : Π (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k),
+         Path (endOps A (plus m k))
+           (endCirc A m k i (act m f) (act k g))
+           (act (plus m k) (opCirc P m k i f g))),
+      Π (m k p : ℕ) (j : Fin (succ m)) (f : opOps P (succ m)) (g : opOps P k) (h : opOps P p),
+        Path (endOps A (plus (plus (succ m) k) p))
+          (endCirc A (plus (succ m) k) p (fzero (plus (succ m) k))
+             (endCirc A (succ m) k (fsucc (succ m) j) (act (succ m) f) (act k g))
+             (act p h))
+          (arrCast A (succ (plus (plus (succ m) p) k)) (succ (plus (plus (succ m) k) p))
+             (cong ℕ ℕ succ (plus (plus (succ m) p) k) (plus (plus (succ m) k) p) (parArity m k p))
+             (endCirc A (plus (succ m) p) k (parShift m p j)
+                (endCirc A (succ m) p (fzero (succ m)) (act (succ m) f) (act p h))
+                (act k g)))
+
+-- The two substitutions of the binary operation of a terminal algebra agree.
+def terminalAlgAssoc (A : U) (S : isAlgebra terminalOperad A)
+  : Path (A → A → A → A)
+      (endCirc A (succ zero) (succ zero) (fzero (succ zero))
+         (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+      (endCirc A (succ zero) (succ zero) (fsucc (succ zero) (fzero zero))
+         (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+ := pcomp (A → A → A → A)
+      (endCirc A (succ zero) (succ zero) (fzero (succ zero))
+         (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+      (S.1 (succ (succ zero)) ★)
+      (endCirc A (succ zero) (succ zero) (fsucc (succ zero) (fzero zero))
+         (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+      (S.2.2.1 (succ zero) (succ zero) (fzero (succ zero)) ★ ★)
+      (sym (A → A → A → A)
+         (endCirc A (succ zero) (succ zero) (fsucc (succ zero) (fzero zero))
+            (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+         (S.1 (succ (succ zero)) ★)
+         (S.2.2.1 (succ zero) (succ zero) (fsucc (succ zero) (fzero zero)) ★ ★))

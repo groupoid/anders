@@ -1,26 +1,207 @@
 {- Complex Manifolds:
    https://anders.groupoid.space/mathematics/geometry/complex/
 
-   A complex manifold is a carrier of charts and a carrier of holomorphic transition data.
-   Named theorems of this theory are further data.
+   A complex manifold is a smooth atlas into a model, together with an
+   almost complex structure on the model, on the carrier, and on each
+   chart domain, such that both legs of every chart are holomorphic.
+   Holomorphic means that the differential of the formal disc intertwines
+   the two structures. The identity map is holomorphic, and holomorphic
+   maps compose. The differential then intertwines the involutions as
+   well, because each involution is the square of the structure.
+
+   A transition is a map of chart domains over the carrier. The identity
+   transition is holomorphic, and holomorphic transitions compose. One
+   surjective complex chart is a complex atlas.
+
+   The Newlander–Nirenberg theorem is not a term: an almost complex
+   structure is not shown to come from holomorphic coordinates. The Hodge
+   decomposition and the Dolbeault theorem are not terms.
 
    Future development:
    https://ncatlab.org/nlab/show/complex+manifold
+   https://ncatlab.org/nlab/show/almost+complex+structure
+   https://ncatlab.org/nlab/show/Newlander-Nirenberg+theorem
    https://ncatlab.org/nlab/show/complex+analytic+space
 
    Founding papers:
    W. V. D. Hodge, The Theory and Applications of Harmonic Integrals, Cambridge University Press, 1941.
+   A. Newlander, L. Nirenberg, Complex analytic coordinates in almost complex manifolds,
+   Annals of Mathematics 65 (1957) 391-404, doi:10.2307/1970051.
+
+   Anders orbit:
+   Felix Cherubini, Cartan Geometry in Modal Homotopy Type Theory, arXiv:1806.05966.
+   The formal disc and the etale chart are the ones used below.
 
    Authoritative accounts:
    Daniel Huybrechts, Complex Geometry, Springer, 2005.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module complex where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/foundations/modal/infinitesimal
+import library/mathematics/homotopy/truncation
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/symplectic
+import library/mathematics/geometry/smoothmanifold
 
--- Points, holomorphic charts, and transition data.
-def ComplexAtlas : U₁
- := Σ (point : U)
-      (chart : point -> U)
-      (transition : point -> point -> U),
-      Π (x y : point), chart x -> chart y -> transition x y
+------------------------------------------------------------------------
+-- 1. The differential of the identity is the identity on the formal disc.
+------------------------------------------------------------------------
+
+def cxAppId (M : U) : Π (z : ℑ M), Path (ℑ M) (ℑ-app M M (id M) z) z
+ := ℑ-ind M (λ (z : ℑ M), Path (ℑ M) (ℑ-app M M (id M) z) z)
+      (λ (z : ℑ M), ℑ-path-coreduced M (ℑ-app M M (id M) z) z)
+      (λ (a : M), idp (ℑ M) (ι M a))
+
+def cxProxId (M : U) (x x′ : M) (p : ~~ M x x′)
+  : Path (~~ M x x′) (inf-prox-ap M M (id M) x x′ p) p
+ := J (ℑ M) (ι M x)
+      (λ (a b : ℑ M) (q : Path (ℑ M) a b),
+         PathP (<i> Path (ℑ M) ((cxAppId M a) @ i) ((cxAppId M b) @ i))
+           (<j> ℑ-app M M (id M) (q @ j)) q)
+      (idp (Path (ℑ M) (ι M x) (ι M x)) (idp (ℑ M) (ι M x)))
+      (ι M x′) p
+
+def cxDiscId (M : U) (x : M) (ε : 𝔻 M x)
+  : Path (𝔻 M x) (d M M (id M) x ε) ε
+ := <i> (ε.1, cxProxId M x ε.1 ε.2 @ i)
+
+------------------------------------------------------------------------
+-- 2. A holomorphic map intertwines the almost complex structures.
+------------------------------------------------------------------------
+
+def cxHolo (M N : U) (JM : symplAlmost M) (JN : symplAlmost N) (f : M → N) : U
+ := Π (x : M) (u : 𝔻 M x),
+      Path (𝔻 N (f x)) (d M N f x (JM.1 x u)) (JN.1 (f x) (d M N f x u))
+
+def cxHoloId (M : U) (J : symplAlmost M) : cxHolo M M J J (id M)
+ := λ (x : M) (u : 𝔻 M x),
+      pcomp (𝔻 M x)
+        (d M M (id M) x (J.1 x u))
+        (J.1 x u)
+        (J.1 x (d M M (id M) x u))
+        (cxDiscId M x (J.1 x u))
+        (cong (𝔻 M x) (𝔻 M x) (J.1 x)
+           u (d M M (id M) x u)
+           (sym (𝔻 M x) (d M M (id M) x u) u (cxDiscId M x u)))
+
+def cxHoloComp (M N P : U)
+    (JM : symplAlmost M) (JN : symplAlmost N) (JP : symplAlmost P)
+    (f : M → N) (g : N → P)
+    (hf : cxHolo M N JM JN f) (hg : cxHolo N P JN JP g)
+  : cxHolo M P JM JP (∘ M N P g f)
+ := λ (x : M) (u : 𝔻 M x),
+      pcomp (𝔻 P ((∘ M N P g f) x))
+        (d M P (∘ M N P g f) x (JM.1 x u))
+        (d N P g (f x) (d M N f x (JM.1 x u)))
+        (JP.1 ((∘ M N P g f) x) (d M P (∘ M N P g f) x u))
+        (happly (𝔻 M x) (𝔻 P ((∘ M N P g f) x))
+           (d M P (∘ M N P g f) x)
+           (∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x))
+              (d N P g (f x)) (d M N f x))
+           (diff-comp M N P f g x) (JM.1 x u))
+        (pcomp (𝔻 P ((∘ M N P g f) x))
+           (d N P g (f x) (d M N f x (JM.1 x u)))
+           (d N P g (f x) (JN.1 (f x) (d M N f x u)))
+           (JP.1 ((∘ M N P g f) x) (d M P (∘ M N P g f) x u))
+           (cong (𝔻 N (f x)) (𝔻 P (g (f x))) (d N P g (f x))
+              (d M N f x (JM.1 x u)) (JN.1 (f x) (d M N f x u))
+              (hf x u))
+           (pcomp (𝔻 P ((∘ M N P g f) x))
+              (d N P g (f x) (JN.1 (f x) (d M N f x u)))
+              (JP.1 (g (f x)) (d N P g (f x) (d M N f x u)))
+              (JP.1 ((∘ M N P g f) x) (d M P (∘ M N P g f) x u))
+              (hg (f x) (d M N f x u))
+              (cong (𝔻 P (g (f x))) (𝔻 P (g (f x))) (JP.1 (g (f x)))
+                 (d N P g (f x) (d M N f x u))
+                 (d M P (∘ M N P g f) x u)
+                 (sym (𝔻 P ((∘ M N P g f) x))
+                    (d M P (∘ M N P g f) x u)
+                    (d N P g (f x) (d M N f x u))
+                    (happly (𝔻 M x) (𝔻 P ((∘ M N P g f) x))
+                       (d M P (∘ M N P g f) x)
+                       (∘ (𝔻 M x) (𝔻 N (f x)) (𝔻 P ((∘ M N P g f) x))
+                          (d N P g (f x)) (d M N f x))
+                       (diff-comp M N P f g x) u)))))
+
+-- The involution is J squared, so a holomorphic differential intertwines it.
+def cxHoloNeg (M N : U) (JM : symplAlmost M) (JN : symplAlmost N) (f : M → N)
+    (hf : cxHolo M N JM JN f) (x : M) (u : 𝔻 M x)
+  : Path (𝔻 N (f x))
+      (d M N f x (JM.2.1 x u))
+      (JN.2.1 (f x) (d M N f x u))
+ := pcomp (𝔻 N (f x))
+      (d M N f x (JM.2.1 x u))
+      (d M N f x (JM.1 x (JM.1 x u)))
+      (JN.2.1 (f x) (d M N f x u))
+      (cong (𝔻 M x) (𝔻 N (f x)) (d M N f x)
+         (JM.2.1 x u) (JM.1 x (JM.1 x u))
+         (sym (𝔻 M x) (JM.1 x (JM.1 x u)) (JM.2.1 x u) (JM.2.2.1 x u)))
+      (pcomp (𝔻 N (f x))
+         (d M N f x (JM.1 x (JM.1 x u)))
+         (JN.1 (f x) (d M N f x (JM.1 x u)))
+         (JN.2.1 (f x) (d M N f x u))
+         (hf x (JM.1 x u))
+         (pcomp (𝔻 N (f x))
+            (JN.1 (f x) (d M N f x (JM.1 x u)))
+            (JN.1 (f x) (JN.1 (f x) (d M N f x u)))
+            (JN.2.1 (f x) (d M N f x u))
+            (cong (𝔻 N (f x)) (𝔻 N (f x)) (JN.1 (f x))
+               (d M N f x (JM.1 x u)) (JN.1 (f x) (d M N f x u))
+               (hf x u))
+            (JN.2.2.1 (f x) (d M N f x u))))
+
+------------------------------------------------------------------------
+-- 3. A complex chart is an etale span with holomorphic legs.
+------------------------------------------------------------------------
+
+def cxChart (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M) : U₁
+ := Σ (c : smoothChart lin M)
+      (Jdom : symplAlmost c.1),
+      prod (cxHolo c.1 lin Jdom Jlin c.2.1)
+           (cxHolo c.1 M Jdom JM c.2.2.1)
+
+def ComplexAtlas (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M) : U₁
+ := Σ (A : smoothAtlas lin M)
+      (Jdom : Π (i : A.1), symplAlmost (A.2.1 i).1),
+      Π (i : A.1),
+        prod (cxHolo (A.2.1 i).1 lin (Jdom i) Jlin (A.2.1 i).2.1)
+             (cxHolo (A.2.1 i).1 M (Jdom i) JM (A.2.1 i).2.2.1)
+
+def ComplexManifold (lin : U) : U₁
+ := Σ (M : U)
+      (Jlin : symplAlmost lin)
+      (JM : symplAlmost M),
+      ComplexAtlas lin M Jlin JM
+
+def cxAtlasOfChart (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M)
+    (c : cxChart lin M Jlin JM)
+    (s : isSurjective c.1.1 M c.1.2.2.1)
+  : ComplexAtlas lin M Jlin JM
+ := (smoothAtlasOfChart lin M c.1 s,
+     λ (_ : 𝟏), c.2.1,
+     λ (_ : 𝟏), c.2.2)
+
+------------------------------------------------------------------------
+-- 4. Holomorphic transitions. The identity is one, and they compose.
+------------------------------------------------------------------------
+
+def cxTri (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M)
+    (c d : cxChart lin M Jlin JM) : U
+ := Σ (t : smoothTri lin M c.1 d.1),
+      cxHolo c.1.1 d.1.1 c.2.1 d.2.1 t.1
+
+def cxTriId (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M)
+    (c : cxChart lin M Jlin JM)
+  : cxTri lin M Jlin JM c c
+ := (smoothTriId lin M c.1, cxHoloId c.1.1 c.2.1)
+
+def cxTriComp (lin M : U) (Jlin : symplAlmost lin) (JM : symplAlmost M)
+    (c d e : cxChart lin M Jlin JM)
+    (f : cxTri lin M Jlin JM c d) (g : cxTri lin M Jlin JM d e)
+  : cxTri lin M Jlin JM c e
+ := (smoothTriComp lin M c.1 d.1 e.1 f.1 g.1,
+     cxHoloComp c.1.1 d.1.1 e.1.1 c.2.1 d.2.1 e.2.1 f.1.1 g.1.1 f.2 g.2)

@@ -1,0 +1,195 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='OPERADS')
+        meta(property='og:description' content='Non-symmetric operads of positive arity, partial composition, and algebras')
+        meta(property='og:url'         content='https://anders.groupoid.space/mathematics/algebra/operad/')
+
+block title
+    title OPERADS
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='#'>OPERADS</a>
+    article.main
+        .exe
+            section
+                h1 OPERADS
+                span.
+        aside
+            time Published: 12 DEC 2026
+        .exe
+            section
+                +tex.
+                    The module $\texttt{operad.anders}$ is a non-symmetric operad of positive arity, in the partial-composition form on the nLab. The type $\texttt{ops}\, n$ holds the operations of arity $n+1$. The unary operations are $\texttt{ops}\, 0$. Composition inserts one operation into one input slot. Inserting an operation of index $k$ into an operation of index $m$ yields an operation of index $m+k$.
+
+                +tex.
+                    The left and right unit laws, the sequential associativity of nested substitutions, and the interchange law for a substitution into the first input followed by a later input are terms. The slot of a sequential substitution is $\texttt{finJoin}$. The later slot of a first-input interchange is $\texttt{parShift}$, and the arity path is $\texttt{parArity}$. Interchange at an arbitrary earlier input, the action of a symmetric group, coloured operads, and the Boardman–Vogt tensor product are not terms.
+
+                +tex.
+                    An algebra is a map into the endomorphism collection of a type. That collection is inhabited: its operations are the curried function types, and its left unit computes. The right unit, sequential associativity, and interchange for the endomorphism collection are not terms. The terminal operad has one operation in each arity. The two ways of substituting its binary operation into itself are path-equal.
+
+                p
+                    | The shape is the one on the
+                    a(href='https://ncatlab.org/nlab/show/operad') nLab page for operads
+                    |  and the page for an
+                    a(href='https://ncatlab.org/nlab/show/algebra+over+an+operad') algebra over an operad
+                    | . The $\mathrm{L}_\infty$-algebras are
+                    a(href='../linfty/index.html') separate
+                    | . The $\mathrm{L}_\infty$ operad is not a term in either module.
+
+                br
+
+                h2 Substitution
+
+                +tex.
+                    $\mathbf{Definition\ 1.1}$ (Curried arity).
+                    $\texttt{Arr}\, A\, n$ is the curried $n$-ary function type. The zero-ary type is $A$ itself. Feeding a $k$-ary map and then the remaining arguments builds a map of arity $k+m$.
+
+                +code.
+                    def Arr (A : U) (n : ℕ) : U
+                     := __ind_nat (λ (_ : ℕ), U) A (λ (_ : ℕ) (X : U), A → X) n
+
+                    def feed (A : U) (k m : ℕ) (g : Arr A k) (rest : A → Arr A m) : Arr A (plus k m)
+                     := ℕ-ind (λ (n : ℕ), Arr A n → (A → Arr A m) → Arr A (plus n m))
+                          (λ (g : Arr A zero) (rest : A → Arr A m), rest g)
+                          (λ (n : ℕ)
+                             (ih : Arr A n → (A → Arr A m) → Arr A (plus n m))
+                             (g : Arr A (succ n))
+                             (rest : A → Arr A m),
+                            λ (a : A), ih (g a) rest)
+                          k g rest
+                br.
+
+                +tex.
+                    $\mathbf{Theorem\ 1.2}$ (Left-associated binary substitution).
+                    Feeding a binary operation into the first input of itself is judgmentally the left-associated triple product.
+
+                +code.
+                    def feedLeft (A : U) (μ : A → A → A)
+                      : Path (A → A → A → A) (feed A two one μ μ) (λ (x y z : A), μ (μ x y) z)
+                     := idp (A → A → A → A) (λ (x y z : A), μ (μ x y) z)
+                br.
+
+                h2 The operad
+
+                +tex.
+                    $\mathbf{Definition\ 2.1}$ (Partial composition).
+                    A non-symmetric operad is a family $\texttt{ops}$, a unit $\texttt{eta}$ in arity $1$, and a partial composition $\texttt{circ}$. The left unit is judgmental on the arity. The right unit is transport along $\texttt{plus-zero-r}$. Sequential associativity is transport along $\texttt{plus-assoc}$. The last field is interchange when the earlier slot is the first input.
+
+                +code.
+                    def isOperad (ops : ℕ → U) : U
+                     := Σ (eta : ops zero)
+                          (circ : Π (m k : ℕ) (i : Fin (succ m)), ops m → ops k → ops (plus m k))
+                          (unitL : Π (k : ℕ) (f : ops k),
+                             Path (ops k) (circ zero k (fzero zero) eta f) f)
+                          (unitR : Π (m : ℕ) (i : Fin (succ m)) (f : ops m),
+                             Path (ops m)
+                               (subst ℕ ops (plus m zero) m (plus-zero-r m) (circ m zero i f eta))
+                               f)
+                          (assocSeq : Π (m k p : ℕ) (i : Fin (succ m)) (j : Fin (succ k))
+                                        (f : ops m) (g : ops k) (h : ops p),
+                             Path (ops (plus (plus m k) p))
+                               (circ (plus m k) p (finJoin m k i j) (circ m k i f g) h)
+                               (subst ℕ ops (plus m (plus k p)) (plus (plus m k) p) (plus-assoc m k p)
+                                  (circ m (plus k p) i f (circ k p j g h)))),
+                          Π (m k p : ℕ) (j : Fin (succ m)) (f : ops (succ m)) (g : ops k) (h : ops p),
+                            Path (ops (plus (plus (succ m) k) p))
+                              (circ (plus (succ m) k) p (fzero (plus (succ m) k))
+                                 (circ (succ m) k (fsucc (succ m) j) f g)
+                                 h)
+                              (subst ℕ ops (plus (plus (succ m) p) k) (plus (plus (succ m) k) p) (parArity m k p)
+                                 (circ (plus (succ m) p) k (parShift m p j)
+                                    (circ (succ m) p (fzero (succ m)) f h)
+                                    g))
+
+                    def Operad : U₁ := Σ (ops : ℕ → U), isOperad ops
+
+                    def opOps (P : Operad) : ℕ → U := P.1
+
+                    def opUnit (P : Operad) : opOps P zero := P.2.1
+
+                    def opCirc (P : Operad) (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k)
+                      : opOps P (plus m k)
+                     := P.2.2.1 m k i f g
+                br.
+
+                +tex.
+                    $\mathbf{Definition\ 2.2}$ (Terminal operad and endomorphisms).
+                    The terminal operad is the family that is $1$ in every arity, with composition the unique element. The endomorphism operations of $A$ are $\texttt{Arr}\, A\, (n+1)$, the unit is the identity, and composition is $\texttt{arrInsert}$. The left unit of that composition is a path.
+
+                +code.
+                    def terminalOperad : Operad
+
+                    def endOps (A : U) (n : ℕ) : U := Arr A (succ n)
+
+                    def endUnit (A : U) : endOps A zero := id A
+
+                    def endCirc (A : U) (m k : ℕ) (i : Fin (succ m)) (f : endOps A m) (g : endOps A k)
+                      : endOps A (plus m k)
+                     := arrInsert A m k i f g
+
+                    def endUnitL (A : U) (k : ℕ) (g : endOps A k)
+                      : Path (endOps A k) (endCirc A zero k (fzero zero) (endUnit A) g) g
+                br.
+
+                h2 Algebras
+
+                +tex.
+                    $\mathbf{Definition\ 3.1}$ (Algebra over an operad).
+                    An algebra is an action of each operation on $A$, a unit path, sequential compatibility with $\texttt{endCirc}$, and first-slot interchange compatibility. The interchange comparison is transported along $\texttt{parArity}$.
+
+                +code.
+                    def isAlgebra (P : Operad) (A : U) : U
+                     := Σ (act : Π (n : ℕ), opOps P n → endOps A n)
+                          (actUnit : Path (endOps A zero) (act zero (opUnit P)) (endUnit A))
+                          (actSeq : Π (m k : ℕ) (i : Fin (succ m)) (f : opOps P m) (g : opOps P k),
+                             Path (endOps A (plus m k))
+                               (endCirc A m k i (act m f) (act k g))
+                               (act (plus m k) (opCirc P m k i f g))),
+                          Π (m k p : ℕ) (j : Fin (succ m)) (f : opOps P (succ m)) (g : opOps P k) (h : opOps P p),
+                            Path (endOps A (plus (plus (succ m) k) p))
+                              (endCirc A (plus (succ m) k) p (fzero (plus (succ m) k))
+                                 (endCirc A (succ m) k (fsucc (succ m) j) (act (succ m) f) (act k g))
+                                 (act p h))
+                              (arrCast A (succ (plus (plus (succ m) p) k)) (succ (plus (plus (succ m) k) p))
+                                 (cong ℕ ℕ succ (plus (plus (succ m) p) k) (plus (plus (succ m) k) p) (parArity m k p))
+                                 (endCirc A (plus (succ m) p) k (parShift m p j)
+                                    (endCirc A (succ m) p (fzero (succ m)) (act (succ m) f) (act p h))
+                                    (act k g)))
+                br.
+
+                +tex.
+                    $\mathbf{Theorem\ 3.2}$ (Binary self-substitution).
+                    For an algebra over the terminal operad, the two insertions of the binary operation into itself are path-equal. Both ends are $\texttt{endCirc}$ of the action on the unique binary operation. The path runs through the action on the unique ternary operation. It is a path of those two insertions. The judgmental left-associated product of Theorem 1.2 is the underlying feed, before the arity cast of $\texttt{arrFront}$.
+
+                +code.
+                    def terminalAlgAssoc (A : U) (S : isAlgebra terminalOperad A)
+                      : Path (A → A → A → A)
+                          (endCirc A (succ zero) (succ zero) (fzero (succ zero))
+                             (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+                          (endCirc A (succ zero) (succ zero) (fsucc (succ zero) (fzero zero))
+                             (S.1 (succ zero) ★) (S.1 (succ zero) ★))
+                br.
+
+                +tex.
+                    $\mathbf{Definition\ 3.3}$ (Operad homomorphism).
+                    A homomorphism preserves the unit and partial composition. The identity family is a homomorphism.
+
+                +code.
+                    def operadHom (P Q : Operad) : U
+                     := Σ (phi : Π (n : ℕ), opOps P n → opOps Q n), isOperadHom P Q phi
+
+                    def operadHomId (P : Operad) : operadHom P P
+                br.
+
+                h1 LITERATURE
+                p.
+                    [1] J. P. May. <i>The Geometry of Iterated Loop Spaces</i>. Lecture Notes in Mathematics 271. Springer (1972).<br>
+                    [2] M. Markl, S. Shnider, J. Stasheff. <i>Operads in Algebra, Topology and Physics</i>. American Mathematical Society (2002).<br>
+                    [3] I. Kriz, J. P. May. <i>Operads, algebras, modules and motives</i>. Astérisque 233. Société Mathématique de France (1995).<br>
+
+include ../../../footer

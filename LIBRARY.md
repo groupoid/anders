@@ -99,8 +99,8 @@ Lie, and universal algebra to representations, operads, and higher rings.
 - `mathematics/algebra/super.anders` — ℤ/2-graded modules and superalgebras.
 - `mathematics/algebra/homology.anders` — kernels, images, and the homology of group homomorphisms.
 - `mathematics/algebra/representation.anders` — a monoid acting on a carrier, with unit and associativity paths.
-- `mathematics/algebra/operad.anders` — a graded family of operations with a left unit.
-- `mathematics/algebra/linfty.anders` — a graded carrier with a differential and a binary bracket.
+- `mathematics/algebra/operad.anders` — non-symmetric operads of positive arity, with partial composition, the terminal operad, and algebras over it.
+- `mathematics/algebra/linfty.anders` — ℕ-graded L∞-algebras: a differential, a binary bracket, and a ternary bracket with the degree-zero homotopy Jacobi identity.
 - `mathematics/algebra/einfinity.anders` — a monoid whose higher homotopies are further data.
 - `mathematics/algebra/pythagor.anders` — the irrationality of √p and the categories underlying the Pythagorean interpretations.
 - `mathematics/algebra/algebra.anders` — the aggregator of the basic algebraic modules.

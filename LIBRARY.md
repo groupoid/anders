@@ -123,7 +123,7 @@ space to quantum mechanics and field theory.
 - `mathematics/analysis/riemann.anders` — the Riemann hypothesis as the critical-line formula and as a Π₀₁ sentence.
 - `mathematics/analysis/probability.anders` — a probability space.
 - `mathematics/analysis/nonstandard.anders` — a hyperreal line.
-- `mathematics/analysis/operator.anders` — a star-algebra of operators on a Hilbert space.
+- `mathematics/analysis/operator.anders` — C*-algebras over a scalar involution, with positivity, star ideals, the B*-identity, states, and unital representations. GNS and Gelfand–Naimark are interfaces.
 - `mathematics/analysis/fourier.anders` — a Fourier pair.
 - `mathematics/analysis/quantum.anders` — a quantum system: an inner product space and observables acting on its carrier.
 - `mathematics/analysis/qinfo.anders` — a quantum channel between two quantum systems.

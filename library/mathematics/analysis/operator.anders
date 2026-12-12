@@ -1,28 +1,1257 @@
 {- Operator Algebras:
    https://anders.groupoid.space/mathematics/analysis/operator/
 
-   An operator algebra is a carrier of operators on a Hilbert space. C-star algebras and von Neumann algebras are this theory. Hilbert space stays in hilbert.anders.
-   Named theorems of this theory are further data.
+   A scalar involution is a ring automorphism of order two on the
+   commutative coefficient ring. A star algebra is an associative
+   algebra over that ring with an involution, additive and
+   antimultiplicative, and conjugate-linear for the scalar involution.
+   A star homomorphism is linear over the same ring. The star algebras,
+   the unital star algebras, and the C-star algebras each form a large
+   precategory under these homomorphisms.
+
+   Self-adjoint, normal, unitary, and projection elements are defined
+   from the involution. A positive element is merely a hermitian
+   square. The induced relation is reflexive and translation invariant.
+   The kernel of a star homomorphism is a star ideal, and the image
+   predicate is a star subalgebra. A homomorphism sends a commutative
+   algebra to commuting image elements.
+
+   A C-star algebra is a star algebra with a norm into the coefficient
+   ring. The norm vanishes only at zero, the involution is isometric,
+   and the norm satisfies the B-star identity, the triangle inequality,
+   submultiplicativity, and completeness for the supplied relation.
+   On a self-adjoint element the identity says that the norm of the
+   square is the square of the norm. On a unital algebra the norm of
+   the unit is idempotent.
+
+   A unital state is a unital linear form, positive on hermitian
+   squares. A unital star representation on an inner product space
+   sends a unitary to an isometry, a projection to an orthogonal
+   projection, and a hermitian square to an operator whose quadratic
+   form is a squared norm.
+
+   Gelfand–Naimark data and GNS data are interfaces. Gelfand duality
+   is the interface already in spt.anders. The derivation of the
+   involution isometry from the B-star identity, properness and
+   transitivity of the positive cone, closure of the image in norm,
+   automatic contractivity of a star homomorphism, the continuous
+   functional calculus, the spectral radius formula, and a
+   sesquilinear inner product are not terms.
 
    Future development:
    https://ncatlab.org/nlab/show/operator+algebra
    https://ncatlab.org/nlab/show/C-star-algebra
    https://ncatlab.org/nlab/show/von+Neumann+algebra
+   https://ncatlab.org/nlab/show/state+on+a+star-algebra
+   https://ncatlab.org/nlab/show/GNS+construction
+   https://ncatlab.org/nlab/show/Gelfand+duality
 
    Founding papers:
    Francis Murray, John von Neumann, On rings of operators, Annals of Mathematics 37 (1936).
+   Israel Gelfand, Mark Neumark, On the imbedding of normed rings into the ring of operators in Hilbert space,
+   Rec. Math. [Mat. Sbornik] N.S. 12(54):2 (1943) 197-217.
 
    Authoritative accounts:
    Masamichi Takesaki, Theory of Operator Algebras I, Springer, 1979.
+   Gerard Murphy, C*-algebras and Operator Theory, Academic Press, 1990, doi:10.1016/C2009-0-22289-6.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module operator where
 import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/homotopy/truncation
+import library/mathematics/analysis/hilbert
+import library/mathematics/categories/category
+import library/mathematics/categories/category1
 
--- An algebra of operators on a Hilbert carrier, with involution.
-def StarAlgebra : U₁
- := Σ (hilbert : U)
-      (op : U)
-      (apply : op -> hilbert -> hilbert)
-      (star : op -> op),
-      op -> op -> op
+------------------------------------------------------------------------
+-- 1. Scalar involution and the underlying algebra
+------------------------------------------------------------------------
+
+def scRing (R : abring) : ring := abring' R
+def scCar (R : abring) : U := R.1.1
+def scAdd (R : abring) (r s : scCar R) : scCar R := ringAdd (scRing R) r s
+def scMul (R : abring) (r s : scCar R) : scCar R := ringMul (scRing R) r s
+def scZero (R : abring) : scCar R := ringZero (scRing R)
+def scOne (R : abring) : scCar R := ringOne (scRing R)
+def scNeg (R : abring) (r : scCar R) : scCar R := ringNeg (scRing R) r
+def scAb (R : abring) : abgroup := ringAbGroup (scRing R)
+
+def ScalarInvolution (R : abring) : U
+ := Σ (bar : scCar R -> scCar R)
+      (invol : Π (r : scCar R), Path (scCar R) (bar (bar r)) r)
+      (add : Π (r s : scCar R), Path (scCar R) (bar (scAdd R r s)) (scAdd R (bar r) (bar s)))
+      (mul : Π (r s : scCar R), Path (scCar R) (bar (scMul R r s)) (scMul R (bar r) (bar s))),
+      Path (scCar R) (bar (scOne R)) (scOne R)
+
+def idScalarInvolution (R : abring) : ScalarInvolution R
+ := (λ (r : scCar R), r,
+     (λ (r : scCar R), <_> r,
+      (λ (r s : scCar R), <_> scAdd R r s,
+       (λ (r s : scCar R), <_> scMul R r s,
+        <_> scOne R))))
+
+def conjZero (R : abring) (conj : ScalarInvolution R)
+  : Path (scCar R) (conj.1 (scZero R)) (scZero R)
+ := groupCancelL (abgroup' (scAb R)) (conj.1 (scZero R)) (conj.1 (scZero R)) (scZero R)
+      (pcomp (scCar R)
+        (scAdd R (conj.1 (scZero R)) (conj.1 (scZero R)))
+        (conj.1 (scAdd R (scZero R) (scZero R)))
+        (scAdd R (conj.1 (scZero R)) (scZero R))
+        (sym (scCar R) (conj.1 (scAdd R (scZero R) (scZero R))) (scAdd R (conj.1 (scZero R)) (conj.1 (scZero R))) (conj.2.2.1 (scZero R) (scZero R)))
+        (pcomp (scCar R)
+          (conj.1 (scAdd R (scZero R) (scZero R)))
+          (conj.1 (scZero R))
+          (scAdd R (conj.1 (scZero R)) (scZero R))
+          (cong (scCar R) (scCar R) conj.1 (scAdd R (scZero R) (scZero R)) (scZero R) ((hasIdCGroup (scAb R)).1 (scZero R)))
+          (sym (scCar R) (scAdd R (conj.1 (scZero R)) (scZero R)) (conj.1 (scZero R)) ((hasIdCGroup (scAb R)).2 (conj.1 (scZero R))))))
+
+def conjNeg (R : abring) (conj : ScalarInvolution R) (r : scCar R)
+  : Path (scCar R) (conj.1 (scNeg R r)) (scNeg R (conj.1 r))
+ := groupInvUnique (abgroup' (scAb R)) (conj.1 r) (conj.1 (scNeg R r))
+      (pcomp (scCar R)
+        (scAdd R (conj.1 r) (conj.1 (scNeg R r)))
+        (conj.1 (scAdd R r (scNeg R r)))
+        (scZero R)
+        (sym (scCar R) (conj.1 (scAdd R r (scNeg R r))) (scAdd R (conj.1 r) (conj.1 (scNeg R r))) (conj.2.2.1 r (scNeg R r)))
+        (pcomp (scCar R)
+          (conj.1 (scAdd R r (scNeg R r)))
+          (conj.1 (scZero R))
+          (scZero R)
+          (cong (scCar R) (scCar R) conj.1 (scAdd R r (scNeg R r)) (scZero R) ((hasInvCGroup (scAb R)).2 r))
+          (conjZero R conj)))
+
+def algCar (R : abring) (A : algebraOver R) : U := A.1.1.1.1
+def algSet (R : abring) (A : algebraOver R) : isSet (algCar R A) := A.1.1.1.2
+def algAb (R : abring) (A : algebraOver R) : abgroup := A.1.1
+def algAdd (R : abring) (A : algebraOver R) (x y : algCar R A) : algCar R A := modAdd (scRing R) A.1 x y
+def algZero (R : abring) (A : algebraOver R) : algCar R A := modZero (scRing R) A.1
+def algNeg (R : abring) (A : algebraOver R) (x : algCar R A) : algCar R A := modNeg (scRing R) A.1 x
+def algSub (R : abring) (A : algebraOver R) (x y : algCar R A) : algCar R A := algAdd R A x (algNeg R A y)
+def algAct (R : abring) (A : algebraOver R) (r : scCar R) (x : algCar R A) : algCar R A := modAct (scRing R) A.1 r x
+def algMul (R : abring) (A : algebraOver R) (x y : algCar R A) : algCar R A := A.2.1 x y
+def algAssoc (R : abring) (A : algebraOver R) (x y z : algCar R A)
+  : Path (algCar R A) (algMul R A x (algMul R A y z)) (algMul R A (algMul R A x y) z)
+ := A.2.2.1 x y z
+def algLDistr (R : abring) (A : algebraOver R) (x y z : algCar R A)
+  : Path (algCar R A) (algMul R A x (algAdd R A y z)) (algAdd R A (algMul R A x y) (algMul R A x z))
+ := A.2.2.2.1.1 x y z
+def algRDistr (R : abring) (A : algebraOver R) (x y z : algCar R A)
+  : Path (algCar R A) (algMul R A (algAdd R A y z) x) (algAdd R A (algMul R A y x) (algMul R A z x))
+ := A.2.2.2.1.2 x y z
+def algActAdd (R : abring) (A : algebraOver R) (r : scCar R) (x y : algCar R A)
+  : Path (algCar R A) (algAct R A r (algAdd R A x y)) (algAdd R A (algAct R A r x) (algAct R A r y))
+ := A.1.2.2.1 r x y
+
+def algMulZeroR (R : abring) (A : algebraOver R) (x : algCar R A)
+  : Path (algCar R A) (algMul R A x (algZero R A)) (algZero R A)
+ := groupCancelL (abgroup' (algAb R A)) (algMul R A x (algZero R A)) (algMul R A x (algZero R A)) (algZero R A)
+      (pcomp (algCar R A)
+        (algAdd R A (algMul R A x (algZero R A)) (algMul R A x (algZero R A)))
+        (algMul R A x (algAdd R A (algZero R A) (algZero R A)))
+        (algAdd R A (algMul R A x (algZero R A)) (algZero R A))
+        (sym (algCar R A) (algMul R A x (algAdd R A (algZero R A) (algZero R A))) (algAdd R A (algMul R A x (algZero R A)) (algMul R A x (algZero R A)))
+          (algLDistr R A x (algZero R A) (algZero R A)))
+        (pcomp (algCar R A)
+          (algMul R A x (algAdd R A (algZero R A) (algZero R A)))
+          (algMul R A x (algZero R A))
+          (algAdd R A (algMul R A x (algZero R A)) (algZero R A))
+          (cong (algCar R A) (algCar R A) (algMul R A x) (algAdd R A (algZero R A) (algZero R A)) (algZero R A) ((hasIdCGroup (algAb R A)).1 (algZero R A)))
+          (sym (algCar R A) (algAdd R A (algMul R A x (algZero R A)) (algZero R A)) (algMul R A x (algZero R A)) ((hasIdCGroup (algAb R A)).2 (algMul R A x (algZero R A))))))
+
+def algMulZeroL (R : abring) (A : algebraOver R) (x : algCar R A)
+  : Path (algCar R A) (algMul R A (algZero R A) x) (algZero R A)
+ := groupCancelL (abgroup' (algAb R A)) (algMul R A (algZero R A) x) (algMul R A (algZero R A) x) (algZero R A)
+      (pcomp (algCar R A)
+        (algAdd R A (algMul R A (algZero R A) x) (algMul R A (algZero R A) x))
+        (algMul R A (algAdd R A (algZero R A) (algZero R A)) x)
+        (algAdd R A (algMul R A (algZero R A) x) (algZero R A))
+        (sym (algCar R A) (algMul R A (algAdd R A (algZero R A) (algZero R A)) x) (algAdd R A (algMul R A (algZero R A) x) (algMul R A (algZero R A) x))
+          (algRDistr R A x (algZero R A) (algZero R A)))
+        (pcomp (algCar R A)
+          (algMul R A (algAdd R A (algZero R A) (algZero R A)) x)
+          (algMul R A (algZero R A) x)
+          (algAdd R A (algMul R A (algZero R A) x) (algZero R A))
+          (cong (algCar R A) (algCar R A) (λ (z : algCar R A), algMul R A z x) (algAdd R A (algZero R A) (algZero R A)) (algZero R A) ((hasIdCGroup (algAb R A)).1 (algZero R A)))
+          (sym (algCar R A) (algAdd R A (algMul R A (algZero R A) x) (algZero R A)) (algMul R A (algZero R A) x) ((hasIdCGroup (algAb R A)).2 (algMul R A (algZero R A) x)))))
+
+def algActZero (R : abring) (A : algebraOver R) (r : scCar R)
+  : Path (algCar R A) (algAct R A r (algZero R A)) (algZero R A)
+ := groupCancelL (abgroup' (algAb R A)) (algAct R A r (algZero R A)) (algAct R A r (algZero R A)) (algZero R A)
+      (pcomp (algCar R A)
+        (algAdd R A (algAct R A r (algZero R A)) (algAct R A r (algZero R A)))
+        (algAct R A r (algAdd R A (algZero R A) (algZero R A)))
+        (algAdd R A (algAct R A r (algZero R A)) (algZero R A))
+        (sym (algCar R A) (algAct R A r (algAdd R A (algZero R A) (algZero R A))) (algAdd R A (algAct R A r (algZero R A)) (algAct R A r (algZero R A)))
+          (algActAdd R A r (algZero R A) (algZero R A)))
+        (pcomp (algCar R A)
+          (algAct R A r (algAdd R A (algZero R A) (algZero R A)))
+          (algAct R A r (algZero R A))
+          (algAdd R A (algAct R A r (algZero R A)) (algZero R A))
+          (cong (algCar R A) (algCar R A) (algAct R A r) (algAdd R A (algZero R A) (algZero R A)) (algZero R A) ((hasIdCGroup (algAb R A)).1 (algZero R A)))
+          (sym (algCar R A) (algAdd R A (algAct R A r (algZero R A)) (algZero R A)) (algAct R A r (algZero R A)) ((hasIdCGroup (algAb R A)).2 (algAct R A r (algZero R A))))))
+
+------------------------------------------------------------------------
+-- 2. Star algebras
+------------------------------------------------------------------------
+
+def isStar (R : abring) (conj : ScalarInvolution R) (A : algebraOver R) : U
+ := Σ (ostar : algCar R A -> algCar R A)
+      (invol : Π (a : algCar R A), Path (algCar R A) (ostar (ostar a)) a)
+      (add : Π (a b : algCar R A), Path (algCar R A) (ostar (algAdd R A a b)) (algAdd R A (ostar a) (ostar b)))
+      (anti : Π (a b : algCar R A), Path (algCar R A) (ostar (algMul R A a b)) (algMul R A (ostar b) (ostar a))),
+      Π (r : scCar R) (a : algCar R A), Path (algCar R A) (ostar (algAct R A r a)) (algAct R A (conj.1 r) (ostar a))
+
+def StarAlgebra (R : abring) (conj : ScalarInvolution R) : U₁
+ := Σ (A : algebraOver R), isStar R conj A
+
+def starOp (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : algCar R X.1
+ := X.2.1 a
+def starInvol (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (starOp R conj X a)) a
+ := X.2.2.1 a
+def starAdd (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a b : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (algAdd R X.1 a b)) (algAdd R X.1 (starOp R conj X a) (starOp R conj X b))
+ := X.2.2.2.1 a b
+def starAnti (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a b : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 (starOp R conj X b) (starOp R conj X a))
+ := X.2.2.2.2.1 a b
+def starScale (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (r : scCar R) (a : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (algAct R X.1 r a)) (algAct R X.1 (conj.1 r) (starOp R conj X a))
+ := X.2.2.2.2.2 r a
+
+def starZero (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+  : Path (algCar R X.1) (starOp R conj X (algZero R X.1)) (algZero R X.1)
+ := groupCancelL (abgroup' (algAb R X.1)) (starOp R conj X (algZero R X.1)) (starOp R conj X (algZero R X.1)) (algZero R X.1)
+      (pcomp (algCar R X.1)
+        (algAdd R X.1 (starOp R conj X (algZero R X.1)) (starOp R conj X (algZero R X.1)))
+        (starOp R conj X (algAdd R X.1 (algZero R X.1) (algZero R X.1)))
+        (algAdd R X.1 (starOp R conj X (algZero R X.1)) (algZero R X.1))
+        (sym (algCar R X.1) (starOp R conj X (algAdd R X.1 (algZero R X.1) (algZero R X.1))) (algAdd R X.1 (starOp R conj X (algZero R X.1)) (starOp R conj X (algZero R X.1)))
+          (starAdd R conj X (algZero R X.1) (algZero R X.1)))
+        (pcomp (algCar R X.1)
+          (starOp R conj X (algAdd R X.1 (algZero R X.1) (algZero R X.1)))
+          (starOp R conj X (algZero R X.1))
+          (algAdd R X.1 (starOp R conj X (algZero R X.1)) (algZero R X.1))
+          (cong (algCar R X.1) (algCar R X.1) (starOp R conj X) (algAdd R X.1 (algZero R X.1) (algZero R X.1)) (algZero R X.1) ((hasIdCGroup (algAb R X.1)).1 (algZero R X.1)))
+          (sym (algCar R X.1) (algAdd R X.1 (starOp R conj X (algZero R X.1)) (algZero R X.1)) (starOp R conj X (algZero R X.1)) ((hasIdCGroup (algAb R X.1)).2 (starOp R conj X (algZero R X.1))))))
+
+def starNeg (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (algNeg R X.1 a)) (algNeg R X.1 (starOp R conj X a))
+ := groupInvUnique (abgroup' (algAb R X.1)) (starOp R conj X a) (starOp R conj X (algNeg R X.1 a))
+      (pcomp (algCar R X.1)
+        (algAdd R X.1 (starOp R conj X a) (starOp R conj X (algNeg R X.1 a)))
+        (starOp R conj X (algAdd R X.1 a (algNeg R X.1 a)))
+        (algZero R X.1)
+        (sym (algCar R X.1) (starOp R conj X (algAdd R X.1 a (algNeg R X.1 a))) (algAdd R X.1 (starOp R conj X a) (starOp R conj X (algNeg R X.1 a)))
+          (starAdd R conj X a (algNeg R X.1 a)))
+        (pcomp (algCar R X.1)
+          (starOp R conj X (algAdd R X.1 a (algNeg R X.1 a)))
+          (starOp R conj X (algZero R X.1))
+          (algZero R X.1)
+          (cong (algCar R X.1) (algCar R X.1) (starOp R conj X) (algAdd R X.1 a (algNeg R X.1 a)) (algZero R X.1) ((hasInvCGroup (algAb R X.1)).2 a))
+          (starZero R conj X)))
+
+def starSq (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : algCar R X.1
+ := algMul R X.1 (starOp R conj X a) a
+
+def hermitianSquare (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+  : Path (algCar R X.1) (starOp R conj X (starSq R conj X a)) (starSq R conj X a)
+ := pcomp (algCar R X.1)
+      (starOp R conj X (algMul R X.1 (starOp R conj X a) a))
+      (algMul R X.1 (starOp R conj X a) (starOp R conj X (starOp R conj X a)))
+      (algMul R X.1 (starOp R conj X a) a)
+      (starAnti R conj X (starOp R conj X a) a)
+      (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (starOp R conj X a)) (starOp R conj X (starOp R conj X a)) a (starInvol R conj X a))
+
+def isHermitian (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : U
+ := Path (algCar R X.1) (starOp R conj X a) a
+
+def isStarNormal (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : U
+ := Path (algCar R X.1) (starSq R conj X a) (algMul R X.1 a (starOp R conj X a))
+
+def hermitianIsNormal (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+    (h : isHermitian R conj X a)
+  : isStarNormal R conj X a
+ := pcomp (algCar R X.1) (starSq R conj X a) (algMul R X.1 a a) (algMul R X.1 a (starOp R conj X a))
+      (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z a) (starOp R conj X a) a h)
+      (sym (algCar R X.1) (algMul R X.1 a (starOp R conj X a)) (algMul R X.1 a a)
+        (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 a) (starOp R conj X a) a h))
+
+def isAlgebraUnit (R : abring) (A : algebraOver R) : U
+ := Σ (one : algCar R A)
+      (left : Π (a : algCar R A), Path (algCar R A) (algMul R A one a) a),
+      Π (a : algCar R A), Path (algCar R A) (algMul R A a one) a
+
+def starOne (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+  : Path (algCar R X.1) (starOp R conj X u.1) u.1
+ := pcomp (algCar R X.1) (starOp R conj X u.1) (algMul R X.1 (starOp R conj X u.1) u.1) u.1
+      (sym (algCar R X.1) (algMul R X.1 (starOp R conj X u.1) u.1) (starOp R conj X u.1) (u.2.2 (starOp R conj X u.1)))
+      (pcomp (algCar R X.1)
+        (algMul R X.1 (starOp R conj X u.1) u.1)
+        (algMul R X.1 (starOp R conj X u.1) (starOp R conj X (starOp R conj X u.1)))
+        u.1
+        (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (starOp R conj X u.1)) u.1 (starOp R conj X (starOp R conj X u.1))
+          (sym (algCar R X.1) (starOp R conj X (starOp R conj X u.1)) u.1 (starInvol R conj X u.1)))
+        (pcomp (algCar R X.1)
+          (algMul R X.1 (starOp R conj X u.1) (starOp R conj X (starOp R conj X u.1)))
+          (starOp R conj X (algMul R X.1 (starOp R conj X u.1) u.1))
+          u.1
+          (sym (algCar R X.1) (starOp R conj X (algMul R X.1 (starOp R conj X u.1) u.1))
+            (algMul R X.1 (starOp R conj X u.1) (starOp R conj X (starOp R conj X u.1)))
+            (starAnti R conj X (starOp R conj X u.1) u.1))
+          (pcomp (algCar R X.1)
+            (starOp R conj X (algMul R X.1 (starOp R conj X u.1) u.1))
+            (starOp R conj X (starOp R conj X u.1))
+            u.1
+            (cong (algCar R X.1) (algCar R X.1) (starOp R conj X) (algMul R X.1 (starOp R conj X u.1) u.1) (starOp R conj X u.1) (u.2.2 (starOp R conj X u.1)))
+            (starInvol R conj X u.1))))
+
+------------------------------------------------------------------------
+-- 3. Unitaries, projections, positivity, order
+------------------------------------------------------------------------
+
+def isUnitary (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1) (a : algCar R X.1) : U
+ := prod (Path (algCar R X.1) (starSq R conj X a) u.1) (Path (algCar R X.1) (algMul R X.1 a (starOp R conj X a)) u.1)
+
+def unitaryStar (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (a : algCar R X.1) (ua : isUnitary R conj X u a)
+  : isUnitary R conj X u (starOp R conj X a)
+ := (pcomp (algCar R X.1) (starSq R conj X (starOp R conj X a)) (algMul R X.1 a (starOp R conj X a)) u.1
+      (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z (starOp R conj X a)) (starOp R conj X (starOp R conj X a)) a (starInvol R conj X a))
+      ua.2,
+     pcomp (algCar R X.1) (algMul R X.1 (starOp R conj X a) (starOp R conj X (starOp R conj X a))) (starSq R conj X a) u.1
+      (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (starOp R conj X a)) (starOp R conj X (starOp R conj X a)) a (starInvol R conj X a))
+      ua.1)
+
+def unitaryMul (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (a b : algCar R X.1) (ua : isUnitary R conj X u a) (ub : isUnitary R conj X u b)
+  : isUnitary R conj X u (algMul R X.1 a b)
+ := (pcomp (algCar R X.1)
+      (algMul R X.1 (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 a b))
+      (algMul R X.1 (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 a b))
+      u.1
+      (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z (algMul R X.1 a b))
+        (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (starAnti R conj X a b))
+      (pcomp (algCar R X.1)
+        (algMul R X.1 (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 a b))
+        (algMul R X.1 (starOp R conj X b) (algMul R X.1 (starOp R conj X a) (algMul R X.1 a b)))
+        u.1
+        (sym (algCar R X.1) (algMul R X.1 (starOp R conj X b) (algMul R X.1 (starOp R conj X a) (algMul R X.1 a b)))
+          (algMul R X.1 (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 a b))
+          (algAssoc R X.1 (starOp R conj X b) (starOp R conj X a) (algMul R X.1 a b)))
+        (pcomp (algCar R X.1)
+          (algMul R X.1 (starOp R conj X b) (algMul R X.1 (starOp R conj X a) (algMul R X.1 a b)))
+          (algMul R X.1 (starOp R conj X b) (algMul R X.1 (algMul R X.1 (starOp R conj X a) a) b))
+          u.1
+          (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (starOp R conj X b))
+            (algMul R X.1 (starOp R conj X a) (algMul R X.1 a b)) (algMul R X.1 (algMul R X.1 (starOp R conj X a) a) b)
+            (algAssoc R X.1 (starOp R conj X a) a b))
+          (pcomp (algCar R X.1)
+            (algMul R X.1 (starOp R conj X b) (algMul R X.1 (algMul R X.1 (starOp R conj X a) a) b))
+            (algMul R X.1 (starOp R conj X b) (algMul R X.1 u.1 b))
+            u.1
+            (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 (starOp R conj X b) (algMul R X.1 z b))
+              (starSq R conj X a) u.1 ua.1)
+            (pcomp (algCar R X.1)
+              (algMul R X.1 (starOp R conj X b) (algMul R X.1 u.1 b))
+              (starSq R conj X b)
+              u.1
+              (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (starOp R conj X b)) (algMul R X.1 u.1 b) b (u.2.1 b))
+              ub.1)))),
+    pcomp (algCar R X.1)
+      (algMul R X.1 (algMul R X.1 a b) (starOp R conj X (algMul R X.1 a b)))
+      (algMul R X.1 (algMul R X.1 a b) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)))
+      u.1
+      (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 (algMul R X.1 a b))
+        (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (starAnti R conj X a b))
+      (pcomp (algCar R X.1)
+        (algMul R X.1 (algMul R X.1 a b) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)))
+        (algMul R X.1 a (algMul R X.1 b (algMul R X.1 (starOp R conj X b) (starOp R conj X a))))
+        u.1
+        (sym (algCar R X.1)
+          (algMul R X.1 a (algMul R X.1 b (algMul R X.1 (starOp R conj X b) (starOp R conj X a))))
+          (algMul R X.1 (algMul R X.1 a b) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)))
+          (algAssoc R X.1 a b (algMul R X.1 (starOp R conj X b) (starOp R conj X a))))
+        (pcomp (algCar R X.1)
+          (algMul R X.1 a (algMul R X.1 b (algMul R X.1 (starOp R conj X b) (starOp R conj X a))))
+          (algMul R X.1 a (algMul R X.1 (algMul R X.1 b (starOp R conj X b)) (starOp R conj X a)))
+          u.1
+          (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 a)
+            (algMul R X.1 b (algMul R X.1 (starOp R conj X b) (starOp R conj X a)))
+            (algMul R X.1 (algMul R X.1 b (starOp R conj X b)) (starOp R conj X a))
+            (algAssoc R X.1 b (starOp R conj X b) (starOp R conj X a)))
+          (pcomp (algCar R X.1)
+            (algMul R X.1 a (algMul R X.1 (algMul R X.1 b (starOp R conj X b)) (starOp R conj X a)))
+            (algMul R X.1 a (algMul R X.1 u.1 (starOp R conj X a)))
+            u.1
+            (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 a (algMul R X.1 z (starOp R conj X a)))
+              (algMul R X.1 b (starOp R conj X b)) u.1 ub.2)
+            (pcomp (algCar R X.1)
+              (algMul R X.1 a (algMul R X.1 u.1 (starOp R conj X a)))
+              (algMul R X.1 a (starOp R conj X a))
+              u.1
+              (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 a) (algMul R X.1 u.1 (starOp R conj X a)) (starOp R conj X a) (u.2.1 (starOp R conj X a)))
+              ua.2)))))
+
+def isProjection (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (p : algCar R X.1) : U
+ := prod (isHermitian R conj X p) (Path (algCar R X.1) (algMul R X.1 p p) p)
+
+def isHermitianSquare (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : U
+ := Σ (c : algCar R X.1), Path (algCar R X.1) (starSq R conj X c) a
+
+def isPositive (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : U
+ := ‖_‖₋₁ (isHermitianSquare R conj X a)
+
+def projectionPositive (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (p : algCar R X.1)
+    (hp : isProjection R conj X p)
+  : isPositive R conj X p
+ := trunc₁ (isHermitianSquare R conj X p) zero
+      (p, pcomp (algCar R X.1) (starSq R conj X p) (algMul R X.1 p p) p
+           (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z p) (starOp R conj X p) p hp.1)
+           hp.2)
+
+def positiveIsHermitian (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+    (hp : isPositive R conj X a)
+  : isHermitian R conj X a
+ := truncProp-rec (isHermitianSquare R conj X a) (Path (algCar R X.1) (starOp R conj X a) a)
+      (algSet R X.1 (starOp R conj X a) a)
+      (λ (w : isHermitianSquare R conj X a),
+         pcomp (algCar R X.1) (starOp R conj X a) (starSq R conj X w.1) a
+           (pcomp (algCar R X.1) (starOp R conj X a) (starOp R conj X (starSq R conj X w.1)) (starSq R conj X w.1)
+             (cong (algCar R X.1) (algCar R X.1) (starOp R conj X) a (starSq R conj X w.1) (sym (algCar R X.1) (starSq R conj X w.1) a w.2))
+             (hermitianSquare R conj X w.1))
+           w.2)
+      hp
+
+def zeroIsPositive (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+  : isPositive R conj X (algZero R X.1)
+ := trunc₁ (isHermitianSquare R conj X (algZero R X.1)) zero
+      (algZero R X.1,
+       pcomp (algCar R X.1) (starSq R conj X (algZero R X.1)) (algMul R X.1 (algZero R X.1) (algZero R X.1)) (algZero R X.1)
+         (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z (algZero R X.1))
+           (starOp R conj X (algZero R X.1)) (algZero R X.1) (starZero R conj X))
+         (algMulZeroL R X.1 (algZero R X.1)))
+
+def oneIsPositive (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+  : isPositive R conj X u.1
+ := trunc₁ (isHermitianSquare R conj X u.1) zero
+      (u.1,
+       pcomp (algCar R X.1) (starSq R conj X u.1) (algMul R X.1 u.1 u.1) u.1
+         (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z u.1) (starOp R conj X u.1) u.1 (starOne R conj X u))
+         (u.2.1 u.1))
+
+def isPartialIsometry (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1) : U
+ := Path (algCar R X.1) (algMul R X.1 (starSq R conj X a) (starSq R conj X a)) (starSq R conj X a)
+
+def partialIsometryHermitian (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+  : isHermitian R conj X (starSq R conj X a)
+ := hermitianSquare R conj X a
+
+def starLe (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a b : algCar R X.1) : U
+ := isPositive R conj X (algSub R X.1 b a)
+
+def starLeRefl (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a : algCar R X.1)
+  : starLe R conj X a a
+ := subst (algCar R X.1) (isPositive R conj X) (algZero R X.1) (algSub R X.1 a a)
+      (sym (algCar R X.1) (algSub R X.1 a a) (algZero R X.1) ((hasInvCGroup (algAb R X.1)).2 a))
+      (zeroIsPositive R conj X)
+
+def starSubTransl (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (a b d : algCar R X.1)
+  : Path (algCar R X.1) (algSub R X.1 (algAdd R X.1 b d) (algAdd R X.1 a d)) (algSub R X.1 b a)
+ := pcomp (algCar R X.1)
+      (algAdd R X.1 (algAdd R X.1 b d) (algNeg R X.1 (algAdd R X.1 a d)))
+      (algAdd R X.1 (algAdd R X.1 b d) (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a)))
+      (algAdd R X.1 b (algNeg R X.1 a))
+      (cong (algCar R X.1) (algCar R X.1) (algAdd R X.1 (algAdd R X.1 b d))
+        (algNeg R X.1 (algAdd R X.1 a d)) (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a))
+        (groupInvOp (abgroup' (algAb R X.1)) a d))
+      (pcomp (algCar R X.1)
+        (algAdd R X.1 (algAdd R X.1 b d) (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a)))
+        (algAdd R X.1 b (algAdd R X.1 d (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a))))
+        (algAdd R X.1 b (algNeg R X.1 a))
+        (sym (algCar R X.1)
+          (algAdd R X.1 b (algAdd R X.1 d (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a))))
+          (algAdd R X.1 (algAdd R X.1 b d) (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a)))
+          ((isAssocCGroup (algAb R X.1)) b d (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a))))
+        (pcomp (algCar R X.1)
+          (algAdd R X.1 b (algAdd R X.1 d (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a))))
+          (algAdd R X.1 b (algAdd R X.1 (algAdd R X.1 d (algNeg R X.1 d)) (algNeg R X.1 a)))
+          (algAdd R X.1 b (algNeg R X.1 a))
+          (cong (algCar R X.1) (algCar R X.1) (algAdd R X.1 b)
+            (algAdd R X.1 d (algAdd R X.1 (algNeg R X.1 d) (algNeg R X.1 a)))
+            (algAdd R X.1 (algAdd R X.1 d (algNeg R X.1 d)) (algNeg R X.1 a))
+            ((isAssocCGroup (algAb R X.1)) d (algNeg R X.1 d) (algNeg R X.1 a)))
+          (pcomp (algCar R X.1)
+            (algAdd R X.1 b (algAdd R X.1 (algAdd R X.1 d (algNeg R X.1 d)) (algNeg R X.1 a)))
+            (algAdd R X.1 b (algAdd R X.1 (algZero R X.1) (algNeg R X.1 a)))
+            (algAdd R X.1 b (algNeg R X.1 a))
+            (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algAdd R X.1 b (algAdd R X.1 z (algNeg R X.1 a)))
+              (algAdd R X.1 d (algNeg R X.1 d)) (algZero R X.1) ((hasInvCGroup (algAb R X.1)).2 d))
+            (cong (algCar R X.1) (algCar R X.1) (algAdd R X.1 b) (algAdd R X.1 (algZero R X.1) (algNeg R X.1 a)) (algNeg R X.1 a)
+              ((hasIdCGroup (algAb R X.1)).1 (algNeg R X.1 a))))))
+
+def starLeTransl (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+    (a b d : algCar R X.1) (h : starLe R conj X a b)
+  : starLe R conj X (algAdd R X.1 a d) (algAdd R X.1 b d)
+ := subst (algCar R X.1) (isPositive R conj X) (algSub R X.1 b a) (algSub R X.1 (algAdd R X.1 b d) (algAdd R X.1 a d))
+      (sym (algCar R X.1) (algSub R X.1 (algAdd R X.1 b d) (algAdd R X.1 a d)) (algSub R X.1 b a) (starSubTransl R conj X a b d))
+      h
+
+def isCommutativeStar (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) : U
+ := Π (a b : algCar R X.1), Path (algCar R X.1) (algMul R X.1 a b) (algMul R X.1 b a)
+
+def hermitianMul (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+    (a b : algCar R X.1) (ha : isHermitian R conj X a) (hb : isHermitian R conj X b)
+    (comm : Path (algCar R X.1) (algMul R X.1 a b) (algMul R X.1 b a))
+  : isHermitian R conj X (algMul R X.1 a b)
+ := pcomp (algCar R X.1) (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 a b)
+      (starAnti R conj X a b)
+      (pcomp (algCar R X.1) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 b a) (algMul R X.1 a b)
+        (pcomp (algCar R X.1) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 b (starOp R conj X a)) (algMul R X.1 b a)
+          (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z (starOp R conj X a)) (starOp R conj X b) b hb)
+          (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 b) (starOp R conj X a) a ha))
+        (sym (algCar R X.1) (algMul R X.1 a b) (algMul R X.1 b a) comm))
+
+def hermitianMulComm (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+    (a b : algCar R X.1) (ha : isHermitian R conj X a) (hb : isHermitian R conj X b)
+    (herm : isHermitian R conj X (algMul R X.1 a b))
+  : Path (algCar R X.1) (algMul R X.1 a b) (algMul R X.1 b a)
+ := pcomp (algCar R X.1) (algMul R X.1 a b) (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 b a)
+      (sym (algCar R X.1) (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 a b) herm)
+      (pcomp (algCar R X.1) (starOp R conj X (algMul R X.1 a b)) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 b a)
+        (starAnti R conj X a b)
+        (pcomp (algCar R X.1) (algMul R X.1 (starOp R conj X b) (starOp R conj X a)) (algMul R X.1 b (starOp R conj X a)) (algMul R X.1 b a)
+          (cong (algCar R X.1) (algCar R X.1) (λ (z : algCar R X.1), algMul R X.1 z (starOp R conj X a)) (starOp R conj X b) b hb)
+          (cong (algCar R X.1) (algCar R X.1) (algMul R X.1 b) (starOp R conj X a) a ha)))
+
+------------------------------------------------------------------------
+-- 4. Star homomorphisms and the large precategory
+------------------------------------------------------------------------
+
+def starAddEq (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1) : U
+ := Π (a b : algCar R X.1), Path (algCar R Y.1) (f (algAdd R X.1 a b)) (algAdd R Y.1 (f a) (f b))
+
+def starMulEq (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1) : U
+ := Π (a b : algCar R X.1), Path (algCar R Y.1) (f (algMul R X.1 a b)) (algMul R Y.1 (f a) (f b))
+
+def starStarEq (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1) : U
+ := Π (a : algCar R X.1), Path (algCar R Y.1) (f (starOp R conj X a)) (starOp R conj Y (f a))
+
+def starScaleEq (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1) : U
+ := Π (r : scCar R) (a : algCar R X.1), Path (algCar R Y.1) (f (algAct R X.1 r a)) (algAct R Y.1 r (f a))
+
+def isStarHom (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1) : U
+ := Σ (presAdd : starAddEq R conj X Y f)
+      (presMul : starMulEq R conj X Y f)
+      (presStar : starStarEq R conj X Y f),
+      starScaleEq R conj X Y f
+
+def starHom (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) : U
+ := Σ (f : algCar R X.1 -> algCar R Y.1), isStarHom R conj X Y f
+
+def starAddEqProp (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (starAddEq R conj X Y f)
+ := propPi (algCar R X.1)
+      (λ (a : algCar R X.1), Π (b : algCar R X.1), Path (algCar R Y.1) (f (algAdd R X.1 a b)) (algAdd R Y.1 (f a) (f b)))
+      (λ (a : algCar R X.1), propPi (algCar R X.1)
+         (λ (b : algCar R X.1), Path (algCar R Y.1) (f (algAdd R X.1 a b)) (algAdd R Y.1 (f a) (f b)))
+         (λ (b : algCar R X.1), algSet R Y.1 (f (algAdd R X.1 a b)) (algAdd R Y.1 (f a) (f b))))
+
+def starMulEqProp (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (starMulEq R conj X Y f)
+ := propPi (algCar R X.1)
+      (λ (a : algCar R X.1), Π (b : algCar R X.1), Path (algCar R Y.1) (f (algMul R X.1 a b)) (algMul R Y.1 (f a) (f b)))
+      (λ (a : algCar R X.1), propPi (algCar R X.1)
+         (λ (b : algCar R X.1), Path (algCar R Y.1) (f (algMul R X.1 a b)) (algMul R Y.1 (f a) (f b)))
+         (λ (b : algCar R X.1), algSet R Y.1 (f (algMul R X.1 a b)) (algMul R Y.1 (f a) (f b))))
+
+def starStarEqProp (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (starStarEq R conj X Y f)
+ := propPi (algCar R X.1)
+      (λ (a : algCar R X.1), Path (algCar R Y.1) (f (starOp R conj X a)) (starOp R conj Y (f a)))
+      (λ (a : algCar R X.1), algSet R Y.1 (f (starOp R conj X a)) (starOp R conj Y (f a)))
+
+def starScaleEqProp (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (starScaleEq R conj X Y f)
+ := propPi (scCar R)
+      (λ (r : scCar R), Π (a : algCar R X.1), Path (algCar R Y.1) (f (algAct R X.1 r a)) (algAct R Y.1 r (f a)))
+      (λ (r : scCar R), propPi (algCar R X.1)
+         (λ (a : algCar R X.1), Path (algCar R Y.1) (f (algAct R X.1 r a)) (algAct R Y.1 r (f a)))
+         (λ (a : algCar R X.1), algSet R Y.1 (f (algAct R X.1 r a)) (algAct R Y.1 r (f a))))
+
+def starHomTailStar (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (Σ (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f)
+ := λ (u v : Σ (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f),
+      propSig (starStarEq R conj X Y f) (λ (_ : starStarEq R conj X Y f), starScaleEq R conj X Y f)
+        (starStarEqProp R conj X Y f) (λ (_ : starStarEq R conj X Y f), starScaleEqProp R conj X Y f) u v
+
+def starHomTailMul (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (Σ (presMul : starMulEq R conj X Y f) (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f)
+ := λ (u v : Σ (presMul : starMulEq R conj X Y f) (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f),
+      propSig (starMulEq R conj X Y f)
+        (λ (_ : starMulEq R conj X Y f), Σ (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f)
+        (starMulEqProp R conj X Y f)
+        (λ (_ : starMulEq R conj X Y f), starHomTailStar R conj X Y f)
+        u v
+
+def starHomIsProp (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : algCar R X.1 -> algCar R Y.1)
+  : isProp (isStarHom R conj X Y f)
+ := λ (u v : isStarHom R conj X Y f),
+      propSig (starAddEq R conj X Y f)
+        (λ (_ : starAddEq R conj X Y f), Σ (presMul : starMulEq R conj X Y f) (presStar : starStarEq R conj X Y f), starScaleEq R conj X Y f)
+        (starAddEqProp R conj X Y f)
+        (λ (_ : starAddEq R conj X Y f), starHomTailMul R conj X Y f)
+        u v
+
+def starHomSet (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) : isSet (starHom R conj X Y)
+ := subSetIsSet (algCar R X.1 -> algCar R Y.1) (isStarHom R conj X Y)
+      (setFun (algCar R X.1) (algCar R Y.1) (algSet R Y.1))
+      (starHomIsProp R conj X Y)
+
+def starHomId (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) : starHom R conj X X
+ := (λ (a : algCar R X.1), a,
+     (λ (a b : algCar R X.1), <_> algAdd R X.1 a b,
+      (λ (a b : algCar R X.1), <_> algMul R X.1 a b,
+       (λ (a : algCar R X.1), <_> starOp R conj X a,
+        λ (r : scCar R) (a : algCar R X.1), <_> algAct R X.1 r a))))
+
+def starHomComp (R : abring) (conj : ScalarInvolution R) (X Y Z : StarAlgebra R conj)
+    (f : starHom R conj X Y) (g : starHom R conj Y Z) : starHom R conj X Z
+ := (λ (a : algCar R X.1), g.1 (f.1 a),
+     (λ (a b : algCar R X.1),
+        pcomp (algCar R Z.1) (g.1 (f.1 (algAdd R X.1 a b))) (g.1 (algAdd R Y.1 (f.1 a) (f.1 b))) (algAdd R Z.1 (g.1 (f.1 a)) (g.1 (f.1 b)))
+          (cong (algCar R Y.1) (algCar R Z.1) g.1 (f.1 (algAdd R X.1 a b)) (algAdd R Y.1 (f.1 a) (f.1 b)) (f.2.1 a b))
+          (g.2.1 (f.1 a) (f.1 b)),
+      (λ (a b : algCar R X.1),
+        pcomp (algCar R Z.1) (g.1 (f.1 (algMul R X.1 a b))) (g.1 (algMul R Y.1 (f.1 a) (f.1 b))) (algMul R Z.1 (g.1 (f.1 a)) (g.1 (f.1 b)))
+          (cong (algCar R Y.1) (algCar R Z.1) g.1 (f.1 (algMul R X.1 a b)) (algMul R Y.1 (f.1 a) (f.1 b)) (f.2.2.1 a b))
+          (g.2.2.1 (f.1 a) (f.1 b)),
+       (λ (a : algCar R X.1),
+         pcomp (algCar R Z.1) (g.1 (f.1 (starOp R conj X a))) (g.1 (starOp R conj Y (f.1 a))) (starOp R conj Z (g.1 (f.1 a)))
+           (cong (algCar R Y.1) (algCar R Z.1) g.1 (f.1 (starOp R conj X a)) (starOp R conj Y (f.1 a)) (f.2.2.2.1 a))
+           (g.2.2.2.1 (f.1 a)),
+        λ (r : scCar R) (a : algCar R X.1),
+          pcomp (algCar R Z.1) (g.1 (f.1 (algAct R X.1 r a))) (g.1 (algAct R Y.1 r (f.1 a))) (algAct R Z.1 r (g.1 (f.1 a)))
+            (cong (algCar R Y.1) (algCar R Z.1) g.1 (f.1 (algAct R X.1 r a)) (algAct R Y.1 r (f.1 a)) (f.2.2.2.2 r a))
+            (g.2.2.2.2 r (f.1 a))))))
+
+def starHomLeft (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : starHom R conj X Y)
+  : Path (starHom R conj X Y) (starHomComp R conj X X Y (starHomId R conj X) f) f
+ := lemSig (algCar R X.1 -> algCar R Y.1) (isStarHom R conj X Y) (starHomIsProp R conj X Y)
+      (starHomComp R conj X X Y (starHomId R conj X) f) f
+      (funext (algCar R X.1) (algCar R Y.1) (starHomComp R conj X X Y (starHomId R conj X) f).1 f.1
+        (λ (a : algCar R X.1), <_> f.1 a))
+
+def starHomRight (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (f : starHom R conj X Y)
+  : Path (starHom R conj X Y) (starHomComp R conj X Y Y f (starHomId R conj Y)) f
+ := lemSig (algCar R X.1 -> algCar R Y.1) (isStarHom R conj X Y) (starHomIsProp R conj X Y)
+      (starHomComp R conj X Y Y f (starHomId R conj Y)) f
+      (funext (algCar R X.1) (algCar R Y.1) (starHomComp R conj X Y Y f (starHomId R conj Y)).1 f.1
+        (λ (a : algCar R X.1), <_> f.1 a))
+
+def starHomAssoc (R : abring) (conj : ScalarInvolution R) (X Y Z Dst : StarAlgebra R conj)
+    (f : starHom R conj X Y) (g : starHom R conj Y Z) (h : starHom R conj Z Dst)
+  : Path (starHom R conj X Dst)
+      (starHomComp R conj X Z Dst (starHomComp R conj X Y Z f g) h)
+      (starHomComp R conj X Y Dst f (starHomComp R conj Y Z Dst g h))
+ := lemSig (algCar R X.1 -> algCar R Dst.1) (isStarHom R conj X Dst) (starHomIsProp R conj X Dst)
+      (starHomComp R conj X Z Dst (starHomComp R conj X Y Z f g) h)
+      (starHomComp R conj X Y Dst f (starHomComp R conj Y Z Dst g h))
+      (funext (algCar R X.1) (algCar R Dst.1)
+        (starHomComp R conj X Z Dst (starHomComp R conj X Y Z f g) h).1
+        (starHomComp R conj X Y Dst f (starHomComp R conj Y Z Dst g h)).1
+        (λ (a : algCar R X.1), <_> h.1 (g.1 (f.1 a))))
+
+def starHomAssocInv (R : abring) (conj : ScalarInvolution R) (X Y Z Dst : StarAlgebra R conj)
+    (f : starHom R conj X Y) (g : starHom R conj Y Z) (h : starHom R conj Z Dst)
+  : Path (starHom R conj X Dst)
+      (starHomComp R conj X Y Dst f (starHomComp R conj Y Z Dst g h))
+      (starHomComp R conj X Z Dst (starHomComp R conj X Y Z f g) h)
+ := sym (starHom R conj X Dst)
+      (starHomComp R conj X Z Dst (starHomComp R conj X Y Z f g) h)
+      (starHomComp R conj X Y Dst f (starHomComp R conj Y Z Dst g h))
+      (starHomAssoc R conj X Y Z Dst f g h)
+
+def starHomUnitId (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj)
+  : Path (starHom R conj X X) (starHomComp R conj X X X (starHomId R conj X) (starHomId R conj X)) (starHomId R conj X)
+ := starHomLeft R conj X X (starHomId R conj X)
+
+def starAlgPrecategory (R : abring) (conj : ScalarInvolution R) : precategory1
+ := ((StarAlgebra R conj, λ (X Y : StarAlgebra R conj), starHom R conj X Y),
+     (starHomId R conj,
+      starHomComp R conj,
+      starHomSet R conj,
+      starHomLeft R conj,
+      starHomRight R conj,
+      starHomAssoc R conj,
+      starHomAssocInv R conj,
+      starHomUnitId R conj))
+
+def UnitalStarAlgebra (R : abring) (conj : ScalarInvolution R) : U₁
+ := Σ (X : StarAlgebra R conj), isAlgebraUnit R X.1
+
+def unitalStarHom (R : abring) (conj : ScalarInvolution R) (X Y : UnitalStarAlgebra R conj) : U
+ := Σ (h : starHom R conj X.1 Y.1), Path (algCar R Y.1.1) (h.1 X.2.1) Y.2.1
+
+def unitalStarPathProp (R : abring) (conj : ScalarInvolution R) (X Y : UnitalStarAlgebra R conj) (h : starHom R conj X.1 Y.1)
+  : isProp (Path (algCar R Y.1.1) (h.1 X.2.1) Y.2.1)
+ := algSet R Y.1.1 (h.1 X.2.1) Y.2.1
+
+def unitalStarHomSet (R : abring) (conj : ScalarInvolution R) (X Y : UnitalStarAlgebra R conj) : isSet (unitalStarHom R conj X Y)
+ := subSetIsSet (starHom R conj X.1 Y.1) (λ (h : starHom R conj X.1 Y.1), Path (algCar R Y.1.1) (h.1 X.2.1) Y.2.1)
+      (starHomSet R conj X.1 Y.1) (unitalStarPathProp R conj X Y)
+
+def unitalStarHomId (R : abring) (conj : ScalarInvolution R) (X : UnitalStarAlgebra R conj) : unitalStarHom R conj X X
+ := (starHomId R conj X.1, <_> X.2.1)
+
+def unitalStarHomComp (R : abring) (conj : ScalarInvolution R) (X Y Z : UnitalStarAlgebra R conj)
+    (f : unitalStarHom R conj X Y) (g : unitalStarHom R conj Y Z) : unitalStarHom R conj X Z
+ := (starHomComp R conj X.1 Y.1 Z.1 f.1 g.1,
+     pcomp (algCar R Z.1.1) (g.1.1 (f.1.1 X.2.1)) (g.1.1 Y.2.1) Z.2.1
+       (cong (algCar R Y.1.1) (algCar R Z.1.1) g.1.1 (f.1.1 X.2.1) Y.2.1 f.2)
+       g.2)
+
+def unitalStarHomLeft (R : abring) (conj : ScalarInvolution R) (X Y : UnitalStarAlgebra R conj) (f : unitalStarHom R conj X Y)
+  : Path (unitalStarHom R conj X Y) (unitalStarHomComp R conj X X Y (unitalStarHomId R conj X) f) f
+ := lemSig (starHom R conj X.1 Y.1) (λ (h : starHom R conj X.1 Y.1), Path (algCar R Y.1.1) (h.1 X.2.1) Y.2.1)
+      (unitalStarPathProp R conj X Y)
+      (unitalStarHomComp R conj X X Y (unitalStarHomId R conj X) f) f
+      (starHomLeft R conj X.1 Y.1 f.1)
+
+def unitalStarHomRight (R : abring) (conj : ScalarInvolution R) (X Y : UnitalStarAlgebra R conj) (f : unitalStarHom R conj X Y)
+  : Path (unitalStarHom R conj X Y) (unitalStarHomComp R conj X Y Y f (unitalStarHomId R conj Y)) f
+ := lemSig (starHom R conj X.1 Y.1) (λ (h : starHom R conj X.1 Y.1), Path (algCar R Y.1.1) (h.1 X.2.1) Y.2.1)
+      (unitalStarPathProp R conj X Y)
+      (unitalStarHomComp R conj X Y Y f (unitalStarHomId R conj Y)) f
+      (starHomRight R conj X.1 Y.1 f.1)
+
+def unitalStarHomAssoc (R : abring) (conj : ScalarInvolution R) (X Y Z Dst : UnitalStarAlgebra R conj)
+    (f : unitalStarHom R conj X Y) (g : unitalStarHom R conj Y Z) (h : unitalStarHom R conj Z Dst)
+  : Path (unitalStarHom R conj X Dst)
+      (unitalStarHomComp R conj X Z Dst (unitalStarHomComp R conj X Y Z f g) h)
+      (unitalStarHomComp R conj X Y Dst f (unitalStarHomComp R conj Y Z Dst g h))
+ := lemSig (starHom R conj X.1 Dst.1) (λ (k : starHom R conj X.1 Dst.1), Path (algCar R Dst.1.1) (k.1 X.2.1) Dst.2.1)
+      (unitalStarPathProp R conj X Dst)
+      (unitalStarHomComp R conj X Z Dst (unitalStarHomComp R conj X Y Z f g) h)
+      (unitalStarHomComp R conj X Y Dst f (unitalStarHomComp R conj Y Z Dst g h))
+      (starHomAssoc R conj X.1 Y.1 Z.1 Dst.1 f.1 g.1 h.1)
+
+def unitalStarHomAssocInv (R : abring) (conj : ScalarInvolution R) (X Y Z Dst : UnitalStarAlgebra R conj)
+    (f : unitalStarHom R conj X Y) (g : unitalStarHom R conj Y Z) (h : unitalStarHom R conj Z Dst)
+  : Path (unitalStarHom R conj X Dst)
+      (unitalStarHomComp R conj X Y Dst f (unitalStarHomComp R conj Y Z Dst g h))
+      (unitalStarHomComp R conj X Z Dst (unitalStarHomComp R conj X Y Z f g) h)
+ := sym (unitalStarHom R conj X Dst)
+      (unitalStarHomComp R conj X Z Dst (unitalStarHomComp R conj X Y Z f g) h)
+      (unitalStarHomComp R conj X Y Dst f (unitalStarHomComp R conj Y Z Dst g h))
+      (unitalStarHomAssoc R conj X Y Z Dst f g h)
+
+def unitalStarHomUnitId (R : abring) (conj : ScalarInvolution R) (X : UnitalStarAlgebra R conj)
+  : Path (unitalStarHom R conj X X)
+      (unitalStarHomComp R conj X X X (unitalStarHomId R conj X) (unitalStarHomId R conj X))
+      (unitalStarHomId R conj X)
+ := unitalStarHomLeft R conj X X (unitalStarHomId R conj X)
+
+def unitalStarPrecategory (R : abring) (conj : ScalarInvolution R) : precategory1
+ := ((UnitalStarAlgebra R conj, λ (X Y : UnitalStarAlgebra R conj), unitalStarHom R conj X Y),
+     (unitalStarHomId R conj,
+      unitalStarHomComp R conj,
+      unitalStarHomSet R conj,
+      unitalStarHomLeft R conj,
+      unitalStarHomRight R conj,
+      unitalStarHomAssoc R conj,
+      unitalStarHomAssocInv R conj,
+      unitalStarHomUnitId R conj))
+
+def starHomGroup (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+  : grouphom (abgroup' (algAb R X.1)) (abgroup' (algAb R Y.1))
+ := (h.1, h.2.1)
+
+def starHomPresZero (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+  : Path (algCar R Y.1) (h.1 (algZero R X.1)) (algZero R Y.1)
+ := grouphomPresId (abgroup' (algAb R X.1)) (abgroup' (algAb R Y.1)) (starHomGroup R conj X Y h)
+
+def starHomPresNeg (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y) (a : algCar R X.1)
+  : Path (algCar R Y.1) (h.1 (algNeg R X.1 a)) (algNeg R Y.1 (h.1 a))
+ := grouphomPresInv (abgroup' (algAb R X.1)) (abgroup' (algAb R Y.1)) (starHomGroup R conj X Y h) a
+
+def starHomPresHermitian (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (a : algCar R X.1) (ha : isHermitian R conj X a)
+  : isHermitian R conj Y (h.1 a)
+ := pcomp (algCar R Y.1) (starOp R conj Y (h.1 a)) (h.1 (starOp R conj X a)) (h.1 a)
+      (sym (algCar R Y.1) (h.1 (starOp R conj X a)) (starOp R conj Y (h.1 a)) (h.2.2.2.1 a))
+      (cong (algCar R X.1) (algCar R Y.1) h.1 (starOp R conj X a) a ha)
+
+def starHomPresComm (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (a b : algCar R X.1) (comm : Path (algCar R X.1) (algMul R X.1 a b) (algMul R X.1 b a))
+  : Path (algCar R Y.1) (algMul R Y.1 (h.1 a) (h.1 b)) (algMul R Y.1 (h.1 b) (h.1 a))
+ := pcomp (algCar R Y.1) (algMul R Y.1 (h.1 a) (h.1 b)) (h.1 (algMul R X.1 a b)) (algMul R Y.1 (h.1 b) (h.1 a))
+      (sym (algCar R Y.1) (h.1 (algMul R X.1 a b)) (algMul R Y.1 (h.1 a) (h.1 b)) (h.2.2.1 a b))
+      (pcomp (algCar R Y.1) (h.1 (algMul R X.1 a b)) (h.1 (algMul R X.1 b a)) (algMul R Y.1 (h.1 b) (h.1 a))
+        (cong (algCar R X.1) (algCar R Y.1) h.1 (algMul R X.1 a b) (algMul R X.1 b a) comm)
+        (h.2.2.1 b a))
+
+def starHomPresPositive (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (a : algCar R X.1) (hp : isPositive R conj X a)
+  : isPositive R conj Y (h.1 a)
+ := truncProp-rec (isHermitianSquare R conj X a) (isPositive R conj Y (h.1 a))
+      (isProp-trunc-neg1 (isHermitianSquare R conj Y (h.1 a)))
+      (λ (w : isHermitianSquare R conj X a),
+         trunc₁ (isHermitianSquare R conj Y (h.1 a)) zero
+           (h.1 w.1,
+            pcomp (algCar R Y.1) (starSq R conj Y (h.1 w.1)) (h.1 (starSq R conj X w.1)) (h.1 a)
+              (pcomp (algCar R Y.1) (algMul R Y.1 (starOp R conj Y (h.1 w.1)) (h.1 w.1)) (algMul R Y.1 (h.1 (starOp R conj X w.1)) (h.1 w.1)) (h.1 (starSq R conj X w.1))
+                (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algMul R Y.1 z (h.1 w.1))
+                  (starOp R conj Y (h.1 w.1)) (h.1 (starOp R conj X w.1))
+                  (sym (algCar R Y.1) (h.1 (starOp R conj X w.1)) (starOp R conj Y (h.1 w.1)) (h.2.2.2.1 w.1)))
+                (sym (algCar R Y.1) (h.1 (algMul R X.1 (starOp R conj X w.1) w.1)) (algMul R Y.1 (h.1 (starOp R conj X w.1)) (h.1 w.1)) (h.2.2.1 (starOp R conj X w.1) w.1)))
+              (cong (algCar R X.1) (algCar R Y.1) h.1 (starSq R conj X w.1) a w.2)))
+      hp
+
+------------------------------------------------------------------------
+-- 5. Image subalgebra and kernel ideal
+------------------------------------------------------------------------
+
+def inStarImage (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y) (b : algCar R Y.1) : U
+ := ‖_‖₋₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+
+def starImageZero (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+  : inStarImage R conj X Y h (algZero R Y.1)
+ := trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algZero R Y.1)) zero
+      (algZero R X.1, starHomPresZero R conj X Y h)
+
+def starImageNeg (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (b : algCar R Y.1) (hb : inStarImage R conj X Y h b)
+  : inStarImage R conj X Y h (algNeg R Y.1 b)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (inStarImage R conj X Y h (algNeg R Y.1 b))
+      (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algNeg R Y.1 b)))
+      (λ (w : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algNeg R Y.1 b)) zero
+           (algNeg R X.1 w.1,
+            pcomp (algCar R Y.1) (h.1 (algNeg R X.1 w.1)) (algNeg R Y.1 (h.1 w.1)) (algNeg R Y.1 b)
+              (starHomPresNeg R conj X Y h w.1)
+              (cong (algCar R Y.1) (algCar R Y.1) (algNeg R Y.1) (h.1 w.1) b w.2)))
+      hb
+
+def starImageAdd (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (b c : algCar R Y.1) (hb : inStarImage R conj X Y h b) (hc : inStarImage R conj X Y h c)
+  : inStarImage R conj X Y h (algAdd R Y.1 b c)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (inStarImage R conj X Y h (algAdd R Y.1 b c))
+      (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algAdd R Y.1 b c)))
+      (λ (wb : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c)
+           (inStarImage R conj X Y h (algAdd R Y.1 b c))
+           (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algAdd R Y.1 b c)))
+           (λ (wc : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c),
+              trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algAdd R Y.1 b c)) zero
+                (algAdd R X.1 wb.1 wc.1,
+                 pcomp (algCar R Y.1) (h.1 (algAdd R X.1 wb.1 wc.1)) (algAdd R Y.1 (h.1 wb.1) (h.1 wc.1)) (algAdd R Y.1 b c)
+                   (h.2.1 wb.1 wc.1)
+                   (pcomp (algCar R Y.1) (algAdd R Y.1 (h.1 wb.1) (h.1 wc.1)) (algAdd R Y.1 b (h.1 wc.1)) (algAdd R Y.1 b c)
+                     (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algAdd R Y.1 z (h.1 wc.1)) (h.1 wb.1) b wb.2)
+                     (cong (algCar R Y.1) (algCar R Y.1) (algAdd R Y.1 b) (h.1 wc.1) c wc.2))))
+           hc)
+      hb
+
+def starImageMul (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (b c : algCar R Y.1) (hb : inStarImage R conj X Y h b) (hc : inStarImage R conj X Y h c)
+  : inStarImage R conj X Y h (algMul R Y.1 b c)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (inStarImage R conj X Y h (algMul R Y.1 b c))
+      (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algMul R Y.1 b c)))
+      (λ (wb : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c)
+           (inStarImage R conj X Y h (algMul R Y.1 b c))
+           (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algMul R Y.1 b c)))
+           (λ (wc : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c),
+              trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algMul R Y.1 b c)) zero
+                (algMul R X.1 wb.1 wc.1,
+                 pcomp (algCar R Y.1) (h.1 (algMul R X.1 wb.1 wc.1)) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1)) (algMul R Y.1 b c)
+                   (h.2.2.1 wb.1 wc.1)
+                   (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1)) (algMul R Y.1 b (h.1 wc.1)) (algMul R Y.1 b c)
+                     (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algMul R Y.1 z (h.1 wc.1)) (h.1 wb.1) b wb.2)
+                     (cong (algCar R Y.1) (algCar R Y.1) (algMul R Y.1 b) (h.1 wc.1) c wc.2))))
+           hc)
+      hb
+
+def starImageStar (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (b : algCar R Y.1) (hb : inStarImage R conj X Y h b)
+  : inStarImage R conj X Y h (starOp R conj Y b)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (inStarImage R conj X Y h (starOp R conj Y b))
+      (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (starOp R conj Y b)))
+      (λ (w : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (starOp R conj Y b)) zero
+           (starOp R conj X w.1,
+            pcomp (algCar R Y.1) (h.1 (starOp R conj X w.1)) (starOp R conj Y (h.1 w.1)) (starOp R conj Y b)
+              (h.2.2.2.1 w.1)
+              (cong (algCar R Y.1) (algCar R Y.1) (starOp R conj Y) (h.1 w.1) b w.2)))
+      hb
+
+def starImageScale (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (r : scCar R) (b : algCar R Y.1) (hb : inStarImage R conj X Y h b)
+  : inStarImage R conj X Y h (algAct R Y.1 r b)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (inStarImage R conj X Y h (algAct R Y.1 r b))
+      (isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algAct R Y.1 r b)))
+      (λ (w : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         trunc₁ (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) (algAct R Y.1 r b)) zero
+           (algAct R X.1 r w.1,
+            pcomp (algCar R Y.1) (h.1 (algAct R X.1 r w.1)) (algAct R Y.1 r (h.1 w.1)) (algAct R Y.1 r b)
+              (h.2.2.2.2 r w.1)
+              (cong (algCar R Y.1) (algCar R Y.1) (algAct R Y.1 r) (h.1 w.1) b w.2)))
+      hb
+
+def isStarSubalgebra (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (P : algCar R X.1 -> U) : U
+ := Σ (level : Π (a : algCar R X.1), isProp (P a))
+      (zero : P (algZero R X.1))
+      (neg : Π (a : algCar R X.1), P a -> P (algNeg R X.1 a))
+      (add : Π (a b : algCar R X.1), P a -> P b -> P (algAdd R X.1 a b))
+      (mul : Π (a b : algCar R X.1), P a -> P b -> P (algMul R X.1 a b))
+      (closed : Π (a : algCar R X.1), P a -> P (starOp R conj X a)),
+      Π (r : scCar R) (a : algCar R X.1), P a -> P (algAct R X.1 r a)
+
+def starImageSubalgebra (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+  : isStarSubalgebra R conj Y (inStarImage R conj X Y h)
+ := (λ (b : algCar R Y.1), isProp-trunc-neg1 (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+     (starImageZero R conj X Y h,
+      (starImageNeg R conj X Y h,
+       (starImageAdd R conj X Y h,
+        (starImageMul R conj X Y h,
+         (starImageStar R conj X Y h,
+          starImageScale R conj X Y h))))))
+
+def starImageComm (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+    (comm : isCommutativeStar R conj X) (b c : algCar R Y.1)
+    (hb : inStarImage R conj X Y h b) (hc : inStarImage R conj X Y h c)
+  : Path (algCar R Y.1) (algMul R Y.1 b c) (algMul R Y.1 c b)
+ := truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b)
+      (Path (algCar R Y.1) (algMul R Y.1 b c) (algMul R Y.1 c b))
+      (algSet R Y.1 (algMul R Y.1 b c) (algMul R Y.1 c b))
+      (λ (wb : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) b),
+         truncProp-rec (Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c)
+           (Path (algCar R Y.1) (algMul R Y.1 b c) (algMul R Y.1 c b))
+           (algSet R Y.1 (algMul R Y.1 b c) (algMul R Y.1 c b))
+           (λ (wc : Σ (a : algCar R X.1), Path (algCar R Y.1) (h.1 a) c),
+              pcomp (algCar R Y.1) (algMul R Y.1 b c) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1)) (algMul R Y.1 c b)
+                (pcomp (algCar R Y.1) (algMul R Y.1 b c) (algMul R Y.1 b (h.1 wc.1)) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1))
+                  (sym (algCar R Y.1) (algMul R Y.1 b (h.1 wc.1)) (algMul R Y.1 b c)
+                    (cong (algCar R Y.1) (algCar R Y.1) (algMul R Y.1 b) (h.1 wc.1) c wc.2))
+                  (sym (algCar R Y.1) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1)) (algMul R Y.1 b (h.1 wc.1))
+                    (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algMul R Y.1 z (h.1 wc.1)) (h.1 wb.1) b wb.2)))
+                (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 wb.1) (h.1 wc.1)) (algMul R Y.1 (h.1 wc.1) (h.1 wb.1)) (algMul R Y.1 c b)
+                  (starHomPresComm R conj X Y h wb.1 wc.1 (comm wb.1 wc.1))
+                  (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 wc.1) (h.1 wb.1)) (algMul R Y.1 c (h.1 wb.1)) (algMul R Y.1 c b)
+                    (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algMul R Y.1 z (h.1 wb.1)) (h.1 wc.1) c wc.2)
+                    (cong (algCar R Y.1) (algCar R Y.1) (algMul R Y.1 c) (h.1 wb.1) b wb.2))))
+           hc)
+      hb
+
+def starKer (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y) (a : algCar R X.1) : U
+ := Path (algCar R Y.1) (h.1 a) (algZero R Y.1)
+
+def isStarIdeal (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (P : algCar R X.1 -> U) : U
+ := Σ (sub : isStarSubalgebra R conj X P)
+      (left : Π (a x : algCar R X.1), P x -> P (algMul R X.1 a x)),
+      Π (x a : algCar R X.1), P x -> P (algMul R X.1 x a)
+
+def starKerIdeal (R : abring) (conj : ScalarInvolution R) (X Y : StarAlgebra R conj) (h : starHom R conj X Y)
+  : isStarIdeal R conj X (starKer R conj X Y h)
+ := ((λ (a : algCar R X.1), algSet R Y.1 (h.1 a) (algZero R Y.1),
+      (starHomPresZero R conj X Y h,
+       (λ (a : algCar R X.1) (ka : starKer R conj X Y h a),
+          pcomp (algCar R Y.1) (h.1 (algNeg R X.1 a)) (algNeg R Y.1 (h.1 a)) (algZero R Y.1)
+            (starHomPresNeg R conj X Y h a)
+            (pcomp (algCar R Y.1) (algNeg R Y.1 (h.1 a)) (algNeg R Y.1 (algZero R Y.1)) (algZero R Y.1)
+              (cong (algCar R Y.1) (algCar R Y.1) (algNeg R Y.1) (h.1 a) (algZero R Y.1) ka)
+              (groupInvId (abgroup' (algAb R Y.1)))),
+        (λ (a b : algCar R X.1) (ka : starKer R conj X Y h a) (kb : starKer R conj X Y h b),
+           pcomp (algCar R Y.1) (h.1 (algAdd R X.1 a b)) (algAdd R Y.1 (h.1 a) (h.1 b)) (algZero R Y.1)
+             (h.2.1 a b)
+             (pcomp (algCar R Y.1) (algAdd R Y.1 (h.1 a) (h.1 b)) (algAdd R Y.1 (algZero R Y.1) (algZero R Y.1)) (algZero R Y.1)
+               (pcomp (algCar R Y.1) (algAdd R Y.1 (h.1 a) (h.1 b)) (algAdd R Y.1 (algZero R Y.1) (h.1 b)) (algAdd R Y.1 (algZero R Y.1) (algZero R Y.1))
+                 (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algAdd R Y.1 z (h.1 b)) (h.1 a) (algZero R Y.1) ka)
+                 (cong (algCar R Y.1) (algCar R Y.1) (algAdd R Y.1 (algZero R Y.1)) (h.1 b) (algZero R Y.1) kb))
+               ((hasIdCGroup (algAb R Y.1)).1 (algZero R Y.1))),
+         (λ (a b : algCar R X.1) (ka : starKer R conj X Y h a) (kb : starKer R conj X Y h b),
+            pcomp (algCar R Y.1) (h.1 (algMul R X.1 a b)) (algMul R Y.1 (h.1 a) (h.1 b)) (algZero R Y.1)
+              (h.2.2.1 a b)
+              (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 a) (h.1 b)) (algMul R Y.1 (h.1 a) (algZero R Y.1)) (algZero R Y.1)
+                (cong (algCar R Y.1) (algCar R Y.1) (algMul R Y.1 (h.1 a)) (h.1 b) (algZero R Y.1) kb)
+                (algMulZeroR R Y.1 (h.1 a))),
+          (λ (a : algCar R X.1) (ka : starKer R conj X Y h a),
+             pcomp (algCar R Y.1) (h.1 (starOp R conj X a)) (starOp R conj Y (h.1 a)) (algZero R Y.1)
+               (h.2.2.2.1 a)
+               (pcomp (algCar R Y.1) (starOp R conj Y (h.1 a)) (starOp R conj Y (algZero R Y.1)) (algZero R Y.1)
+                 (cong (algCar R Y.1) (algCar R Y.1) (starOp R conj Y) (h.1 a) (algZero R Y.1) ka)
+                 (starZero R conj Y)),
+           λ (r : scCar R) (a : algCar R X.1) (ka : starKer R conj X Y h a),
+             pcomp (algCar R Y.1) (h.1 (algAct R X.1 r a)) (algAct R Y.1 r (h.1 a)) (algZero R Y.1)
+               (h.2.2.2.2 r a)
+               (pcomp (algCar R Y.1) (algAct R Y.1 r (h.1 a)) (algAct R Y.1 r (algZero R Y.1)) (algZero R Y.1)
+                 (cong (algCar R Y.1) (algCar R Y.1) (algAct R Y.1 r) (h.1 a) (algZero R Y.1) ka)
+                 (algActZero R Y.1 r)))))))),
+     (λ (a x : algCar R X.1) (kx : starKer R conj X Y h x),
+        pcomp (algCar R Y.1) (h.1 (algMul R X.1 a x)) (algMul R Y.1 (h.1 a) (h.1 x)) (algZero R Y.1)
+          (h.2.2.1 a x)
+          (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 a) (h.1 x)) (algMul R Y.1 (h.1 a) (algZero R Y.1)) (algZero R Y.1)
+            (cong (algCar R Y.1) (algCar R Y.1) (algMul R Y.1 (h.1 a)) (h.1 x) (algZero R Y.1) kx)
+            (algMulZeroR R Y.1 (h.1 a)))),
+      λ (x a : algCar R X.1) (kx : starKer R conj X Y h x),
+        pcomp (algCar R Y.1) (h.1 (algMul R X.1 x a)) (algMul R Y.1 (h.1 x) (h.1 a)) (algZero R Y.1)
+          (h.2.2.1 x a)
+          (pcomp (algCar R Y.1) (algMul R Y.1 (h.1 x) (h.1 a)) (algMul R Y.1 (algZero R Y.1) (h.1 a)) (algZero R Y.1)
+            (cong (algCar R Y.1) (algCar R Y.1) (λ (z : algCar R Y.1), algMul R Y.1 z (h.1 a)) (h.1 x) (algZero R Y.1) kx)
+            (algMulZeroL R Y.1 (h.1 a))))
+
+------------------------------------------------------------------------
+-- 6. C-star algebras
+------------------------------------------------------------------------
+
+def cstarCauchy (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (X : StarAlgebra R conj) (norm : algCar R X.1 -> scCar R) (seq : ℕ -> algCar R X.1) : U
+ := Π (eps : scCar R), leR (scZero R) eps ->
+      (Σ (N : ℕ), Π (m n : ℕ), le N m -> le N n -> leR (norm (algSub R X.1 (seq m) (seq n))) eps)
+
+def cstarConverges (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (X : StarAlgebra R conj) (norm : algCar R X.1 -> scCar R) (seq : ℕ -> algCar R X.1) (lim : algCar R X.1) : U
+ := Π (eps : scCar R), leR (scZero R) eps ->
+      (Σ (N : ℕ), Π (n : ℕ), le N n -> leR (norm (algSub R X.1 (seq n) lim)) eps)
+
+def CStarAlgebra (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) : U₁
+ := Σ (X : StarAlgebra R conj)
+      (norm : algCar R X.1 -> scCar R)
+      (normZero : Path (scCar R) (norm (algZero R X.1)) (scZero R))
+      (normStar : Π (a : algCar R X.1), Path (scCar R) (norm (starOp R conj X a)) (norm a))
+      (cstarId : Π (a : algCar R X.1), Path (scCar R) (norm (starSq R conj X a)) (scMul R (norm a) (norm a)))
+      (triangle : Π (a b : algCar R X.1), leR (norm (algAdd R X.1 a b)) (scAdd R (norm a) (norm b)))
+      (submult : Π (a b : algCar R X.1), leR (norm (algMul R X.1 a b)) (scMul R (norm a) (norm b)))
+      (separated : Π (a : algCar R X.1), Path (scCar R) (norm a) (scZero R) -> Path (algCar R X.1) a (algZero R X.1)),
+      Π (seq : ℕ -> algCar R X.1), cstarCauchy R leR conj X norm seq ->
+        (Σ (lim : algCar R X.1), cstarConverges R leR conj X norm seq lim)
+
+def cstarStar (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj) : StarAlgebra R conj
+ := C.1
+def cstarNorm (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj)
+    (a : algCar R C.1.1) : scCar R
+ := C.2.1 a
+def cstarNormZero (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj)
+  : Path (scCar R) (cstarNorm R leR conj C (algZero R C.1.1)) (scZero R)
+ := C.2.2.1
+def cstarNormStar (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj) (a : algCar R C.1.1)
+  : Path (scCar R) (cstarNorm R leR conj C (starOp R conj C.1 a)) (cstarNorm R leR conj C a)
+ := C.2.2.2.1 a
+def cstarId (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj) (a : algCar R C.1.1)
+  : Path (scCar R) (cstarNorm R leR conj C (starSq R conj C.1 a)) (scMul R (cstarNorm R leR conj C a) (cstarNorm R leR conj C a))
+ := C.2.2.2.2.1 a
+
+def cstarHom (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D : CStarAlgebra R leR conj) : U
+ := starHom R conj C.1 D.1
+
+def cstarHomId (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj)
+  : cstarHom R leR conj C C
+ := starHomId R conj C.1
+
+def cstarHomComp (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D E : CStarAlgebra R leR conj) (f : cstarHom R leR conj C D) (g : cstarHom R leR conj D E)
+  : cstarHom R leR conj C E
+ := starHomComp R conj C.1 D.1 E.1 f g
+
+def cstarHomSet (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D : CStarAlgebra R leR conj) : isSet (cstarHom R leR conj C D)
+ := starHomSet R conj C.1 D.1
+
+def cstarHomLeft (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D : CStarAlgebra R leR conj) (f : cstarHom R leR conj C D)
+  : Path (cstarHom R leR conj C D) (cstarHomComp R leR conj C C D (cstarHomId R leR conj C) f) f
+ := starHomLeft R conj C.1 D.1 f
+
+def cstarHomRight (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D : CStarAlgebra R leR conj) (f : cstarHom R leR conj C D)
+  : Path (cstarHom R leR conj C D) (cstarHomComp R leR conj C D D f (cstarHomId R leR conj D)) f
+ := starHomRight R conj C.1 D.1 f
+
+def cstarHomAssoc (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D E F : CStarAlgebra R leR conj)
+    (f : cstarHom R leR conj C D) (g : cstarHom R leR conj D E) (h : cstarHom R leR conj E F)
+  : Path (cstarHom R leR conj C F)
+      (cstarHomComp R leR conj C E F (cstarHomComp R leR conj C D E f g) h)
+      (cstarHomComp R leR conj C D F f (cstarHomComp R leR conj D E F g h))
+ := starHomAssoc R conj C.1 D.1 E.1 F.1 f g h
+
+def cstarHomAssocInv (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C D E F : CStarAlgebra R leR conj)
+    (f : cstarHom R leR conj C D) (g : cstarHom R leR conj D E) (h : cstarHom R leR conj E F)
+  : Path (cstarHom R leR conj C F)
+      (cstarHomComp R leR conj C D F f (cstarHomComp R leR conj D E F g h))
+      (cstarHomComp R leR conj C E F (cstarHomComp R leR conj C D E f g) h)
+ := starHomAssocInv R conj C.1 D.1 E.1 F.1 f g h
+
+def cstarHomUnitId (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (C : CStarAlgebra R leR conj)
+  : Path (cstarHom R leR conj C C)
+      (cstarHomComp R leR conj C C C (cstarHomId R leR conj C) (cstarHomId R leR conj C))
+      (cstarHomId R leR conj C)
+ := starHomUnitId R conj C.1
+
+def cstarPrecategory (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) : precategory1
+ := ((CStarAlgebra R leR conj, λ (C D : CStarAlgebra R leR conj), cstarHom R leR conj C D),
+     (cstarHomId R leR conj,
+      cstarHomComp R leR conj,
+      cstarHomSet R leR conj,
+      cstarHomLeft R leR conj,
+      cstarHomRight R leR conj,
+      cstarHomAssoc R leR conj,
+      cstarHomAssocInv R leR conj,
+      cstarHomUnitId R leR conj))
+
+def hermitianNormSquare (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (C : CStarAlgebra R leR conj) (a : algCar R C.1.1) (h : isHermitian R conj C.1 a)
+  : Path (scCar R) (cstarNorm R leR conj C (algMul R C.1.1 a a)) (scMul R (cstarNorm R leR conj C a) (cstarNorm R leR conj C a))
+ := pcomp (scCar R) (cstarNorm R leR conj C (algMul R C.1.1 a a)) (cstarNorm R leR conj C (starSq R conj C.1 a))
+      (scMul R (cstarNorm R leR conj C a) (cstarNorm R leR conj C a))
+      (cong (algCar R C.1.1) (scCar R) (cstarNorm R leR conj C) (algMul R C.1.1 a a) (starSq R conj C.1 a)
+        (cong (algCar R C.1.1) (algCar R C.1.1) (λ (z : algCar R C.1.1), algMul R C.1.1 z a) a (starOp R conj C.1 a) (sym (algCar R C.1.1) (starOp R conj C.1 a) a h)))
+      (cstarId R leR conj C a)
+
+def UnitalCStar (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) : U₁
+ := Σ (C : CStarAlgebra R leR conj), isAlgebraUnit R C.1.1
+
+def unitalNormIdem (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R) (Ual : UnitalCStar R leR conj)
+  : Path (scCar R) (cstarNorm R leR conj Ual.1 Ual.2.1) (scMul R (cstarNorm R leR conj Ual.1 Ual.2.1) (cstarNorm R leR conj Ual.1 Ual.2.1))
+ := pcomp (scCar R)
+      (cstarNorm R leR conj Ual.1 Ual.2.1)
+      (cstarNorm R leR conj Ual.1 (starSq R conj Ual.1.1 Ual.2.1))
+      (scMul R (cstarNorm R leR conj Ual.1 Ual.2.1) (cstarNorm R leR conj Ual.1 Ual.2.1))
+      (cong (algCar R Ual.1.1.1) (scCar R) (cstarNorm R leR conj Ual.1) Ual.2.1 (starSq R conj Ual.1.1 Ual.2.1)
+        (sym (algCar R Ual.1.1.1) (starSq R conj Ual.1.1 Ual.2.1) Ual.2.1
+          (pcomp (algCar R Ual.1.1.1) (starSq R conj Ual.1.1 Ual.2.1) (algMul R Ual.1.1.1 Ual.2.1 Ual.2.1) Ual.2.1
+            (cong (algCar R Ual.1.1.1) (algCar R Ual.1.1.1) (λ (z : algCar R Ual.1.1.1), algMul R Ual.1.1.1 z Ual.2.1)
+              (starOp R conj Ual.1.1 Ual.2.1) Ual.2.1 (starOne R conj Ual.1.1 Ual.2))
+            (Ual.2.2.1 Ual.2.1))))
+      (cstarId R leR conj Ual.1 Ual.2.1)
+
+------------------------------------------------------------------------
+-- 7. States
+------------------------------------------------------------------------
+
+def isState (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) (phi : algCar R Ual.1.1.1 -> scCar R) : U
+ := Σ (add : Π (a b : algCar R Ual.1.1.1), Path (scCar R) (phi (algAdd R Ual.1.1.1 a b)) (scAdd R (phi a) (phi b)))
+      (scale : Π (r : scCar R) (a : algCar R Ual.1.1.1), Path (scCar R) (phi (algAct R Ual.1.1.1 r a)) (scMul R r (phi a)))
+      (unit : Path (scCar R) (phi Ual.2.1) (scOne R)),
+      Π (a : algCar R Ual.1.1.1), leR (scZero R) (phi (starSq R conj Ual.1.1 a))
+
+def stateGroup (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) (phi : algCar R Ual.1.1.1 -> scCar R) (st : isState R leR conj Ual phi)
+  : grouphom (abgroup' (algAb R Ual.1.1.1)) (abgroup' (scAb R))
+ := (phi, st.1)
+
+def statePresZero (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) (phi : algCar R Ual.1.1.1 -> scCar R) (st : isState R leR conj Ual phi)
+  : Path (scCar R) (phi (algZero R Ual.1.1.1)) (scZero R)
+ := grouphomPresId (abgroup' (algAb R Ual.1.1.1)) (abgroup' (scAb R)) (stateGroup R leR conj Ual phi st)
+
+def statePresNeg (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) (phi : algCar R Ual.1.1.1 -> scCar R) (st : isState R leR conj Ual phi) (a : algCar R Ual.1.1.1)
+  : Path (scCar R) (phi (algNeg R Ual.1.1.1 a)) (scNeg R (phi a))
+ := grouphomPresInv (abgroup' (algAb R Ual.1.1.1)) (abgroup' (scAb R)) (stateGroup R leR conj Ual phi st) a
+
+------------------------------------------------------------------------
+-- 8. Representations. GNS and Gelfand–Naimark are interfaces.
+------------------------------------------------------------------------
+
+def isStarRep (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (HS : InnerProdSpace R) (rep : algCar R X.1 -> hCar R HS -> hCar R HS) : U
+ := Σ (add : Π (a b : algCar R X.1) (x : hCar R HS), Path (hCar R HS) (rep (algAdd R X.1 a b) x) (hAdd R HS (rep a x) (rep b x)))
+      (mul : Π (a b : algCar R X.1) (x : hCar R HS), Path (hCar R HS) (rep (algMul R X.1 a b) x) (rep a (rep b x)))
+      (unit : Π (x : hCar R HS), Path (hCar R HS) (rep u.1 x) x)
+      (scale : Π (r : scCar R) (a : algCar R X.1) (x : hCar R HS), Path (hCar R HS) (rep (algAct R X.1 r a) x) (hScale R HS r (rep a x))),
+      Π (a : algCar R X.1), isAdjointOp R HS (rep a) (rep (starOp R conj X a))
+
+def starRepUnitaryIsometry (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (HS : InnerProdSpace R) (rep : algCar R X.1 -> hCar R HS -> hCar R HS) (srep : isStarRep R conj X u HS rep)
+    (a : algCar R X.1) (ua : isUnitary R conj X u a)
+  : isIsometry R HS (rep a)
+ := λ (x y : hCar R HS),
+      pcomp (hRCar R) (hIp R HS (rep a x) (rep a y)) (hIp R HS x (rep (starOp R conj X a) (rep a y))) (hIp R HS x y)
+        (srep.2.2.2.2 a x (rep a y))
+        (pcomp (hRCar R) (hIp R HS x (rep (starOp R conj X a) (rep a y))) (hIp R HS x (rep (starSq R conj X a) y)) (hIp R HS x y)
+          (cong (hCar R HS) (hRCar R) (hIp R HS x) (rep (starOp R conj X a) (rep a y)) (rep (starSq R conj X a) y)
+            (sym (hCar R HS) (rep (starSq R conj X a) y) (rep (starOp R conj X a) (rep a y)) (srep.2.1 (starOp R conj X a) a y)))
+          (pcomp (hRCar R) (hIp R HS x (rep (starSq R conj X a) y)) (hIp R HS x (rep u.1 y)) (hIp R HS x y)
+            (cong (hCar R HS) (hRCar R) (hIp R HS x) (rep (starSq R conj X a) y) (rep u.1 y)
+              (cong (algCar R X.1) (hCar R HS) (λ (b : algCar R X.1), rep b y) (starSq R conj X a) u.1 ua.1))
+            (cong (hCar R HS) (hRCar R) (hIp R HS x) (rep u.1 y) y (srep.2.2.1 y))))
+
+def starRepProjOrth (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (HS : InnerProdSpace R) (rep : algCar R X.1 -> hCar R HS -> hCar R HS) (srep : isStarRep R conj X u HS rep)
+    (p : algCar R X.1) (hp : isProjection R conj X p)
+  : isOrthProj R HS (rep p)
+ := (λ (x : hCar R HS),
+      pcomp (hCar R HS) (rep p (rep p x)) (rep (algMul R X.1 p p) x) (rep p x)
+        (sym (hCar R HS) (rep (algMul R X.1 p p) x) (rep p (rep p x)) (srep.2.1 p p x))
+        (cong (algCar R X.1) (hCar R HS) (λ (b : algCar R X.1), rep b x) (algMul R X.1 p p) p hp.2),
+     λ (x y : hCar R HS),
+      pcomp (hRCar R) (hIp R HS (rep p x) y) (hIp R HS x (rep (starOp R conj X p) y)) (hIp R HS x (rep p y))
+        (srep.2.2.2.2 p x y)
+        (cong (hCar R HS) (hRCar R) (hIp R HS x) (rep (starOp R conj X p) y) (rep p y)
+          (cong (algCar R X.1) (hCar R HS) (λ (b : algCar R X.1), rep b y) (starOp R conj X p) p hp.1)))
+
+def starRepPositiveWitness (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (HS : InnerProdSpace R) (rep : algCar R X.1 -> hCar R HS -> hCar R HS) (srep : isStarRep R conj X u HS rep)
+    (a : algCar R X.1) (w : isHermitianSquare R conj X a) (x : hCar R HS)
+  : Path (hRCar R) (hIp R HS (rep a x) x) (hNormSq R HS (rep w.1 x))
+ := pcomp (hRCar R) (hIp R HS (rep a x) x) (hIp R HS (rep (starSq R conj X w.1) x) x) (hNormSq R HS (rep w.1 x))
+      (cong (algCar R X.1) (hRCar R) (λ (b : algCar R X.1), hIp R HS (rep b x) x) a (starSq R conj X w.1)
+        (sym (algCar R X.1) (starSq R conj X w.1) a w.2))
+      (pcomp (hRCar R) (hIp R HS (rep (starSq R conj X w.1) x) x) (hIp R HS (rep (starOp R conj X w.1) (rep w.1 x)) x) (hNormSq R HS (rep w.1 x))
+        (cong (hCar R HS) (hRCar R) (λ (v : hCar R HS), hIp R HS v x) (rep (starSq R conj X w.1) x) (rep (starOp R conj X w.1) (rep w.1 x))
+          (srep.2.1 (starOp R conj X w.1) w.1 x))
+        (pcomp (hRCar R) (hIp R HS (rep (starOp R conj X w.1) (rep w.1 x)) x) (hIp R HS (rep w.1 x) (rep (starOp R conj X (starOp R conj X w.1)) x)) (hNormSq R HS (rep w.1 x))
+          (srep.2.2.2.2 (starOp R conj X w.1) (rep w.1 x) x)
+          (pcomp (hRCar R) (hIp R HS (rep w.1 x) (rep (starOp R conj X (starOp R conj X w.1)) x)) (hIp R HS (rep w.1 x) (rep w.1 x)) (hNormSq R HS (rep w.1 x))
+            (cong (hCar R HS) (hRCar R) (hIp R HS (rep w.1 x)) (rep (starOp R conj X (starOp R conj X w.1)) x) (rep w.1 x)
+              (cong (algCar R X.1) (hCar R HS) (λ (b : algCar R X.1), rep b x) (starOp R conj X (starOp R conj X w.1)) w.1 (starInvol R conj X w.1)))
+            (<_> hNormSq R HS (rep w.1 x)))))
+
+def starRepPositive (R : abring) (conj : ScalarInvolution R) (X : StarAlgebra R conj) (u : isAlgebraUnit R X.1)
+    (HS : InnerProdSpace R) (rep : algCar R X.1 -> hCar R HS -> hCar R HS) (srep : isStarRep R conj X u HS rep)
+    (a : algCar R X.1) (hp : isPositive R conj X a) (x : hCar R HS)
+  : ‖_‖₋₁ (Σ (c : algCar R X.1), Path (hRCar R) (hIp R HS (rep a x) x) (hNormSq R HS (rep c x)))
+ := truncProp-rec (isHermitianSquare R conj X a)
+      (‖_‖₋₁ (Σ (c : algCar R X.1), Path (hRCar R) (hIp R HS (rep a x) x) (hNormSq R HS (rep c x))))
+      (isProp-trunc-neg1 (Σ (c : algCar R X.1), Path (hRCar R) (hIp R HS (rep a x) x) (hNormSq R HS (rep c x))))
+      (λ (w : isHermitianSquare R conj X a),
+         trunc₁ (Σ (c : algCar R X.1), Path (hRCar R) (hIp R HS (rep a x) x) (hNormSq R HS (rep c x))) zero
+           (w.1, starRepPositiveWitness R conj X u HS rep srep a w x))
+      hp
+
+-- Interface: a state presents a cyclic representation recovering the state on the cyclic vector.
+def GNSData (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) (phi : algCar R Ual.1.1.1 -> scCar R) (st : isState R leR conj Ual phi) : U₁
+ := Σ (HS : InnerProdSpace R)
+      (rep : algCar R Ual.1.1.1 -> hCar R HS -> hCar R HS)
+      (srep : isStarRep R conj Ual.1.1 Ual.2 HS rep)
+      (xi : hCar R HS)
+      (recovers : Π (a : algCar R Ual.1.1.1), Path (scCar R) (phi a) (hIp R HS (rep a xi) xi)),
+      Π (v : hCar R HS) (eps : scCar R), leR (scZero R) eps ->
+        ‖_‖₋₁ (Σ (a : algCar R Ual.1.1.1), leR (hNormSq R HS (hSub R HS v (rep a xi))) eps)
+
+-- Interface: an abstract C-star algebra has a faithful unital star representation on a Hilbert space.
+def GelfandNaimarkData (R : abring) (leR : scCar R -> scCar R -> U) (conj : ScalarInvolution R)
+    (Ual : UnitalCStar R leR conj) : U₁
+ := Σ (H : HilbertSpace R leR)
+      (rep : algCar R Ual.1.1.1 -> hCar R H.1 -> hCar R H.1)
+      (srep : isStarRep R conj Ual.1.1 Ual.2 H.1 rep),
+      Π (a : algCar R Ual.1.1.1),
+        (Π (x : hCar R H.1), Path (hCar R H.1) (rep a x) (hZero R H.1)) ->
+        Path (algCar R Ual.1.1.1) a (algZero R Ual.1.1.1)

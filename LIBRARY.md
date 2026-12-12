@@ -313,7 +313,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/csinf.anders` — the infinity Chern–Simons table: a symplectic pairing, a Poisson Lie algebroid, and a Courant Lie 2-algebroid.
 - `mathematics/geometry/riemannian.anders` — a V-manifold with a symmetric pairing of formal discs, and the space forms of curvature 0, 1, and −1.
 - `mathematics/geometry/complex.anders` — a complex atlas.
-- `mathematics/geometry/conformal.anders` — a conformal class of metrics.
+- `mathematics/geometry/conformal.anders` — a conformal class of formal-disc metrics: unit rescaling, the equivalence, and conformal maps.
 - `mathematics/geometry/jet.anders` — the formal jet comonad of a family, with counit, comultiplication, and prolongation.
 - `mathematics/geometry/lagrangian.anders` — a Lagrangian density on configurations and velocities.
 - `mathematics/geometry/fieldtheory.anders` — a classical field and its Lagrangian.

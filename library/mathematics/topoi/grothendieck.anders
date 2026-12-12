@@ -1,11 +1,24 @@
-{- Grothendieck Topos Theory:
+{- Grothendieck Topos:
    https://anders.groupoid.space/mathematics/topoi/grothendieck/
+   https://ncatlab.org/nlab/show/Grothendieck+topos
+   https://ncatlab.org/nlab/show/geometric+morphism
+   https://ncatlab.org/nlab/show/Giraud%27s+theorem
 
-   - Set-valued presheaves on a small site (C, J)
-   - Separated presheaves & Grothendieck sheaves (unique gluing over covering sieves)
-   - Sheafification adjunction (a ⊣ i) & left exactness
-   - Giraud Axioms (generating set, elementary topos + site)
-   - Grothendieck Topos & Geometric Morphisms between Grothendieck topoi
+   A Grothendieck topos is a category equivalent to the category of sheaves
+   of sets on a small site. GrothendieckTopos is that data: a small site, a
+   large elementary topos, a hom-set equivalence with the Grothendieck
+   sheaves on the site that preserves identities and composition, and a
+   chosen inverse on objects. HasGeneratingSet1 is Giraud's separator, kept
+   apart from the equivalence. A geometric morphism records the inverse
+   image, the direct image, and an adjunction, together with preservation
+   of the terminal object. The coverage sheaf condition lives in
+   sheaf.anders. The elementary topos lives in elementary.anders.
+
+   Michael Artin, Alexander Grothendieck, Jean-Louis Verdier,
+   Théorie des topos et cohomologie étale des schémas (SGA 4),
+   Lecture Notes in Mathematics 269, Springer, 1972.
+   Saunders Mac Lane, Ieke Moerdijk, Sheaves in Geometry and Logic,
+   Springer, 1992, Chapter III.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -21,7 +34,8 @@ import library/mathematics/categories/functor
 import library/mathematics/categories/adjunction
 import library/mathematics/topoi/site
 import library/mathematics/categories/category1
-import library/mathematics/topoi/topos
+import library/mathematics/categories/limits
+import library/mathematics/topoi/elementary
 
 ------------------------------------------------------------------------
 -- 1. Set-Valued Presheaves & Matching Families on a Grothendieck Site
@@ -38,6 +52,22 @@ def SetPresheafMor (C : precategory) (F G : SetPresheaf C) : U
  := Σ (comp : Π (U0 : C.1.1), (F.1 U0).1 -> (G.1 U0).1),
       Π (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x : (F.1 U0).1),
         Path (G.1 V0).1 (comp V0 (F.2.1 V0 U0 f x)) (G.2.1 V0 U0 f (comp U0 x))
+
+def presheafId (C : precategory) (F : SetPresheaf C) : SetPresheafMor C F F
+ := (λ (U0 : C.1.1) (x : (F.1 U0).1), x,
+     λ (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x : (F.1 U0).1),
+       <_> F.2.1 V0 U0 f x)
+
+def presheafComp (C : precategory) (F G H : SetPresheaf C)
+    (a : SetPresheafMor C F G) (b : SetPresheafMor C G H) : SetPresheafMor C F H
+ := (λ (U0 : C.1.1) (x : (F.1 U0).1), b.1 U0 (a.1 U0 x),
+     λ (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x : (F.1 U0).1),
+       pcomp (H.1 V0).1
+         (b.1 V0 (a.1 V0 (F.2.1 V0 U0 f x)))
+         (b.1 V0 (G.2.1 V0 U0 f (a.1 U0 x)))
+         (H.2.1 V0 U0 f (b.1 U0 (a.1 U0 x)))
+         (<i> b.1 V0 (a.2 V0 U0 f x @ i))
+         (b.2 V0 U0 f (a.1 U0 x)))
 
 -- Matching family over a sieve S on U0
 def SieveMatchingFamily (C : precategory) (F : SetPresheaf C) (U0 : C.1.1) (S : Sieve C U0) : U
@@ -108,7 +138,8 @@ def SheafificationData (S : Site) : U₁
                    Π (U0 : S.1.1.1) (x : (F.1 U0).1),
                      Path (G.1.1 U0).1 (fbar.1 U0 ((eta F).1 U0 x)) (f.1 U0 x))
 
--- Giraud's Axioms characterizing a Grothendieck topos E (locally small large category)
+-- Giraud's separator: morphisms out of the generators jointly detect equality.
+-- One axiom of Giraud's characterization, not the definition of the topos.
 def HasGeneratingSet1 (E : precategory1) : U₁
  := Σ (Idx : U) (gen : Idx -> E.1.1),
       Π (X Y : E.1.1) (f g : E.1.2 X Y),
@@ -116,14 +147,37 @@ def HasGeneratingSet1 (E : precategory1) : U₁
            Path (E.1.2 (gen i) Y) (E.2.∘ (gen i) X Y h f) (E.2.∘ (gen i) X Y h g)) ->
         Path (E.1.2 X Y) f g
 
+-- E is an elementary topos equivalent to sheaves of sets on the small site S.
 def GrothendieckTopos : U₂
- := Σ (E : precategory1)
-      (ccc : isCCC1 E)
-      (subobj : subobjectClassifier1 E)
-      (genSet : HasGeneratingSet1 E),
-      Site
+ := Σ (S : Site)
+      (E : precategory1)
+      (elem : Topos1 E)
+      (sh : GrothSheaf S -> E.1.1)
+      (homEq : Π (F G : GrothSheaf S),
+                 equiv (SetPresheafMor S.1 F.1 G.1) (E.1.2 (sh F) (sh G)))
+      (presId : Π (F : GrothSheaf S),
+                  Path (E.1.2 (sh F) (sh F))
+                    ((homEq F F).1 (presheafId S.1 F.1))
+                    (E.2.id (sh F)))
+      (presComp : Π (F G H : GrothSheaf S)
+                     (a : SetPresheafMor S.1 F.1 G.1)
+                     (b : SetPresheafMor S.1 G.1 H.1),
+                  Path (E.1.2 (sh F) (sh H))
+                    ((homEq F H).1 (presheafComp S.1 F.1 G.1 H.1 a b))
+                    (E.2.∘ (sh F) (sh G) (sh H) ((homEq F G).1 a) ((homEq G H).1 b))),
+      Π (X : E.1.1),
+        Σ (F : GrothSheaf S)
+          (toSh : E.1.2 (sh F) X)
+          (fromSh : E.1.2 X (sh F)),
+          prod (Path (E.1.2 (sh F) (sh F))
+                  (E.2.∘ (sh F) X (sh F) toSh fromSh)
+                  (E.2.id (sh F)))
+               (Path (E.1.2 X X)
+                  (E.2.∘ X (sh F) X fromSh toSh)
+                  (E.2.id X))
 
--- Geometric morphism f : E → F between large categories (f* ⊣ f_* with f* left exact)
+-- Geometric morphism f : E → F. The last field is preservation of a terminal
+-- object, the terminal part of left exactness of the inverse image.
 def GeometricMorphism1 (E F : precategory1) : U₁
  := Σ (fStarOb : F.1.1 -> E.1.1)
       (fStarMor : Π (X Y : F.1.1), F.1.2 X Y -> E.1.2 (fStarOb X) (fStarOb Y))

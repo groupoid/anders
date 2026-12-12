@@ -97,6 +97,7 @@ Lie, and universal algebra to representations, operads, and higher rings.
 - `mathematics/algebra/hopfalg.anders` — Hopf algebras and convolution.
 - `mathematics/algebra/lie.anders` — Lie algebras and Leibniz algebras.
 - `mathematics/algebra/super.anders` — ℤ/2-graded modules and superalgebras.
+- `mathematics/algebra/susy.anders` — supersymmetry of one supercharge: a unital operator algebra over a scalar with square equal to −1, Witten parity, the extended charge, the N = 2, 3, 4 records, transport of eigenvectors, and the concurrence predicate.
 - `mathematics/algebra/homology.anders` — kernels, images, and the homology of group homomorphisms.
 - `mathematics/algebra/representation.anders` — a monoid acting on a carrier, with unit and associativity paths.
 - `mathematics/algebra/operad.anders` — non-symmetric operads of positive arity, with partial composition, the terminal operad, and algebras over it.
@@ -127,7 +128,6 @@ space to quantum mechanics and field theory.
 - `mathematics/analysis/operator.anders` — C*-algebras over a scalar involution, with positivity, star ideals, the B*-identity, states, and unital representations. GNS and Gelfand–Naimark are interfaces.
 - `mathematics/analysis/fourier.anders` — a Fourier pair.
 - `mathematics/analysis/quantum.anders` — a quantum system: an inner product space and observables acting on its carrier.
-- `mathematics/analysis/susy.anders` — supersymmetry of one supercharge: a unital operator algebra over a scalar with square equal to −1, Witten parity, the extended charge, the N = 2, 3, 4 records, transport of eigenvectors, and the concurrence predicate.
 - `mathematics/analysis/qinfo.anders` — a quantum channel between two quantum systems.
 - `mathematics/analysis/bell.anders` — a Bell experiment: settings, observables, and a scalar correlation.
 - `mathematics/analysis/kochenspecker.anders` — a valuation of the observables of a quantum system.

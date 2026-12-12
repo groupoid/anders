@@ -1,25 +1,176 @@
 {- Orbifolds:
    https://anders.groupoid.space/mathematics/geometry/orbifold/
 
-   An orbifold is a carrier of charts and a carrier of finite group actions on those charts.
-   Named theorems of this theory are further data.
+   An orbifold chart is a smooth chart together with a finite group acting
+   on the chart domain so that the map to the carrier is constant on
+   orbits. Finiteness is a mere equivalence of the underlying set with
+   Fin n. The quotient of the chart by the group is not a term.
+
+   A group action preserves the identity and the operation. Each group
+   element therefore acts by an equivalence: the action of the inverse is
+   the two-sided inverse map. Invariant maps compose. The trivial action
+   of any group leaves every map invariant.
+
+   The one-point group is finite of cardinality one. Every smooth chart,
+   with the trivial action of that group, is an orbifold chart. An
+   orbifold atlas forgets its groups and actions and leaves a smooth atlas.
+
+   Satake's V-manifold is this quotient-chart notion. The cohesive etale
+   span of riemannian.anders is a different structure.
 
    Future development:
    https://ncatlab.org/nlab/show/orbifold
    https://ncatlab.org/nlab/show/V-manifold
+   https://ncatlab.org/nlab/show/proper+etale+groupoid
 
    Founding papers:
-   Ichiro Satake, On a generalization of the notion of manifold, Proceedings of the National Academy of Sciences 42 (1956).
+   Ichiro Satake, On a generalization of the notion of manifold,
+   Proceedings of the National Academy of Sciences 42 (1956) 359-363, doi:10.1073/pnas.42.6.359.
 
    Authoritative accounts:
    William Thurston, The Geometry and Topology of Three-Manifolds, Princeton lecture notes, 1979.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module orbifold where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/homotopy/truncation
+import library/mathematics/algebra/group
+import library/mathematics/geometry/smoothmanifold
 
--- Charts with a finite group acting on the chart.
-def OrbifoldChart : U₁
- := Σ (chart : U)
-      (localGroup : chart -> U),
-      Π (c : chart), localGroup c -> chart -> chart
+------------------------------------------------------------------------
+-- 1. Group actions. The inverse element acts by the inverse equivalence.
+------------------------------------------------------------------------
+
+def orbAction (G : group) (X : U) : U
+ := Σ (act : G.1.1 → X → X)
+      (actId : Π (x : X), Path X (act (idGroup G) x) x),
+      Π (g h : G.1.1) (x : X), Path X (act (opGroup G g h) x) (act g (act h x))
+
+def orbActInvL (G : group) (X : U) (a : orbAction G X) (g : G.1.1) (x : X)
+  : Path X (a.1 (invGroup G g) (a.1 g x)) x
+ := pcomp X (a.1 (invGroup G g) (a.1 g x))
+            (a.1 (opGroup G (invGroup G g) g) x) x
+      (sym X (a.1 (opGroup G (invGroup G g) g) x)
+             (a.1 (invGroup G g) (a.1 g x))
+             (a.2.2 (invGroup G g) g x))
+      (pcomp X (a.1 (opGroup G (invGroup G g) g) x)
+               (a.1 (idGroup G) x) x
+        (cong G.1.1 X (λ (k : G.1.1), a.1 k x)
+          (opGroup G (invGroup G g) g) (idGroup G)
+          ((hasInvGroup G).1 g))
+        (a.2.1 x))
+
+def orbActInvR (G : group) (X : U) (a : orbAction G X) (g : G.1.1) (x : X)
+  : Path X (a.1 g (a.1 (invGroup G g) x)) x
+ := pcomp X (a.1 g (a.1 (invGroup G g) x))
+            (a.1 (opGroup G g (invGroup G g)) x) x
+      (sym X (a.1 (opGroup G g (invGroup G g)) x)
+             (a.1 g (a.1 (invGroup G g) x))
+             (a.2.2 g (invGroup G g) x))
+      (pcomp X (a.1 (opGroup G g (invGroup G g)) x)
+               (a.1 (idGroup G) x) x
+        (cong G.1.1 X (λ (k : G.1.1), a.1 k x)
+          (opGroup G g (invGroup G g)) (idGroup G)
+          ((hasInvGroup G).2 g))
+        (a.2.1 x))
+
+def orbActEquiv (G : group) (X : U) (a : orbAction G X) (g : G.1.1) : equiv X X
+ := (a.1 g,
+     isoToEquiv X X (a.1 g) (a.1 (invGroup G g))
+       (λ (x : X), orbActInvR G X a g x)
+       (λ (x : X), orbActInvL G X a g x))
+
+------------------------------------------------------------------------
+-- 2. Invariance. The trivial action leaves every map invariant.
+------------------------------------------------------------------------
+
+def orbInvariant (G : group) (X Y : U) (a : orbAction G X) (f : X → Y) : U
+ := Π (g : G.1.1) (x : X), Path Y (f (a.1 g x)) (f x)
+
+def orbInvComp (G : group) (X Y Z : U) (a : orbAction G X)
+    (f : X → Y) (h : Y → Z) (hf : orbInvariant G X Y a f)
+  : orbInvariant G X Z a (∘ X Y Z h f)
+ := λ (g : G.1.1) (x : X),
+      cong Y Z h (f (a.1 g x)) (f x) (hf g x)
+
+def orbTrivialAct (G : group) (X : U) : orbAction G X
+ := (λ (_ : G.1.1) (x : X), x,
+     λ (x : X), idp X x,
+     λ (_ _ : G.1.1) (x : X), idp X x)
+
+def orbTrivialInv (G : group) (X Y : U) (f : X → Y)
+  : orbInvariant G X Y (orbTrivialAct G X) f
+ := λ (_ : G.1.1) (x : X), idp Y (f x)
+
+------------------------------------------------------------------------
+-- 3. The one-point group is finite. A smooth chart is then an orbifold chart.
+------------------------------------------------------------------------
+
+def orbFinite (G : group) : U
+ := Σ (n : ℕ), ‖_‖₋₁ (equiv G.1.1 (Fin n))
+
+def orbUnitSet : SET
+ := (𝟏, propSet 𝟏 (contr-impl-prop 𝟏 (★, λ (y : 𝟏), sym 𝟏 y ★ (𝟏-contr y))))
+
+def orbUnitGroup : group
+ := (orbUnitSet,
+     ((λ (_ _ : 𝟏), ★,
+       λ (_ _ _ : 𝟏), idp 𝟏 ★,
+       ★,
+       (λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x),
+        λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x))),
+      λ (_ : 𝟏), ★,
+      (λ (_ : 𝟏), idp 𝟏 ★, λ (_ : 𝟏), idp 𝟏 ★)))
+
+def orbFinOneBwd (y : Fin (succ zero)) : 𝟏
+ := +-rec 𝟏 𝟎 𝟏 (λ (_ : 𝟏), ★) (λ (e : 𝟎), ind₀ 𝟏 e) y
+
+def orbFinOneSec (y : Fin (succ zero))
+  : Path (Fin (succ zero)) (inl 𝟏 𝟎 ★) y
+ := +-ind 𝟏 𝟎 (λ (w : Fin (succ zero)), Path (Fin (succ zero)) (inl 𝟏 𝟎 ★) w)
+      (λ (u : 𝟏),
+        cong 𝟏 (Fin (succ zero)) (inl 𝟏 𝟎) ★ u (sym 𝟏 u ★ (𝟏-contr u)))
+      (λ (e : 𝟎), ind₀ (Path (Fin (succ zero)) (inl 𝟏 𝟎 ★) (inr 𝟏 𝟎 e)) e)
+      y
+
+def orbFinOneRet (x : 𝟏) : Path 𝟏 ★ x
+ := sym 𝟏 x ★ (𝟏-contr x)
+
+def orbFinOneEquiv : equiv 𝟏 (Fin (succ zero))
+ := (λ (_ : 𝟏), inl 𝟏 𝟎 ★,
+     isoToEquiv 𝟏 (Fin (succ zero))
+       (λ (_ : 𝟏), inl 𝟏 𝟎 ★) orbFinOneBwd orbFinOneSec orbFinOneRet)
+
+def orbUnitFinite : orbFinite orbUnitGroup
+ := (succ zero, trunc₁ (equiv 𝟏 (Fin (succ zero))) zero orbFinOneEquiv)
+
+def orbChart (lin : U) (M : U) : U₁
+ := Σ (c : smoothChart lin M)
+      (G : group)
+      (fin : orbFinite G)
+      (act : orbAction G c.1),
+      orbInvariant G c.1 M act c.2.2.1
+
+def orbOfSmooth (lin : U) (M : U) (c : smoothChart lin M) : orbChart lin M
+ := (c, orbUnitGroup, orbUnitFinite,
+     orbTrivialAct orbUnitGroup c.1,
+     orbTrivialInv orbUnitGroup c.1 M c.2.2.1)
+
+------------------------------------------------------------------------
+-- 4. An atlas of orbifold charts forgets the groups and leaves a smooth atlas.
+------------------------------------------------------------------------
+
+def orbAtlas (lin : U) (M : U) : U₁
+ := Σ (idx : U)
+      (chart : idx → orbChart lin M),
+      Π (x : M), ‖_‖₋₁ (Σ (i : idx), fiber (chart i).1.1 M (chart i).1.2.2.1 x)
+
+def orbUnderlying (lin : U) (M : U) (A : orbAtlas lin M) : smoothAtlas lin M
+ := (A.1, λ (i : A.1), (A.2.1 i).1, A.2.2)

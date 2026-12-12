@@ -274,7 +274,7 @@ functors to K-theory and differential characters.
 - `mathematics/cohomology/modal.anders` — modules modal for the infinitesimal, flat, and sharp modalities, and a precategory with a modal endofunctor.
 - `mathematics/cohomology/brst.anders` — BRST cohomology of a ℤ/2-graded algebra and the BV formalism.
 - `mathematics/cohomology/supergeo.anders` — supergeometry and the BRST cohomology of super-objects.
-- `mathematics/cohomology/ktheory.anders` — a vector bundle, as the carrier of topological K-theory.
+- `mathematics/cohomology/ktheory.anders` — the Grothendieck group of a commutative monoid, and the degree-zero coefficients of the complex and real K-theory rows.
 - `mathematics/cohomology/elliptic.anders` — an elliptic curve with an endomorphism of its spectrum.
 - `mathematics/cohomology/cobordism.anders` — a cobordism class of a manifold with boundary.
 - `mathematics/cohomology/motivic.anders` — a bidegree cohomology theory on functors of points: contravariant pullback, A¹-invariance, and the constant theory.

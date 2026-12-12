@@ -317,10 +317,10 @@ gauge theory, and the standard model.
 - `mathematics/geometry/jet.anders` — the formal jet comonad of a family, with counit, comultiplication, and prolongation.
 - `mathematics/geometry/lagrangian.anders` — a Lagrangian on configurations and velocities, the chain rule, the critical locus of a supplied action, and a Hamiltonian system on a skew pairing.
 - `mathematics/geometry/fieldtheory.anders` — a field bundle and a local Lagrangian on its formal jet, with the covariant phase space as the critical locus of a supplied action.
-- `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
-- `mathematics/geometry/special_rel.anders` — special relativity: a parallelizable Lorentz reduction, a time orientation, inertial maps of the framing, and an electromagnetic potential whose gauge does not change the field strength.
-- `mathematics/geometry/general_rel.anders` — general relativity: a Cartan framing with a Lorentz reduction, a time-oriented spacetime, and Einstein's equation as the critical locus of a supplied action.
-- `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime.
+- `mathematics/geometry/lorentz.anders` — a Lorentzian G-structure, and the reduction of a frame G-structure along a map of classifying spaces.
+- `mathematics/geometry/special_rel.anders` — special relativity: a Lorentz reduction together with the G-structure on the point, a time orientation, inertial maps of that framing, and an electromagnetic potential whose gauge does not change the field strength.
+- `mathematics/geometry/general_rel.anders` — general relativity: the point G-structure with a Lorentz reduction, a time-oriented spacetime, and Einstein's equation as the critical locus of a supplied action.
+- `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime, with that spacetime's point G-structure and Lorentz G-structure.
 - `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory as gravity on a total space with a fiber connection.
 - `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.
 - `mathematics/geometry/krein.anders` — Krein spaces.
@@ -334,9 +334,10 @@ gauge theory, and the standard model.
 - `mathematics/geometry/highergauge.anders` — higher gauge theory of Maxwell type, a closed 1-form, and of Chern–Simons type, a flat connection whose extended Lagrangian is the infinity Chern–Simons table.
 - `mathematics/geometry/supergravity.anders` — a supergravity multiplet: bosons, fermions, and a supersymmetry operator.
 - `mathematics/geometry/quantization.anders` — a prequantum map from a classical carrier to a quantum carrier.
-- `mathematics/geometry/tqft.anders` — a topological field theory: manifolds, bordisms, states, and evolution.
+- `mathematics/geometry/tqft.anders` — topological field theory in the nLab list: a global assignment of bordisms to states, an extended theory with corners, the cobordism hypothesis as a map from dualizable objects, and the examples in dimensions 2, 3, and 4.
 - `mathematics/geometry/string.anders` — a string sigma-model: a worldsheet in a target, with a B-field.
-- `mathematics/geometry/standard.anders` — electromagnetism as the U(1) photon, the weak boson as SU(2) Yang–Mills, the strong force as a transitive action on S⁵ with fiber SU(2), and the Standard Model as the electroweak pair together with the strong force.
+- `mathematics/geometry/standard.anders` — the Standard Model: the U(1) photon, the SU(2) weak boson, the strong force as a transitive action on S⁵ with fiber SU(2), a naive product gauge group and an exact group with a sixth-power element, three fermion generations, a classical Higgs field, and the Kaluza–Klein, spectral, and string variations.
+- `mathematics/geometry/gut.anders` — the nLab list of grand unified theories: SU(5), the D-series, the E-series with the question mark on E₇ and E₈, flipped SU(5), and the Pati–Salam product.
 
 ## stacks/commutative
 

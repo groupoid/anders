@@ -318,7 +318,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/lagrangian.anders` — a Lagrangian on configurations and velocities, the chain rule, the critical locus of a supplied action, and a Hamiltonian system on a skew pairing.
 - `mathematics/geometry/fieldtheory.anders` — a field bundle and a local Lagrangian on its formal jet, with the covariant phase space as the critical locus of a supplied action.
 - `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
-- `mathematics/geometry/special_rel.anders` — special relativity as a parallelizable Lorentzian structure.
+- `mathematics/geometry/special_rel.anders` — special relativity: a parallelizable Lorentz reduction, a time orientation, inertial maps of the framing, and an electromagnetic potential whose gauge does not change the field strength.
 - `mathematics/geometry/general_rel.anders` — general relativity: a Cartan framing with a Lorentz reduction, a time-oriented spacetime, and Einstein's equation as the critical locus of a supplied action.
 - `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime.
 - `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory as gravity on a total space with a fiber connection.
@@ -328,7 +328,10 @@ gauge theory, and the standard model.
 - `mathematics/geometry/higher.anders` — a dg-manifold: a carrier, a graded-commutative algebra of functions whose differential squares to zero, a pointwise evaluation, and maps preserving cup product and evaluation.
 - `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.
 - `mathematics/geometry/optics.anders` — a ray, a wave, and propagation.
-- `mathematics/geometry/yangmills.anders` — a Yang–Mills connection and its curvature.
+- `mathematics/geometry/gauge.anders` — the gauge dictionary: a connection, a 1-form potential, its curvature, gauge equivalence, and minimal coupling as parallel transport.
+- `mathematics/geometry/yangmills.anders` — Yang–Mills theory: a gauge field, abelian curvature invariant under an exact shift, and the critical locus of a supplied action.
+- `mathematics/geometry/instanton.anders` — an instanton as a bundle with a Yang–Mills field, including the flat trivial connection.
+- `mathematics/geometry/highergauge.anders` — higher gauge theory of Maxwell type, a closed 1-form, and of Chern–Simons type, a flat connection whose extended Lagrangian is the infinity Chern–Simons table.
 - `mathematics/geometry/supergravity.anders` — a supergravity multiplet: bosons, fermions, and a supersymmetry operator.
 - `mathematics/geometry/quantization.anders` — a prequantum map from a classical carrier to a quantum carrier.
 - `mathematics/geometry/tqft.anders` — a topological field theory: manifolds, bordisms, states, and evolution.

@@ -145,7 +145,9 @@ model categories, and dg-categories.
 - `mathematics/categories/yoneda.anders` — the Hom functor and the Yoneda map.
 - `mathematics/categories/adjunction.anders` — adjunctions.
 - `mathematics/categories/universal.anders` — initial and terminal arrows.
-- `mathematics/categories/cartesian.anders` — coslice categories.
+- `mathematics/categories/slice.anders` — the coslice a/F and the slice, recovered as the coslice of the opposite. The page is `mathematics/categories/slice/`.
+- `mathematics/categories/arrow.anders` — the arrow category, with the domain and codomain functors. The page is `mathematics/categories/arrow/`.
+- `mathematics/categories/cartesian.anders` — cartesian closed categories: binary products and exponentials.
 - `mathematics/categories/symmetric.anders` — products, braidings, and symmetric monoidal data on a precategory.
 - `mathematics/categories/monoidal.anders` — symmetric monoidal categories, enriched categories and functors.
 - `mathematics/categories/enriched.anders` — a V-natural transformation from the monoidal unit into the enriched hom.

@@ -324,7 +324,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.
 - `mathematics/geometry/krein.anders` — Krein spaces.
 - `mathematics/geometry/noncommutative.anders` — a spectral triple.
-- `mathematics/geometry/higher.anders` — a dg-manifold: a carrier, a differential graded algebra of functions, and a pointwise evaluation.
+- `mathematics/geometry/higher.anders` — a dg-manifold: a carrier, a graded-commutative algebra of functions whose differential squares to zero, a pointwise evaluation, and maps preserving cup product and evaluation.
 - `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.
 - `mathematics/geometry/optics.anders` — a ray, a wave, and propagation.
 - `mathematics/geometry/yangmills.anders` — a Yang–Mills connection and its curvature.

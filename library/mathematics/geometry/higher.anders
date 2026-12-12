@@ -4,14 +4,24 @@
    A dg-manifold is a carrier, a differential graded-commutative
    algebra of functions, and a pointwise evaluation of the degree-zero
    summand into a scalar abelian group. Each evaluation is an
-   abelian-group homomorphism. The differential of the algebra of
-   functions is the homological vector field. The zero algebra on any
-   carrier, evaluated by the zero homomorphism, inhabits the structure.
+   abelian-group homomorphism, so it sends the zero function to the
+   zero scalar.
+
+   The differential of the algebra of functions is the homological
+   vector field. It squares to zero because the algebra is a cochain
+   complex. On the zero algebra the vector field is the zero
+   homomorphism, and that square is reflexivity.
+
+   A map of dg-manifolds is a map of carriers, a homomorphism of the
+   scalar groups, a cochain map of the function algebras that preserves
+   the cup product, and a pointwise path that evaluation commutes.
+   Identity and composition inhabit that type. The cochain map
+   intertwines the two homological vector fields.
 
    Sheaves of functions and a second homological vector field are not
-   terms. The scalar C-infinity ring and the adjunction that sends its
-   infinitesimal maps to jets are cinf.anders. The (infinity,1)-topos
-   is topoi/higher.anders.
+   terms. Simplicial C-infinity local models are not terms. The scalar
+   C-infinity ring and the adjunction that sends its infinitesimal maps
+   to jets are cinf.anders. The (infinity,1)-topos is topoi/higher.anders.
 
    Future development:
    https://ncatlab.org/nlab/show/higher+geometry
@@ -29,8 +39,15 @@
 module higher where
 import library/foundations/mltt/nat
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
 import library/mathematics/algebra/group
+import library/mathematics/algebra/homology
+import library/mathematics/cohomology/cochain
 import library/mathematics/cohomology/dgca
+
+------------------------------------------------------------------------
+-- 1. A carrier, a dgca of functions, and a pointwise evaluation.
+------------------------------------------------------------------------
 
 def dgManifold : U₁
  := Σ (X : U) (O : dgca) (B : abgroup), Π (x : X), abgrouphom (dgcaGroup O zero) B
@@ -42,5 +59,157 @@ def dgManifoldEv (M : dgManifold) (x : dgManifoldSpace M)
   : abgrouphom (dgcaGroup (dgManifoldFun M) zero) (dgManifoldScalar M)
  := M.2.2.2 x
 
+def dgManifoldDeg (M : dgManifold) (n : ℕ) : U
+ := (dgcaGroup (dgManifoldFun M) n).1.1
+
+def dgManifoldEvZero (M : dgManifold) (x : dgManifoldSpace M)
+  : Path (dgManifoldScalar M).1.1
+      ((dgManifoldEv M x).1 (idCGroup (dgcaGroup (dgManifoldFun M) zero)))
+      (idCGroup (dgManifoldScalar M))
+ := lem_abgrouphom_id (dgcaGroup (dgManifoldFun M) zero) (dgManifoldScalar M) (dgManifoldEv M x)
+
+------------------------------------------------------------------------
+-- 2. The differential is the homological vector field, and it squares to zero.
+------------------------------------------------------------------------
+
+def dgManifoldComplex (M : dgManifold) : cochainComplex
+ := (dgcaDGA (dgManifoldFun M)).1
+
+def dgManifoldQ (M : dgManifold) (n : ℕ)
+  : abgrouphom (dgcaGroup (dgManifoldFun M) n) (dgcaGroup (dgManifoldFun M) (succ n))
+ := dgcaDiff (dgManifoldFun M) n
+
+def dgManifoldQ2 (M : dgManifold) (n : ℕ) (x : dgManifoldDeg M n)
+  : Path (dgManifoldDeg M (succ (succ n)))
+      ((dgManifoldQ M (succ n)).1 ((dgManifoldQ M n).1 x))
+      (idCGroup (dgcaGroup (dgManifoldFun M) (succ (succ n))))
+ := cochainD2 (dgManifoldComplex M) n x
+
+------------------------------------------------------------------------
+-- 3. The zero algebra, evaluated by the zero homomorphism.
+------------------------------------------------------------------------
+
 def dgManifoldZero (X : U) (B : abgroup) : dgManifold
  := (X, dgcaZero B, B, λ (_ : X), dgcaZeroHom B)
+
+def dgManifoldZeroQ (X : U) (B : abgroup) (n : ℕ)
+  : Path (abgrouphom B B) (dgManifoldQ (dgManifoldZero X B) n) (dgcaZeroHom B)
+ := idp (abgrouphom B B) (dgcaZeroHom B)
+
+def dgManifoldZeroEv (X : U) (B : abgroup) (x : X)
+  : Path (abgrouphom B B) (dgManifoldEv (dgManifoldZero X B) x) (dgcaZeroHom B)
+ := idp (abgrouphom B B) (dgcaZeroHom B)
+
+def dgManifoldZeroQ2 (X : U) (B : abgroup) (n : ℕ) (x : B.1.1)
+  : Path (Path B.1.1 (idCGroup B) (idCGroup B))
+      (dgManifoldQ2 (dgManifoldZero X B) n x)
+      (idp B.1.1 (idCGroup B))
+ := idp (Path B.1.1 (idCGroup B) (idCGroup B)) (idp B.1.1 (idCGroup B))
+
+------------------------------------------------------------------------
+-- 4. A map preserves carriers, scalars, the cup product, and evaluation.
+------------------------------------------------------------------------
+
+def dgManifoldHom (M N : dgManifold) : U
+ := Σ (carrier : dgManifoldSpace M → dgManifoldSpace N)
+      (scalar : abgrouphom (dgManifoldScalar M) (dgManifoldScalar N))
+      (alg : cochainMap (dgManifoldComplex M) (dgManifoldComplex N))
+      (cup : Π (p q : ℕ) (x : dgManifoldDeg M p) (y : dgManifoldDeg M q),
+             Path (dgManifoldDeg N (plus p q))
+               ((alg.1 (plus p q)).1 (dgcaCup (dgManifoldFun M) p q x y))
+               (dgcaCup (dgManifoldFun N) p q ((alg.1 p).1 x) ((alg.1 q).1 y))),
+      Π (x : dgManifoldSpace M) (a : dgManifoldDeg M zero),
+        Path (dgManifoldScalar N).1.1
+          ((dgManifoldEv N (carrier x)).1 ((alg.1 zero).1 a))
+          (scalar.1 ((dgManifoldEv M x).1 a))
+
+def dgManifoldHomCarrier (M N : dgManifold) (h : dgManifoldHom M N)
+  : dgManifoldSpace M → dgManifoldSpace N
+ := h.1
+
+def dgManifoldHomScalar (M N : dgManifold) (h : dgManifoldHom M N)
+  : abgrouphom (dgManifoldScalar M) (dgManifoldScalar N)
+ := h.2.1
+
+def dgManifoldHomFun (M N : dgManifold) (h : dgManifoldHom M N)
+  : cochainMap (dgManifoldComplex M) (dgManifoldComplex N)
+ := h.2.2.1
+
+def dgManifoldHomCup (M N : dgManifold) (h : dgManifoldHom M N)
+  : Π (p q : ℕ) (x : dgManifoldDeg M p) (y : dgManifoldDeg M q),
+      Path (dgManifoldDeg N (plus p q))
+        (((dgManifoldHomFun M N h).1 (plus p q)).1 (dgcaCup (dgManifoldFun M) p q x y))
+        (dgcaCup (dgManifoldFun N) p q
+          (((dgManifoldHomFun M N h).1 p).1 x)
+          (((dgManifoldHomFun M N h).1 q).1 y))
+ := h.2.2.2.1
+
+def dgManifoldHomSquare (M N : dgManifold) (h : dgManifoldHom M N)
+  : Π (x : dgManifoldSpace M) (a : dgManifoldDeg M zero),
+      Path (dgManifoldScalar N).1.1
+        ((dgManifoldEv N (dgManifoldHomCarrier M N h x)).1
+          (((dgManifoldHomFun M N h).1 zero).1 a))
+        ((dgManifoldHomScalar M N h).1 ((dgManifoldEv M x).1 a))
+ := h.2.2.2.2
+
+def dgManifoldHomId (M : dgManifold) : dgManifoldHom M M
+ := (λ (x : dgManifoldSpace M), x,
+     (λ (a : (dgManifoldScalar M).1.1), a,
+      λ (a b : (dgManifoldScalar M).1.1), <_> opCGroup (dgManifoldScalar M) a b),
+     cochainMapId (dgManifoldComplex M),
+     λ (p q : ℕ) (x : dgManifoldDeg M p) (y : dgManifoldDeg M q),
+       idp (dgManifoldDeg M (plus p q)) (dgcaCup (dgManifoldFun M) p q x y),
+     λ (x : dgManifoldSpace M) (a : dgManifoldDeg M zero),
+       idp (dgManifoldScalar M).1.1 ((dgManifoldEv M x).1 a))
+
+def dgManifoldHomComp (M N P : dgManifold) (u : dgManifoldHom M N) (v : dgManifoldHom N P)
+  : dgManifoldHom M P
+ := (λ (x : dgManifoldSpace M), dgManifoldHomCarrier N P v (dgManifoldHomCarrier M N u x),
+     abgrouphomcomp (dgManifoldScalar M) (dgManifoldScalar N) (dgManifoldScalar P)
+       (dgManifoldHomScalar M N u) (dgManifoldHomScalar N P v),
+     cochainMapComp (dgManifoldComplex M) (dgManifoldComplex N) (dgManifoldComplex P)
+       (dgManifoldHomFun M N u) (dgManifoldHomFun N P v),
+     λ (p q : ℕ) (x : dgManifoldDeg M p) (y : dgManifoldDeg M q),
+       pcomp (dgManifoldDeg P (plus p q))
+         (((dgManifoldHomFun N P v).1 (plus p q)).1
+           (((dgManifoldHomFun M N u).1 (plus p q)).1 (dgcaCup (dgManifoldFun M) p q x y)))
+         (((dgManifoldHomFun N P v).1 (plus p q)).1
+           (dgcaCup (dgManifoldFun N) p q
+             (((dgManifoldHomFun M N u).1 p).1 x)
+             (((dgManifoldHomFun M N u).1 q).1 y)))
+         (dgcaCup (dgManifoldFun P) p q
+           (((dgManifoldHomFun N P v).1 p).1 (((dgManifoldHomFun M N u).1 p).1 x))
+           (((dgManifoldHomFun N P v).1 q).1 (((dgManifoldHomFun M N u).1 q).1 y)))
+         (cong (dgManifoldDeg N (plus p q)) (dgManifoldDeg P (plus p q))
+            ((dgManifoldHomFun N P v).1 (plus p q)).1
+            (((dgManifoldHomFun M N u).1 (plus p q)).1 (dgcaCup (dgManifoldFun M) p q x y))
+            (dgcaCup (dgManifoldFun N) p q
+              (((dgManifoldHomFun M N u).1 p).1 x)
+              (((dgManifoldHomFun M N u).1 q).1 y))
+            (dgManifoldHomCup M N u p q x y))
+         (dgManifoldHomCup N P v p q
+            (((dgManifoldHomFun M N u).1 p).1 x)
+            (((dgManifoldHomFun M N u).1 q).1 y)),
+     λ (x : dgManifoldSpace M) (a : dgManifoldDeg M zero),
+       pcomp (dgManifoldScalar P).1.1
+         ((dgManifoldEv P (dgManifoldHomCarrier N P v (dgManifoldHomCarrier M N u x))).1
+           (((dgManifoldHomFun N P v).1 zero).1 (((dgManifoldHomFun M N u).1 zero).1 a)))
+         ((dgManifoldHomScalar N P v).1
+           ((dgManifoldEv N (dgManifoldHomCarrier M N u x)).1
+             (((dgManifoldHomFun M N u).1 zero).1 a)))
+         ((dgManifoldHomScalar N P v).1
+           ((dgManifoldHomScalar M N u).1 ((dgManifoldEv M x).1 a)))
+         (dgManifoldHomSquare N P v (dgManifoldHomCarrier M N u x)
+            (((dgManifoldHomFun M N u).1 zero).1 a))
+         (cong (dgManifoldScalar N).1.1 (dgManifoldScalar P).1.1
+            (dgManifoldHomScalar N P v).1
+            ((dgManifoldEv N (dgManifoldHomCarrier M N u x)).1
+              (((dgManifoldHomFun M N u).1 zero).1 a))
+            ((dgManifoldHomScalar M N u).1 ((dgManifoldEv M x).1 a))
+            (dgManifoldHomSquare M N u x a)))
+
+def dgManifoldHomQ (M N : dgManifold) (h : dgManifoldHom M N) (n : ℕ) (x : dgManifoldDeg M n)
+  : Path (dgManifoldDeg N (succ n))
+      ((dgManifoldQ N n).1 (((dgManifoldHomFun M N h).1 n).1 x))
+      (((dgManifoldHomFun M N h).1 (succ n)).1 ((dgManifoldQ M n).1 x))
+ := (dgManifoldHomFun M N h).2 n x

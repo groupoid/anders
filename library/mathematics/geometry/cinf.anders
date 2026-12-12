@@ -1,0 +1,205 @@
+{- C-infinity rings, by cohesive adjunction:
+   https://anders.groupoid.space/mathematics/geometry/cinf/
+
+   A C-infinity ring is a Kock-Lawvere ring. The ring operations are
+   the ones of sdg.anders. The smooth functional calculus present in
+   this library is the unique slope of a map out of the square-zero
+   neighbourhood D. One operation for every external smooth map of
+   cartesian spaces is not a term.
+
+   That slope is the right adjoint of "evaluate on D". The unit and
+   counit are klOfJet and klOfMap. The triangles are paths: klZig
+   restores a jet, and klZag restores a map. Both are transports along
+   the Kock-Lawvere data already proved for an SDGRing. Square-zero
+   elements are not identified with points of the formal disc.
+
+   The infinitesimal shape and the flat counit are the other two
+   transports. On a global point, algebraic addition and multiplication
+   agree with their shape by ℑ-naturality. A crisp point returns to
+   the algebraic carrier by the flat counit, and that triangle is
+   der-β. On a coreduced carrier the same counit of ℑ sends a formal
+   neighbour to an equality, which is sdgCoreducedSep. At the trivial
+   infinitesimal, the differential of a map is the trivial
+   infinitesimal of its value.
+
+   The zero dg-manifold on the additive group of a C-infinity ring is
+   dgCinf. Its evaluation at a crisp point is the flat counit of that
+   evaluation.
+
+   Future development:
+   https://ncatlab.org/nlab/show/C%E2%88%9E-ring
+   https://ncatlab.org/nlab/show/Kock-Lawvere+axiom
+   https://ncatlab.org/nlab/show/differential+cohesion
+
+   Founding papers:
+   Urs Schreiber, Michael Shulman, Quantum gauge field theory in
+   cohesive homotopy type theory, arXiv:1408.0054, EPTCS 158 (2014)
+   109-126, doi:10.4204/EPTCS.158.8.
+
+   Authoritative accounts:
+   Anders Kock, Synthetic Differential Geometry, 2nd ed., London
+   Mathematical Society Lecture Note Series 333, Cambridge University
+   Press, 2006.
+   Ieke Moerdijk, Gonzalo Reyes, Models for Smooth Infinitesimal
+   Analysis, Springer, 1991.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cinf where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/foundations/modal/infinitesimal
+import library/foundations/modal/flat
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/sdg
+import library/mathematics/geometry/smoothgrpd
+import library/mathematics/geometry/synthdiff
+import library/mathematics/cohomology/dgca
+import library/mathematics/geometry/higher
+
+def cinfRing : U₁ := SDGRing
+def cinfCarrier (L : cinfRing) : U := sdgCar (sdgRing L)
+def cinfAb (L : cinfRing) : abgroup := sdgAb (sdgRing L)
+
+------------------------------------------------------------------------
+-- 1. Maps out of D are right-adjoint to jets (value, slope).
+------------------------------------------------------------------------
+
+def klJet (L : cinfRing) : U := cinfCarrier L × cinfCarrier L
+def klMap (L : cinfRing) : U := kockD (sdgRing L) → cinfCarrier L
+
+def klOfJet (L : cinfRing) (p : klJet L) : klMap L
+ := λ (d : kockD (sdgRing L)), sdgAdd (sdgRing L) p.1 (sdgMul (sdgRing L) d.1 p.2)
+
+def klOfMap (L : cinfRing) (g : klMap L) : klJet L
+ := (g (kockZero (sdgRing L)), klSlope L g)
+
+def klValue (L : cinfRing) (p : klJet L)
+  : Path (cinfCarrier L) (klOfJet L p (kockZero (sdgRing L))) p.1
+ := pcomp (cinfCarrier L)
+      (sdgAdd (sdgRing L) p.1 (sdgMul (sdgRing L) (sdgZero (sdgRing L)) p.2))
+      (sdgAdd (sdgRing L) p.1 (sdgZero (sdgRing L)))
+      p.1
+      (sdgAddCongL (sdgRing L) p.1 (sdgMul (sdgRing L) (sdgZero (sdgRing L)) p.2) (sdgZero (sdgRing L)) (sdgMulZeroL (sdgRing L) p.2))
+      (sdgAddZeroR (sdgRing L) p.1)
+
+def klOfJetAffine (L : cinfRing) (p : klJet L) (d : kockD (sdgRing L))
+  : Path (cinfCarrier L)
+      (klOfJet L p d)
+      (sdgAdd (sdgRing L) (klOfJet L p (kockZero (sdgRing L))) (sdgMul (sdgRing L) d.1 p.2))
+ := sym (cinfCarrier L)
+      (sdgAdd (sdgRing L) (klOfJet L p (kockZero (sdgRing L))) (sdgMul (sdgRing L) d.1 p.2))
+      (klOfJet L p d)
+      (sdgAddCongR (sdgRing L)
+        (klOfJet L p (kockZero (sdgRing L)))
+        p.1
+        (sdgMul (sdgRing L) d.1 p.2)
+        (klValue L p))
+
+def klSlopePath (L : cinfRing) (p : klJet L)
+  : Path (cinfCarrier L) (klSlope L (klOfJet L p)) p.2
+ := klUniq L (klOfJet L p) p.2 (klOfJetAffine L p)
+
+def klZig (L : cinfRing) (p : klJet L)
+  : Path (klJet L) (klOfMap L (klOfJet L p)) p
+ := <i> (klValue L p @ i, klSlopePath L p @ i)
+
+def klZag (L : cinfRing) (g : klMap L)
+  : Path (klMap L) (klOfJet L (klOfMap L g)) g
+ := funext (kockD (sdgRing L)) (cinfCarrier L) (klOfJet L (klOfMap L g)) g
+      (λ (d : kockD (sdgRing L)),
+        sym (cinfCarrier L)
+          (g d)
+          (sdgAdd (sdgRing L) (g (kockZero (sdgRing L))) (sdgMul (sdgRing L) d.1 (klSlope L g)))
+          (klAffine L g d))
+
+def klAdj (L : cinfRing) : U
+ := Σ (toAlg : klMap L → klJet L)
+      (toSynth : klJet L → klMap L)
+      (zig : Π (p : klJet L), Path (klJet L) (toAlg (toSynth p)) p),
+      Π (g : klMap L), Path (klMap L) (toSynth (toAlg g)) g
+
+def klAdjunction (L : cinfRing) : klAdj L
+ := (klOfMap L, klOfJet L, klZig L, klZag L)
+
+------------------------------------------------------------------------
+-- 2. Shape unit and flat counit, on the ring operations.
+------------------------------------------------------------------------
+
+def cinfAddNat (L : cinfRing) (a b : cinfCarrier L)
+  : Path (ℑ (cinfCarrier L))
+      (ι (cinfCarrier L) (sdgAdd (sdgRing L) a b))
+      (ℑ-app (cinfCarrier L × cinfCarrier L) (cinfCarrier L)
+        (λ (p : cinfCarrier L × cinfCarrier L), sdgAdd (sdgRing L) p.1 p.2)
+        (ι (cinfCarrier L × cinfCarrier L) (a, b)))
+ := ℑ-naturality (cinfCarrier L × cinfCarrier L) (cinfCarrier L)
+      (λ (p : cinfCarrier L × cinfCarrier L), sdgAdd (sdgRing L) p.1 p.2)
+      (a, b)
+
+def cinfMulNat (L : cinfRing) (a b : cinfCarrier L)
+  : Path (ℑ (cinfCarrier L))
+      (ι (cinfCarrier L) (sdgMul (sdgRing L) a b))
+      (ℑ-app (cinfCarrier L × cinfCarrier L) (cinfCarrier L)
+        (λ (p : cinfCarrier L × cinfCarrier L), sdgMul (sdgRing L) p.1 p.2)
+        (ι (cinfCarrier L × cinfCarrier L) (a, b)))
+ := ℑ-naturality (cinfCarrier L × cinfCarrier L) (cinfCarrier L)
+      (λ (p : cinfCarrier L × cinfCarrier L), sdgMul (sdgRing L) p.1 p.2)
+      (a, b)
+
+def cinfShapeComp (A B C : U) (f : B → C) (g : A → B) (x : ℑ A)
+  : Path (ℑ C) (ℑ-app A C (∘ A B C f g) x) (ℑ-app B C f (ℑ-app A B g x))
+ := ℑ-app-comp A B C f g x
+
+-- Crisp points are algebraic points. The counit after the unit
+-- computes, as der-β does in linear.anders. That file's Tensor is a
+-- different operation from the bialgebra Tensor in hopfalg.anders,
+-- so the triangle is written here as the same reflexivity.
+def cinfFlatTriangle (L : cinfRing) (a : cinfCarrier L)
+  : Path (cinfCarrier L) (♭-counit (♭-unit a)) a
+ := idp (cinfCarrier L) a
+
+-- On a coreduced carrier, ι is the unit of an adjoint equivalence.
+def infCounit (A : U) (c : is-coreduced A) : ℑ A → A
+ := inv-equiv A (ℑ A) (ι A, c)
+
+def infZig (A : U) (c : is-coreduced A) (a : A)
+  : Path A (infCounit A c (ι A a)) a
+ := sec-equiv A (ℑ A) (ι A, c) a
+
+def infZag (A : U) (c : is-coreduced A) (x : ℑ A)
+  : Path (ℑ A) (ι A (infCounit A c x)) x
+ := ret-equiv A (ℑ A) (ι A, c) x
+
+def cinfReducedDisc (L : cinfRing) (c : is-coreduced (cinfCarrier L))
+    (x y : cinfCarrier L) (p : ~~ (cinfCarrier L) x y)
+  : Path (cinfCarrier L) x y
+ := sdgCoreducedSep (cinfCarrier L) c x y p
+
+------------------------------------------------------------------------
+-- 3. The trivial infinitesimal is preserved, and it evaluates a dg-manifold.
+------------------------------------------------------------------------
+
+def cinfStarDiff (X Y : U) (f : X → Y) (x : X)
+  : Path (𝔻 Y (f x)) (d X Y f x (starDisc X x)) (starDisc Y (f x))
+ := idp (𝔻 Y (f x)) (starDisc Y (f x))
+
+def cinfStarSource (H : synthDiffGrpd) (a : sgrpdArr (synthDiffGroupoid H))
+  : Path (𝔻 (sgrpdOb (synthDiffGroupoid H)) (sgrpdSrc (synthDiffGroupoid H) a))
+      (synthDiffSource H a (starDisc (sgrpdArr (synthDiffGroupoid H)) a))
+      (starDisc (sgrpdOb (synthDiffGroupoid H)) (sgrpdSrc (synthDiffGroupoid H) a))
+ := cinfStarDiff (sgrpdArr (synthDiffGroupoid H)) (sgrpdOb (synthDiffGroupoid H))
+      (sgrpdSrc (synthDiffGroupoid H)) a
+
+def dgCinf (L : cinfRing) (X : U) : dgManifold
+ := dgManifoldZero X (cinfAb L)
+
+def dgCinfFlat (L : cinfRing) (X : U) (x : X)
+    (φ : (dgcaGroup (dgManifoldFun (dgCinf L X)) zero).1.1)
+  : Path (cinfCarrier L)
+      (♭-counit (♭-unit ((dgManifoldEv (dgCinf L X) x).1 φ)))
+      ((dgManifoldEv (dgCinf L X) x).1 φ)
+ := idp (cinfCarrier L) ((dgManifoldEv (dgCinf L X) x).1 φ)

@@ -1,8 +1,22 @@
 {- Lie Groups:
    https://anders.groupoid.space/mathematics/geometry/liegroup/
 
-   A Lie group is a carrier of a group and a carrier of smooth structure. Lie algebras stay in algebra/lie.anders.
-   Named theorems of this theory are further data.
+   A Lie group is a group whose carrier carries a smooth atlas in the
+   sense of smoothmanifold.anders. Smoothness of multiplication and of
+   inversion is not extra data: once the atlas exists, every map of
+   carriers is smooth.
+
+   Left and right translation by a point are equivalences of the
+   carrier. Conjugation by a point is a group endomorphism, and the
+   composite of those translations, so an equivalence of the carrier.
+   A homomorphism of Lie groups is a homomorphism of the underlying
+   groups. The formal disc at the identity is the disc of disc.anders,
+   and left translation differentiates along it.
+
+   The Lie algebra of left-invariant vector fields is not a term.
+   Abstract Lie algebras stay in algebra/lie.anders. Lie's third
+   theorem, the exponential map, Haar measure, Ado's theorem, and the
+   closed-subgroup theorem are not terms.
 
    Future development:
    https://ncatlab.org/nlab/show/Lie+group
@@ -12,20 +26,276 @@
    Founding papers:
    Claude Chevalley, Theory of Lie Groups, Princeton University Press, 1946.
 
+   Anders orbit:
+   Felix Cherubini, Cartan Geometry in Modal Homotopy Type Theory, arXiv:1806.05966.
+   The formal disc and the etale chart are the ones used below.
+
    Authoritative accounts:
    Sigurdur Helgason, Differential Geometry, Lie Groups, and Symmetric Spaces, Academic Press, 1978.
+   Anders Kock, Synthetic Differential Geometry, 2nd ed., London Mathematical Society Lecture Note Series 333, Cambridge University Press, 2006.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module liegroup where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/manifold
+import library/mathematics/geometry/smoothmanifold
 
--- A group with inversion and a smooth chart at each point.
+------------------------------------------------------------------------
+-- 1. A group whose carrier has a smooth atlas.
+------------------------------------------------------------------------
+
 def LieGroup : U₁
- := Σ (G : U)
-      (mul : G -> G -> G)
-      (inv : G -> G)
-      (e : G)
-      (chart : G -> U)
-      (leftInv : Π (g : G), Path G (mul (inv g) g) e),
-      Π (g : G), chart g
+ := Σ (G : group) (lin : U), smoothAtlas lin G.1.1
+
+def lieGrp (L : LieGroup) : group := L.1
+def lieModel (L : LieGroup) : U := L.2.1
+def lieAtlas (L : LieGroup) : smoothAtlas (lieModel L) (lieGrp L).1.1 := L.2.2
+def lieCarrier (L : LieGroup) : U := (lieGrp L).1.1
+def lieOp (L : LieGroup) : lieCarrier L → lieCarrier L → lieCarrier L := opGroup (lieGrp L)
+def lieInv (L : LieGroup) : lieCarrier L → lieCarrier L := invGroup (lieGrp L)
+def lieId (L : LieGroup) : lieCarrier L := idGroup (lieGrp L)
+
+def lieInvInv (L : LieGroup) (x : lieCarrier L)
+  : Path (lieCarrier L) (lieInv L (lieInv L x)) x
+ := groupInvInv (lieGrp L) x
+
+------------------------------------------------------------------------
+-- 2. Translation by a point is an equivalence. The inverse point translates back.
+------------------------------------------------------------------------
+
+def lieLeft (L : LieGroup) (g : lieCarrier L) : lieCarrier L → lieCarrier L
+ := λ (x : lieCarrier L), lieOp L g x
+
+def lieRight (L : LieGroup) (g : lieCarrier L) : lieCarrier L → lieCarrier L
+ := λ (x : lieCarrier L), lieOp L x g
+
+def lieLeftId (L : LieGroup) (x : lieCarrier L)
+  : Path (lieCarrier L) (lieLeft L (lieId L) x) x
+ := (hasIdGroup (lieGrp L)).1 x
+
+def lieRightId (L : LieGroup) (x : lieCarrier L)
+  : Path (lieCarrier L) (lieRight L (lieId L) x) x
+ := (hasIdGroup (lieGrp L)).2 x
+
+def lieLeftComp (L : LieGroup) (g h x : lieCarrier L)
+  : Path (lieCarrier L) (lieLeft L (lieOp L g h) x) (lieLeft L g (lieLeft L h x))
+ := sym (lieCarrier L) (lieOp L g (lieOp L h x)) (lieOp L (lieOp L g h) x)
+      (assocGroup (lieGrp L) g h x)
+
+def lieLeftRound (L : LieGroup) (g x : lieCarrier L)
+  : Path (lieCarrier L) (lieLeft L g (lieLeft L (lieInv L g) x)) x
+ := pcomp (lieCarrier L)
+      (lieOp L g (lieOp L (lieInv L g) x))
+      (lieOp L (lieOp L g (lieInv L g)) x)
+      x
+      (assocGroup (lieGrp L) g (lieInv L g) x)
+      (pcomp (lieCarrier L)
+         (lieOp L (lieOp L g (lieInv L g)) x)
+         (lieOp L (lieId L) x)
+         x
+         (cong (lieCarrier L) (lieCarrier L) (λ (z : lieCarrier L), lieOp L z x)
+            (lieOp L g (lieInv L g)) (lieId L) ((hasInvGroup (lieGrp L)).2 g))
+         (lieLeftId L x))
+
+def lieLeftRoundInv (L : LieGroup) (g x : lieCarrier L)
+  : Path (lieCarrier L) (lieLeft L (lieInv L g) (lieLeft L g x)) x
+ := pcomp (lieCarrier L)
+      (lieOp L (lieInv L g) (lieOp L g x))
+      (lieOp L (lieOp L (lieInv L g) g) x)
+      x
+      (assocGroup (lieGrp L) (lieInv L g) g x)
+      (pcomp (lieCarrier L)
+         (lieOp L (lieOp L (lieInv L g) g) x)
+         (lieOp L (lieId L) x)
+         x
+         (cong (lieCarrier L) (lieCarrier L) (λ (z : lieCarrier L), lieOp L z x)
+            (lieOp L (lieInv L g) g) (lieId L) ((hasInvGroup (lieGrp L)).1 g))
+         (lieLeftId L x))
+
+def lieLeftEquiv (L : LieGroup) (g : lieCarrier L) : equiv (lieCarrier L) (lieCarrier L)
+ := (lieLeft L g,
+     isoToEquiv (lieCarrier L) (lieCarrier L)
+       (lieLeft L g) (lieLeft L (lieInv L g))
+       (λ (x : lieCarrier L), lieLeftRound L g x)
+       (λ (x : lieCarrier L), lieLeftRoundInv L g x))
+
+def lieRightRound (L : LieGroup) (g x : lieCarrier L)
+  : Path (lieCarrier L) (lieRight L g (lieRight L (lieInv L g) x)) x
+ := pcomp (lieCarrier L)
+      (lieOp L (lieOp L x (lieInv L g)) g)
+      (lieOp L x (lieOp L (lieInv L g) g))
+      x
+      (sym (lieCarrier L)
+         (lieOp L x (lieOp L (lieInv L g) g))
+         (lieOp L (lieOp L x (lieInv L g)) g)
+         (assocGroup (lieGrp L) x (lieInv L g) g))
+      (pcomp (lieCarrier L)
+         (lieOp L x (lieOp L (lieInv L g) g))
+         (lieOp L x (lieId L))
+         x
+         (cong (lieCarrier L) (lieCarrier L) (lieOp L x)
+            (lieOp L (lieInv L g) g) (lieId L) ((hasInvGroup (lieGrp L)).1 g))
+         (lieRightId L x))
+
+def lieRightRoundInv (L : LieGroup) (g x : lieCarrier L)
+  : Path (lieCarrier L) (lieRight L (lieInv L g) (lieRight L g x)) x
+ := pcomp (lieCarrier L)
+      (lieOp L (lieOp L x g) (lieInv L g))
+      (lieOp L x (lieOp L g (lieInv L g)))
+      x
+      (sym (lieCarrier L)
+         (lieOp L x (lieOp L g (lieInv L g)))
+         (lieOp L (lieOp L x g) (lieInv L g))
+         (assocGroup (lieGrp L) x g (lieInv L g)))
+      (pcomp (lieCarrier L)
+         (lieOp L x (lieOp L g (lieInv L g)))
+         (lieOp L x (lieId L))
+         x
+         (cong (lieCarrier L) (lieCarrier L) (lieOp L x)
+            (lieOp L g (lieInv L g)) (lieId L) ((hasInvGroup (lieGrp L)).2 g))
+         (lieRightId L x))
+
+def lieRightEquiv (L : LieGroup) (g : lieCarrier L) : equiv (lieCarrier L) (lieCarrier L)
+ := (lieRight L g,
+     isoToEquiv (lieCarrier L) (lieCarrier L)
+       (lieRight L g) (lieRight L (lieInv L g))
+       (λ (x : lieCarrier L), lieRightRound L g x)
+       (λ (x : lieCarrier L), lieRightRoundInv L g x))
+
+------------------------------------------------------------------------
+-- 3. Conjugation. It is an endomorphism, and an equivalence of the carrier.
+------------------------------------------------------------------------
+
+def lieConj (L : LieGroup) (g : lieCarrier L) : lieCarrier L → lieCarrier L
+ := λ (x : lieCarrier L), lieOp L (lieOp L g x) (lieInv L g)
+
+def lieConjId (L : LieGroup) (x : lieCarrier L)
+  : Path (lieCarrier L) (lieConj L (lieId L) x) x
+ := pcomp (lieCarrier L)
+      (lieOp L (lieOp L (lieId L) x) (lieInv L (lieId L)))
+      (lieOp L x (lieInv L (lieId L)))
+      x
+      (cong (lieCarrier L) (lieCarrier L) (λ (z : lieCarrier L), lieOp L z (lieInv L (lieId L)))
+         (lieOp L (lieId L) x) x (lieLeftId L x))
+      (pcomp (lieCarrier L)
+         (lieOp L x (lieInv L (lieId L)))
+         (lieOp L x (lieId L))
+         x
+         (cong (lieCarrier L) (lieCarrier L) (lieOp L x)
+            (lieInv L (lieId L)) (lieId L) (groupInvId (lieGrp L)))
+         (lieRightId L x))
+
+def lieConjMul (L : LieGroup) (g x y : lieCarrier L)
+  : Path (lieCarrier L)
+      (lieOp L (lieConj L g x) (lieConj L g y))
+      (lieConj L g (lieOp L x y))
+ := pcomp (lieCarrier L)
+      (lieOp L (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L (lieOp L g y) (lieInv L g)))
+      (lieOp L (lieOp L (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L g y)) (lieInv L g))
+      (lieConj L g (lieOp L x y))
+      (assocGroup (lieGrp L)
+         (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L g y) (lieInv L g))
+      (pcomp (lieCarrier L)
+         (lieOp L (lieOp L (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L g y)) (lieInv L g))
+         (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieInv L g) (lieOp L g y))) (lieInv L g))
+         (lieConj L g (lieOp L x y))
+         (cong (lieCarrier L) (lieCarrier L) (λ (z : lieCarrier L), lieOp L z (lieInv L g))
+            (lieOp L (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L g y))
+            (lieOp L (lieOp L g x) (lieOp L (lieInv L g) (lieOp L g y)))
+            (sym (lieCarrier L)
+               (lieOp L (lieOp L g x) (lieOp L (lieInv L g) (lieOp L g y)))
+               (lieOp L (lieOp L (lieOp L g x) (lieInv L g)) (lieOp L g y))
+               (assocGroup (lieGrp L) (lieOp L g x) (lieInv L g) (lieOp L g y))))
+         (pcomp (lieCarrier L)
+            (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieInv L g) (lieOp L g y))) (lieInv L g))
+            (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieOp L (lieInv L g) g) y)) (lieInv L g))
+            (lieConj L g (lieOp L x y))
+            (cong (lieCarrier L) (lieCarrier L)
+               (λ (z : lieCarrier L), lieOp L (lieOp L (lieOp L g x) z) (lieInv L g))
+               (lieOp L (lieInv L g) (lieOp L g y))
+               (lieOp L (lieOp L (lieInv L g) g) y)
+               (assocGroup (lieGrp L) (lieInv L g) g y))
+            (pcomp (lieCarrier L)
+               (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieOp L (lieInv L g) g) y)) (lieInv L g))
+               (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieId L) y)) (lieInv L g))
+               (lieConj L g (lieOp L x y))
+               (cong (lieCarrier L) (lieCarrier L)
+                  (λ (z : lieCarrier L), lieOp L (lieOp L (lieOp L g x) (lieOp L z y)) (lieInv L g))
+                  (lieOp L (lieInv L g) g) (lieId L) ((hasInvGroup (lieGrp L)).1 g))
+               (pcomp (lieCarrier L)
+                  (lieOp L (lieOp L (lieOp L g x) (lieOp L (lieId L) y)) (lieInv L g))
+                  (lieOp L (lieOp L (lieOp L g x) y) (lieInv L g))
+                  (lieConj L g (lieOp L x y))
+                  (cong (lieCarrier L) (lieCarrier L)
+                     (λ (z : lieCarrier L), lieOp L (lieOp L (lieOp L g x) z) (lieInv L g))
+                     (lieOp L (lieId L) y) y (lieLeftId L y))
+                  (cong (lieCarrier L) (lieCarrier L) (λ (z : lieCarrier L), lieOp L z (lieInv L g))
+                     (lieOp L (lieOp L g x) y) (lieOp L g (lieOp L x y))
+                     (sym (lieCarrier L)
+                        (lieOp L g (lieOp L x y))
+                        (lieOp L (lieOp L g x) y)
+                        (assocGroup (lieGrp L) g x y)))))))
+
+def lieConjIsHom (L : LieGroup) (g : lieCarrier L)
+  : isGroupHom (lieGrp L) (lieGrp L) (lieConj L g)
+ := λ (x y : lieCarrier L),
+      sym (lieCarrier L)
+        (lieOp L (lieConj L g x) (lieConj L g y))
+        (lieConj L g (lieOp L x y))
+        (lieConjMul L g x y)
+
+def lieAd (L : LieGroup) (g : lieCarrier L) : grouphom (lieGrp L) (lieGrp L)
+ := (lieConj L g, lieConjIsHom L g)
+
+def lieConjEquiv (L : LieGroup) (g : lieCarrier L) : equiv (lieCarrier L) (lieCarrier L)
+ := compEquivC (lieCarrier L) (lieCarrier L) (lieCarrier L)
+      (lieLeftEquiv L g) (lieRightEquiv L (lieInv L g))
+
+def lieConjEq (L : LieGroup) (g : lieCarrier L)
+  : Path (lieCarrier L → lieCarrier L) (lieConj L g) (lieConjEquiv L g).1
+ := <_> lieConj L g
+
+------------------------------------------------------------------------
+-- 4. A homomorphism of Lie groups is a homomorphism of the underlying groups.
+------------------------------------------------------------------------
+
+def lieGroupHom (L M : LieGroup) : U
+ := grouphom (lieGrp L) (lieGrp M)
+
+def lieGroupHomId (L : LieGroup) : lieGroupHom L L
+ := grouphomId (lieGrp L)
+
+def lieGroupHomComp (L M N : LieGroup) (f : lieGroupHom L M) (g : lieGroupHom M N)
+  : lieGroupHom L N
+ := grouphomComp (lieGrp L) (lieGrp M) (lieGrp N) f g
+
+------------------------------------------------------------------------
+-- 5. The formal disc at the identity. Left translation differentiates along it.
+------------------------------------------------------------------------
+
+def lieDisc (L : LieGroup) : U
+ := 𝔻 (lieCarrier L) (lieId L)
+
+def lieAlong (L : LieGroup) (a b : lieCarrier L) (p : Path (lieCarrier L) a b)
+    (ε : 𝔻 (lieCarrier L) a) : 𝔻 (lieCarrier L) b
+ := (ε.1,
+     pcomp (ℑ (lieCarrier L))
+       (ι (lieCarrier L) b) (ι (lieCarrier L) a) (ι (lieCarrier L) ε.1)
+       (sym (ℑ (lieCarrier L))
+          (ι (lieCarrier L) a) (ι (lieCarrier L) b)
+          (cong (lieCarrier L) (ℑ (lieCarrier L)) (ι (lieCarrier L)) a b p))
+       ε.2)
+
+def lieLeftInf (L : LieGroup) (g : lieCarrier L) (ε : lieDisc L)
+  : 𝔻 (lieCarrier L) (lieLeft L g (lieId L))
+ := d (lieCarrier L) (lieCarrier L) (lieLeft L g) (lieId L) ε
+
+def lieLeftInfAt (L : LieGroup) (g : lieCarrier L) (ε : lieDisc L)
+  : 𝔻 (lieCarrier L) g
+ := lieAlong L (lieLeft L g (lieId L)) g (lieRightId L g) (lieLeftInf L g ε)

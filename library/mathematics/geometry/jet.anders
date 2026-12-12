@@ -1,27 +1,226 @@
 {- Jet Bundles:
    https://anders.groupoid.space/mathematics/geometry/jet/
 
-   A jet bundle is a carrier of derivative coordinates. D-modules and the variational bicomplex are further data.
-   Named theorems of this theory are further data.
+   A family E over X is a bundle in the slice. Its formal jet at x is the
+   type of sections of E over the formal disc of x: a dependent product of
+   E along the unit X -> Im X, pulled back to X. That is the jet comonad
+   of differential cohesion for the single infinitesimal-shape modality.
+   This library has no tower of finite-order modalities, so this jet is
+   the formal jet, not a separated sequence of k-jets.
+
+   The counit evaluates a jet on the basepoint of the disc. The
+   comultiplication reindexes a jet along the composite of two
+   infinitesimal steps. Both counit laws hold. On every triple of formal
+   neighbours the two associations of the comultiplication agree. A
+   section of E prolongs to a jet by restriction to
+   the disc, and the counit returns the section. The same formula sends
+   a map to its jet, and that jet satisfies the chain rule.
+
+   Pullback of a jet along a map of bases is precomposition with the
+   differential. It preserves the counit, commutes with prolongation,
+   and commutes with composition of the base maps.
+
+   The left adjoint of the jet, at each point, is the dependent sum of
+   the fibres over the formal disc. Currying along the disc and
+   uncurrying along the reversed disc are inverse, both round trips
+   being reflexivity. A splitting of the jet projection, the Atiyah
+   class, the variational bicomplex, and D-modules are not terms.
 
    Future development:
    https://ncatlab.org/nlab/show/jet+bundle
+   https://ncatlab.org/nlab/show/infinitesimal+disk+bundle
    https://ncatlab.org/nlab/show/variational+bicomplex
    https://ncatlab.org/nlab/show/D-module
 
    Founding papers:
-   Charles Ehresmann, Introduction a la theorie des structures infinitesimales et des pseudo-groupes de Lie, Colloque de Geometrie Differentielle, CNRS, 1953.
+   Charles Ehresmann, Les prolongements d'une variete differentiable. I. Calcul des jets, prolongement principal,
+   Comptes Rendus de l'Academie des Sciences Paris 233 (1951) 598-600.
+   II. L'espace des jets d'ordre r, ibid. 233 (1951) 777-779.
+   III. Transitivite des prolongements, ibid. 233 (1951) 1081-1083.
+   IV. Elements de contact et elements d'enveloppe, ibid. 234 (1952) 1028-1030.
+   V. Covariants differentiels, ibid. 234 (1952) 1424-1425.
+
+   Anders orbit:
+   Anders Kock, Formal manifolds and synthetic theory of jet bundles,
+   Cahiers de Topologie et Geometrie Differentielle Categoriques 21 no. 3 (1980) 227-246.
+   http://www.numdam.org/item/CTGDC_1980__21_3_227_0/
+   The jet is right adjoint to the infinitesimal disc.
+   Igor Khavkine, Urs Schreiber, Synthetic geometry of differential equations: I. Jets and comonad structure,
+   arXiv:1701.06238.
+   The jet comonad is the dependent product along X -> Im X.
+   Felix Cherubini, Cartan Geometry in Modal Homotopy Type Theory, arXiv:1806.05966.
+   The formal disc is the one used below.
 
    Authoritative accounts:
-   Alexandre Vinogradov, Cohomological Analysis of Partial Differential Equations and Secondary Calculus, American Mathematical Society, 2001.
+   Michal Marvan, A note on the category of partial differential equations,
+   Differential Geometry and its Applications, Brno, 1986.
+   David Saunders, The Geometry of Jet Bundles, London Mathematical Society Lecture Note Series 142,
+   Cambridge University Press, 1989, doi:10.1017/CBO9780511526411.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module jet where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
-import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/foundations/modal/infinitesimal
+import library/mathematics/geometry/disc
 
--- Jets of all orders, projected to lower order.
-def JetSpace : U₁
- := Σ (point : U)
-      (jet : ℕ -> point -> U),
-      Π (n : ℕ) (x : point), jet (succ n) x -> jet n x
+------------------------------------------------------------------------
+-- 1. The formal jet of a family, its counit, and its comultiplication.
+------------------------------------------------------------------------
+
+def jetBundle (X : U) (E : X → U) (x : X) : U
+ := Π (u : 𝔻 X x), E u.1
+
+def jetDisc (X : U) (x : X) (u : 𝔻 X x) (v : 𝔻 X u.1) : 𝔻 X x
+ := (v.1, comp-Path (ℑ X) (ι X x) (ι X u.1) (ι X v.1) u.2 v.2)
+
+def jetCounit (X : U) (E : X → U) (x : X) (s : jetBundle X E x) : E x
+ := s (starDisc X x)
+
+def jetComult (X : U) (E : X → U) (x : X) (s : jetBundle X E x)
+  : jetBundle X (λ (y : X), jetBundle X E y) x
+ := λ (u : 𝔻 X x) (v : 𝔻 X u.1), s (jetDisc X x u v)
+
+-- The composite disc from the basepoint is the original disc.
+def jetDiscLeft (X : U) (x : X) (v : 𝔻 X x)
+  : Path (𝔻 X x) v (jetDisc X x (starDisc X x) v)
+ := <i> (v.1, comp-Path-left (ℑ X) (ι X x) (ι X v.1) v.2 @ i)
+
+-- The composite disc ending at the basepoint of the second step is the first disc.
+def jetDiscRight (X : U) (x : X) (u : 𝔻 X x)
+  : Path (𝔻 X x) (jetDisc X x u (starDisc X u.1)) u
+ := <i> (u.1, comp-Path-right (ℑ X) (ι X x) (ι X u.1) u.2 @ -i)
+
+def jetCounitL (X : U) (E : X → U) (x : X) (s : jetBundle X E x)
+  : Path (jetBundle X E x) (jetComult X E x s (starDisc X x)) s
+ := <i> λ (v : 𝔻 X x), s (jetDiscLeft X x v @ -i)
+
+def jetCounitR (X : U) (E : X → U) (x : X) (s : jetBundle X E x)
+  : Path (jetBundle X E x)
+      (λ (u : 𝔻 X x), jetCounit X E u.1 (jetComult X E x s u)) s
+ := <i> λ (u : 𝔻 X x), s (jetDiscRight X x u @ i)
+
+-- When the first step is stationary, associativity is the two unit laws.
+def jetAssocBase (X : U) (x y z : X) (q : ~~ X x y) (r : ~~ X y z)
+  : Path (𝔻 X x)
+      (z, comp-Path (ℑ X) (ι X x) (ι X y) (ι X z)
+            (comp-Path (ℑ X) (ι X x) (ι X x) (ι X y) (idp (ℑ X) (ι X x)) q) r)
+      (z, comp-Path (ℑ X) (ι X x) (ι X x) (ι X z) (idp (ℑ X) (ι X x))
+            (comp-Path (ℑ X) (ι X x) (ι X y) (ι X z) q r))
+ := <i> (z, pcomp (Path (ℑ X) (ι X x) (ι X z))
+      (comp-Path (ℑ X) (ι X x) (ι X y) (ι X z)
+        (comp-Path (ℑ X) (ι X x) (ι X x) (ι X y) (idp (ℑ X) (ι X x)) q) r)
+      (comp-Path (ℑ X) (ι X x) (ι X y) (ι X z) q r)
+      (comp-Path (ℑ X) (ι X x) (ι X x) (ι X z) (idp (ℑ X) (ι X x))
+        (comp-Path (ℑ X) (ι X x) (ι X y) (ι X z) q r))
+      (cong (Path (ℑ X) (ι X x) (ι X y)) (Path (ℑ X) (ι X x) (ι X z))
+        (λ (t : Path (ℑ X) (ι X x) (ι X y)),
+           comp-Path (ℑ X) (ι X x) (ι X y) (ι X z) t r)
+        (comp-Path (ℑ X) (ι X x) (ι X x) (ι X y) (idp (ℑ X) (ι X x)) q) q
+        (sym (Path (ℑ X) (ι X x) (ι X y))
+          q (comp-Path (ℑ X) (ι X x) (ι X x) (ι X y) (idp (ℑ X) (ι X x)) q)
+          (comp-Path-left (ℑ X) (ι X x) (ι X y) q)))
+      (comp-Path-left (ℑ X) (ι X x) (ι X z)
+        (comp-Path (ℑ X) (ι X x) (ι X y) (ι X z) q r)) @ i)
+
+-- On every triple of formal neighbours the two associations agree.
+-- The witness is path induction on the associator of the proximity paths,
+-- so a section is never reindexed along a path that starts off ι x.
+def jetComultAssoc (X : U) (E : X → U) (x : X) (s : jetBundle X E x)
+    (u : 𝔻 X x) (v : 𝔻 X u.1) (w : 𝔻 X v.1)
+  : Path (E w.1)
+      (s (jetDisc X x (jetDisc X x u v) w))
+      (s (jetDisc X x u (jetDisc X u.1 v w)))
+ := J (Path (ℑ X) (ι X x) (ι X w.1))
+      (comp-Path (ℑ X) (ι X x) (ι X v.1) (ι X w.1)
+        (comp-Path (ℑ X) (ι X x) (ι X u.1) (ι X v.1) u.2 v.2) w.2)
+      (λ (p q : Path (ℑ X) (ι X x) (ι X w.1))
+         (_ : Path (Path (ℑ X) (ι X x) (ι X w.1)) p q),
+         Path (E w.1) (s (w.1, p)) (s (w.1, q)))
+      (idp (E w.1)
+        (s (w.1, comp-Path (ℑ X) (ι X x) (ι X v.1) (ι X w.1)
+              (comp-Path (ℑ X) (ι X x) (ι X u.1) (ι X v.1) u.2 v.2) w.2)))
+      (comp-Path (ℑ X) (ι X x) (ι X u.1) (ι X w.1) u.2
+        (comp-Path (ℑ X) (ι X u.1) (ι X v.1) (ι X w.1) v.2 w.2))
+      (comp-Path-assoc (ℑ X) (ι X x) (ι X u.1) (ι X v.1) (ι X w.1) u.2 v.2 w.2)
+
+------------------------------------------------------------------------
+-- 2. Prolongation of a section, and the jet of a map.
+------------------------------------------------------------------------
+
+def jetProlong (X : U) (E : X → U) (σ : Π (x : X), E x) (x : X) : jetBundle X E x
+ := λ (u : 𝔻 X x), σ u.1
+
+def jetProlongCounit (X : U) (E : X → U) (σ : Π (x : X), E x) (x : X)
+  : Path (E x) (jetCounit X E x (jetProlong X E σ x)) (σ x)
+ := idp (E x) (σ x)
+
+def jetOf (X Y : U) (f : X → Y) (x : X) : jetBundle X (λ (_ : X), Y) x
+ := λ (u : 𝔻 X x), f u.1
+
+def jetOfComp (X Y Z : U) (f : X → Y) (g : Y → Z) (x : X)
+  : Path (jetBundle X (λ (_ : X), Z) x)
+      (jetOf X Z (∘ X Y Z g f) x)
+      (λ (u : 𝔻 X x), jetOf Y Z g (f x) (d X Y f x u))
+ := idp (jetBundle X (λ (_ : X), Z) x) (jetOf X Z (∘ X Y Z g f) x)
+
+------------------------------------------------------------------------
+-- 3. Pullback of jets along the differential.
+------------------------------------------------------------------------
+
+def jetPull (X Y : U) (f : X → Y) (E : Y → U) (x : X) (s : jetBundle Y E (f x))
+  : jetBundle X (λ (z : X), E (f z)) x
+ := λ (u : 𝔻 X x), s (d X Y f x u)
+
+def jetPullCounit (X Y : U) (f : X → Y) (E : Y → U) (x : X) (s : jetBundle Y E (f x))
+  : Path (E (f x))
+      (jetCounit X (λ (z : X), E (f z)) x (jetPull X Y f E x s))
+      (jetCounit Y E (f x) s)
+ := idp (E (f x)) (s (starDisc Y (f x)))
+
+def jetPullProlong (X Y : U) (f : X → Y) (E : Y → U) (σ : Π (y : Y), E y) (x : X)
+  : Path (jetBundle X (λ (z : X), E (f z)) x)
+      (jetPull X Y f E x (jetProlong Y E σ (f x)))
+      (jetProlong X (λ (z : X), E (f z)) (λ (z : X), σ (f z)) x)
+ := idp (jetBundle X (λ (z : X), E (f z)) x) (jetProlong X (λ (z : X), E (f z)) (λ (z : X), σ (f z)) x)
+
+def jetPullComp (X Y Z : U) (f : X → Y) (g : Y → Z) (E : Z → U) (x : X)
+    (s : jetBundle Z E ((∘ X Y Z g f) x))
+  : Path (jetBundle X (λ (z : X), E ((∘ X Y Z g f) z)) x)
+      (jetPull X Z (∘ X Y Z g f) E x s)
+      (jetPull X Y f (λ (y : Y), E (g y)) x (jetPull Y Z g E (f x) s))
+ := <i> λ (u : 𝔻 X x),
+      s (happly (𝔻 X x) (𝔻 Z ((∘ X Y Z g f) x))
+          (d X Z (∘ X Y Z g f) x)
+          (∘ (𝔻 X x) (𝔻 Y (f x)) (𝔻 Z ((∘ X Y Z g f) x)) (d Y Z g (f x)) (d X Y f x))
+          (diff-comp X Y Z f g x) u @ i)
+
+------------------------------------------------------------------------
+-- 4. The disc sum is left adjoint to the jet. Both round trips are reflexivity.
+------------------------------------------------------------------------
+
+def jetLeft (X : U) (E : X → U) (x : X) : U
+ := Σ (u : 𝔻 X x), E u.1
+
+def jetSym (X : U) (x : X) (u : 𝔻 X x) : 𝔻 X u.1
+ := (x, sym (ℑ X) (ι X x) (ι X u.1) u.2)
+
+def jetFromLeft (X : U) (E F : X → U)
+    (φ : Π (x : X), jetLeft X E x → F x) (x : X) (e : E x) : jetBundle X F x
+ := λ (u : 𝔻 X x), φ u.1 (jetSym X x u, e)
+
+def jetToLeft (X : U) (E F : X → U)
+    (ψ : Π (x : X), E x → jetBundle X F x) (x : X) (p : jetLeft X E x) : F x
+ := ψ p.1.1 p.2 (jetSym X x p.1)
+
+def jetLeftRound (X : U) (E F : X → U) (φ : Π (x : X), jetLeft X E x → F x)
+    (x : X) (p : jetLeft X E x)
+  : Path (F x) (jetToLeft X E F (jetFromLeft X E F φ) x p) (φ x p)
+ := idp (F x) (φ x p)
+
+def jetRightRound (X : U) (E F : X → U) (ψ : Π (x : X), E x → jetBundle X F x)
+    (x : X) (e : E x)
+  : Path (jetBundle X F x) (jetFromLeft X E F (jetToLeft X E F ψ) x e) (ψ x e)
+ := idp (jetBundle X F x) (ψ x e)

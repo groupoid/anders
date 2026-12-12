@@ -195,8 +195,9 @@ and the étale topos of a scheme.
 ## mathematics/homotopy
 
 Homotopy theory studies spaces through paths, spheres, cells, and spectra, together with colimits,
-truncations, and the equivariant, rational, chromatic, and directed variants.
+truncations, and the equivariant, rational, chromatic, directed, and A¹ variants.
 
+- `mathematics/homotopy/a1.anders` — the affine line as an interval on functors of points: sections at zero and one, elementary homotopies, and A¹-invariance.
 - `mathematics/homotopy/homotopy.anders` — homotopy groups.
 - `mathematics/homotopy/loop.anders` — loop spaces of pointed types.
 - `mathematics/homotopy/suspension.anders` — suspension.
@@ -299,7 +300,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/derham.anders` — the de Rham complex and integration.
 - `mathematics/geometry/etale.anders` — étale maps.
 - `mathematics/geometry/scheme.anders` — schemes as functors of points.
-- `mathematics/geometry/nisnevich.anders` — the Nisnevich site and A¹-homotopy theory.
+- `mathematics/geometry/nisnevich.anders` — Noetherian rings and schemes, elementary Nisnevich squares, and the sheaf condition on those squares.
 - `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
 - `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
 - `mathematics/geometry/smoothmanifold.anders` — a smooth chart, an étale span into a model and into the carrier, and a jointly surjective atlas.

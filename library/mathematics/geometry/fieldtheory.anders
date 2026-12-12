@@ -1,13 +1,34 @@
 {- Classical Field Theory:
    https://anders.groupoid.space/mathematics/geometry/fieldtheory/
 
-   A classical field theory is a carrier of fields and a carrier of Lagrangians. The equations of motion are further data.
-   Named theorems of this theory are further data.
+   A field bundle over a spacetime is a family of types. A field history
+   is a section. The trivial bundle with fibre V has maps into V as its
+   sections: a scalar field, a linear sigma-model field, and a nonlinear
+   sigma-model field are this one example. The jet of such a map is the
+   jet of the map, and it satisfies the chain rule.
+
+   A classical field theory is a field bundle together with a local
+   Lagrangian, a scalar on the formal jet. On a history the Lagrangian
+   is that scalar on the prolongation. The counit of the prolongation
+   is the field. The jet of a history pulled back along a map of
+   spacetimes is the prolongation of the pulled history, and pullback
+   of jets composes.
+
+   The covariant phase space of a supplied action is the type of
+   histories at which the formal-disc differential of the action is
+   stationary. The integral that would build the action from the
+   Lagrangian is not a term. The Euler–Lagrange operator, the
+   presymplectic current, its independence of a Cauchy surface, the
+   Peierls bracket, the BV-BRST complex, and the reduced phase space
+   are not terms. A tensor field is not a term. A field whose
+   configurations are sections of a higher bundle is not a term.
 
    Future development:
    https://ncatlab.org/nlab/show/classical+field+theory
    https://ncatlab.org/nlab/show/field+bundle
-   https://ncatlab.org/nlab/show/covariant+phase+space
+   https://ncatlab.org/nlab/show/phase+space
+   https://ncatlab.org/nlab/show/Euler-Lagrange+equation
+   https://ncatlab.org/nlab/show/action+functional
 
    Founding papers:
    Leonhard Euler, Methodus inveniendi lineas curvas, 1744.
@@ -21,10 +42,83 @@
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module fieldtheory where
+import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/jet
+import library/mathematics/geometry/lagrangian
 
--- Fields on a spacetime and a Lagrangian evaluated on them.
-def ClassicalField : U₁
- := Σ (spacetime : U)
-      (field : spacetime -> U),
-      Π (x : spacetime), field x -> U
+------------------------------------------------------------------------
+-- 1. A field bundle, its sections, and the trivial bundle.
+------------------------------------------------------------------------
+
+def fieldBundle (X : U) : U₁
+ := X → U
+
+def fieldHistory (X : U) (E : X → U) : U
+ := Π (x : X), E x
+
+def trivialBundle (X Fib : U) : fieldBundle X
+ := λ (_ : X), Fib
+
+-- Sections of the trivial bundle are maps into the fibre.
+-- Path quantifies over U, and U itself lives in U₁, so the equality of the two types is a path in U.
+def trivialHistory (X Fib : U)
+  : PathP (<_> U) (fieldHistory X (trivialBundle X Fib)) (X → Fib)
+ := <_> (X → Fib)
+
+def sigmaJet (X Y : U) (φ : X → Y) (x : X) : jetBundle X (trivialBundle X Y) x
+ := jetOf X Y φ x
+
+def sigmaJetEq (X Y : U) (φ : X → Y) (x : X)
+  : Path (jetBundle X (trivialBundle X Y) x)
+      (jetProlong X (trivialBundle X Y) φ x)
+      (sigmaJet X Y φ x)
+ := idp (jetBundle X (trivialBundle X Y) x) (jetOf X Y φ x)
+
+def sigmaJetComp (X Y Z : U) (f : X → Y) (g : Y → Z) (x : X)
+  : Path (jetBundle X (trivialBundle X Z) x)
+      (sigmaJet X Z (∘ X Y Z g f) x)
+      (λ (u : 𝔻 X x), sigmaJet Y Z g (f x) (d X Y f x u))
+ := jetOfComp X Y Z f g x
+
+------------------------------------------------------------------------
+-- 2. A classical field theory is a bundle and a local Lagrangian.
+------------------------------------------------------------------------
+
+def classicalField (A : abgroup) : U₁
+ := Σ (X : U) (E : X → U), localLagr X E A
+
+def fieldEval (A : abgroup) (F : classicalField A)
+    (φ : fieldHistory F.1 F.2.1) (x : F.1) : A.1.1
+ := localEval F.1 F.2.1 A F.2.2 φ x
+
+def fieldValue (X : U) (E : X → U) (φ : fieldHistory X E) (x : X)
+  : Path (E x) (jetCounit X E x (jetProlong X E φ x)) (φ x)
+ := localValue X E φ x
+
+def fieldJetPull (X Y : U) (f : X → Y) (E : Y → U)
+    (φ : fieldHistory Y E) (x : X)
+  : Path (jetBundle X (λ (z : X), E (f z)) x)
+      (jetPull X Y f E x (jetProlong Y E φ (f x)))
+      (jetProlong X (λ (z : X), E (f z)) (λ (z : X), φ (f z)) x)
+ := jetPullProlong X Y f E φ x
+
+def fieldJetComp (X Y Z : U) (f : X → Y) (g : Y → Z) (E : Z → U) (x : X)
+    (s : jetBundle Z E ((∘ X Y Z g f) x))
+  : Path (jetBundle X (λ (z : X), E ((∘ X Y Z g f) z)) x)
+      (jetPull X Z (∘ X Y Z g f) E x s)
+      (jetPull X Y f (λ (y : Y), E (g y)) x (jetPull Y Z g E (f x) s))
+ := jetPullComp X Y Z f g E x s
+
+------------------------------------------------------------------------
+-- 3. The covariant phase space is the critical locus of a supplied action.
+------------------------------------------------------------------------
+
+def fieldAction (X : U) (E : X → U) (A : abgroup) : U
+ := actionOn (fieldHistory X E) A
+
+def covPhase (X : U) (E : X → U) (A : abgroup) (S : fieldAction X E A) : U
+ := Σ (φ : fieldHistory X E), isExtremal (fieldHistory X E) A S φ

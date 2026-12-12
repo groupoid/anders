@@ -197,7 +197,7 @@ and the étale topos of a scheme.
 Homotopy theory studies spaces through paths, spheres, cells, and spectra, together with colimits,
 truncations, and the equivariant, rational, chromatic, directed, and A¹ variants.
 
-- `mathematics/homotopy/a1.anders` — the affine line as an interval on functors of points: sections at zero and one, elementary homotopies, and A¹-invariance.
+- `mathematics/homotopy/a1.anders` — the affine line, elementary homotopies, and A¹-invariance.
 - `mathematics/homotopy/homotopy.anders` — homotopy groups.
 - `mathematics/homotopy/loop.anders` — loop spaces of pointed types.
 - `mathematics/homotopy/suspension.anders` — suspension.
@@ -315,8 +315,8 @@ gauge theory, and the standard model.
 - `mathematics/geometry/complex.anders` — a complex manifold: an étale atlas whose legs intertwine almost complex structures, with holomorphic transitions.
 - `mathematics/geometry/conformal.anders` — a conformal class of formal-disc metrics: unit rescaling, the equivalence, and conformal maps.
 - `mathematics/geometry/jet.anders` — the formal jet comonad of a family, with counit, comultiplication, and prolongation.
-- `mathematics/geometry/lagrangian.anders` — a Lagrangian density on configurations and velocities.
-- `mathematics/geometry/fieldtheory.anders` — a classical field and its Lagrangian.
+- `mathematics/geometry/lagrangian.anders` — a Lagrangian on configurations and velocities, the chain rule, the critical locus of a supplied action, and a Hamiltonian system on a skew pairing.
+- `mathematics/geometry/fieldtheory.anders` — a field bundle and a local Lagrangian on its formal jet, with the covariant phase space as the critical locus of a supplied action.
 - `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
 - `mathematics/geometry/special_rel.anders` — special relativity as a parallelizable Lorentzian structure.
 - `mathematics/geometry/general_rel.anders` — general relativity as a Cartan connection with a Lorentz reduction.

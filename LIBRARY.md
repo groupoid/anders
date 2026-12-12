@@ -277,26 +277,28 @@ Geometry is the theory of spaces with smooth, algebraic, metric, causal, or fiel
 from formal manifolds and Cartan geometry through synthetic differential geometry to gravity,
 gauge theory, and the standard model.
 
-- `mathematics/geometry/manifold.anders` — formal manifolds and G-structures.
-- `mathematics/geometry/bundle.anders` — families and fibrations.
-- `mathematics/geometry/cartan.anders` — Cartan connections, differential forms, and Klein geometry.
+- `mathematics/geometry/manifold.anders` — formal manifolds and G-structures. The page is `mathematics/geometry/manifold/`.
+- `mathematics/geometry/bundle.anders` — families and fibrations. The page is `mathematics/geometry/bundle/`.
+- `mathematics/geometry/cartan.anders` — Cartan connections, differential forms, and Klein geometry. The page is `mathematics/geometry/cartan/`.
 - `mathematics/geometry/disc.anders` — the infinitesimal disk, the neighbour relation, and the infinitesimal shape.
-- `mathematics/geometry/sdg.anders` — synthetic differential geometry after Kock, with the Kock–Lawvere axiom as data of a ring.
-- `mathematics/geometry/derham.anders` — the de Rham complex and integration.
+- `mathematics/geometry/sdg.anders` — synthetic differential geometry after Kock, with the Kock–Lawvere axiom as data of a ring. The page is `mathematics/geometry/sdg/`.
+- `mathematics/geometry/cinf.anders` — a C∞-ring as a Kock–Lawvere ring, and the adjunction between jets and maps out of D. The page is `mathematics/geometry/cinf/`.
+- `mathematics/geometry/derham.anders` — the de Rham complex and integration. The page is `mathematics/geometry/derham/`.
 - `mathematics/geometry/etale.anders` — étale maps.
-- `mathematics/geometry/scheme.anders` — schemes as functors of points.
+- `mathematics/geometry/scheme.anders` — schemes as functors of points. The page is `mathematics/geometry/scheme/`.
 - `mathematics/geometry/nisnevich.anders` — the Nisnevich site and A¹-homotopy theory.
 - `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
 - `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
-- `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid.
+- `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid whose smoothness is the formal disc, and a smooth 2-groupoid. The page is `mathematics/geometry/smoothgrpd/`.
 - `mathematics/geometry/liegroup.anders` — a Lie group: multiplication, inverse, unit, and a chart.
 - `mathematics/geometry/difftop.anders` — a Morse function.
-- `mathematics/geometry/sag.anders` — a synthetic scheme: a space and a sheaf of functions with addition and multiplication.
-- `mathematics/geometry/symplectic.anders` — a symplectic form.
-- `mathematics/geometry/riemannian.anders` — a Riemannian metric.
+- `mathematics/geometry/sag.anders` — synthetic algebraic geometry after Cherubini–Coquand–Hutzler: schemes are types, and sagFoundation packages locality, synthetic quasi-coherence, and Z-choice. The page is `mathematics/geometry/sag/`.
+- `mathematics/geometry/symplectic.anders` — a skew pairing of formal discs, with almost complex, Hermitian, and Kähler structure. The page is `mathematics/geometry/symplectic/`.
+- `mathematics/geometry/csinf.anders` — the infinity Chern–Simons table: a symplectic pairing, a Poisson Lie algebroid, and a Courant Lie 2-algebroid. The page is `mathematics/geometry/csinf/`.
+- `mathematics/geometry/riemannian.anders` — a V-manifold with a symmetric pairing of formal discs, and the space forms of curvature 0, 1, and −1. The page is `mathematics/geometry/riemannian/`.
 - `mathematics/geometry/complex.anders` — a complex atlas.
 - `mathematics/geometry/conformal.anders` — a conformal class of metrics.
-- `mathematics/geometry/jet.anders` — a jet space.
+- `mathematics/geometry/jet.anders` — the formal jet comonad of a family, with counit, comultiplication, and prolongation. The page is `mathematics/geometry/jet/`.
 - `mathematics/geometry/lagrangian.anders` — a Lagrangian density on configurations and velocities.
 - `mathematics/geometry/fieldtheory.anders` — a classical field and its Lagrangian.
 - `mathematics/geometry/lorentz.anders` — a Lorentzian structure as a reduction of the frame bundle.
@@ -305,7 +307,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/blackhole.anders` — a black hole as a region of a generally relativistic spacetime.
 - `mathematics/geometry/kaluzaklein.anders` — Kaluza–Klein theory as gravity on a total space with a fiber connection.
 - `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.
-- `mathematics/geometry/krein.anders` — Krein spaces.
+- `mathematics/geometry/krein.anders` — Krein spaces. The page is `mathematics/geometry/krein/`.
 - `mathematics/geometry/noncommutative.anders` — a spectral triple.
 - `mathematics/geometry/higher.anders` — a derived manifold.
 - `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.

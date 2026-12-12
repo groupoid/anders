@@ -1,0 +1,492 @@
+{- Smooth Sets:
+   https://anders.groupoid.space/mathematics/topoi/smoothset/
+
+   A smooth set is a family of sets, one for each probe dimension, together
+   with restriction along the successor. Iterated restriction is the
+   identity at step zero and commutes with one further restriction. A
+   smooth map is a family of functions of probes that commutes with
+   restriction, and it commutes with iterated restriction. Identity and
+   composition are unital and associative, hom-types are sets, and the
+   resulting large precategory has a terminal object. Binary products are
+   componentwise, with the pairing universal property.
+
+   A set determines a discrete smooth set, constant in the probe
+   dimension, and the points of that smooth set are the original set.
+   Each probe determines the discrete smooth groupoid on its set of
+   plots, so the probes are 0-truncated smooth groupoids. A concrete
+   smooth set sends every probe injectively to its points, naturally in
+   restriction. The discrete smooth set of a set is concrete.
+
+   Sheaves on Cartesian spaces, on balls, and on smooth manifolds, and
+   the equivalences between those sheaf toposes, are not terms. The
+   cohesive infinity-topos structure on that sheaf topos is not a term.
+   The formal and super rows of the hierarchy of convenient categories
+   of spaces are not terms. A smooth infinity-groupoid in this library
+   is a smooth groupoid, whose smoothness is the formal disc.
+
+   Future development:
+   https://ncatlab.org/nlab/show/smooth+set
+   https://ncatlab.org/nlab/show/sheaf+on+Cartesian+spaces
+   https://ncatlab.org/nlab/show/smooth+infinity-groupoid
+   https://ncatlab.org/nlab/show/diffeological+space
+
+   Founding papers:
+   Alfred Frolicher, Smooth structures, in Category Theory,
+   Lecture Notes in Mathematics 962, Springer, 1982.
+
+   Authoritative accounts:
+   Patrick Iglesias-Zemmour, Diffeology, American Mathematical Society, 2013.
+   Hisham Sati, Urs Schreiber, Equivariant Principal Infinity-Bundles,
+   Cambridge University Press, 2025, arXiv:2112.13654.
+
+   Anders orbit:
+   Urs Schreiber, Differential cohomology in a cohesive infinity-topos,
+   arXiv:1310.7930.
+   Urs Schreiber, Higher Topos Theory in Physics, Encyclopedia of
+   Mathematical Physics, 2nd ed., vol. 4, Elsevier, 2025, pp. 62-76,
+   doi:10.1016/B978-0-323-95703-8.00210-X, arXiv:2311.11026.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module smoothset where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
+import library/mathematics/categories/category
+import library/mathematics/categories/category1
+import library/mathematics/categories/limits
+import library/mathematics/geometry/smoothgrpd
+import library/mathematics/topoi/elementary
+
+------------------------------------------------------------------------
+-- 1. Probes are sets. Restriction along the successor iterates.
+------------------------------------------------------------------------
+
+def SmoothSet : U₁
+ := Σ (plot : ℕ → U)
+      (plotSet : Π (n : ℕ), isSet (plot n)),
+      Π (n : ℕ), plot (succ n) → plot n
+
+def smoothPlot (X : SmoothSet) : ℕ → U := X.1
+def smoothPlotSet (X : SmoothSet) : Π (n : ℕ), isSet (smoothPlot X n) := X.2.1
+def smoothRestr (X : SmoothSet) : Π (n : ℕ), smoothPlot X (succ n) → smoothPlot X n := X.2.2
+
+def smoothPoint (X : SmoothSet) : U := smoothPlot X zero
+def smoothPointSet (X : SmoothSet) : isSet (smoothPoint X) := smoothPlotSet X zero
+
+def smoothDown (X : SmoothSet) (n : ℕ)
+  : Π (k : ℕ), smoothPlot X (plus k n) → smoothPlot X n
+ := ℕ-ind (λ (k : ℕ), smoothPlot X (plus k n) → smoothPlot X n)
+      (idfun (smoothPlot X n))
+      (λ (k : ℕ) (prev : smoothPlot X (plus k n) → smoothPlot X n)
+         (p : smoothPlot X (plus (succ k) n)),
+         prev (smoothRestr X (plus k n) p))
+
+def smoothDownZero (X : SmoothSet) (n : ℕ)
+  : Path (smoothPlot X n → smoothPlot X n) (smoothDown X n zero) (idfun (smoothPlot X n))
+ := <_> (idfun (smoothPlot X n))
+
+def smoothDownSucc (X : SmoothSet) (n k : ℕ) (p : smoothPlot X (succ (plus k n)))
+  : Path (smoothPlot X n)
+      (smoothDown X n (succ k) p)
+      (smoothDown X n k (smoothRestr X (plus k n) p))
+ := <_> (smoothDown X n k (smoothRestr X (plus k n) p))
+
+def smoothDownOne (X : SmoothSet) (n : ℕ) (p : smoothPlot X (succ n))
+  : Path (smoothPlot X n) (smoothDown X n one p) (smoothRestr X n p)
+ := <_> (smoothRestr X n p)
+
+def smoothRestrTwo (X : SmoothSet) (n : ℕ) (p : smoothPlot X (succ (succ n)))
+  : Path (smoothPlot X n)
+      (smoothRestr X n (smoothRestr X (succ n) p))
+      (smoothDown X n two p)
+ := <_> (smoothRestr X n (smoothRestr X (succ n) p))
+
+------------------------------------------------------------------------
+-- 2. Smooth maps. The hom of two smooth sets is a set.
+------------------------------------------------------------------------
+
+def smoothCmpType (X Y : SmoothSet) : U
+ := Π (n : ℕ), smoothPlot X n → smoothPlot Y n
+
+def smoothNatType (X Y : SmoothSet) (cmp : smoothCmpType X Y) : U
+ := Π (n : ℕ) (p : smoothPlot X (succ n)),
+      Path (smoothPlot Y n)
+        (cmp n (smoothRestr X n p))
+        (smoothRestr Y n (cmp (succ n) p))
+
+def SmoothMap (X Y : SmoothSet) : U
+ := Σ (cmp : smoothCmpType X Y), smoothNatType X Y cmp
+
+def smoothNatProp (X Y : SmoothSet) (cmp : smoothCmpType X Y) : isProp (smoothNatType X Y cmp)
+ := propPi ℕ
+      (λ (n : ℕ), Π (p : smoothPlot X (succ n)),
+         Path (smoothPlot Y n) (cmp n (smoothRestr X n p)) (smoothRestr Y n (cmp (succ n) p)))
+      (λ (n : ℕ),
+         propPi (smoothPlot X (succ n))
+           (λ (p : smoothPlot X (succ n)),
+              Path (smoothPlot Y n) (cmp n (smoothRestr X n p)) (smoothRestr Y n (cmp (succ n) p)))
+           (λ (p : smoothPlot X (succ n)),
+              smoothPlotSet Y n
+                (cmp n (smoothRestr X n p))
+                (smoothRestr Y n (cmp (succ n) p))))
+
+def smoothCmpSet (X Y : SmoothSet) : isSet (smoothCmpType X Y)
+ := setPi ℕ (λ (n : ℕ), smoothPlot X n → smoothPlot Y n)
+      (λ (n : ℕ), setFun (smoothPlot X n) (smoothPlot Y n) (smoothPlotSet Y n))
+
+def smoothMapSet (X Y : SmoothSet) : isSet (SmoothMap X Y)
+ := subSetIsSet (smoothCmpType X Y) (smoothNatType X Y) (smoothCmpSet X Y) (smoothNatProp X Y)
+
+def smoothCmpPath (X Y : SmoothSet) (f g : smoothCmpType X Y)
+    (p : Π (n : ℕ) (x : smoothPlot X n), Path (smoothPlot Y n) (f n x) (g n x))
+  : Path (smoothCmpType X Y) f g
+ := piext ℕ (λ (n : ℕ), smoothPlot X n → smoothPlot Y n) f g
+      (λ (n : ℕ), funext (smoothPlot X n) (smoothPlot Y n) (f n) (g n) (p n))
+
+def smoothMapEq (X Y : SmoothSet) (f g : SmoothMap X Y)
+    (p : Path (smoothCmpType X Y) f.1 g.1)
+  : Path (SmoothMap X Y) f g
+ := lemSig (smoothCmpType X Y) (smoothNatType X Y) (smoothNatProp X Y) f g p
+
+def smoothMapId (X : SmoothSet) : SmoothMap X X
+ := (λ (n : ℕ), idfun (smoothPlot X n),
+     λ (n : ℕ) (p : smoothPlot X (succ n)), <_> (smoothRestr X n p))
+
+def smoothMapComp (X Y Z : SmoothSet) (g : SmoothMap Y Z) (f : SmoothMap X Y) : SmoothMap X Z
+ := (λ (n : ℕ) (x : smoothPlot X n), g.1 n (f.1 n x),
+     λ (n : ℕ) (p : smoothPlot X (succ n)),
+       comp-Path (smoothPlot Z n)
+         (g.1 n (f.1 n (smoothRestr X n p)))
+         (g.1 n (smoothRestr Y n (f.1 (succ n) p)))
+         (smoothRestr Z n (g.1 (succ n) (f.1 (succ n) p)))
+         (cong (smoothPlot Y n) (smoothPlot Z n) (g.1 n)
+            (f.1 n (smoothRestr X n p))
+            (smoothRestr Y n (f.1 (succ n) p))
+            (f.2 n p))
+         (g.2 n (f.1 (succ n) p)))
+
+-- Category order: f then g.
+def smoothCatComp (X Y Z : SmoothSet) (f : SmoothMap X Y) (g : SmoothMap Y Z) : SmoothMap X Z
+ := smoothMapComp X Y Z g f
+
+def smoothMapUnitL (X Y : SmoothSet) (f : SmoothMap X Y)
+  : Path (SmoothMap X Y) (smoothCatComp X X Y (smoothMapId X) f) f
+ := smoothMapEq X Y (smoothCatComp X X Y (smoothMapId X) f) f
+      (smoothCmpPath X Y (smoothCatComp X X Y (smoothMapId X) f).1 f.1
+         (λ (n : ℕ) (x : smoothPlot X n), <_> (f.1 n x)))
+
+def smoothMapUnitR (X Y : SmoothSet) (f : SmoothMap X Y)
+  : Path (SmoothMap X Y) (smoothCatComp X Y Y f (smoothMapId Y)) f
+ := smoothMapEq X Y (smoothCatComp X Y Y f (smoothMapId Y)) f
+      (smoothCmpPath X Y (smoothCatComp X Y Y f (smoothMapId Y)).1 f.1
+         (λ (n : ℕ) (x : smoothPlot X n), <_> (f.1 n x)))
+
+def smoothMapAssoc (X Y Z Dst : SmoothSet) (f : SmoothMap X Y) (g : SmoothMap Y Z) (h : SmoothMap Z Dst)
+  : Path (SmoothMap X Dst)
+      (smoothCatComp X Z Dst (smoothCatComp X Y Z f g) h)
+      (smoothCatComp X Y Dst f (smoothCatComp Y Z Dst g h))
+ := smoothMapEq X Dst
+      (smoothCatComp X Z Dst (smoothCatComp X Y Z f g) h)
+      (smoothCatComp X Y Dst f (smoothCatComp Y Z Dst g h))
+      (smoothCmpPath X Dst
+         (smoothCatComp X Z Dst (smoothCatComp X Y Z f g) h).1
+         (smoothCatComp X Y Dst f (smoothCatComp Y Z Dst g h)).1
+         (λ (n : ℕ) (x : smoothPlot X n), <_> (h.1 n (g.1 n (f.1 n x)))))
+
+def smoothMapAssocInv (X Y Z Dst : SmoothSet) (f : SmoothMap X Y) (g : SmoothMap Y Z) (h : SmoothMap Z Dst)
+  : Path (SmoothMap X Dst)
+      (smoothCatComp X Y Dst f (smoothCatComp Y Z Dst g h))
+      (smoothCatComp X Z Dst (smoothCatComp X Y Z f g) h)
+ := sym (SmoothMap X Dst)
+      (smoothCatComp X Z Dst (smoothCatComp X Y Z f g) h)
+      (smoothCatComp X Y Dst f (smoothCatComp Y Z Dst g h))
+      (smoothMapAssoc X Y Z Dst f g h)
+
+def smoothMapUnitId (X : SmoothSet)
+  : Path (SmoothMap X X)
+      (smoothCatComp X X X (smoothMapId X) (smoothMapId X))
+      (smoothMapId X)
+ := smoothMapUnitL X X (smoothMapId X)
+
+def smoothMapDownSucc (X Y : SmoothSet) (f : SmoothMap X Y) (n k : ℕ)
+    (ih : Π (q : smoothPlot X (plus k n)),
+            Path (smoothPlot Y n)
+              (f.1 n (smoothDown X n k q))
+              (smoothDown Y n k (f.1 (plus k n) q)))
+    (p : smoothPlot X (plus (succ k) n))
+  : Path (smoothPlot Y n)
+      (f.1 n (smoothDown X n (succ k) p))
+      (smoothDown Y n (succ k) (f.1 (plus (succ k) n) p))
+ := comp-Path (smoothPlot Y n)
+      (f.1 n (smoothDown X n (succ k) p))
+      (smoothDown Y n k (f.1 (plus k n) (smoothRestr X (plus k n) p)))
+      (smoothDown Y n (succ k) (f.1 (plus (succ k) n) p))
+      (comp-Path (smoothPlot Y n)
+         (f.1 n (smoothDown X n (succ k) p))
+         (f.1 n (smoothDown X n k (smoothRestr X (plus k n) p)))
+         (smoothDown Y n k (f.1 (plus k n) (smoothRestr X (plus k n) p)))
+         (cong (smoothPlot X n) (smoothPlot Y n) (f.1 n)
+            (smoothDown X n (succ k) p)
+            (smoothDown X n k (smoothRestr X (plus k n) p))
+            (smoothDownSucc X n k p))
+         (ih (smoothRestr X (plus k n) p)))
+      (comp-Path (smoothPlot Y n)
+         (smoothDown Y n k (f.1 (plus k n) (smoothRestr X (plus k n) p)))
+         (smoothDown Y n k (smoothRestr Y (plus k n) (f.1 (succ (plus k n)) p)))
+         (smoothDown Y n (succ k) (f.1 (plus (succ k) n) p))
+         (cong (smoothPlot Y (plus k n)) (smoothPlot Y n) (smoothDown Y n k)
+            (f.1 (plus k n) (smoothRestr X (plus k n) p))
+            (smoothRestr Y (plus k n) (f.1 (succ (plus k n)) p))
+            (f.2 (plus k n) p))
+         (sym (smoothPlot Y n)
+            (smoothDown Y n (succ k) (f.1 (plus (succ k) n) p))
+            (smoothDown Y n k (smoothRestr Y (plus k n) (f.1 (succ (plus k n)) p)))
+            (smoothDownSucc Y n k (f.1 (plus (succ k) n) p))))
+
+def smoothMapDown (X Y : SmoothSet) (f : SmoothMap X Y) (n : ℕ)
+  : Π (k : ℕ) (p : smoothPlot X (plus k n)),
+      Path (smoothPlot Y n)
+        (f.1 n (smoothDown X n k p))
+        (smoothDown Y n k (f.1 (plus k n) p))
+ := ℕ-ind
+      (λ (k : ℕ), Π (p : smoothPlot X (plus k n)),
+         Path (smoothPlot Y n)
+           (f.1 n (smoothDown X n k p))
+           (smoothDown Y n k (f.1 (plus k n) p)))
+      (λ (p : smoothPlot X (plus zero n)), <_> (f.1 n p))
+      (λ (k : ℕ)
+          (ih : Π (q : smoothPlot X (plus k n)),
+                  Path (smoothPlot Y n)
+                    (f.1 n (smoothDown X n k q))
+                    (smoothDown Y n k (f.1 (plus k n) q)))
+          (p : smoothPlot X (plus (succ k) n)),
+         smoothMapDownSucc X Y f n k ih p)
+
+def smoothPointMap (X Y : SmoothSet) (f : SmoothMap X Y) : smoothPoint X → smoothPoint Y
+ := f.1 zero
+
+def smoothPointMapId (X : SmoothSet) (a : smoothPoint X)
+  : Path (smoothPoint X) (smoothPointMap X X (smoothMapId X) a) a
+ := <_> a
+
+def smoothPointMapComp (X Y Z : SmoothSet) (g : SmoothMap Y Z) (f : SmoothMap X Y) (a : smoothPoint X)
+  : Path (smoothPoint Z)
+      (smoothPointMap X Z (smoothMapComp X Y Z g f) a)
+      (smoothPointMap Y Z g (smoothPointMap X Y f a))
+ := <_> (g.1 zero (f.1 zero a))
+
+------------------------------------------------------------------------
+-- 3. The large precategory, and its terminal object.
+------------------------------------------------------------------------
+
+def smoothPrecategory : precategory1
+ := ((SmoothSet, λ (X Y : SmoothSet), SmoothMap X Y),
+     (λ (X : SmoothSet), smoothMapId X,
+      smoothCatComp,
+      smoothMapSet,
+      smoothMapUnitL,
+      smoothMapUnitR,
+      smoothMapAssoc,
+      smoothMapAssocInv,
+      smoothMapUnitId))
+
+def smoothUnitProp : isProp 𝟏
+ := isContrProp 𝟏 (★, λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x))
+
+def smoothUnitSet : isSet 𝟏
+ := propSet 𝟏 smoothUnitProp
+
+def smoothTerminal : SmoothSet
+ := (λ (_ : ℕ), 𝟏, λ (_ : ℕ), smoothUnitSet, λ (_ : ℕ) (_ : 𝟏), ★)
+
+def smoothToTerminal (X : SmoothSet) : SmoothMap X smoothTerminal
+ := (λ (n : ℕ) (_ : smoothPlot X n), ★,
+     λ (n : ℕ) (_ : smoothPlot X (succ n)), <_> ★)
+
+def smoothTerminalCmpProp (X : SmoothSet) : isProp (smoothCmpType X smoothTerminal)
+ := propPi ℕ (λ (n : ℕ), smoothPlot X n → 𝟏)
+      (λ (n : ℕ),
+         propPi (smoothPlot X n) (λ (_ : smoothPlot X n), 𝟏)
+           (λ (_ : smoothPlot X n), smoothUnitProp))
+
+def smoothTerminalUnique (X : SmoothSet) (f g : SmoothMap X smoothTerminal)
+  : Path (SmoothMap X smoothTerminal) f g
+ := propSig (smoothCmpType X smoothTerminal) (smoothNatType X smoothTerminal)
+      (smoothTerminalCmpProp X) (smoothNatProp X smoothTerminal) f g
+
+def smoothTerminalContr (X : SmoothSet) : isContr (SmoothMap X smoothTerminal)
+ := (smoothToTerminal X,
+     λ (f : SmoothMap X smoothTerminal), smoothTerminalUnique X (smoothToTerminal X) f)
+
+def smoothHasTerminal : terminal1 smoothPrecategory
+ := (smoothTerminal, λ (X : SmoothSet), smoothTerminalContr X)
+
+------------------------------------------------------------------------
+-- 4. Componentwise products.
+------------------------------------------------------------------------
+
+def smoothProdPlot (X Y : SmoothSet) (n : ℕ) : U
+ := Sigma (smoothPlot X n) (λ (_ : smoothPlot X n), smoothPlot Y n)
+
+def smoothProd (X Y : SmoothSet) : SmoothSet
+ := (λ (n : ℕ), smoothProdPlot X Y n,
+     λ (n : ℕ),
+       SetSigma (smoothPlot X n) (λ (_ : smoothPlot X n), smoothPlot Y n)
+         (smoothPlotSet X n) (λ (_ : smoothPlot X n), smoothPlotSet Y n),
+     λ (n : ℕ) (p : smoothProdPlot X Y (succ n)),
+       (smoothRestr X n p.1, smoothRestr Y n p.2))
+
+def smoothFst (X Y : SmoothSet) : SmoothMap (smoothProd X Y) X
+ := (λ (n : ℕ) (p : smoothProdPlot X Y n), p.1,
+     λ (n : ℕ) (p : smoothProdPlot X Y (succ n)), <_> (smoothRestr X n p.1))
+
+def smoothSnd (X Y : SmoothSet) : SmoothMap (smoothProd X Y) Y
+ := (λ (n : ℕ) (p : smoothProdPlot X Y n), p.2,
+     λ (n : ℕ) (p : smoothProdPlot X Y (succ n)), <_> (smoothRestr Y n p.2))
+
+def smoothPair (Z X Y : SmoothSet) (f : SmoothMap Z X) (g : SmoothMap Z Y)
+  : SmoothMap Z (smoothProd X Y)
+ := (λ (n : ℕ) (z : smoothPlot Z n), (f.1 n z, g.1 n z),
+     λ (n : ℕ) (p : smoothPlot Z (succ n)), <i> (f.2 n p @ i, g.2 n p @ i))
+
+def smoothFstPair (Z X Y : SmoothSet) (f : SmoothMap Z X) (g : SmoothMap Z Y)
+  : Path (SmoothMap Z X)
+      (smoothCatComp Z (smoothProd X Y) X (smoothPair Z X Y f g) (smoothFst X Y)) f
+ := smoothMapEq Z X
+      (smoothCatComp Z (smoothProd X Y) X (smoothPair Z X Y f g) (smoothFst X Y)) f
+      (smoothCmpPath Z X
+         (smoothCatComp Z (smoothProd X Y) X (smoothPair Z X Y f g) (smoothFst X Y)).1 f.1
+         (λ (n : ℕ) (z : smoothPlot Z n), <_> (f.1 n z)))
+
+def smoothSndPair (Z X Y : SmoothSet) (f : SmoothMap Z X) (g : SmoothMap Z Y)
+  : Path (SmoothMap Z Y)
+      (smoothCatComp Z (smoothProd X Y) Y (smoothPair Z X Y f g) (smoothSnd X Y)) g
+ := smoothMapEq Z Y
+      (smoothCatComp Z (smoothProd X Y) Y (smoothPair Z X Y f g) (smoothSnd X Y)) g
+      (smoothCmpPath Z Y
+         (smoothCatComp Z (smoothProd X Y) Y (smoothPair Z X Y f g) (smoothSnd X Y)).1 g.1
+         (λ (n : ℕ) (z : smoothPlot Z n), <_> (g.1 n z)))
+
+def smoothProdEta (Z X Y : SmoothSet) (h : SmoothMap Z (smoothProd X Y))
+  : Path (SmoothMap Z (smoothProd X Y))
+      (smoothPair Z X Y
+         (smoothCatComp Z (smoothProd X Y) X h (smoothFst X Y))
+         (smoothCatComp Z (smoothProd X Y) Y h (smoothSnd X Y)))
+      h
+ := smoothMapEq Z (smoothProd X Y)
+      (smoothPair Z X Y
+         (smoothCatComp Z (smoothProd X Y) X h (smoothFst X Y))
+         (smoothCatComp Z (smoothProd X Y) Y h (smoothSnd X Y)))
+      h
+      (smoothCmpPath Z (smoothProd X Y)
+         (smoothPair Z X Y
+            (smoothCatComp Z (smoothProd X Y) X h (smoothFst X Y))
+            (smoothCatComp Z (smoothProd X Y) Y h (smoothSnd X Y))).1
+         h.1
+         (λ (n : ℕ) (z : smoothPlot Z n), <_> (h.1 n z)))
+
+------------------------------------------------------------------------
+-- 5. Discrete smooth sets, the sets of their points.
+------------------------------------------------------------------------
+
+def smoothDiscrete (A : U) (sA : isSet A) : SmoothSet
+ := (λ (_ : ℕ), A, λ (_ : ℕ), sA, λ (_ : ℕ), idfun A)
+
+def smoothOfSet (S : SET) : SmoothSet := smoothDiscrete S.1 S.2
+
+def setOfSmooth (X : SmoothSet) : SET := (smoothPoint X, smoothPointSet X)
+
+def setOfSmoothOfSet (S : SET) : Π (B : SET → U), B (setOfSmooth (smoothOfSet S)) → B S
+ := λ (B : SET → U) (b : B (setOfSmooth (smoothOfSet S))), b
+
+def smoothDiscreteRestr (A : U) (sA : isSet A) (n : ℕ) (a : A)
+  : Path A (smoothRestr (smoothDiscrete A sA) n a) a
+ := <_> a
+
+def smoothDiscreteDown (A : U) (sA : isSet A) (n : ℕ)
+  : Π (k : ℕ) (a : A), Path A (smoothDown (smoothDiscrete A sA) n k a) a
+ := ℕ-ind (λ (k : ℕ), Π (a : A), Path A (smoothDown (smoothDiscrete A sA) n k a) a)
+      (λ (a : A), <_> a)
+      (λ (k : ℕ) (ih : Π (a : A), Path A (smoothDown (smoothDiscrete A sA) n k a) a) (a : A),
+         <i> ih a @ i)
+
+def smoothDiscreteMap (A B : U) (sA : isSet A) (sB : isSet B) (f : A → B)
+  : SmoothMap (smoothDiscrete A sA) (smoothDiscrete B sB)
+ := (λ (_ : ℕ), f, λ (_ : ℕ) (a : A), <_> (f a))
+
+def smoothDiscreteMapId (A : U) (sA : isSet A)
+  : Path (SmoothMap (smoothDiscrete A sA) (smoothDiscrete A sA))
+      (smoothDiscreteMap A A sA sA (idfun A))
+      (smoothMapId (smoothDiscrete A sA))
+ := smoothMapEq (smoothDiscrete A sA) (smoothDiscrete A sA)
+      (smoothDiscreteMap A A sA sA (idfun A))
+      (smoothMapId (smoothDiscrete A sA))
+      (smoothCmpPath (smoothDiscrete A sA) (smoothDiscrete A sA)
+         (smoothDiscreteMap A A sA sA (idfun A)).1
+         (smoothMapId (smoothDiscrete A sA)).1
+         (λ (n : ℕ) (a : A), <_> a))
+
+def smoothDiscreteMapComp (A B C : U) (sA : isSet A) (sB : isSet B) (sC : isSet C)
+    (g : B → C) (f : A → B)
+  : Path (SmoothMap (smoothDiscrete A sA) (smoothDiscrete C sC))
+      (smoothCatComp (smoothDiscrete A sA) (smoothDiscrete B sB) (smoothDiscrete C sC)
+         (smoothDiscreteMap A B sA sB f) (smoothDiscreteMap B C sB sC g))
+      (smoothDiscreteMap A C sA sC (λ (a : A), g (f a)))
+ := smoothMapEq (smoothDiscrete A sA) (smoothDiscrete C sC)
+      (smoothCatComp (smoothDiscrete A sA) (smoothDiscrete B sB) (smoothDiscrete C sC)
+         (smoothDiscreteMap A B sA sB f) (smoothDiscreteMap B C sB sC g))
+      (smoothDiscreteMap A C sA sC (λ (a : A), g (f a)))
+      (smoothCmpPath (smoothDiscrete A sA) (smoothDiscrete C sC)
+         (smoothCatComp (smoothDiscrete A sA) (smoothDiscrete B sB) (smoothDiscrete C sC)
+            (smoothDiscreteMap A B sA sB f) (smoothDiscreteMap B C sB sC g)).1
+         (smoothDiscreteMap A C sA sC (λ (a : A), g (f a))).1
+         (λ (n : ℕ) (a : A), <_> (g (f a))))
+
+------------------------------------------------------------------------
+-- 6. Each probe is a 0-truncated smooth groupoid.
+------------------------------------------------------------------------
+
+def is0TruncSmoothGroupoid (G : sgrpd) : U₁
+ := Σ (obSet : isSet (sgrpdOb G)), PathP (<_> U) (sgrpdArr G) (sgrpdOb G)
+
+def smoothProbeGroupoid (X : SmoothSet) (n : ℕ) : sgrpd
+ := sgrpdDisc (smoothPlot X n)
+
+def smoothProbeIs0Trunc (X : SmoothSet) (n : ℕ)
+  : is0TruncSmoothGroupoid (smoothProbeGroupoid X n)
+ := (smoothPlotSet X n, <_> (smoothPlot X n))
+
+def smoothPointGroupoid (X : SmoothSet) : sgrpd
+ := sgrpdDisc (smoothPoint X)
+
+def smoothPointGroupoidIsProbe (X : SmoothSet)
+  : Π (B : sgrpd → U), B (smoothPointGroupoid X) → B (smoothProbeGroupoid X zero)
+ := λ (B : sgrpd → U) (b : B (smoothPointGroupoid X)), b
+
+def smoothDiscGroupoid (A : U) (sA : isSet A)
+  : Π (B : sgrpd → U), B (smoothProbeGroupoid (smoothDiscrete A sA) zero) → B (sgrpdDisc A)
+ := λ (B : sgrpd → U) (b : B (smoothProbeGroupoid (smoothDiscrete A sA) zero)), b
+
+------------------------------------------------------------------------
+-- 7. Concrete plots land injectively on the points.
+------------------------------------------------------------------------
+
+def smoothIdInjective (A : U) : isInjective A A (idfun A)
+ := λ (x y : A) (p : Path A (idfun A x) (idfun A y)), p
+
+def SmoothConcrete (X : SmoothSet) : U
+ := Σ (into : Π (n : ℕ), smoothPlot X n → smoothPoint X)
+      (nat : Π (n : ℕ) (p : smoothPlot X (succ n)),
+         Path (smoothPoint X) (into n (smoothRestr X n p)) (into (succ n) p))
+      (onPoint : Π (a : smoothPoint X), Path (smoothPoint X) (into zero a) a),
+      Π (n : ℕ), isInjective (smoothPlot X n) (smoothPoint X) (into n)
+
+def smoothDiscreteConcrete (A : U) (sA : isSet A) : SmoothConcrete (smoothDiscrete A sA)
+ := (λ (_ : ℕ), idfun A,
+     λ (_ : ℕ) (a : A), <_> a,
+     λ (a : A), <_> a,
+     λ (_ : ℕ), smoothIdInjective A)

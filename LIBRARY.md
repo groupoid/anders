@@ -178,14 +178,15 @@ model categories, and dg-categories.
 ## mathematics/topoi
 
 A topos supports logic and sheaves. The modules run from a coverage and a Grothendieck topology
-through an elementary topos and a Grothendieck topos, then cohesive and (∞,1)-toposes, with coverings
-and the étale topos of a scheme.
+through an elementary topos and a Grothendieck topos, then cohesive and (∞,1)-toposes, with coverings,
+smooth sets, and the étale topos of a scheme.
 
 - `mathematics/topoi/sheaf.anders` — a coverage, and a sheaf for which every matching family has a unique amalgamation.
 - `mathematics/topoi/site.anders` — a sieve and a Grothendieck topology, including the indiscrete topology.
 - `mathematics/topoi/elementary.anders` — a finitely complete cartesian closed category with a subobject classifier, and the topos of sets.
 - `mathematics/topoi/grothendieck.anders` — a category equivalent to the sheaves of sets on a small site, with a chosen inverse on objects.
 - `mathematics/topoi/cohesive.anders` — a cohesive system and a differential-cohesive system.
+- `mathematics/topoi/smoothset.anders` — a smooth set: sets of probes, restriction, smooth maps, the terminal object and componentwise products, discrete smooth sets, and the discrete smooth groupoid of each probe.
 - `mathematics/topoi/higher.anders` — object classifiers and descent for an (∞,1)-topos.
 - `mathematics/topoi/covering.anders` — covering spaces and path lifting.
 - `mathematics/topoi/brouwer.anders` — retractions and the shape of a type, as the setting of Brouwer's theorem.
@@ -230,7 +231,7 @@ truncations, and the equivariant, rational, chromatic, directed, and A¹ variant
 - `mathematics/homotopy/higher_groups.anders` — higher groups and the long exact sequence as data.
 - `mathematics/homotopy/connectivity.anders` — connectivity, with Blakers–Massey, Freudenthal, and Seifert–van Kampen as data.
 - `mathematics/homotopy/localization.anders` — localization and fracture squares as data.
-- `mathematics/homotopy/bsu.anders` — the classifying spaces BSU and BSO.
+- `mathematics/homotopy/bsu.anders` — the classifying spaces BSU and BSO. U(1) is the circle, with phase, multiplication, and integer winding. SU(2) is the 3-sphere. The fiber of BSU(n) → BSU(n+1) is a sphere, and at n = 2 that sphere is S⁵.
 - `mathematics/homotopy/tspectra.anders` — T-spectra in the sense of Jardine.
 - `mathematics/homotopy/local.anders` — Jardine's local homotopy theory.
 - `mathematics/homotopy/imaginaroid.anders` — the Cayley–Dickson construction through imaginaroids.
@@ -302,7 +303,6 @@ gauge theory, and the standard model.
 - `mathematics/geometry/scheme.anders` — schemes as functors of points.
 - `mathematics/geometry/nisnevich.anders` — Noetherian rings and schemes, elementary Nisnevich squares, and the sheaf condition on those squares.
 - `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
-- `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
 - `mathematics/geometry/smoothmanifold.anders` — a smooth chart, an étale span into a model and into the carrier, and a jointly surjective atlas.
 - `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid whose smoothness is the formal disc, and a smooth 2-groupoid.
 - `mathematics/geometry/synthdiff.anders` — a synthetic differential infinity-groupoid: a smooth 2-groupoid whose source and target differentiate along the formal disc.
@@ -329,14 +329,14 @@ gauge theory, and the standard model.
 - `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.
 - `mathematics/geometry/optics.anders` — a ray, a wave, and propagation.
 - `mathematics/geometry/gauge.anders` — the gauge dictionary: a connection, a 1-form potential, its curvature, gauge equivalence, and minimal coupling as parallel transport.
-- `mathematics/geometry/yangmills.anders` — Yang–Mills theory: a gauge field, abelian curvature invariant under an exact shift, and the critical locus of a supplied action.
+- `mathematics/geometry/yangmills.anders` — Yang–Mills theory: a gauge field, abelian curvature invariant under an exact shift, the critical locus of a supplied action, and an SU(n) theory packaged with a BSU tower.
 - `mathematics/geometry/instanton.anders` — an instanton as a bundle with a Yang–Mills field, including the flat trivial connection.
 - `mathematics/geometry/highergauge.anders` — higher gauge theory of Maxwell type, a closed 1-form, and of Chern–Simons type, a flat connection whose extended Lagrangian is the infinity Chern–Simons table.
 - `mathematics/geometry/supergravity.anders` — a supergravity multiplet: bosons, fermions, and a supersymmetry operator.
 - `mathematics/geometry/quantization.anders` — a prequantum map from a classical carrier to a quantum carrier.
 - `mathematics/geometry/tqft.anders` — a topological field theory: manifolds, bordisms, states, and evolution.
 - `mathematics/geometry/string.anders` — a string sigma-model: a worldsheet in a target, with a B-field.
-- `mathematics/geometry/standard.anders` — the gauge, fermion, and Higgs carriers of the Standard Model.
+- `mathematics/geometry/standard.anders` — electromagnetism as the U(1) photon, the weak boson as SU(2) Yang–Mills, the strong force as a transitive action on S⁵ with fiber SU(2), and the Standard Model as the electroweak pair together with the strong force.
 
 ## stacks/commutative
 

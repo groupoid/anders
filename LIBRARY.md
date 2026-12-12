@@ -290,7 +290,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
 - `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
 - `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid whose smoothness is the formal disc, and a smooth 2-groupoid. The page is `mathematics/geometry/smoothgrpd/`.
-- `mathematics/geometry/liegroup.anders` — a Lie group: multiplication, inverse, unit, and a chart.
+- `mathematics/geometry/liegroup.anders` — a Lie group: a group whose carrier carries a smooth atlas, with translations and conjugation as equivalences. The page is `mathematics/geometry/liegroup/`.
 - `mathematics/geometry/difftop.anders` — a Morse function.
 - `mathematics/geometry/sag.anders` — synthetic algebraic geometry after Cherubini–Coquand–Hutzler: schemes are types, and sagFoundation packages locality, synthetic quasi-coherence, and Z-choice. The page is `mathematics/geometry/sag/`.
 - `mathematics/geometry/symplectic.anders` — a skew pairing of formal discs, with almost complex, Hermitian, and Kähler structure. The page is `mathematics/geometry/symplectic/`.

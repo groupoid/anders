@@ -6,7 +6,17 @@
    - Exact interval arithmetic on [-1, 1] (zero, halving, negation, multiplication & algebraic laws)
    - Signed-digit (ternary) stream representation & evaluation
    - Constructive real line ℝ via set-quotient of dyadic scalings (addition, multiplication, negation)
-   - Escardó–Simpson midpoint integration & dyadic Riemann averages
+   - Algebraic laws of that line on scaled representatives
+   - Escardó–Simpson midpoint integration and dyadic Riemann averages
+   - Dedekind cuts and Cauchy reals in the sense of the HoTT Book, on the
+     setoid of integer fractions
+
+   The three models are not identified. Completeness, the archimedean
+   property, and the equivalence of Cauchy and Dedekind reals are not terms.
+   A Dedekind cut is a pair of propositional predicates on fraction codes,
+   constant on cross-multiplication, with the Book's five cut axioms.
+   A Cauchy real is a set-quotient of Cauchy approximations of positive
+   fraction codes.
 
    References:
 
@@ -16,10 +26,15 @@
      A Universal Characterisation of the Closed Euclidean Interval (LICS 2001)
    - Martín Hötzel Escardó, Alex Simpson, 2014
      Abstract Datatypes for Real Numbers in Type Theory
+   - The Univalent Foundations Program, 2013
+     Homotopy Type Theory: Univalent Foundations of Mathematics, Institute for Advanced Study
+     https://homotopytypetheory.org/book/
    - Auke Bart Booij, PhD 2020
      Analysis in Univalent Type Theory
    - Todd Waugh Ambridge, 2020
      Formalising the Escardó-Simpson Closed Interval Axiomatisation in Univalent Type Theory
+   - https://ncatlab.org/nlab/show/Dedekind+real+number
+   - https://ncatlab.org/nlab/show/Cauchy+real+number
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -29,7 +44,10 @@ import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/extensionality
+import library/mathematics/algebra/int
+import library/mathematics/cohomology/z_cohom
 import library/mathematics/homotopy/setquot
+import library/mathematics/homotopy/truncation
 
 -- ============================================================================
 -- 1. Preliminaries: Conatural Numbers, Sequences, and Set Helpers
@@ -923,51 +941,27 @@ def realMid-comm-pt (io : Interval-Object) (p q : ScaledReal io)
  := <i> mkReal io (plus-comm p.1 q.1 @ i)
           (cb-comm io.1 (intHalfIter io q.1 p.2) (intHalfIter io p.1 q.2) @ i)
 
-{-
-def realMid-comm-l (io : Interval-Object) (p : ScaledReal io) (s : Real io)
-  : Path (Real io) (realMid io (mkReal io p.1 p.2) s) (realMid io s (mkReal io p.1 p.2))
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (w : Real io), Path (Real io) (realMid io (mkReal io p.1 p.2) w) (realMid io w (mkReal io p.1 p.2)))
-      (λ (q : ScaledReal io), realMid-comm-pt io p q)
-      (λ (w : Real io), realIsSet io (realMid io (mkReal io p.1 p.2) w) (realMid io w (mkReal io p.1 p.2)))
-      s
+def realAdd-comm-pt (io : Interval-Object) (p q : ScaledReal io)
+  : Path (Real io) (realAdd io (mkReal io p.1 p.2) (mkReal io q.1 q.2))
+                   (realAdd io (mkReal io q.1 q.2) (mkReal io p.1 p.2))
+ := cong (Real io) (Real io) (realDouble io)
+      (realMid io (mkReal io p.1 p.2) (mkReal io q.1 q.2))
+      (realMid io (mkReal io q.1 q.2) (mkReal io p.1 p.2))
+      (realMid-comm-pt io p q)
 
-def realMid-comm (io : Interval-Object) (r s : Real io)
-  : Path (Real io) (realMid io r s) (realMid io s r)
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realMid io z s) (realMid io s z))
-      (λ (p : ScaledReal io), realMid-comm-l io p s)
-      (λ (z : Real io), realIsSet io (realMid io z s) (realMid io s z))
-      r
+def realAdd-zeroL-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realAdd io (realZero io) (mkReal io p.1 p.2)) (mkReal io p.1 p.2)
+ := pcomp (Real io)
+      (mkReal io (succ p.1) (io.1.O (intHalfIter io p.1 (intZero io)) p.2))
+      (mkReal io (succ p.1) (intHalf io p.2))
+      (mkReal io p.1 p.2)
+      (cong io.1.A (Real io) (mkReal io (succ p.1))
+        (io.1.O (intHalfIter io p.1 (intZero io)) p.2)
+        (intHalf io p.2)
+        (<i> io.1.O (intHalfIter-zero io p.1 @ i) p.2))
+      (sym (Real io) (mkReal io p.1 p.2) (mkReal io (succ p.1) (intHalf io p.2))
+        (realScaleEq io p.1 p.2))
 
-def realAdd-comm (io : Interval-Object) (r s : Real io)
-  : Path (Real io) (realAdd io r s) (realAdd io s r)
- := cong (Real io) (Real io) (realDouble io) (realMid io r s) (realMid io s r) (realMid-comm io r s)
-
-def realAdd-zeroL (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realAdd io (realZero io) r) r
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realAdd io (realZero io) z) z)
-      (λ (p : ScaledReal io),
-        pcomp (Real io)
-          (mkReal io (succ p.1) (io.1.O (intHalfIter io p.1 (intZero io)) p.2))
-          (mkReal io (succ p.1) (intHalf io p.2))
-          (mkReal io p.1 p.2)
-          (cong io.1.A (Real io) (mkReal io (succ p.1))
-            (io.1.O (intHalfIter io p.1 (intZero io)) p.2)
-            (intHalf io p.2)
-            (<i> io.1.O (intHalfIter-zero io p.1 @ i) p.2))
-          (sym (Real io) (mkReal io p.1 p.2) (mkReal io (succ p.1) (intHalf io p.2)) (realScaleEq io p.1 p.2)))
-      (λ (z : Real io), realIsSet io (realAdd io (realZero io) z) z)
-      r
-
-def realAdd-zeroR (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realAdd io r (realZero io)) r
- := pcomp (Real io) (realAdd io r (realZero io)) (realAdd io (realZero io) r) r
-      (realAdd-comm io r (realZero io))
-      (realAdd-zeroL io r)
-
--- Helper: (n, 0) = (0, 0) in ℝ for all n : ℕ
 def realZero-scale (io : Interval-Object) (n : ℕ)
   : Path (Real io) (mkReal io n (intZero io)) (realZero io)
  := ℕ-ind (λ (k : ℕ), Path (Real io) (mkReal io k (intZero io)) (realZero io))
@@ -984,97 +978,77 @@ def realZero-scale (io : Interval-Object) (n : ℕ)
           ih)
       n
 
-def realAdd-negR (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realAdd io r (realNeg io r)) (realZero io)
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realAdd io z (realNeg io z)) (realZero io))
-      (λ (p : ScaledReal io),
-        pcomp (Real io)
-          (mkReal io (succ (plus p.1 p.1)) (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2))))
-          (mkReal io (succ (plus p.1 p.1)) (intZero io))
-          (realZero io)
-          (cong io.1.A (Real io) (mkReal io (succ (plus p.1 p.1)))
-            (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
-            (intZero io)
-            (pcomp io.1.A
-              (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
-              (io.1.O (intHalfIter io p.1 p.2) (intNeg io (intHalfIter io p.1 p.2)))
-              (intZero io)
-              (<i> io.1.O (intHalfIter io p.1 p.2) (intHalfIter-neg io p.1 p.2 @ i))
-              (intMid-neg-r io (intHalfIter io p.1 p.2))))
-          (realZero-scale io (succ (plus p.1 p.1))))
-      (λ (z : Real io), realIsSet io (realAdd io z (realNeg io z)) (realZero io))
-      r
+def realAdd-zeroR-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realAdd io (mkReal io p.1 p.2) (realZero io)) (mkReal io p.1 p.2)
+ := pcomp (Real io)
+      (realAdd io (mkReal io p.1 p.2) (realZero io))
+      (realAdd io (realZero io) (mkReal io p.1 p.2))
+      (mkReal io p.1 p.2)
+      (realAdd-comm-pt io p (zero, intZero io))
+      (realAdd-zeroL-pt io p)
 
-def realMul-comm (io : Interval-Object) (r s : Real io)
-  : Path (Real io) (realMul io r s) (realMul io s r)
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realMul io z s) (realMul io s z))
-      (λ (p : ScaledReal io),
-        setQuotIndProp (ScaledReal io) (realRel io)
-          (λ (w : Real io), Path (Real io) (realMul io (mkReal io p.1 p.2) w) (realMul io w (mkReal io p.1 p.2)))
-          (λ (q : ScaledReal io),
-            <i> mkReal io (plus-comm p.1 q.1 @ i) (intMul-comm io p.2 q.2 @ i))
-          (λ (w : Real io), realIsSet io (realMul io (mkReal io p.1 p.2) w) (realMul io w (mkReal io p.1 p.2)))
-          s)
-      (λ (z : Real io), realIsSet io (realMul io z s) (realMul io s z))
-      r
+def realAdd-negR-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realAdd io (mkReal io p.1 p.2) (realNeg io (mkReal io p.1 p.2))) (realZero io)
+ := pcomp (Real io)
+      (mkReal io (succ (plus p.1 p.1))
+        (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2))))
+      (mkReal io (succ (plus p.1 p.1)) (intZero io))
+      (realZero io)
+      (cong io.1.A (Real io) (mkReal io (succ (plus p.1 p.1)))
+        (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
+        (intZero io)
+        (pcomp io.1.A
+          (io.1.O (intHalfIter io p.1 p.2) (intHalfIter io p.1 (intNeg io p.2)))
+          (io.1.O (intHalfIter io p.1 p.2) (intNeg io (intHalfIter io p.1 p.2)))
+          (intZero io)
+          (<i> io.1.O (intHalfIter io p.1 p.2) (intHalfIter-neg io p.1 p.2 @ i))
+          (intMid-neg-r io (intHalfIter io p.1 p.2))))
+      (realZero-scale io (succ (plus p.1 p.1)))
 
-def realMul-assoc (io : Interval-Object) (r s t : Real io)
-  : Path (Real io) (realMul io (realMul io r s) t) (realMul io r (realMul io s t))
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (a : Real io), Path (Real io) (realMul io (realMul io a s) t) (realMul io a (realMul io s t)))
-      (λ (p : ScaledReal io),
-        setQuotIndProp (ScaledReal io) (realRel io)
-          (λ (b : Real io), Path (Real io) (realMul io (realMul io (mkReal io p.1 p.2) b) t)
-                                          (realMul io (mkReal io p.1 p.2) (realMul io b t)))
-          (λ (q : ScaledReal io),
-            setQuotIndProp (ScaledReal io) (realRel io)
-              (λ (c : Real io), Path (Real io) (realMul io (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2)) c)
-                                              (realMul io (mkReal io p.1 p.2) (realMul io (mkReal io q.1 q.2) c)))
-              (λ (u : ScaledReal io),
-                <i> mkReal io (sym ℕ (plus p.1 (plus q.1 u.1)) (plus (plus p.1 q.1) u.1) (plus-assoc p.1 q.1 u.1) @ i)
-                      (intMul-assoc io p.2 q.2 u.2 @ i))
-              (λ (c : Real io), realIsSet io (realMul io (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2)) c)
-                                            (realMul io (mkReal io p.1 p.2) (realMul io (mkReal io q.1 q.2) c)))
-              t)
-          (λ (b : Real io), realIsSet io (realMul io (realMul io (mkReal io p.1 p.2) b) t)
-                                        (realMul io (mkReal io p.1 p.2) (realMul io b t)))
-          s)
-      (λ (a : Real io), realIsSet io (realMul io (realMul io a s) t) (realMul io a (realMul io s t)))
-      r
+def realMul-comm-pt (io : Interval-Object) (p q : ScaledReal io)
+  : Path (Real io) (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2))
+                   (realMul io (mkReal io q.1 q.2) (mkReal io p.1 p.2))
+ := <i> mkReal io (plus-comm p.1 q.1 @ i) (intMul-comm io p.2 q.2 @ i)
 
-def realMul-oneL (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realMul io (realOne io) r) r
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realMul io (realOne io) z) z)
-      (λ (p : ScaledReal io),
-        cong io.1.A (Real io) (mkReal io p.1) (intMul io (intOne io) p.2) p.2 (intMul-oneL io p.2))
-      (λ (z : Real io), realIsSet io (realMul io (realOne io) z) z)
-      r
+def realMul-assoc-pt (io : Interval-Object) (p q u : ScaledReal io)
+  : Path (Real io)
+      (realMul io (realMul io (mkReal io p.1 p.2) (mkReal io q.1 q.2)) (mkReal io u.1 u.2))
+      (realMul io (mkReal io p.1 p.2) (realMul io (mkReal io q.1 q.2) (mkReal io u.1 u.2)))
+ := <i> mkReal io
+      (sym ℕ (plus p.1 (plus q.1 u.1)) (plus (plus p.1 q.1) u.1) (plus-assoc p.1 q.1 u.1) @ i)
+      (intMul-assoc io p.2 q.2 u.2 @ i)
 
-def realMul-oneR (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realMul io r (realOne io)) r
- := pcomp (Real io) (realMul io r (realOne io)) (realMul io (realOne io) r) r
-      (realMul-comm io r (realOne io))
-      (realMul-oneL io r)
+def realMul-oneL-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realMul io (realOne io) (mkReal io p.1 p.2)) (mkReal io p.1 p.2)
+ := cong io.1.A (Real io) (mkReal io p.1) (intMul io (intOne io) p.2) p.2 (intMul-oneL io p.2)
 
-def realMul-zeroL (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realMul io (realZero io) r) (realZero io)
- := setQuotIndProp (ScaledReal io) (realRel io)
-      (λ (z : Real io), Path (Real io) (realMul io (realZero io) z) (realZero io))
-      (λ (p : ScaledReal io),
-        pcomp (Real io) (mkReal io p.1 (intMul io (intZero io) p.2)) (mkReal io p.1 (intZero io)) (realZero io)
-          (cong io.1.A (Real io) (mkReal io p.1) (intMul io (intZero io) p.2) (intZero io) (intMul-zeroL io p.2))
-          (realZero-scale io p.1))
-      (λ (z : Real io), realIsSet io (realMul io (realZero io) z) (realZero io))
-      r
+def realMul-oneR-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realMul io (mkReal io p.1 p.2) (realOne io)) (mkReal io p.1 p.2)
+ := pcomp (Real io)
+      (realMul io (mkReal io p.1 p.2) (realOne io))
+      (realMul io (realOne io) (mkReal io p.1 p.2))
+      (mkReal io p.1 p.2)
+      (realMul-comm-pt io p (zero, intOne io))
+      (realMul-oneL-pt io p)
 
-def realMul-zeroR (io : Interval-Object) (r : Real io)
-  : Path (Real io) (realMul io r (realZero io)) (realZero io)
- := pcomp (Real io) (realMul io r (realZero io)) (realMul io (realZero io) r) (realZero io)
-      (realMul-comm io r (realZero io))
-      (realMul-zeroL io r)
+def realMul-zeroL-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realMul io (realZero io) (mkReal io p.1 p.2)) (realZero io)
+ := pcomp (Real io)
+      (mkReal io p.1 (intMul io (intZero io) p.2))
+      (mkReal io p.1 (intZero io))
+      (realZero io)
+      (cong io.1.A (Real io) (mkReal io p.1) (intMul io (intZero io) p.2) (intZero io) (intMul-zeroL io p.2))
+      (realZero-scale io p.1)
+
+def realMul-zeroR-pt (io : Interval-Object) (p : ScaledReal io)
+  : Path (Real io) (realMul io (mkReal io p.1 p.2) (realZero io)) (realZero io)
+ := pcomp (Real io)
+      (realMul io (mkReal io p.1 p.2) (realZero io))
+      (realMul io (realZero io) (mkReal io p.1 p.2))
+      (realZero io)
+      (realMul-comm-pt io p (zero, intZero io))
+      (realMul-zeroL-pt io p)
+
 
 -- ============================================================================
 -- 8. Escardó–Simpson Midpoint Integration & Dyadic Riemann Averages
@@ -1232,4 +1206,148 @@ def dyadicAvg-affine (io : Interval-Object) (n : ℕ)
                   (<i> io.1.O (intZero io) (cb-idemp io.1 (intZero io) @ i))
                   (cb-idemp io.1 (intZero io)))))))
       n
--}
+
+
+-- ============================================================================
+-- 9. Rationals as integer fractions, the HoTT Book carrier
+-- ============================================================================
+
+-- A fraction code (n, d) is the rational n / (d + 1).
+def RatRaw : U := Σ (_ : ℤ), ℕ
+
+def zEmb (n : ℕ) : ℤ := inr ℕ ℕ n
+
+def ratDenZ (q : RatRaw) : ℤ := zEmb (succ q.2)
+
+def ratCross (p q : RatRaw) : ℤ := mulZ p.1 (ratDenZ q)
+
+-- inr zero is zero; inr (succ n) is positive. The value is a type, so the
+-- recursion is the large eliminator.
+def posAt (n : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U) 𝟎 (λ (_ : ℕ) (_ : U), 𝟏) n
+
+def isPosZ (z : ℤ) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) ℕ ℕ b → U)
+      (λ (_ : ℕ), 𝟎) posAt z.1 z.2
+
+def ltZ (x y : ℤ) : U := isPosZ (subZ y x)
+
+def isPropEmpty : isProp 𝟎
+ := λ (a b : 𝟎), ind₀ (Path 𝟎 a b) a
+
+def isPropUnit : isProp 𝟏
+ := λ (a b : 𝟏), pcomp 𝟏 a ★ b (𝟏-contr a) (sym 𝟏 b ★ (𝟏-contr b))
+
+def isPropPosZ (z : ℤ) : isProp (isPosZ z)
+ := ind₂ (λ (b : 𝟐), Π (u : ind₂ (λ (_ : 𝟐), U) ℕ ℕ b), isProp (isPosZ (b, u)))
+      (λ (_ : ℕ), isPropEmpty)
+      (λ (n : ℕ),
+        ℕ-ind (λ (k : ℕ), isProp (posAt k))
+          isPropEmpty
+          (λ (k : ℕ) (_ : isProp (posAt k)), isPropUnit)
+          n)
+      z.1 z.2
+
+def ratZero : RatRaw := (zeroZ, zero)
+
+def ratOne : RatRaw := (zEmb (succ zero), zero)
+
+def ratNeg (q : RatRaw) : RatRaw := (negZ q.1, q.2)
+
+def ratAddDen (a b : ℕ) : ℕ := plus (mult a b) (plus a b)
+
+def ratAdd (p q : RatRaw) : RatRaw
+ := (addZ (mulZ p.1 (ratDenZ q)) (mulZ q.1 (ratDenZ p)), ratAddDen p.2 q.2)
+
+def ratMul (p q : RatRaw) : RatRaw
+ := (mulZ p.1 q.1, ratAddDen p.2 q.2)
+
+def ratSub (p q : RatRaw) : RatRaw := ratAdd p (ratNeg q)
+
+def ratAbs (q : RatRaw) : RatRaw
+ := (+-rec ℕ ℕ ℤ (λ (n : ℕ), zEmb (succ n)) (λ (n : ℕ), zEmb n) q.1, q.2)
+
+def ratLt (p q : RatRaw) : U := ltZ (ratCross p q) (ratCross q p)
+
+def ratLtProp (p q : RatRaw) : isProp (ratLt p q)
+ := isPropPosZ (subZ (ratCross q p) (ratCross p q))
+
+def ratEq (p q : RatRaw) : U := Path ℤ (ratCross p q) (ratCross q p)
+
+def ℚ : U := setQuot RatRaw ratEq
+
+def ratIsSet : isSet ℚ := setQuotIsSet RatRaw ratEq
+
+def ratClass (q : RatRaw) : ℚ := quotient RatRaw ratEq q
+
+def ratOfInt (z : ℤ) : RatRaw := (z, zero)
+
+-- ============================================================================
+-- 10. Dedekind reals (HoTT Book, Definition 11.2.1)
+-- ============================================================================
+
+def cutRespect (P : RatRaw → U) : U
+ := Π (p q : RatRaw), ratEq p q → P p → P q
+
+def isDedekindCut (Lo Up : RatRaw → U) : U
+ := Σ (lowerProp : Π (q : RatRaw), isProp (Lo q))
+      (upperProp : Π (q : RatRaw), isProp (Up q))
+      (lowerResp : cutRespect Lo)
+      (upperResp : cutRespect Up)
+      (lowerInh : ‖_‖₋₁ (Σ (q : RatRaw), Lo q))
+      (upperInh : ‖_‖₋₁ (Σ (r : RatRaw), Up r))
+      (lowerOpen : Π (q : RatRaw),
+        prod (Lo q → ‖_‖₋₁ (Σ (r : RatRaw), prod (ratLt q r) (Lo r)))
+             (‖_‖₋₁ (Σ (r : RatRaw), prod (ratLt q r) (Lo r)) → Lo q))
+      (upperOpen : Π (r : RatRaw),
+        prod (Up r → ‖_‖₋₁ (Σ (q : RatRaw), prod (ratLt q r) (Up q)))
+             (‖_‖₋₁ (Σ (q : RatRaw), prod (ratLt q r) (Up q)) → Up r))
+      (located : Π (q r : RatRaw), ratLt q r → ‖_‖₋₁ (+ (Lo q) (Up r))),
+      Π (q : RatRaw), Lo q → Up q → 𝟎
+
+-- The cut predicates are families into U, so the real lives one universe up.
+def DedekindReal : U₁
+ := Σ (Lo : RatRaw → U) (Up : RatRaw → U), isDedekindCut Lo Up
+
+def dedekindLower (x : DedekindReal) : RatRaw → U := x.1
+
+def dedekindUpper (x : DedekindReal) : RatRaw → U := x.2.1
+
+def dedekindLt (x y : DedekindReal) : U
+ := ‖_‖₋₁ (Σ (q : RatRaw), prod (dedekindUpper x q) (dedekindLower y q))
+
+def dedekindAddL (x y : DedekindReal) (q : RatRaw) : U
+ := ‖_‖₋₁ (Σ (a b : RatRaw), prod (dedekindLower x a) (prod (dedekindLower y b) (ratLt q (ratAdd a b))))
+
+def dedekindAddU (x y : DedekindReal) (q : RatRaw) : U
+ := ‖_‖₋₁ (Σ (a b : RatRaw), prod (dedekindUpper x a) (prod (dedekindUpper y b) (ratLt (ratAdd a b) q)))
+
+def dedekindNegL (x : DedekindReal) (q : RatRaw) : U
+ := dedekindUpper x (ratNeg q)
+
+def dedekindNegU (x : DedekindReal) (q : RatRaw) : U
+ := dedekindLower x (ratNeg q)
+
+-- ============================================================================
+-- 11. Cauchy reals (HoTT Book, Definition 11.3.2)
+-- ============================================================================
+
+def RatPos : U := Σ (q : RatRaw), ratLt ratZero q
+
+def isCauchyApprox (x : RatPos → RatRaw) : U
+ := Σ (stable : Π (e d : RatPos), ratEq e.1 d.1 → ratEq (x e) (x d)),
+      Π (e d : RatPos), ratLt (ratAbs (ratSub (x e) (x d))) (ratAdd e.1 d.1)
+
+def CauchyApprox : U := Σ (x : RatPos → RatRaw), isCauchyApprox x
+
+def cauchyEq (a b : CauchyApprox) : U
+ := Π (e : RatPos), ratLt (ratAbs (ratSub (a.1 e) (b.1 e))) (ratAdd e.1 e.1)
+
+def cauchyApart (a b : CauchyApprox) : U
+ := Π (e d : RatPos), ratLt (ratAbs (ratSub (a.1 e) (b.1 d))) (ratAdd e.1 d.1)
+
+def CauchyReal : U := setQuot CauchyApprox cauchyEq
+
+def cauchyIsSet : isSet CauchyReal := setQuotIsSet CauchyApprox cauchyEq
+
+def cauchyClass (a : CauchyApprox) : CauchyReal := quotient CauchyApprox cauchyEq a

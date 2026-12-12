@@ -6,6 +6,12 @@ This note lists every module in `library/`.
 
 The tree has three divisions: `foundations/`, `mathematics/`, and `stacks/`.
 
+## library
+
+The book is the import root of the library.
+
+- `book.anders` — imports every library module once into one context.
+
 ## foundations/logic
 
 Logic is the theory of propositions, proofs, and the languages that state them:
@@ -37,6 +43,7 @@ finite collections, and a syntax of the theory.
 - `foundations/mltt/bool.anders` — booleans.
 - `foundations/mltt/either.anders` — coproducts.
 - `foundations/mltt/nat.anders` — natural numbers.
+- `foundations/mltt/stream.anders` — a stream, a function from the natural numbers, with head, tail, cons, and bisimilarity.
 - `foundations/mltt/natw.anders` — homotopy natural numbers.
 - `foundations/mltt/fin.anders` — finite sets.
 - `foundations/mltt/list.anders` — lists.
@@ -136,6 +143,7 @@ limits, monads, monoidal structure, and the higher carriers of bicategories, qua
 model categories, and dg-categories.
 
 - `mathematics/categories/category.anders` — categories and precategories.
+- `mathematics/categories/category1.anders` — a large precategory: identities, composition, and hom-sets in the next universe.
 - `mathematics/categories/functor.anders` — functors and their composition.
 - `mathematics/categories/natural.anders` — natural transformations.
 - `mathematics/categories/cat.anders` — the category of small precategories and functors.
@@ -144,15 +152,17 @@ model categories, and dg-categories.
 - `mathematics/categories/yoneda.anders` — the Hom functor and the Yoneda map.
 - `mathematics/categories/adjunction.anders` — adjunctions.
 - `mathematics/categories/universal.anders` — initial and terminal arrows.
+- `mathematics/categories/limits.anders` — initial and terminal objects, and pullbacks of cospan cones, in a small precategory and in a large one.
 - `mathematics/categories/slice.anders` — the coslice a/F and the slice, recovered as the coslice of the opposite.
 - `mathematics/categories/arrow.anders` — the arrow category, with the domain and codomain functors.
 - `mathematics/categories/cartesian.anders` — cartesian closed categories: binary products and exponentials.
 - `mathematics/categories/symmetric.anders` — products, braidings, and symmetric monoidal data on a precategory.
-- `mathematics/categories/monoidal.anders` — symmetric monoidal categories, enriched categories and functors.
-- `mathematics/categories/enriched.anders` — a V-natural transformation from the monoidal unit into the enriched hom.
+- `mathematics/categories/monoidal.anders` — a monoidal category, a braiding, and a monoid object.
+- `mathematics/categories/enriched.anders` — an enriched category, an enriched functor, and an enriched transformation.
 - `mathematics/categories/abelian.anders` — zero objects and binary products and coproducts.
 - `mathematics/categories/kan.anders` — left and right Kan extensions.
-- `mathematics/categories/fibered.anders` — fibered categories and Grothendieck fibrations.
+- `mathematics/categories/fibered.anders` — fibred adjunctions, fibred sums, and fibred products.
+- `mathematics/categories/fibration.anders` — cartesian and cocartesian morphisms, cloven fibrations, and the Grothendieck construction.
 - `mathematics/categories/comprehension.anders` — comprehension categories.
 - `mathematics/categories/descent.anders` — monads, Chevalley bifibrations, and descent.
 - `mathematics/categories/sip.anders` — the structure identity principle.
@@ -167,12 +177,14 @@ model categories, and dg-categories.
 
 ## mathematics/topoi
 
-A topos supports logic and sheaves. The modules run from an elementary topos through Grothendieck,
-cohesive, and (∞,1)-toposes, with coverings and the étale topos of a scheme.
+A topos supports logic and sheaves. The modules run from a coverage and a Grothendieck topology
+through an elementary topos and a Grothendieck topos, then cohesive and (∞,1)-toposes, with coverings
+and the étale topos of a scheme.
 
-- `mathematics/topoi/topos.anders` — objects, homs, a terminal object, products, a subobject classifier, power objects.
-- `mathematics/topoi/elementary.anders` — elementary topos theory, including the topos of sets.
-- `mathematics/topoi/grothendieck.anders` — presheaves, sieves, and separated presheaves.
+- `mathematics/topoi/sheaf.anders` — a coverage, and a sheaf for which every matching family has a unique amalgamation.
+- `mathematics/topoi/site.anders` — a sieve and a Grothendieck topology, including the indiscrete topology.
+- `mathematics/topoi/elementary.anders` — a finitely complete cartesian closed category with a subobject classifier, and the topos of sets.
+- `mathematics/topoi/grothendieck.anders` — a category equivalent to the sheaves of sets on a small site, with a chosen inverse on objects.
 - `mathematics/topoi/cohesive.anders` — a cohesive system and a differential-cohesive system.
 - `mathematics/topoi/higher.anders` — object classifiers and descent for an (∞,1)-topos.
 - `mathematics/topoi/covering.anders` — covering spaces and path lifting.
@@ -240,10 +252,11 @@ from cochain complexes and Eilenberg–MacLane cohomology through the six
 functors to K-theory and differential characters.
 
 - `mathematics/cohomology/cochain.anders` — cochain complexes and differential graded algebras.
+- `mathematics/cohomology/dgca.anders` — a differential graded-commutative algebra: a differential graded algebra with the signed commutativity law.
+- `mathematics/cohomology/grassmann.anders` — a Grassmann algebra: a differential graded-commutative algebra with zero differential.
 - `mathematics/cohomology/hom_tensor.anders` — Hom, tensor product, and the tensor-hom adjunction.
 - `mathematics/cohomology/z_cohom.anders` — cohomology with integer coefficients.
 - `mathematics/cohomology/eilenberg.anders` — Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface.
-- `mathematics/cohomology/cech.anders` — Čech cohomology.
 - `mathematics/cohomology/chevalley.anders` —  Chevalley–Eilenberg cohomology.
 - `mathematics/cohomology/mayer_vietoris.anders` — the Mayer–Vietoris sequence of a pushout.
 - `mathematics/cohomology/cellular_cohom.anders` — cellular cohomology and a cohomology ring.
@@ -255,6 +268,7 @@ functors to K-theory and differential characters.
 - `mathematics/cohomology/etale_cohom.anders` — the étale site and étale sheaves.
 - `mathematics/cohomology/crystalline.anders` — infinitesimal thickenings and crystalline cohomology.
 - `mathematics/cohomology/derham_cohom.anders` — the de Rham complex in the infinitesimal modality.
+- `mathematics/cohomology/modal.anders` — modules modal for the infinitesimal, flat, and sharp modalities, and a precategory with a modal endofunctor.
 - `mathematics/cohomology/brst.anders` — BRST cohomology of a ℤ/2-graded algebra and the BV formalism.
 - `mathematics/cohomology/supergeo.anders` — supergeometry and the BRST cohomology of super-objects.
 - `mathematics/cohomology/ktheory.anders` — a vector bundle, as the carrier of topological K-theory.
@@ -288,7 +302,9 @@ gauge theory, and the standard model.
 - `mathematics/geometry/nisnevich.anders` — the Nisnevich site and A¹-homotopy theory.
 - `mathematics/geometry/diffeology.anders` — a diffeological space: points and plots.
 - `mathematics/geometry/smoothset.anders` — a smooth set: sections and restriction.
+- `mathematics/geometry/smoothmanifold.anders` — a smooth chart, an étale span into a model and into the carrier, and a jointly surjective atlas.
 - `mathematics/geometry/smoothgrpd.anders` — a smooth groupoid whose smoothness is the formal disc, and a smooth 2-groupoid.
+- `mathematics/geometry/synthdiff.anders` — a synthetic differential infinity-groupoid: a smooth 2-groupoid whose source and target differentiate along the formal disc.
 - `mathematics/geometry/liegroup.anders` — a Lie group: a group whose carrier carries a smooth atlas, with translations and conjugation as equivalences.
 - `mathematics/geometry/difftop.anders` — a Morse function.
 - `mathematics/geometry/sag.anders` — synthetic algebraic geometry after Cherubini–Coquand–Hutzler: schemes are types, and sagFoundation packages locality, synthetic quasi-coherence, and Z-choice.
@@ -308,7 +324,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/bfgravity.anders` — gravity as a BF theory.
 - `mathematics/geometry/krein.anders` — Krein spaces.
 - `mathematics/geometry/noncommutative.anders` — a spectral triple.
-- `mathematics/geometry/higher.anders` — a derived manifold.
+- `mathematics/geometry/higher.anders` — a dg-manifold: a carrier, a differential graded algebra of functions, and a pointwise evaluation.
 - `mathematics/geometry/orbifold.anders` — an orbifold chart with a local group action.
 - `mathematics/geometry/optics.anders` — a ray, a wave, and propagation.
 - `mathematics/geometry/yangmills.anders` — a Yang–Mills connection and its curvature.
@@ -323,7 +339,9 @@ gauge theory, and the standard model.
 Commutative algebra is the theory of rings and their ideals, from localization,
 dimension, and differentials through Galois theory to almost rings, Witt vectors, and p-divisible groups.
 
-- `stacks/commutative/localization.anders` — multiplicative sets, local rings, and localization.
+- `stacks/commutative/localization.anders` — multiplicative sets, localization, the maximal-ideal form of a local ring, and flat modules.
+- `stacks/commutative/local_ring.anders` — units in a commutative ring, the sum criterion for a local ring, and a local homomorphism.
+- `stacks/commutative/square_zero.anders` — a square-zero ideal and the unique-lifting property of a formally étale ring map.
 - `stacks/commutative/spectrum.anders` — the prime spectrum and the Zariski topology.
 - `stacks/commutative/noetherian.anders` — Noetherian and Artinian rings, and Krull dimension.
 - `stacks/commutative/flatness.anders` — faithfully flat algebras.
@@ -440,6 +458,7 @@ perfect complexes, the cotangent complex, derived varieties, spectral rings, and
 - `stacks/derived/derived_qcoh.anders` — the derived category of quasi-coherent sheaves.
 - `stacks/derived/spectral.anders` — a spectral ring.
 - `stacks/derived/mirror.anders` — a mirror pair, comparing a Fukaya carrier with a derived carrier.
+- `stacks/derived/dg_scheme.anders` — a dg-scheme: a scheme with a differential graded-commutative algebra of functions surjecting onto the degree-zero cocycles.
 
 ## stacks/deformations
 

@@ -274,7 +274,7 @@ functors to K-theory and differential characters.
 - `mathematics/cohomology/ktheory.anders` — a vector bundle, as the carrier of topological K-theory.
 - `mathematics/cohomology/elliptic.anders` — an elliptic curve with an endomorphism of its spectrum.
 - `mathematics/cohomology/cobordism.anders` — a cobordism class of a manifold with boundary.
-- `mathematics/cohomology/motivic.anders` — motivic coefficients indexed by bidegree.
+- `mathematics/cohomology/motivic.anders` — a bidegree cohomology theory on functors of points: contravariant pullback, A¹-invariance, and the constant theory.
 - `mathematics/cohomology/hochschild.anders` — an algebra and its Hochschild cochains.
 - `mathematics/cohomology/differential.anders` — a differential character and its curvature.
 - `mathematics/cohomology/dolbeault.anders` — bigraded forms with ∂ and ∂̄.

@@ -1,8 +1,23 @@
 {- Motivic Cohomology:
    https://anders.groupoid.space/mathematics/cohomology/motivic/
 
-   Motivic cohomology is a carrier of schemes and a carrier of motivic coefficients.
-   Named theorems of this theory are further data.
+   Motivic cohomology assigns to a functor of points, a cohomological
+   degree, and a weight, an abelian group. A scheme is read through its
+   functor of points. Pullback along a natural transformation is a
+   homomorphism of those groups. Pullback along the identity is the
+   identity on classes, and pullback respects composition. A¹-invariance
+   is the equivalence already required of an A¹-invariant functor: pullback
+   along the projection X × 𝔸¹ → X is an equivalence.
+
+   The constant theory, one abelian group in every bidegree and the
+   identity homomorphism as pullback, inhabits the structure. Its
+   A¹-equivalence is the identity equivalence, and pullback sends the
+   zero class to the zero class.
+
+   The motivic complex, higher Chow groups, the projective bundle formula,
+   Nisnevich excision for these groups, and the Beilinson–Lichtenbaum
+   comparison are not terms. Nisnevich squares and the A¹-homotopy of
+   morphisms stay in nisnevich.anders.
 
    Future development:
    https://ncatlab.org/nlab/show/motivic+cohomology
@@ -17,11 +32,111 @@
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module motivic where
-import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/homology
+import library/mathematics/topoi/elementary
+import library/mathematics/geometry/scheme
+import library/mathematics/geometry/nisnevich
 
--- Bidegree coefficients, weight and cohomological degree.
-def MotivicCoeff : U₁
- := Σ (scheme : U)
-      (coeff : ℕ -> ℕ -> scheme -> U),
-      Π (p q : ℕ) (x : scheme), coeff p q x
+------------------------------------------------------------------------
+-- 1. Bidegree groups, contravariant along functors of points.
+------------------------------------------------------------------------
+
+def MotivicCohomology : U₁
+ := Σ (H : ℕ → ℕ → AffFunctor → abgroup)
+      (pull : Π (p q : ℕ) (X Y : AffFunctor) (f : AffNat X Y),
+              abgrouphom (H p q Y) (H p q X))
+      (pullId : Π (p q : ℕ) (X : AffFunctor) (c : (H p q X).1.1),
+         Path (H p q X).1.1 ((pull p q X X (AffNatId X)).1 c) c)
+      (pullComp : Π (p q : ℕ) (X Y Z : AffFunctor)
+                    (f : AffNat X Y) (g : AffNat Y Z) (c : (H p q Z).1.1),
+         Path (H p q X).1.1
+           ((pull p q X Z (AffNatComp X Y Z f g)).1 c)
+           ((pull p q X Y f).1 ((pull p q Y Z g).1 c))),
+      Π (p q : ℕ),
+        isA1Invariant (λ (X : AffFunctor), (H p q X).1)
+          (λ (X Y : AffFunctor) (f : AffNat X Y), (pull p q X Y f).1)
+
+def motivicGroup (T : MotivicCohomology) (p q : ℕ) (X : AffFunctor) : abgroup
+ := T.1 p q X
+
+def motivicPull (T : MotivicCohomology) (p q : ℕ) (X Y : AffFunctor) (f : AffNat X Y)
+  : abgrouphom (motivicGroup T p q Y) (motivicGroup T p q X)
+ := T.2.1 p q X Y f
+
+def motivicPullId (T : MotivicCohomology) (p q : ℕ) (X : AffFunctor) (c : (motivicGroup T p q X).1.1)
+  : Path (motivicGroup T p q X).1.1
+      ((motivicPull T p q X X (AffNatId X)).1 c) c
+ := T.2.2.1 p q X c
+
+def motivicPullComp (T : MotivicCohomology) (p q : ℕ) (X Y Z : AffFunctor)
+    (f : AffNat X Y) (g : AffNat Y Z) (c : (motivicGroup T p q Z).1.1)
+  : Path (motivicGroup T p q X).1.1
+      ((motivicPull T p q X Z (AffNatComp X Y Z f g)).1 c)
+      ((motivicPull T p q X Y f).1 ((motivicPull T p q Y Z g).1 c))
+ := T.2.2.2.1 p q X Y Z f g c
+
+def motivicA1 (T : MotivicCohomology) (p q : ℕ)
+  : isA1Invariant (λ (X : AffFunctor), (motivicGroup T p q X).1)
+      (λ (X Y : AffFunctor) (f : AffNat X Y), (motivicPull T p q X Y f).1)
+ := T.2.2.2.2 p q
+
+def motivicA1Equiv (T : MotivicCohomology) (p q : ℕ) (X : AffFunctor)
+  : equiv (motivicGroup T p q X).1.1
+      (motivicGroup T p q (affFunctorProd X affineLineFunctor)).1.1
+ := ((motivicPull T p q (affFunctorProd X affineLineFunctor) X (a1Proj X)).1,
+     motivicA1 T p q X)
+
+-- Pullback is a homomorphism, so it sends the zero class to the zero class.
+def motivicPullZero (T : MotivicCohomology) (p q : ℕ) (X Y : AffFunctor) (f : AffNat X Y)
+  : Path (motivicGroup T p q X).1.1
+      ((motivicPull T p q X Y f).1 (idCGroup (motivicGroup T p q Y)))
+      (idCGroup (motivicGroup T p q X))
+ := lem_abgrouphom_id (motivicGroup T p q Y) (motivicGroup T p q X) (motivicPull T p q X Y f)
+
+------------------------------------------------------------------------
+-- 2. A scheme is its functor of points.
+------------------------------------------------------------------------
+
+def motivicScheme (T : MotivicCohomology) (p q : ℕ) (X : Scheme) : abgroup
+ := motivicGroup T p q X.1
+
+def motivicSchemePull (T : MotivicCohomology) (p q : ℕ) (X Y : Scheme) (f : SchemeMor X Y)
+  : abgrouphom (motivicScheme T p q Y) (motivicScheme T p q X)
+ := motivicPull T p q X.1 Y.1 f
+
+def motivicSchemePullId (T : MotivicCohomology) (p q : ℕ) (X : Scheme)
+    (c : (motivicScheme T p q X).1.1)
+  : Path (motivicScheme T p q X).1.1
+      ((motivicSchemePull T p q X X (SchemeMorId X)).1 c) c
+ := motivicPullId T p q X.1 c
+
+def motivicSchemePullComp (T : MotivicCohomology) (p q : ℕ) (X Y Z : Scheme)
+    (f : SchemeMor X Y) (g : SchemeMor Y Z) (c : (motivicScheme T p q Z).1.1)
+  : Path (motivicScheme T p q X).1.1
+      ((motivicSchemePull T p q X Z (SchemeMorComp X Y Z f g)).1 c)
+      ((motivicSchemePull T p q X Y f).1 ((motivicSchemePull T p q Y Z g).1 c))
+ := motivicPullComp T p q X.1 Y.1 Z.1 f g c
+
+------------------------------------------------------------------------
+-- 3. The constant theory. Pullback is the identity, so A¹-invariance is too.
+------------------------------------------------------------------------
+
+def motivicConstant (B : abgroup) : MotivicCohomology
+ := (λ (_ _ : ℕ) (_ : AffFunctor), B,
+     λ (_ _ : ℕ) (X Y : AffFunctor) (_ : AffNat X Y),
+       (λ (c : B.1.1), c, λ (x y : B.1.1), <_> opCGroup B x y),
+     λ (_ _ : ℕ) (_ : AffFunctor) (c : B.1.1), idp B.1.1 c,
+     λ (_ _ : ℕ) (X Y Z : AffFunctor) (_ : AffNat X Y) (_ : AffNat Y Z) (c : B.1.1),
+       idp B.1.1 c,
+     λ (_ _ : ℕ) (_ : AffFunctor), idIsEquiv B.1.1)
+
+def motivicConstantA1 (B : abgroup) (p q : ℕ) (X : AffFunctor)
+  : Path (equiv B.1.1 B.1.1)
+      (motivicA1Equiv (motivicConstant B) p q X)
+      (idEquiv B.1.1)
+ := idp (equiv B.1.1 B.1.1) (idEquiv B.1.1)

@@ -332,7 +332,7 @@ gauge theory, and the standard model.
 - `mathematics/geometry/yangmills.anders` — Yang–Mills theory: a gauge field, abelian curvature invariant under an exact shift, the critical locus of a supplied action, and an SU(n) theory packaged with a BSU tower.
 - `mathematics/geometry/instanton.anders` — an instanton as a bundle with a Yang–Mills field, including the flat trivial connection.
 - `mathematics/geometry/highergauge.anders` — higher gauge theory of Maxwell type, a closed 1-form, and of Chern–Simons type, a flat connection whose extended Lagrangian is the infinity Chern–Simons table.
-- `mathematics/geometry/supergravity.anders` — a supergravity multiplet: bosons, fermions, and a supersymmetry operator.
+- `mathematics/geometry/supergravity.anders` — supergravity on the nLab list: eleven dimensions down to two, the ten-dimensional split, the twelve-dimensional non-Lorentzian class, the spinning particle and the spinning string, a super-Cartan field on the point G-structure with a gravitino, and the brane table.
 - `mathematics/geometry/quantization.anders` — a prequantum map from a classical carrier to a quantum carrier.
 - `mathematics/geometry/tqft.anders` — topological field theory in the nLab list: a global assignment of bordisms to states, an extended theory with corners, the cobordism hypothesis as a map from dualizable objects, and the examples in dimensions 2, 3, and 4.
 - `mathematics/geometry/string.anders` — a string sigma-model: a worldsheet in a target, with a B-field.

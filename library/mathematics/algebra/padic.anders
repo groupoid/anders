@@ -19,7 +19,9 @@ import library/foundations/mltt/bool
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
 import library/foundations/univalent/extensionality
+import library/mathematics/algebra/group
 import library/mathematics/algebra/field
 import library/mathematics/algebra/char0
 import library/mathematics/algebra/deriv
@@ -511,3 +513,570 @@ def z2Add-comm (x y : Z2Int) : Path (Π (j : ℕ), ZMod2Pow j) (z2Add x y).1 (z2
       cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
         (zmod2Pow-addC j (x.1 j) (y.1 j)) (zmod2Pow-addC j (y.1 j) (x.1 j))
         (zmod2Pow-addC-comm j (x.1 j) (y.1 j)) @ i
+
+-- Two's complement negation on Z/2^j Z and Z_2: -x = (~x) + 1 (mod 2^j)
+def zmod2Pow-ones (j : ℕ) : ZMod2Pow j := λ (_ : Fin j), 1₂
+
+def zmod2Pow-not (j : ℕ) (x : ZMod2Pow j) : ZMod2Pow j := λ (i : Fin j), not (x i)
+
+def zmod2Pow-neg (j : ℕ) (x : ZMod2Pow j) : ZMod2Pow j
+ := zmod2Pow-inc j (zmod2Pow-not j x)
+
+-- Concrete 2-adic negation -x in Z_2 (projective compatibility holds via zmod2Pow-inc).
+def z2Neg (x : Z2Int) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-neg j (x.1 j),
+     λ (j : ℕ),
+       cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-neg j)
+         (zmod2Pow-proj j (x.1 (succ j))) (x.1 j) (x.2 j))
+
+-- Helper: (11...1)_j + 1 = (00...0)_j with carry 1 (mod 2^j).
+def zmod2Pow-succ-ones (j : ℕ)
+  : Path (prod (ZMod2Pow j) 𝟐) (zmod2Pow-succ j (zmod2Pow-ones j)) (zmod2Pow-zero j, 1₂)
+ := ℕ-ind
+      (λ (k : ℕ), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-succ k (zmod2Pow-ones k)) (zmod2Pow-zero k, 1₂))
+      (cong (ZMod2Pow zero) (prod (ZMod2Pow zero) 𝟐) (λ (u : ZMod2Pow zero), (u, 1₂))
+        (zmod2Pow-ones zero) (zmod2Pow-zero zero)
+        (funext (Fin zero) 𝟐 (zmod2Pow-ones zero) (zmod2Pow-zero zero) (λ (i : Fin zero), ind₀ (Path 𝟐 1₂ 0₂) i)))
+      (λ (k : ℕ) (ih : Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-succ k (zmod2Pow-ones k)) (zmod2Pow-zero k, 1₂)),
+        pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+          (zmod2Pow-succ (succ k) (zmod2Pow-ones (succ k)))
+          (zmod2Pow-cons k 0₂ (zmod2Pow-zero k), 1₂)
+          (zmod2Pow-zero (succ k), 1₂)
+          (cong (prod (ZMod2Pow k) 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (p : prod (ZMod2Pow k) 𝟐), (zmod2Pow-cons k (HA p.2 1₂).1 p.1, (HA p.2 1₂).2))
+            (zmod2Pow-succ k (zmod2Pow-ones k)) (zmod2Pow-zero k, 1₂) ih)
+          (cong (ZMod2Pow (succ k)) (prod (ZMod2Pow (succ k)) 𝟐) (λ (u : ZMod2Pow (succ k)), (u, 1₂))
+            (zmod2Pow-cons k 0₂ (zmod2Pow-zero k)) (zmod2Pow-zero (succ k)) (zmod2Pow-cons-zero k)))
+      j
+
+-- Theorem: -0 = 0 in the concrete 2-adic tower Z_2.
+def z2Neg-zero : Path (Π (j : ℕ), ZMod2Pow j) (z2Neg z2Zero).1 zmod2Pow-zero
+ := <i> λ (j : ℕ),
+      cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+        (zmod2Pow-succ j (zmod2Pow-ones j)) (zmod2Pow-zero j, 1₂) (zmod2Pow-succ-ones j) @ i
+
+-- Ripple-carry addition with explicit carry-in bit cin : 2
+def zmod2Pow-addCin (j : ℕ) : ZMod2Pow j → ZMod2Pow j → 𝟐 → prod (ZMod2Pow j) 𝟐
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k → ZMod2Pow k → 𝟐 → prod (ZMod2Pow k) 𝟐)
+      (λ (_ _ : ZMod2Pow zero) (cin : 𝟐), (zmod2Pow-zero zero, cin))
+      (λ (k : ℕ) (ih : ZMod2Pow k → ZMod2Pow k → 𝟐 → prod (ZMod2Pow k) 𝟐)
+         (x y : ZMod2Pow (succ k)) (cin : 𝟐),
+        (zmod2Pow-cons k
+           (FA (x (fzero k)) (y (fzero k)) (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) cin).2).1
+           (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) cin).1,
+         (FA (x (fzero k)) (y (fzero k)) (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) cin).2).2))
+      j
+
+def fa-not-zero (b : 𝟐) : Path (prod 𝟐 𝟐) (FA b (not b) 0₂) (1₂, 0₂)
+ := ind₂ (λ (u : 𝟐), Path (prod 𝟐 𝟐) (FA u (not u) 0₂) (1₂, 0₂)) (<_> (1₂, 0₂)) (<_> (1₂, 0₂)) b
+
+def fa-not-one (b : 𝟐) : Path (prod 𝟐 𝟐) (FA b (not b) 1₂) (0₂, 1₂)
+ := ind₂ (λ (u : 𝟐), Path (prod 𝟐 𝟐) (FA u (not u) 1₂) (0₂, 1₂)) (<_> (0₂, 1₂)) (<_> (0₂, 1₂)) b
+
+def zmod2Pow-cons-ones (k : ℕ)
+  : Path (ZMod2Pow (succ k)) (zmod2Pow-cons k 1₂ (zmod2Pow-ones k)) (zmod2Pow-ones (succ k))
+ := funext (Fin (succ k)) 𝟐 (zmod2Pow-cons k 1₂ (zmod2Pow-ones k)) (zmod2Pow-ones (succ k))
+      (+-ind 𝟏 (Fin k)
+        (λ (i : Fin (succ k)), Path 𝟐 (zmod2Pow-cons k 1₂ (zmod2Pow-ones k) i) 1₂)
+        (λ (_ : 𝟏), <_> 1₂)
+        (λ (_ : Fin k), <_> 1₂))
+
+-- Theorem: x + (~x) = (11...1)_j with carry 0 in Z/2^j Z.
+def zmod2Pow-addC-not (j : ℕ)
+  : Π (x : ZMod2Pow j), Path (prod (ZMod2Pow j) 𝟐) (zmod2Pow-addC j x (zmod2Pow-not j x)) (zmod2Pow-ones j, 0₂)
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addC k x (zmod2Pow-not k x)) (zmod2Pow-ones k, 0₂))
+      (λ (_ : ZMod2Pow zero),
+        cong (ZMod2Pow zero) (prod (ZMod2Pow zero) 𝟐) (λ (u : ZMod2Pow zero), (u, 0₂))
+          (zmod2Pow-zero zero) (zmod2Pow-ones zero)
+          (funext (Fin zero) 𝟐 (zmod2Pow-zero zero) (zmod2Pow-ones zero) (λ (i : Fin zero), ind₀ (Path 𝟐 0₂ 1₂) i)))
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addC k x (zmod2Pow-not k x)) (zmod2Pow-ones k, 0₂))
+         (x : ZMod2Pow (succ k)),
+        pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+          (zmod2Pow-addC (succ k) x (zmod2Pow-not (succ k) x))
+          (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) 0₂).1 (zmod2Pow-ones k),
+           (FA (x (fzero k)) (not (x (fzero k))) 0₂).2)
+          (zmod2Pow-ones (succ k), 0₂)
+          (cong (prod (ZMod2Pow k) 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (p : prod (ZMod2Pow k) 𝟐),
+              (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) p.2).1 p.1,
+               (FA (x (fzero k)) (not (x (fzero k))) p.2).2))
+            (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-not k (zmod2Pow-proj k x)))
+            (zmod2Pow-ones k, 0₂)
+            (ih (zmod2Pow-proj k x)))
+          (pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+            (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) 0₂).1 (zmod2Pow-ones k),
+             (FA (x (fzero k)) (not (x (fzero k))) 0₂).2)
+            (zmod2Pow-cons k 1₂ (zmod2Pow-ones k), 0₂)
+            (zmod2Pow-ones (succ k), 0₂)
+            (cong (prod 𝟐 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+              (λ (p : prod 𝟐 𝟐), (zmod2Pow-cons k p.1 (zmod2Pow-ones k), p.2))
+              (FA (x (fzero k)) (not (x (fzero k))) 0₂) (1₂, 0₂) (fa-not-zero (x (fzero k))))
+            (cong (ZMod2Pow (succ k)) (prod (ZMod2Pow (succ k)) 𝟐) (λ (u : ZMod2Pow (succ k)), (u, 0₂))
+              (zmod2Pow-cons k 1₂ (zmod2Pow-ones k)) (zmod2Pow-ones (succ k)) (zmod2Pow-cons-ones k))))
+      j
+
+-- Theorem (Two's Complement Cancellation): x + (~x) + 1 = 0 (mod 2^j) with carry 1.
+def zmod2Pow-addCin-not-one (j : ℕ)
+  : Π (x : ZMod2Pow j), Path (prod (ZMod2Pow j) 𝟐) (zmod2Pow-addCin j x (zmod2Pow-not j x) 1₂) (zmod2Pow-zero j, 1₂)
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addCin k x (zmod2Pow-not k x) 1₂) (zmod2Pow-zero k, 1₂))
+      (λ (_ : ZMod2Pow zero), <_> (zmod2Pow-zero zero, 1₂))
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addCin k x (zmod2Pow-not k x) 1₂) (zmod2Pow-zero k, 1₂))
+         (x : ZMod2Pow (succ k)),
+        pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+          (zmod2Pow-addCin (succ k) x (zmod2Pow-not (succ k) x) 1₂)
+          (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) 1₂).1 (zmod2Pow-zero k),
+           (FA (x (fzero k)) (not (x (fzero k))) 1₂).2)
+          (zmod2Pow-zero (succ k), 1₂)
+          (cong (prod (ZMod2Pow k) 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (p : prod (ZMod2Pow k) 𝟐),
+              (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) p.2).1 p.1,
+               (FA (x (fzero k)) (not (x (fzero k))) p.2).2))
+            (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-not k (zmod2Pow-proj k x)) 1₂)
+            (zmod2Pow-zero k, 1₂)
+            (ih (zmod2Pow-proj k x)))
+          (pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+            (zmod2Pow-cons k (FA (x (fzero k)) (not (x (fzero k))) 1₂).1 (zmod2Pow-zero k),
+             (FA (x (fzero k)) (not (x (fzero k))) 1₂).2)
+            (zmod2Pow-cons k 0₂ (zmod2Pow-zero k), 1₂)
+            (zmod2Pow-zero (succ k), 1₂)
+            (cong (prod 𝟐 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+              (λ (p : prod 𝟐 𝟐), (zmod2Pow-cons k p.1 (zmod2Pow-zero k), p.2))
+              (FA (x (fzero k)) (not (x (fzero k))) 1₂) (0₂, 1₂) (fa-not-one (x (fzero k))))
+            (cong (ZMod2Pow (succ k)) (prod (ZMod2Pow (succ k)) 𝟐) (λ (u : ZMod2Pow (succ k)), (u, 1₂))
+              (zmod2Pow-cons k 0₂ (zmod2Pow-zero k)) (zmod2Pow-zero (succ k)) (zmod2Pow-cons-zero k))))
+      j
+
+-- Bit-level ripple-carry identity linking (x + (y + 1)) with carry-in-1 addition.
+def fa-inc-step (xb yb cAdd cInc : 𝟐) (hDisj : Path 𝟐 (and cAdd cInc) 0₂)
+  : prod (Path 𝟐 (FA xb (HA cInc yb).1 cAdd).1 (FA xb yb (or cAdd cInc)).1)
+         (prod (Path 𝟐 (or (FA xb (HA cInc yb).1 cAdd).2 (HA cInc yb).2) (FA xb yb (or cAdd cInc)).2)
+               (Path 𝟐 (and (FA xb (HA cInc yb).1 cAdd).2 (HA cInc yb).2) 0₂))
+ := ind₂
+      (λ (a : 𝟐), Π (b ca ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+        prod (Path 𝟐 (FA a (HA ci b).1 ca).1 (FA a b (or ca ci)).1)
+             (prod (Path 𝟐 (or (FA a (HA ci b).1 ca).2 (HA ci b).2) (FA a b (or ca ci)).2)
+                   (Path 𝟐 (and (FA a (HA ci b).1 ca).2 (HA ci b).2) 0₂)))
+      (ind₂
+        (λ (b : 𝟐), Π (ca ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+          prod (Path 𝟐 (FA 0₂ (HA ci b).1 ca).1 (FA 0₂ b (or ca ci)).1)
+               (prod (Path 𝟐 (or (FA 0₂ (HA ci b).1 ca).2 (HA ci b).2) (FA 0₂ b (or ca ci)).2)
+                     (Path 𝟐 (and (FA 0₂ (HA ci b).1 ca).2 (HA ci b).2) 0₂)))
+        (ind₂
+          (λ (ca : 𝟐), Π (ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+            prod (Path 𝟐 (FA 0₂ (HA ci 0₂).1 ca).1 (FA 0₂ 0₂ (or ca ci)).1)
+                 (prod (Path 𝟐 (or (FA 0₂ (HA ci 0₂).1 ca).2 (HA ci 0₂).2) (FA 0₂ 0₂ (or ca ci)).2)
+                       (Path 𝟐 (and (FA 0₂ (HA ci 0₂).1 ca).2 (HA ci 0₂).2) 0₂)))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 0₂ ci) 0₂),
+              prod (Path 𝟐 (FA 0₂ (HA ci 0₂).1 0₂).1 (FA 0₂ 0₂ (or 0₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 0₂ (HA ci 0₂).1 0₂).2 (HA ci 0₂).2) (FA 0₂ 0₂ (or 0₂ ci)).2)
+                         (Path 𝟐 (and (FA 0₂ (HA ci 0₂).1 0₂).2 (HA ci 0₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 0₂, <_> 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 0₂, <_> 0₂))))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 1₂ ci) 0₂),
+              prod (Path 𝟐 (FA 0₂ (HA ci 0₂).1 1₂).1 (FA 0₂ 0₂ (or 1₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 0₂ (HA ci 0₂).1 1₂).2 (HA ci 0₂).2) (FA 0₂ 0₂ (or 1₂ ci)).2)
+                         (Path 𝟐 (and (FA 0₂ (HA ci 0₂).1 1₂).2 (HA ci 0₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 0₂, <_> 0₂)))
+            (λ (h : Path 𝟐 1₂ 0₂),
+              ind₀ (prod (Path 𝟐 0₂ 1₂) (prod (Path 𝟐 1₂ 0₂) (Path 𝟐 0₂ 0₂)))
+                (subst 𝟐 (λ (u : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟎 𝟐 u) 1₂ 0₂ h 0₂))))
+        (ind₂
+          (λ (ca : 𝟐), Π (ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+            prod (Path 𝟐 (FA 0₂ (HA ci 1₂).1 ca).1 (FA 0₂ 1₂ (or ca ci)).1)
+                 (prod (Path 𝟐 (or (FA 0₂ (HA ci 1₂).1 ca).2 (HA ci 1₂).2) (FA 0₂ 1₂ (or ca ci)).2)
+                       (Path 𝟐 (and (FA 0₂ (HA ci 1₂).1 ca).2 (HA ci 1₂).2) 0₂)))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 0₂ ci) 0₂),
+              prod (Path 𝟐 (FA 0₂ (HA ci 1₂).1 0₂).1 (FA 0₂ 1₂ (or 0₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 0₂ (HA ci 1₂).1 0₂).2 (HA ci 1₂).2) (FA 0₂ 1₂ (or 0₂ ci)).2)
+                         (Path 𝟐 (and (FA 0₂ (HA ci 1₂).1 0₂).2 (HA ci 1₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 0₂, <_> 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 1₂, <_> 0₂))))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 1₂ ci) 0₂),
+              prod (Path 𝟐 (FA 0₂ (HA ci 1₂).1 1₂).1 (FA 0₂ 1₂ (or 1₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 0₂ (HA ci 1₂).1 1₂).2 (HA ci 1₂).2) (FA 0₂ 1₂ (or 1₂ ci)).2)
+                         (Path 𝟐 (and (FA 0₂ (HA ci 1₂).1 1₂).2 (HA ci 1₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 1₂, <_> 0₂)))
+            (λ (h : Path 𝟐 1₂ 0₂),
+              ind₀ (prod (Path 𝟐 1₂ 0₂) (prod (Path 𝟐 1₂ 1₂) (Path 𝟐 0₂ 0₂)))
+                (subst 𝟐 (λ (u : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟎 𝟐 u) 1₂ 0₂ h 0₂)))))
+      (ind₂
+        (λ (b : 𝟐), Π (ca ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+          prod (Path 𝟐 (FA 1₂ (HA ci b).1 ca).1 (FA 1₂ b (or ca ci)).1)
+               (prod (Path 𝟐 (or (FA 1₂ (HA ci b).1 ca).2 (HA ci b).2) (FA 1₂ b (or ca ci)).2)
+                     (Path 𝟐 (and (FA 1₂ (HA ci b).1 ca).2 (HA ci b).2) 0₂)))
+        (ind₂
+          (λ (ca : 𝟐), Π (ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+            prod (Path 𝟐 (FA 1₂ (HA ci 0₂).1 ca).1 (FA 1₂ 0₂ (or ca ci)).1)
+                 (prod (Path 𝟐 (or (FA 1₂ (HA ci 0₂).1 ca).2 (HA ci 0₂).2) (FA 1₂ 0₂ (or ca ci)).2)
+                       (Path 𝟐 (and (FA 1₂ (HA ci 0₂).1 ca).2 (HA ci 0₂).2) 0₂)))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 0₂ ci) 0₂),
+              prod (Path 𝟐 (FA 1₂ (HA ci 0₂).1 0₂).1 (FA 1₂ 0₂ (or 0₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 1₂ (HA ci 0₂).1 0₂).2 (HA ci 0₂).2) (FA 1₂ 0₂ (or 0₂ ci)).2)
+                         (Path 𝟐 (and (FA 1₂ (HA ci 0₂).1 0₂).2 (HA ci 0₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 0₂, <_> 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 1₂, <_> 0₂))))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 1₂ ci) 0₂),
+              prod (Path 𝟐 (FA 1₂ (HA ci 0₂).1 1₂).1 (FA 1₂ 0₂ (or 1₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 1₂ (HA ci 0₂).1 1₂).2 (HA ci 0₂).2) (FA 1₂ 0₂ (or 1₂ ci)).2)
+                         (Path 𝟐 (and (FA 1₂ (HA ci 0₂).1 1₂).2 (HA ci 0₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 1₂, <_> 0₂)))
+            (λ (h : Path 𝟐 1₂ 0₂),
+              ind₀ (prod (Path 𝟐 1₂ 0₂) (prod (Path 𝟐 1₂ 1₂) (Path 𝟐 0₂ 0₂)))
+                (subst 𝟐 (λ (u : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟎 𝟐 u) 1₂ 0₂ h 0₂))))
+        (ind₂
+          (λ (ca : 𝟐), Π (ci : 𝟐) (_ : Path 𝟐 (and ca ci) 0₂),
+            prod (Path 𝟐 (FA 1₂ (HA ci 1₂).1 ca).1 (FA 1₂ 1₂ (or ca ci)).1)
+                 (prod (Path 𝟐 (or (FA 1₂ (HA ci 1₂).1 ca).2 (HA ci 1₂).2) (FA 1₂ 1₂ (or ca ci)).2)
+                       (Path 𝟐 (and (FA 1₂ (HA ci 1₂).1 ca).2 (HA ci 1₂).2) 0₂)))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 0₂ ci) 0₂),
+              prod (Path 𝟐 (FA 1₂ (HA ci 1₂).1 0₂).1 (FA 1₂ 1₂ (or 0₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 1₂ (HA ci 1₂).1 0₂).2 (HA ci 1₂).2) (FA 1₂ 1₂ (or 0₂ ci)).2)
+                         (Path 𝟐 (and (FA 1₂ (HA ci 1₂).1 0₂).2 (HA ci 1₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 0₂, (<_> 1₂, <_> 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 1₂, <_> 0₂))))
+          (ind₂
+            (λ (ci : 𝟐), Π (_ : Path 𝟐 (and 1₂ ci) 0₂),
+              prod (Path 𝟐 (FA 1₂ (HA ci 1₂).1 1₂).1 (FA 1₂ 1₂ (or 1₂ ci)).1)
+                   (prod (Path 𝟐 (or (FA 1₂ (HA ci 1₂).1 1₂).2 (HA ci 1₂).2) (FA 1₂ 1₂ (or 1₂ ci)).2)
+                         (Path 𝟐 (and (FA 1₂ (HA ci 1₂).1 1₂).2 (HA ci 1₂).2) 0₂)))
+            (λ (_ : Path 𝟐 0₂ 0₂), (<_> 1₂, (<_> 1₂, <_> 0₂)))
+            (λ (h : Path 𝟐 1₂ 0₂),
+              ind₀ (prod (Path 𝟐 0₂ 1₂) (prod (Path 𝟐 1₂ 1₂) (Path 𝟐 1₂ 0₂)))
+                (subst 𝟐 (λ (u : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟎 𝟐 u) 1₂ 0₂ h 0₂)))))
+      xb yb cAdd cInc hDisj
+
+-- Theorem: Adding (y + 1 mod 2^j) to x agrees bit-for-bit with carry-in-1 addition of x and y.
+def zmod2Pow-addC-inc-inv (j : ℕ)
+  : Π (x y : ZMod2Pow j),
+      prod (Path (ZMod2Pow j) (zmod2Pow-addC j x (zmod2Pow-inc j y)).1 (zmod2Pow-addCin j x y 1₂).1)
+           (prod (Path 𝟐 (or (zmod2Pow-addC j x (zmod2Pow-inc j y)).2 (zmod2Pow-succ j y).2) (zmod2Pow-addCin j x y 1₂).2)
+                 (Path 𝟐 (and (zmod2Pow-addC j x (zmod2Pow-inc j y)).2 (zmod2Pow-succ j y).2) 0₂))
+ := ℕ-ind
+      (λ (k : ℕ), Π (x y : ZMod2Pow k),
+        prod (Path (ZMod2Pow k) (zmod2Pow-addC k x (zmod2Pow-inc k y)).1 (zmod2Pow-addCin k x y 1₂).1)
+             (prod (Path 𝟐 (or (zmod2Pow-addC k x (zmod2Pow-inc k y)).2 (zmod2Pow-succ k y).2) (zmod2Pow-addCin k x y 1₂).2)
+                   (Path 𝟐 (and (zmod2Pow-addC k x (zmod2Pow-inc k y)).2 (zmod2Pow-succ k y).2) 0₂)))
+      (λ (_ _ : ZMod2Pow zero), (<_> zmod2Pow-zero zero, (<_> 1₂, <_> 0₂)))
+      (λ (k : ℕ)
+         (ih : Π (x y : ZMod2Pow k),
+           prod (Path (ZMod2Pow k) (zmod2Pow-addC k x (zmod2Pow-inc k y)).1 (zmod2Pow-addCin k x y 1₂).1)
+                (prod (Path 𝟐 (or (zmod2Pow-addC k x (zmod2Pow-inc k y)).2 (zmod2Pow-succ k y).2) (zmod2Pow-addCin k x y 1₂).2)
+                      (Path 𝟐 (and (zmod2Pow-addC k x (zmod2Pow-inc k y)).2 (zmod2Pow-succ k y).2) 0₂)))
+         (x y : ZMod2Pow (succ k)),
+        (pcomp (ZMod2Pow (succ k))
+           (zmod2Pow-cons k
+             (FA (x (fzero k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k y)).2 (y (fzero k))).1
+                 (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2).1
+             (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).1)
+           (zmod2Pow-cons k
+             (FA (x (fzero k)) (y (fzero k))
+                 (or (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+                     (zmod2Pow-succ k (zmod2Pow-proj k y)).2)).1
+             (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).1)
+           (zmod2Pow-cons k
+             (FA (x (fzero k)) (y (fzero k))
+                 (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).2).1
+             (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).1)
+           (<i> zmod2Pow-cons k
+                  ((fa-inc-step (x (fzero k)) (y (fzero k))
+                     (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+                     (zmod2Pow-succ k (zmod2Pow-proj k y)).2
+                     (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2.2).1 @ i)
+                  ((ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).1 @ i))
+           (cong 𝟐 (ZMod2Pow (succ k))
+             (λ (c : 𝟐), zmod2Pow-cons k (FA (x (fzero k)) (y (fzero k)) c).1
+                           (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).1)
+             (or (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+                 (zmod2Pow-succ k (zmod2Pow-proj k y)).2)
+             (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).2
+             (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2.1),
+         (pcomp 𝟐
+            (or (FA (x (fzero k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k y)).2 (y (fzero k))).1
+                    (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2).2
+                (HA (zmod2Pow-succ k (zmod2Pow-proj k y)).2 (y (fzero k))).2)
+            (FA (x (fzero k)) (y (fzero k))
+                (or (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+                    (zmod2Pow-succ k (zmod2Pow-proj k y)).2)).2
+            (FA (x (fzero k)) (y (fzero k))
+                (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).2).2
+            (fa-inc-step (x (fzero k)) (y (fzero k))
+              (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+              (zmod2Pow-succ k (zmod2Pow-proj k y)).2
+              (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2.2).2.1
+            (cong 𝟐 𝟐 (λ (c : 𝟐), (FA (x (fzero k)) (y (fzero k)) c).2)
+              (or (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+                  (zmod2Pow-succ k (zmod2Pow-proj k y)).2)
+              (zmod2Pow-addCin k (zmod2Pow-proj k x) (zmod2Pow-proj k y) 1₂).2
+              (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2.1),
+          (fa-inc-step (x (fzero k)) (y (fzero k))
+            (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-inc k (zmod2Pow-proj k y))).2
+            (zmod2Pow-succ k (zmod2Pow-proj k y)).2
+            (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2.2).2.2)))
+      j
+
+-- Theorem (Exact Two's-Complement Right Inverse mod 2^j): x + (-x) = 0 in Z/2^j Z.
+def zmod2Pow-add-inv-r (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-add j x (zmod2Pow-neg j x)) (zmod2Pow-zero j)
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-add j x (zmod2Pow-neg j x))
+      (zmod2Pow-addCin j x (zmod2Pow-not j x) 1₂).1
+      (zmod2Pow-zero j)
+      (zmod2Pow-addC-inc-inv j x (zmod2Pow-not j x)).1
+      (cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+        (zmod2Pow-addCin j x (zmod2Pow-not j x) 1₂)
+        (zmod2Pow-zero j, 1₂)
+        (zmod2Pow-addCin-not-one j x))
+
+-- Theorem (Concrete 2-Adic Right Inverse): x + (-x) = 0 in Z_2 = InvLimit (Z/2^j Z).
+def z2Add-inv-r (x : Z2Int) : Path (Π (j : ℕ), ZMod2Pow j) (z2Add x (z2Neg x)).1 zmod2Pow-zero
+ := <i> λ (j : ℕ), zmod2Pow-add-inv-r j (x.1 j) @ i
+
+-- Theorem (Concrete 2-Adic Left Inverse): (-x) + x = 0 in Z_2 = InvLimit (Z/2^j Z).
+def z2Add-inv-l (x : Z2Int) : Path (Π (j : ℕ), ZMod2Pow j) (z2Add (z2Neg x) x).1 zmod2Pow-zero
+ := pcomp (Π (j : ℕ), ZMod2Pow j) (z2Add (z2Neg x) x).1 (z2Add x (z2Neg x)).1 zmod2Pow-zero
+      (z2Add-comm (z2Neg x) x)
+      (z2Add-inv-r x)
+
+-- Associativity of concrete 2-adic addition in Z/2^j Z and Z_2:
+-- Total (sum-bit, 2-bit carry-out) for 3-way ripple addition ((a + b) + c) vs (a + (b + c)).
+def fa2L (a b c c1 c2 : 𝟐) : prod 𝟐 (prod 𝟐 𝟐)
+ := ((FA (FA a b c1).1 c c2).1, HA (FA a b c1).2 (FA (FA a b c1).1 c c2).2)
+
+def fa2R (a b c d1 d2 : 𝟐) : prod 𝟐 (prod 𝟐 𝟐)
+ := ((FA a (FA b c d1).1 d2).1, HA (FA b c d1).2 (FA a (FA b c d1).1 d2).2)
+
+def fa2-assoc-same-bit (a b c c1 c2 : 𝟐)
+  : Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c c1 c2) (fa2R a b c c1 c2)
+ := ind₂ (λ (u : 𝟐), Π (v w x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L u v w x y) (fa2R u v w x y))
+      (ind₂ (λ (v : 𝟐), Π (w x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ v w x y) (fa2R 0₂ v w x y))
+        (ind₂ (λ (w : 𝟐), Π (x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ w x y) (fa2R 0₂ 0₂ w x y))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 0₂ x y) (fa2R 0₂ 0₂ 0₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 0₂ 0₂ y) (fa2R 0₂ 0₂ 0₂ 0₂ y)) (<_> fa2L 0₂ 0₂ 0₂ 0₂ 0₂) (<_> fa2L 0₂ 0₂ 0₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 0₂ 1₂ y) (fa2R 0₂ 0₂ 0₂ 1₂ y)) (<_> fa2L 0₂ 0₂ 0₂ 1₂ 0₂) (<_> fa2L 0₂ 0₂ 0₂ 1₂ 1₂)))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 1₂ x y) (fa2R 0₂ 0₂ 1₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 1₂ 0₂ y) (fa2R 0₂ 0₂ 1₂ 0₂ y)) (<_> fa2L 0₂ 0₂ 1₂ 0₂ 0₂) (<_> fa2L 0₂ 0₂ 1₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ 1₂ 1₂ y) (fa2R 0₂ 0₂ 1₂ 1₂ y)) (<_> fa2L 0₂ 0₂ 1₂ 1₂ 0₂) (<_> fa2L 0₂ 0₂ 1₂ 1₂ 1₂))))
+        (ind₂ (λ (w : 𝟐), Π (x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ w x y) (fa2R 0₂ 1₂ w x y))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 0₂ x y) (fa2R 0₂ 1₂ 0₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 0₂ 0₂ y) (fa2R 0₂ 1₂ 0₂ 0₂ y)) (<_> fa2L 0₂ 1₂ 0₂ 0₂ 0₂) (<_> fa2L 0₂ 1₂ 0₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 0₂ 1₂ y) (fa2R 0₂ 1₂ 0₂ 1₂ y)) (<_> fa2L 0₂ 1₂ 0₂ 1₂ 0₂) (<_> fa2L 0₂ 1₂ 0₂ 1₂ 1₂)))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 1₂ x y) (fa2R 0₂ 1₂ 1₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 1₂ 0₂ y) (fa2R 0₂ 1₂ 1₂ 0₂ y)) (<_> fa2L 0₂ 1₂ 1₂ 0₂ 0₂) (<_> fa2L 0₂ 1₂ 1₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ 1₂ 1₂ y) (fa2R 0₂ 1₂ 1₂ 1₂ y)) (<_> fa2L 0₂ 1₂ 1₂ 1₂ 0₂) (<_> fa2L 0₂ 1₂ 1₂ 1₂ 1₂)))))
+      (ind₂ (λ (v : 𝟐), Π (w x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ v w x y) (fa2R 1₂ v w x y))
+        (ind₂ (λ (w : 𝟐), Π (x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ w x y) (fa2R 1₂ 0₂ w x y))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 0₂ x y) (fa2R 1₂ 0₂ 0₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 0₂ 0₂ y) (fa2R 1₂ 0₂ 0₂ 0₂ y)) (<_> fa2L 1₂ 0₂ 0₂ 0₂ 0₂) (<_> fa2L 1₂ 0₂ 0₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 0₂ 1₂ y) (fa2R 1₂ 0₂ 0₂ 1₂ y)) (<_> fa2L 1₂ 0₂ 0₂ 1₂ 0₂) (<_> fa2L 1₂ 0₂ 0₂ 1₂ 1₂)))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 1₂ x y) (fa2R 1₂ 0₂ 1₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 1₂ 0₂ y) (fa2R 1₂ 0₂ 1₂ 0₂ y)) (<_> fa2L 1₂ 0₂ 1₂ 0₂ 0₂) (<_> fa2L 1₂ 0₂ 1₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ 1₂ 1₂ y) (fa2R 1₂ 0₂ 1₂ 1₂ y)) (<_> fa2L 1₂ 0₂ 1₂ 1₂ 0₂) (<_> fa2L 1₂ 0₂ 1₂ 1₂ 1₂))))
+        (ind₂ (λ (w : 𝟐), Π (x y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ w x y) (fa2R 1₂ 1₂ w x y))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 0₂ x y) (fa2R 1₂ 1₂ 0₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 0₂ 0₂ y) (fa2R 1₂ 1₂ 0₂ 0₂ y)) (<_> fa2L 1₂ 1₂ 0₂ 0₂ 0₂) (<_> fa2L 1₂ 1₂ 0₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 0₂ 1₂ y) (fa2R 1₂ 1₂ 0₂ 1₂ y)) (<_> fa2L 1₂ 1₂ 0₂ 1₂ 0₂) (<_> fa2L 1₂ 1₂ 0₂ 1₂ 1₂)))
+          (ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 1₂ x y) (fa2R 1₂ 1₂ 1₂ x y))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 1₂ 0₂ y) (fa2R 1₂ 1₂ 1₂ 0₂ y)) (<_> fa2L 1₂ 1₂ 1₂ 0₂ 0₂) (<_> fa2L 1₂ 1₂ 1₂ 0₂ 1₂))
+            (ind₂ (λ (y : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ 1₂ 1₂ y) (fa2R 1₂ 1₂ 1₂ 1₂ y)) (<_> fa2L 1₂ 1₂ 1₂ 1₂ 0₂) (<_> fa2L 1₂ 1₂ 1₂ 1₂ 1₂)))))
+      a b c c1 c2
+
+def fa2-swap01 (a b c : 𝟐) : Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2L a b c 1₂ 0₂)
+ := ind₂ (λ (u : 𝟐), Π (v w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L u v w 0₂ 1₂) (fa2L u v w 1₂ 0₂))
+      (ind₂ (λ (v : 𝟐), Π (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ v w 0₂ 1₂) (fa2L 0₂ v w 1₂ 0₂))
+        (ind₂ (λ (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 0₂ w 0₂ 1₂) (fa2L 0₂ 0₂ w 1₂ 0₂)) (<_> fa2L 0₂ 0₂ 0₂ 0₂ 1₂) (<_> fa2L 0₂ 0₂ 1₂ 0₂ 1₂))
+        (ind₂ (λ (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 0₂ 1₂ w 0₂ 1₂) (fa2L 0₂ 1₂ w 1₂ 0₂)) (<_> fa2L 0₂ 1₂ 0₂ 0₂ 1₂) (<_> fa2L 0₂ 1₂ 1₂ 0₂ 1₂)))
+      (ind₂ (λ (v : 𝟐), Π (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ v w 0₂ 1₂) (fa2L 1₂ v w 1₂ 0₂))
+        (ind₂ (λ (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 0₂ w 0₂ 1₂) (fa2L 1₂ 0₂ w 1₂ 0₂)) (<_> fa2L 1₂ 0₂ 0₂ 0₂ 1₂) (<_> fa2L 1₂ 0₂ 1₂ 0₂ 1₂))
+        (ind₂ (λ (w : 𝟐), Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L 1₂ 1₂ w 0₂ 1₂) (fa2L 1₂ 1₂ w 1₂ 0₂)) (<_> fa2L 1₂ 1₂ 0₂ 0₂ 1₂) (<_> fa2L 1₂ 1₂ 1₂ 0₂ 1₂)))
+      a b c
+
+def bit-1-neq-0 (h : Path 𝟐 1₂ 0₂) : 𝟎
+ := subst 𝟐 (λ (u : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟎 𝟐 u) 1₂ 0₂ h 0₂
+
+def bit-0-neq-1 (h : Path 𝟐 0₂ 1₂) : 𝟎
+ := bit-1-neq-0 (sym 𝟐 0₂ 1₂ h)
+
+def fa2-assoc-step (a b c c1 c2 d1 d2 : 𝟐)
+    (h : Path (prod 𝟐 𝟐) (HA c1 c2) (HA d1 d2))
+  : Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c c1 c2) (fa2R a b c d1 d2)
+ := ind₂ (λ (x1 : 𝟐), Π (x2 y1 y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA x1 x2) (HA y1 y2)),
+           Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c x1 x2) (fa2R a b c y1 y2))
+      (ind₂ (λ (x2 : 𝟐), Π (y1 y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 0₂ x2) (HA y1 y2)),
+              Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ x2) (fa2R a b c y1 y2))
+        (ind₂ (λ (y1 : 𝟐), Π (y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 0₂ 0₂) (HA y1 y2)),
+                Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c y1 y2))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (0₂, 0₂) (HA 0₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c 0₂ y2))
+            (λ (_ : Path (prod 𝟐 𝟐) (0₂, 0₂) (0₂, 0₂)), fa2-assoc-same-bit a b c 0₂ 0₂)
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 0₂) (1₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c 0₂ 1₂)) (bit-0-neq-1 (<i> (p @ i).1))))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (0₂, 0₂) (HA 1₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c 1₂ y2))
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 0₂) (1₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c 1₂ 0₂)) (bit-0-neq-1 (<i> (p @ i).1)))
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 0₂) (0₂, 1₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 0₂) (fa2R a b c 1₂ 1₂)) (bit-0-neq-1 (<i> (p @ i).2)))))
+        (ind₂ (λ (y1 : 𝟐), Π (y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 0₂ 1₂) (HA y1 y2)),
+                Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2R a b c y1 y2))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (HA 0₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2R a b c 0₂ y2))
+            (λ (p : Path (prod 𝟐 𝟐) (1₂, 0₂) (0₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2R a b c 0₂ 0₂)) (bit-1-neq-0 (<i> (p @ i).1)))
+            (λ (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (1₂, 0₂)), fa2-assoc-same-bit a b c 0₂ 1₂))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (HA 1₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2R a b c 1₂ y2))
+            (λ (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (1₂, 0₂)),
+              pcomp (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2L a b c 1₂ 0₂) (fa2R a b c 1₂ 0₂)
+                (fa2-swap01 a b c) (fa2-assoc-same-bit a b c 1₂ 0₂))
+            (λ (p : Path (prod 𝟐 𝟐) (1₂, 0₂) (0₂, 1₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2R a b c 1₂ 1₂)) (bit-1-neq-0 (<i> (p @ i).1))))))
+      (ind₂ (λ (x2 : 𝟐), Π (y1 y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 1₂ x2) (HA y1 y2)),
+              Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ x2) (fa2R a b c y1 y2))
+        (ind₂ (λ (y1 : 𝟐), Π (y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 1₂ 0₂) (HA y1 y2)),
+                Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2R a b c y1 y2))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (HA 0₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2R a b c 0₂ y2))
+            (λ (p : Path (prod 𝟐 𝟐) (1₂, 0₂) (0₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2R a b c 0₂ 0₂)) (bit-1-neq-0 (<i> (p @ i).1)))
+            (λ (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (1₂, 0₂)),
+              pcomp (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2L a b c 0₂ 1₂) (fa2R a b c 0₂ 1₂)
+                (sym (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 0₂ 1₂) (fa2L a b c 1₂ 0₂) (fa2-swap01 a b c))
+                (fa2-assoc-same-bit a b c 0₂ 1₂)))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (HA 1₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2R a b c 1₂ y2))
+            (λ (_ : Path (prod 𝟐 𝟐) (1₂, 0₂) (1₂, 0₂)), fa2-assoc-same-bit a b c 1₂ 0₂)
+            (λ (p : Path (prod 𝟐 𝟐) (1₂, 0₂) (0₂, 1₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 0₂) (fa2R a b c 1₂ 1₂)) (bit-1-neq-0 (<i> (p @ i).1)))))
+        (ind₂ (λ (y1 : 𝟐), Π (y2 : 𝟐) (_ : Path (prod 𝟐 𝟐) (HA 1₂ 1₂) (HA y1 y2)),
+                Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c y1 y2))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (0₂, 1₂) (HA 0₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c 0₂ y2))
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 1₂) (0₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c 0₂ 0₂)) (bit-1-neq-0 (<i> (p @ i).2)))
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 1₂) (1₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c 0₂ 1₂)) (bit-0-neq-1 (<i> (p @ i).1))))
+          (ind₂ (λ (y2 : 𝟐), Π (_ : Path (prod 𝟐 𝟐) (0₂, 1₂) (HA 1₂ y2)),
+                  Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c 1₂ y2))
+            (λ (p : Path (prod 𝟐 𝟐) (0₂, 1₂) (1₂, 0₂)), ind₀ (Path (prod 𝟐 (prod 𝟐 𝟐)) (fa2L a b c 1₂ 1₂) (fa2R a b c 1₂ 0₂)) (bit-0-neq-1 (<i> (p @ i).1)))
+            (λ (_ : Path (prod 𝟐 𝟐) (0₂, 1₂) (0₂, 1₂)), fa2-assoc-same-bit a b c 1₂ 1₂))))
+      c1 c2 d1 d2 h
+
+-- Theorem (Associativity of Ripple Addition mod 2^j with Total Carry Invariant):
+def zmod2Pow-addC-assoc (j : ℕ)
+  : Π (x y z : ZMod2Pow j),
+      prod (Path (ZMod2Pow j)
+              (zmod2Pow-addC j (zmod2Pow-addC j x y).1 z).1
+              (zmod2Pow-addC j x (zmod2Pow-addC j y z).1).1)
+           (Path (prod 𝟐 𝟐)
+              (HA (zmod2Pow-addC j x y).2 (zmod2Pow-addC j (zmod2Pow-addC j x y).1 z).2)
+              (HA (zmod2Pow-addC j y z).2 (zmod2Pow-addC j x (zmod2Pow-addC j y z).1).2))
+ := ℕ-ind
+      (λ (k : ℕ), Π (x y z : ZMod2Pow k),
+        prod (Path (ZMod2Pow k)
+                (zmod2Pow-addC k (zmod2Pow-addC k x y).1 z).1
+                (zmod2Pow-addC k x (zmod2Pow-addC k y z).1).1)
+             (Path (prod 𝟐 𝟐)
+                (HA (zmod2Pow-addC k x y).2 (zmod2Pow-addC k (zmod2Pow-addC k x y).1 z).2)
+                (HA (zmod2Pow-addC k y z).2 (zmod2Pow-addC k x (zmod2Pow-addC k y z).1).2)))
+      (λ (_ _ _ : ZMod2Pow zero), (<_> zmod2Pow-zero zero, <_> (0₂, 0₂)))
+      (λ (k : ℕ)
+         (ih : Π (x y z : ZMod2Pow k),
+           prod (Path (ZMod2Pow k)
+                   (zmod2Pow-addC k (zmod2Pow-addC k x y).1 z).1
+                   (zmod2Pow-addC k x (zmod2Pow-addC k y z).1).1)
+                (Path (prod 𝟐 𝟐)
+                   (HA (zmod2Pow-addC k x y).2 (zmod2Pow-addC k (zmod2Pow-addC k x y).1 z).2)
+                   (HA (zmod2Pow-addC k y z).2 (zmod2Pow-addC k x (zmod2Pow-addC k y z).1).2)))
+         (x y z : ZMod2Pow (succ k)),
+        (<i> zmod2Pow-cons k
+               ((fa2-assoc-step (x (fzero k)) (y (fzero k)) (z (fzero k))
+                  (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2
+                  (zmod2Pow-addC k (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-proj k y)).1 (zmod2Pow-proj k z)).2
+                  (zmod2Pow-addC k (zmod2Pow-proj k y) (zmod2Pow-proj k z)).2
+                  (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-addC k (zmod2Pow-proj k y) (zmod2Pow-proj k z)).1).2
+                  (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) (zmod2Pow-proj k z)).2) @ i).1
+               ((ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) (zmod2Pow-proj k z)).1 @ i),
+         <i> ((fa2-assoc-step (x (fzero k)) (y (fzero k)) (z (fzero k))
+                (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2
+                (zmod2Pow-addC k (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-proj k y)).1 (zmod2Pow-proj k z)).2
+                (zmod2Pow-addC k (zmod2Pow-proj k y) (zmod2Pow-proj k z)).2
+                (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-addC k (zmod2Pow-proj k y) (zmod2Pow-proj k z)).1).2
+                (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y) (zmod2Pow-proj k z)).2) @ i).2))
+      j
+
+-- Theorem (Concrete 2-Adic Associativity): (x + y) + z = x + (y + z) in Z_2 = InvLimit (Z/2^j Z).
+def z2Add-assoc (x y z : Z2Int)
+  : Path (Π (j : ℕ), ZMod2Pow j) (z2Add (z2Add x y) z).1 (z2Add x (z2Add y z)).1
+ := <i> λ (j : ℕ), (zmod2Pow-addC-assoc j (x.1 j) (y.1 j) (z.1 j)).1 @ i
+
+-- Concrete 2-Adic Abelian Group Structure (Z_2, +, 0, -) : abgroup
+def padicBitEq (a b : 𝟐) : U
+ := ind₂ (λ (_ : 𝟐), U) (ind₂ (λ (_ : 𝟐), U) (¬ 𝟎) 𝟎 b) (ind₂ (λ (_ : 𝟐), U) 𝟎 (¬ 𝟎) b) a
+
+def padicBitEq-refl (a : 𝟐) : padicBitEq a a
+ := ind₂ (λ (u : 𝟐), padicBitEq u u) (λ (z : 𝟎), z) (λ (z : 𝟎), z) a
+
+def padicBitEq-prop (a b : 𝟐) : isProp (padicBitEq a b)
+ := ind₂ (λ (u : 𝟐), Π (v : 𝟐), isProp (padicBitEq u v))
+      (ind₂ (λ (v : 𝟐), isProp (padicBitEq 0₂ v))
+        (λ (f g : ¬ 𝟎), <i> λ (z : 𝟎), ind₀ (Path 𝟎 (f z) (g z)) z @ i)
+        (λ (x y : 𝟎), ind₀ (Path 𝟎 x y) x))
+      (ind₂ (λ (v : 𝟐), isProp (padicBitEq 1₂ v))
+        (λ (x y : 𝟎), ind₀ (Path 𝟎 x y) x)
+        (λ (f g : ¬ 𝟎), <i> λ (z : 𝟎), ind₀ (Path 𝟎 (f z) (g z)) z @ i))
+      a b
+
+def padicBitEq-to-path (a b : 𝟐) : padicBitEq a b → Path 𝟐 a b
+ := ind₂ (λ (u : 𝟐), Π (v : 𝟐), padicBitEq u v → Path 𝟐 u v)
+      (ind₂ (λ (v : 𝟐), padicBitEq 0₂ v → Path 𝟐 0₂ v)
+        (λ (_ : ¬ 𝟎), <_> 0₂)
+        (λ (z : 𝟎), ind₀ (Path 𝟐 0₂ 1₂) z))
+      (ind₂ (λ (v : 𝟐), padicBitEq 1₂ v → Path 𝟐 1₂ v)
+        (λ (z : 𝟎), ind₀ (Path 𝟐 1₂ 0₂) z)
+        (λ (_ : ¬ 𝟎), <_> 1₂))
+      a b
+
+def padic-isSet2 : isSet 𝟐
+ := th722 𝟐 padicBitEq padicBitEq-refl padicBitEq-prop padicBitEq-to-path
+
+def isSet-ZMod2Pow (j : ℕ) : isSet (ZMod2Pow j)
+ := λ (f g : ZMod2Pow j) (p q : Path (ZMod2Pow j) f g),
+      <i k> λ (idx : Fin j), padic-isSet2 (f idx) (g idx) (<r> (p @ r) idx) (<r> (q @ r) idx) @ i @ k
+
+def isSet-Z2Fam : isSet (Π (j : ℕ), ZMod2Pow j)
+ := λ (f g : Π (j : ℕ), ZMod2Pow j) (p q : Path (Π (j : ℕ), ZMod2Pow j) f g),
+      <i k> λ (j : ℕ), isSet-ZMod2Pow j (f j) (g j) (<r> (p @ r) j) (<r> (q @ r) j) @ i @ k
+
+def isProp-Z2Compat (f : Π (j : ℕ), ZMod2Pow j)
+  : isProp (Π (j : ℕ), Path (ZMod2Pow j) (zmod2Pow-proj j (f (succ j))) (f j))
+ := propPi' ℕ (λ (j : ℕ), Path (ZMod2Pow j) (zmod2Pow-proj j (f (succ j))) (f j))
+      (λ (j : ℕ), isSet-ZMod2Pow j (zmod2Pow-proj j (f (succ j))) (f j))
+
+def z2Path (x y : Z2Int) (p : Path (Π (j : ℕ), ZMod2Pow j) x.1 y.1) : Path Z2Int x y
+ := lemSig' (Π (j : ℕ), ZMod2Pow j)
+      (λ (f : Π (j : ℕ), ZMod2Pow j), Π (j : ℕ), Path (ZMod2Pow j) (zmod2Pow-proj j (f (succ j))) (f j))
+      isProp-Z2Compat x y p
+
+def isSet-Z2Int : isSet Z2Int
+ := th722 Z2Int
+      (λ (x y : Z2Int), Path (Π (j : ℕ), ZMod2Pow j) x.1 y.1)
+      (λ (x : Z2Int), <_> x.1)
+      (λ (x y : Z2Int), isSet-Z2Fam x.1 y.1)
+      z2Path
+
+-- Theorem: The concrete 2-adic projective limit Z_2 = lim Z/2^j Z is a verified abelian group!
+def z2AbGroup : abgroup
+ := ((Z2Int, isSet-Z2Int),
+     (((z2Add,
+        (λ (a b c : Z2Int),
+           z2Path (z2Add a (z2Add b c)) (z2Add (z2Add a b) c)
+             (sym (Π (j : ℕ), ZMod2Pow j) (z2Add (z2Add a b) c).1 (z2Add a (z2Add b c)).1 (z2Add-assoc a b c)),
+         (z2Zero,
+          (λ (x : Z2Int), z2Path (z2Add z2Zero x) x (z2Add-zero-l x),
+           λ (x : Z2Int), z2Path (z2Add x z2Zero) x (z2Add-zero-r x))))),
+       (z2Neg,
+        (λ (x : Z2Int), z2Path (z2Add (z2Neg x) x) z2Zero (z2Add-inv-l x),
+         λ (x : Z2Int), z2Path (z2Add x (z2Neg x)) z2Zero (z2Add-inv-r x)))),
+      λ (x y : Z2Int), z2Path (z2Add x y) (z2Add y x) (z2Add-comm x y)))

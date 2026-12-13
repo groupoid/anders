@@ -538,3 +538,207 @@ def stacks-noethFinGen-implies-acc (R : abring) (hN : isNoethFinGenRing R) : isA
          ((noetherian-acc-stabilizes R hN (λ (n : ℕ), stacksIdeal-to-RingIdeal R (chain n), hMono)).2
             (plus (noetherian-acc-stabilizes R hN (λ (n : ℕ), stacksIdeal-to-RingIdeal R (chain n), hMono)).1 k)
             (k, <_> plus (noetherian-acc-stabilizes R hN (λ (n : ℕ), stacksIdeal-to-RingIdeal R (chain n), hMono)).1 k)).1)
+
+-- ============================================================================
+-- 11. Concrete Q_2 Kummer-Sah Instantiation & 2-Adic Rational SGA 4 Bridge (Phase C3)
+-- ============================================================================
+
+-- Helper: In any char-0 field F, 2 = 1 + 1 != 0 and (2 - 1) = 1 != 0.
+def char0-two-nz (F : field) (ch : isChar0 F)
+  : ¬ (Path (fCar F) (fAdd F (fOne F) (fOne F)) (fZero F))
+ := λ (h : Path (fCar F) (fAdd F (fOne F) (fOne F)) (fZero F)),
+      ch one
+        (pcomp (fCar F) (fNat F two) (fAdd F (fOne F) (fOne F)) (fZero F)
+          (cong (fCar F) (fCar F) (fAdd F (fOne F)) (fAdd F (fOne F) (fZero F)) (fOne F)
+            (fAddZeroR F (fOne F)))
+          h)
+
+def char0-two-sub-one-eq-one (F : field)
+  : Path (fCar F) (fSub F (fAdd F (fOne F) (fOne F)) (fOne F)) (fOne F)
+ := pcomp (fCar F)
+      (fAdd F (fAdd F (fOne F) (fOne F)) (fNeg F (fOne F)))
+      (fAdd F (fOne F) (fAdd F (fOne F) (fNeg F (fOne F))))
+      (fOne F)
+      (sym (fCar F)
+        (fAdd F (fOne F) (fAdd F (fOne F) (fNeg F (fOne F))))
+        (fAdd F (fAdd F (fOne F) (fOne F)) (fNeg F (fOne F)))
+        (fAddAssoc F (fOne F) (fOne F) (fNeg F (fOne F))))
+      (pcomp (fCar F)
+        (fAdd F (fOne F) (fAdd F (fOne F) (fNeg F (fOne F))))
+        (fAdd F (fOne F) (fZero F))
+        (fOne F)
+        (cong (fCar F) (fCar F) (fAdd F (fOne F)) (fAdd F (fOne F) (fNeg F (fOne F))) (fZero F)
+          (fAddInvR F (fOne F)))
+        (fAddZeroR F (fOne F)))
+
+def char0-two-sub-one-nz (F : field)
+  : ¬ (Path (fCar F) (fSub F (fAdd F (fOne F) (fOne F)) (fOne F)) (fZero F))
+ := λ (h : Path (fCar F) (fSub F (fAdd F (fOne F) (fOne F)) (fOne F)) (fZero F)),
+      F.2.1
+        (pcomp (fCar F) (fOne F) (fSub F (fAdd F (fOne F) (fOne F)) (fOne F)) (fZero F)
+          (sym (fCar F) (fSub F (fAdd F (fOne F) (fOne F)) (fOne F)) (fOne F) (char0-two-sub-one-eq-one F))
+          h)
+
+-- Helper: dotF F s u (λ _, 0) = 0 in any field F.
+def q2-dotF-zero-r (F : field) : Π (s : ℕ) (u : Fin s → fCar F), Path (fCar F) (dotF F s u (λ (_ : Fin s), fZero F)) (fZero F)
+ := ℕ-ind (λ (s : ℕ), Π (u : Fin s → fCar F), Path (fCar F) (dotF F s u (λ (_ : Fin s), fZero F)) (fZero F))
+      (λ (_ : Fin zero → fCar F), <_> fZero F)
+      (λ (s : ℕ)
+         (ih : Π (u : Fin s → fCar F), Path (fCar F) (dotF F s u (λ (_ : Fin s), fZero F)) (fZero F))
+         (u : Fin (succ s) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (u (fzero s)) (fZero F)) (dotF F s (λ (i : Fin s), u (fsucc s i)) (λ (_ : Fin s), fZero F)))
+          (fAdd F (fZero F) (fZero F))
+          (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (fMul F (u (fzero s)) (fZero F)) (dotF F s (λ (i : Fin s), u (fsucc s i)) (λ (_ : Fin s), fZero F)))
+            (fAdd F (fZero F) (dotF F s (λ (i : Fin s), u (fsucc s i)) (λ (_ : Fin s), fZero F)))
+            (fAdd F (fZero F) (fZero F))
+            (cong (fCar F) (fCar F)
+              (λ (z : fCar F), fAdd F z (dotF F s (λ (i : Fin s), u (fsucc s i)) (λ (_ : Fin s), fZero F)))
+              (fMul F (u (fzero s)) (fZero F)) (fZero F) (fMulZeroR F (u (fzero s))))
+            (cong (fCar F) (fCar F) (fAdd F (fZero F))
+              (dotF F s (λ (i : Fin s), u (fsucc s i)) (λ (_ : Fin s), fZero F)) (fZero F)
+              (ih (λ (i : Fin s), u (fsucc s i)))))
+          (fAddZeroL F (fZero F)))
+
+-- Concrete non-vacuous inhabitant of KummerSahDatum on the concrete 2-adic field q2Field mp!
+-- Uses the concrete scaling element g0 = (2, 0) in M_s(Q_2) with 2 != 0 (by q2Field-isChar0)
+-- and 2 - 1 = 1 != 0, acting on the hyperplane Kummer subgroup H_{u, 0}.
+def q2KummerSah-concrete (mp : MarkovNat) (s : ℕ) (u : Fin s → Q2) : KummerSahDatum (q2Field mp) s
+ := (inKummerSubgroup (q2Field mp) s u (fZero (q2Field mp)),
+     (u,
+      ((fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp)),
+        (char0-two-nz (q2Field mp) (q2Field-isChar0 mp),
+         λ (_ : Fin s), fZero (q2Field mp))),
+       (char0-two-sub-one-nz (q2Field mp),
+        λ (g : AffElem (q2Field mp) s) (hg : inKummerSubgroup (q2Field mp) s u (fZero (q2Field mp)) g),
+          pcomp Q2
+            (fAdd (q2Field mp) (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))
+              (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2)))
+            (fZero (q2Field mp))
+            (fAdd (q2Field mp) (dotF (q2Field mp) s u g.2.2)
+              (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+            (pcomp Q2
+              (fAdd (q2Field mp) (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))
+                (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2)))
+              (fAdd (q2Field mp) (fZero (q2Field mp)) (fZero (q2Field mp)))
+              (fZero (q2Field mp))
+              (pcomp Q2
+                (fAdd (q2Field mp) (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))
+                  (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2)))
+                (fAdd (q2Field mp) (fZero (q2Field mp))
+                  (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2)))
+                (fAdd (q2Field mp) (fZero (q2Field mp)) (fZero (q2Field mp)))
+                (cong Q2 Q2
+                  (λ (z : Q2), fAdd (q2Field mp) z
+                    (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2)))
+                  (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp))) (fZero (q2Field mp))
+                  (q2-dotF-zero-r (q2Field mp) s u))
+                (cong Q2 Q2 (fAdd (q2Field mp) (fZero (q2Field mp)))
+                  (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2))
+                  (fZero (q2Field mp))
+                  (pcomp Q2
+                    (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (dotF (q2Field mp) s u g.2.2))
+                    (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))) (fZero (q2Field mp)))
+                    (fZero (q2Field mp))
+                    (cong Q2 Q2 (fMul (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp))))
+                      (dotF (q2Field mp) s u g.2.2) (fZero (q2Field mp))
+                      (pcomp Q2 (dotF (q2Field mp) s u g.2.2)
+                        (fMul (q2Field mp) (fZero (q2Field mp)) (fSub (q2Field mp) g.1 (fOne (q2Field mp))))
+                        (fZero (q2Field mp))
+                        hg (fMulZeroL (q2Field mp) (fSub (q2Field mp) g.1 (fOne (q2Field mp))))))
+                    (fMulZeroR (q2Field mp) (fAdd (q2Field mp) (fOne (q2Field mp)) (fOne (q2Field mp)))))))
+              (fAddZeroL (q2Field mp) (fZero (q2Field mp))))
+            (sym Q2
+              (fAdd (q2Field mp) (dotF (q2Field mp) s u g.2.2)
+                (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+              (fZero (q2Field mp))
+              (pcomp Q2
+                (fAdd (q2Field mp) (dotF (q2Field mp) s u g.2.2)
+                  (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+                (fAdd (q2Field mp) (fZero (q2Field mp)) (fZero (q2Field mp)))
+                (fZero (q2Field mp))
+                (pcomp Q2
+                  (fAdd (q2Field mp) (dotF (q2Field mp) s u g.2.2)
+                    (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+                  (fAdd (q2Field mp) (fZero (q2Field mp))
+                    (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+                  (fAdd (q2Field mp) (fZero (q2Field mp)) (fZero (q2Field mp)))
+                  (cong Q2 Q2
+                    (λ (z : Q2), fAdd (q2Field mp) z
+                      (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp)))))
+                    (dotF (q2Field mp) s u g.2.2) (fZero (q2Field mp))
+                    (pcomp Q2 (dotF (q2Field mp) s u g.2.2)
+                      (fMul (q2Field mp) (fZero (q2Field mp)) (fSub (q2Field mp) g.1 (fOne (q2Field mp))))
+                      (fZero (q2Field mp))
+                      hg (fMulZeroL (q2Field mp) (fSub (q2Field mp) g.1 (fOne (q2Field mp))))))
+                  (cong Q2 Q2 (fAdd (q2Field mp) (fZero (q2Field mp)))
+                    (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp))))
+                    (fZero (q2Field mp))
+                    (pcomp Q2
+                      (fMul (q2Field mp) g.1 (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp))))
+                      (fMul (q2Field mp) g.1 (fZero (q2Field mp)))
+                      (fZero (q2Field mp))
+                      (cong Q2 Q2 (fMul (q2Field mp) g.1)
+                        (dotF (q2Field mp) s u (λ (_ : Fin s), fZero (q2Field mp))) (fZero (q2Field mp))
+                        (q2-dotF-zero-r (q2Field mp) s u))
+                      (fMulZeroR (q2Field mp) g.1))))
+                (fAddZeroL (q2Field mp) (fZero (q2Field mp)))))))))
+
+-- Rationalization of concrete 2-adic LAdicCoeff Z_2 -> Q_2 (via z2ToQ2 : ringhom):
+def z2LAdic-to-Q2 (SchemeType : U) (n : ℕ) (X : SchemeType)
+    (z : (z2LAdicCoeff SchemeType).2.2.1 n X) : Q2
+ := z2ToQ2.1 z
+
+def z2LAdic-to-Q2-inj (SchemeType : U) (n : ℕ) (X : SchemeType)
+    (x y : (z2LAdicCoeff SchemeType).2.2.1 n X)
+    (h : Path Q2 (z2LAdic-to-Q2 SchemeType n X x) (z2LAdic-to-Q2 SchemeType n X y))
+  : Path Z2Int x y
+ := z2ToQ2-inj x y h
+
+-- Theorem (2-Adic Rational SGA 4 Comparison Reflects Zero):
+-- Given an SGA 4 comparison C : H_Betti ≃ H_et -> Z_2 whose Z_2 evaluation preserves 0
+-- and is injective (torsion-free), rationalizing into Q_2 = Z_2[2^{-1}] reflects zero in H_Betti!
+def q2-sga4-rational-reflects-zero (SchemeType : U) (HBetti HEt : abgroup) (n : ℕ) (X : SchemeType)
+    (C : SGA4ComparisonDatum HBetti HEt (z2LAdicCoeff SchemeType) n X)
+    (hEvalZero : Path Z2Int (C.2.2.2.2 (idCGroup HEt)) z2Zero)
+    (hEvalInj : Π (y1 y2 : HEt.1.1), Path Z2Int (C.2.2.2.2 y1) (C.2.2.2.2 y2) → Path HEt.1.1 y1 y2)
+    (x : HBetti.1.1)
+    (hQ2Zero : Path Q2 (z2LAdic-to-Q2 SchemeType n X (C.2.2.2.2 (C.1.1 x))) q2ZeroQ)
+  : Path HBetti.1.1 x (idCGroup HBetti)
+ := sga4-comparison-reflects-zero HBetti HEt (z2LAdicCoeff SchemeType) n X C x
+      (hEvalInj (C.1.1 x) (idCGroup HEt)
+        (pcomp Z2Int (C.2.2.2.2 (C.1.1 x)) z2Zero (C.2.2.2.2 (idCGroup HEt))
+          (z2ToQ2-inj (C.2.2.2.2 (C.1.1 x)) z2Zero
+            (pcomp Q2 (z2ToQ2.1 (C.2.2.2.2 (C.1.1 x))) q2ZeroQ (z2ToQ2.1 z2Zero)
+              hQ2Zero (sym Q2 (z2ToQ2.1 z2Zero) q2ZeroQ (ringhom-zero z2AbRing q2AbRing z2ToQ2))))
+          (sym Z2Int (C.2.2.2.2 (idCGroup HEt)) z2Zero hEvalZero)))
+
+-- Theorem (2-Adic Rational SGA 4 Comparison Transfers Galois-Fixed Classes):
+-- If actE(C(x)) and C(x) agree after rationalizing to Q_2, then x is fixed by actB in H_Betti!
+def q2-sga4-rational-transfers-fixed (SchemeType : U) (HBetti HEt : abgroup) (n : ℕ) (X : SchemeType)
+    (C : SGA4ComparisonDatum HBetti HEt (z2LAdicCoeff SchemeType) n X)
+    (hEvalInj : Π (y1 y2 : HEt.1.1), Path Z2Int (C.2.2.2.2 y1) (C.2.2.2.2 y2) → Path HEt.1.1 y1 y2)
+    (actB : HBetti.1.1 → HBetti.1.1) (actE : HEt.1.1 → HEt.1.1)
+    (hIntertwine : Π (u : HBetti.1.1), Path HEt.1.1 (C.1.1 (actB u)) (actE (C.1.1 u)))
+    (x : HBetti.1.1)
+    (hFixQ2 : Path Q2 (z2LAdic-to-Q2 SchemeType n X (C.2.2.2.2 (actE (C.1.1 x))))
+                      (z2LAdic-to-Q2 SchemeType n X (C.2.2.2.2 (C.1.1 x))))
+  : Path HBetti.1.1 (actB x) x
+ := sga4-comparison-transfers-fixed HBetti HEt (z2LAdicCoeff SchemeType) n X C
+      actB actE hIntertwine x
+      (hEvalInj (actE (C.1.1 x)) (C.1.1 x)
+        (z2LAdic-to-Q2-inj SchemeType n X (C.2.2.2.2 (actE (C.1.1 x))) (C.2.2.2.2 (C.1.1 x)) hFixQ2))
+
+-- ============================================================================
+-- 10. Phase B3 Stacks 00FN Corollary: Finitely Generated Algebras Satisfy ACC
+-- ============================================================================
+
+-- Theorem (Stacks 00FN — Iterated Hilbert Basis -> ACC on Ideals):
+-- Every stage A_n = R[X_1, ..., X_n] / I of a finitely generated R-algebra tower
+-- over a Noetherian ring R satisfies the Ascending Chain Condition on ideals!
+def stacks-hilbert-fingen-alg-acc (R : abring) (hR : isNoethFinGenRing R)
+    (T : FinGenAlgTower R) (n : ℕ)
+  : isACCOnIdeals (T.1 n)
+ := finGen-implies-acc (T.1 n) (hilbert-basis-fingen-alg R hR T n)

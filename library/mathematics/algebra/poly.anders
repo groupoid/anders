@@ -1,0 +1,86 @@
+{- Polynomials over the prime ring.
+
+   A polynomial in n variables is a finite list of (exponent, ℤ-coefficient)
+   terms. formallyZero identifies lists that sum to the zero polynomial,
+   so X + (−X) does not count as a relation.
+   Evaluation lands in a field via the prime-ring map of char0.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module poly where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/list
+import library/foundations/mltt/vec
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/int
+import library/mathematics/algebra/char0
+
+def scAddZ (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ (λ (n : ℕ), iterZ predZ (succ n) y) (λ (n : ℕ), iterZ sucZ n y) x
+
+def Term (n : ℕ) : U := prod (Vec ℕ n) ℤ
+def ZPolyN (n : ℕ) : U := List (Term n)
+
+def natEqb (n m : ℕ) : 𝟐
+ := ℕ-ind (λ (_ : ℕ), ℕ → 𝟐)
+      (λ (m : ℕ), ℕ-ind (λ (_ : ℕ), 𝟐) 1₂ (λ (_ : ℕ) (_ : 𝟐), 0₂) m)
+      (λ (n : ℕ) (ih : ℕ → 𝟐) (m : ℕ), ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (k : ℕ) (_ : 𝟐), ih k) m)
+      n m
+
+def vecEqb (n : ℕ) : Vec ℕ n → Vec ℕ n → 𝟐
+ := ℕ-ind (λ (k : ℕ), Vec ℕ k → Vec ℕ k → 𝟐)
+      (λ (_ : Vec ℕ zero) (_ : Vec ℕ zero), 1₂)
+      (λ (k : ℕ) (ih : Vec ℕ k → Vec ℕ k → 𝟐) (v w : Vec ℕ (succ k)),
+        ind₂ (λ (_ : 𝟐), 𝟐) 0₂ (ih v.2 w.2) (natEqb v.1 w.1))
+      n
+
+def coeffStep (n : ℕ) (e f : Vec ℕ n) (c acc : ℤ) : ℤ
+ := ind₂ (λ (_ : 𝟐), ℤ) acc (scAddZ c acc) (vecEqb n e f)
+
+def coeffOf (n : ℕ) (e : Vec ℕ n) (p : ZPolyN n) : ℤ
+ := List-iter (Term n) ℤ zeroZ
+      (λ (t : Term n) (acc : ℤ), coeffStep n e t.1 t.2 acc) p
+
+def formallyZero (n : ℕ) (p : ZPolyN n) : U
+ := Π (e : Vec ℕ n), Path ℤ (coeffOf n e p) zeroZ
+
+def fPow (F : field) (a : fCar F) (k : ℕ) : fCar F
+ := ℕ-rec (fCar F) (fOne F) (λ (_ : ℕ) (acc : fCar F), fMul F a acc) k
+
+def finToVec (A : U) (n : ℕ) (f : Fin n → A) : Vec A n
+ := ℕ-ind (λ (k : ℕ), (Fin k → A) → Vec A k)
+      (λ (_ : Fin zero → A), vzero A)
+      (λ (k : ℕ) (ih : (Fin k → A) → Vec A k) (f : Fin (succ k) → A),
+        vsucc A k (f (fzero k)) (ih (λ (i : Fin k), f (fsucc k i))))
+      n f
+
+def monEval (F : field) (n : ℕ) (e : Vec ℕ n) (xs : Vec (fCar F) n) : fCar F
+ := ℕ-ind (λ (k : ℕ), Vec ℕ k → Vec (fCar F) k → fCar F)
+      (λ (_ : Vec ℕ zero) (_ : Vec (fCar F) zero), fOne F)
+      (λ (k : ℕ) (ih : Vec ℕ k → Vec (fCar F) k → fCar F)
+         (e : Vec ℕ (succ k)) (xs : Vec (fCar F) (succ k)),
+        fMul F (fPow F xs.1 e.1) (ih e.2 xs.2))
+      n e xs
+
+def termEval (F : field) (n : ℕ) (t : Term n) (xs : Fin n → fCar F) : fCar F
+ := zSMul F t.2 (monEval F n t.1 (finToVec (fCar F) n xs))
+
+def evalZN (F : field) (n : ℕ) (p : ZPolyN n) (xs : Fin n → fCar F) : fCar F
+ := List-iter (Term n) (fCar F) (fZero F)
+      (λ (t : Term n) (acc : fCar F), fAdd F (termEval F n t xs) acc) p
+
+def algIndFam (F : field) (n : ℕ) (a : Fin n → fCar F) : U
+ := Π (p : ZPolyN n), Path (fCar F) (evalZN F n p a) (fZero F) → formallyZero n p
+
+def isZAlgebraic (F : field) (a : fCar F) : U
+ := Σ (p : ZPolyN one),
+      prod (¬ (formallyZero one p))
+           (Path (fCar F) (evalZN F one p (λ (_ : Fin one), a)) (fZero F))
+
+def algebraic-not-ind (F : field) (a : fCar F) (ha : isZAlgebraic F a)
+ : ¬ (algIndFam F one (λ (_ : Fin one), a))
+ := λ (h : algIndFam F one (λ (_ : Fin one), a)), ha.2.1 (h ha.1 ha.2.2)

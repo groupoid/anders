@@ -1,0 +1,135 @@
+{- Monodromy and Algebraic Relations Among Periods (Phase 7A: monodromy.pdf Sec. 5 & 7).
+
+   Pedagogical formalization of the finite-group size calculus and Section 7 deductions
+   from ./doc/monodromy.pdf (OpenAI, Dec 9, 2026):
+   - Antisymmetry of le on N (le-antisym) and finite sums sumN : (Fin m -> N) -> N
+   - Section 5.1 (Lemma 5.1, Loss of size):
+     * WirePushBound: 0 <= size(x) - size(f_! x) <= kerLog
+     * wire-isogeny-preserves-size: kerLog = 0  ==>  size(f_! x) = size(x)
+     * digit-band-subdivision-ineq (Eq. 5.2): sum_I size((f_I)_! x_I) <= size(f_! x)
+   - Section 7 (Propositions & Corollaries):
+     * MeanOrderBoundSys: Proposition 7.1 upper bound h(F') <= M
+     * fixed-line-test (Corollary 7.2, p. 40): line flag of length n = succ M forces v = 0
+       (constructive ¬¬-elimination: ¬ (v = 0) -> 0)
+     * period-orbit-bound-vanishing (Theorem 7.3, p. 41): quotient rank q > 0 contradicts
+       upper vs. lower size bounds, forcing q = 0.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module monodromy where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/jet
+
+-- 1. Order Antisymmetry & Finite Natural Sums
+
+def le-antisym (a b : ℕ) (h1 : le a b) (h2 : le b a) : Path ℕ a b
+ := pcomp ℕ a (plus a zero) b
+      (sym ℕ (plus a zero) a (plus-zero-r a))
+      (pcomp ℕ (plus a zero) (plus a h1.1) b
+        (cong ℕ ℕ (plus a) zero h1.1
+          (sym ℕ h1.1 zero
+            (le-zero h1.1
+              (h2.1,
+               plus-cancel-l a (plus h1.1 h2.1) zero
+                 (pcomp ℕ (plus a (plus h1.1 h2.1)) (plus (plus a h1.1) h2.1) (plus a zero)
+                   (plus-assoc a h1.1 h2.1)
+                   (pcomp ℕ (plus (plus a h1.1) h2.1) (plus b h2.1) (plus a zero)
+                     (cong ℕ ℕ (λ (u : ℕ), plus u h2.1) (plus a h1.1) b h1.2)
+                     (pcomp ℕ (plus b h2.1) a (plus a zero) h2.2 (sym ℕ (plus a zero) a (plus-zero-r a)))))))))
+        h1.2)
+
+def sumN (m : ℕ) : (Fin m → ℕ) → ℕ
+ := ℕ-ind (λ (k : ℕ), (Fin k → ℕ) → ℕ)
+      (λ (_ : Fin zero → ℕ), zero)
+      (λ (k : ℕ) (ih : (Fin k → ℕ) → ℕ) (f : Fin (succ k) → ℕ),
+        plus (f (fzero k)) (ih (λ (i : Fin k), f (fsucc k i))))
+      m
+
+def sumN-mono (m : ℕ)
+  : Π (f g : Fin m → ℕ), (Π (i : Fin m), le (f i) (g i)) → le (sumN m f) (sumN m g)
+ := ℕ-ind
+      (λ (k : ℕ), Π (f g : Fin k → ℕ), (Π (i : Fin k), le (f i) (g i)) → le (sumN k f) (sumN k g))
+      (λ (f0 g0 : Fin zero → ℕ) (_ : Π (i : Fin zero), le (f0 i) (g0 i)), le-refl zero)
+      (λ (k : ℕ)
+         (ih : Π (f g : Fin k → ℕ), (Π (i : Fin k), le (f i) (g i)) → le (sumN k f) (sumN k g))
+         (f g : Fin (succ k) → ℕ)
+         (h : Π (i : Fin (succ k)), le (f i) (g i)),
+        le-add (f (fzero k)) (g (fzero k))
+          (sumN k (λ (i : Fin k), f (fsucc k i)))
+          (sumN k (λ (i : Fin k), g (fsucc k i)))
+          (h (fzero k))
+          (ih (λ (i : Fin k), f (fsucc k i)) (λ (i : Fin k), g (fsucc k i))
+            (λ (i : Fin k), h (fsucc k i))))
+      m
+
+-- 2. Section 5.1: Wire Size, Loss of Size (Lemma 5.1), and Digit Bands (Eq. 5.2)
+
+-- Loss of size for pushforward f_! : A -> B (monodromy.pdf Lemma 5.1, p. 27):
+-- size(f_! x) <= size(x) <= size(f_! x) + kerLog
+def WirePushBound (sizeX pushSize kerLog : ℕ) : U
+ := prod (le pushSize sizeX) (le sizeX (plus pushSize kerLog))
+
+-- Theorem (monodromy.pdf Lemma 5.1, isogeny case):
+-- When kerLog = 0 (isogeny of wires), pushforward preserves size: size(f_! x) = size(x).
+def wire-isogeny-preserves-size (sizeX pushSize : ℕ)
+    (wb : WirePushBound sizeX pushSize zero)
+  : Path ℕ pushSize sizeX
+ := le-antisym pushSize sizeX wb.1
+      (subst ℕ (le sizeX) (plus pushSize zero) pushSize (plus-zero-r pushSize) wb.2)
+
+-- Theorem (monodromy.pdf Eq. (5.2), p. 28):
+-- For a subdivision into m digit bands with (f_I)_! x_I <= (f_! x)_I and additive band sizes,
+-- sum_I size((f_I)_! x_I) <= size(f_! x).
+def digit-band-subdivision-ineq (m : ℕ) (subPush fullBand : Fin m → ℕ) (totalPush : ℕ)
+    (bandLe : Π (i : Fin m), le (subPush i) (fullBand i))
+    (bandAdd : Path ℕ (sumN m fullBand) totalPush)
+  : le (sumN m subPush) totalPush
+ := subst ℕ (le (sumN m subPush)) (sumN m fullBand) totalPush bandAdd
+      (sumN-mono m subPush fullBand bandLe)
+
+-- 3. Section 7: Mean Order Bound (Prop. 7.1) => Fixed Line Test (Cor. 7.2) => Orbit Bound (Thm. 7.3)
+
+-- Proposition 7.1 interface on a fixed system U with upper bound M : N:
+-- Any transverse flag of length n whose first step is killed by e satisfies n <= M.
+def MeanOrderBoundSys : U₁
+ := Σ (UdR : U),
+    Σ (uZero : UdR),
+    Σ (eKills : UdR → U),
+    Σ (M : ℕ),
+      Π (v : UdR) (n : ℕ),
+        (¬ (Path UdR v uZero)) →
+        eKills v →
+        le n M
+
+-- Theorem (Corollary 7.2, Fixed line test, monodromy.pdf p. 40):
+-- Taking the line flag F^1 = ... = F^n = Qbar * v of length n = succ M
+-- contradicts Proposition 7.1 (le (succ M) M), ruling out v != 0.
+def fixed-line-test (S : MeanOrderBoundSys) (v : S.1)
+    (hk : S.2.2.1 v)
+  : ¬ (¬ (Path S.1 v S.2.1))
+ := λ (nv : ¬ (Path S.1 v S.2.1)),
+      le-succ-not S.2.2.2.1 (S.2.2.2.2 v (succ S.2.2.2.1) nv hk)
+
+-- Theorem (Theorem 7.3, Period orbit bound quotient vanishing, monodromy.pdf p. 41):
+-- If a nonzero quotient rank q = succ q0 forces a lower size bound strictly exceeding
+-- the upper size bound (2R + 3a) * q, then q = 0 (so the relation persists on the whole orbit).
+def period-orbit-bound-vanishing (q : ℕ)
+    (contraPos : Π (q0 : ℕ) (_ : Path ℕ q (succ q0)),
+      Σ (upper sz : ℕ), prod (le sz upper) (le (succ upper) sz))
+  : Path ℕ q zero
+ := ℕ-ind (λ (k : ℕ),
+      (Π (q0 : ℕ) (_ : Path ℕ k (succ q0)), Σ (upper sz : ℕ), prod (le sz upper) (le (succ upper) sz)) →
+      Path ℕ k zero)
+      (λ (_ : Π (q0 : ℕ) (_ : Path ℕ zero (succ q0)), Σ (upper sz : ℕ), prod (le sz upper) (le (succ upper) sz)),
+        <_> zero)
+      (λ (q0 : ℕ)
+         (_ : (Π (r : ℕ) (_ : Path ℕ q0 (succ r)), Σ (upper sz : ℕ), prod (le sz upper) (le (succ upper) sz)) → Path ℕ q0 zero)
+         (h : Π (r : ℕ) (_ : Path ℕ (succ q0) (succ r)), Σ (upper sz : ℕ), prod (le sz upper) (le (succ upper) sz)),
+        ind₀ (Path ℕ (succ q0) zero)
+          (le-succ-not (h q0 (<_> succ q0)).1
+            (le-trans (succ (h q0 (<_> succ q0)).1) (h q0 (<_> succ q0)).2.1 (h q0 (<_> succ q0)).1
+              (h q0 (<_> succ q0)).2.2.2 (h q0 (<_> succ q0)).2.2.1)))
+      q contraPos

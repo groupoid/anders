@@ -316,3 +316,1139 @@ def noetherian-surj-preserves (R S : abring) (f : ringhom (abring' R) (abring' S
                     (subst S.1.1 B.1 y (f.1 (hSurj y).1)
                       (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1
                   (hN (ideal-pullback R S f B)).2.1))))))
+
+-- ============================================================================
+-- 5. Constructive Hilbert Basis Theorem for Univariate Polynomials R[X]
+--    (Phase B2: zero classical axioms, zero decidable zero-test!)
+-- ============================================================================
+
+-- 5.1 Arithmetic helpers on le and Fin concatenation
+
+def noeth-le-zero-eq : Π (m : ℕ), le m zero → Path ℕ m zero
+ := ℕ-ind (λ (m : ℕ), le m zero → Path ℕ m zero)
+      (λ (_ : le zero zero), <_> zero)
+      (λ (m : ℕ) (_ : le m zero → Path ℕ m zero) (h : le (succ m) zero),
+        ind₀ (Path ℕ (succ m) zero) (snotz (plus m h.1) h.2))
+
+def noeth-le-succ-split : Π (m d : ℕ), le m (succ d) → + (le m d) (Path ℕ m (succ d))
+ := λ (m d : ℕ) (h : le m (succ d)),
+      ℕ-ind (λ (q : ℕ), Path ℕ (plus m q) (succ d) → + (le m d) (Path ℕ m (succ d)))
+        (λ (e : Path ℕ (plus m zero) (succ d)),
+          inr (le m d) (Path ℕ m (succ d))
+            (pcomp ℕ m (plus m zero) (succ d) (sym ℕ (plus m zero) m (plus-zero-r m)) e))
+        (λ (q : ℕ) (_ : Path ℕ (plus m q) (succ d) → + (le m d) (Path ℕ m (succ d)))
+           (e : Path ℕ (plus m (succ q)) (succ d)),
+          inl (le m d) (Path ℕ m (succ d))
+            (q, prednat (plus m q) d
+                  (pcomp ℕ (succ (plus m q)) (plus m (succ q)) (succ d)
+                    (sym ℕ (plus m (succ q)) (succ (plus m q)) (plus-succ-r m q)) e)))
+        h.1 h.2
+
+def noeth-le-total : Π (a b : ℕ), + (le a b) (le b a)
+ := ℕ-ind (λ (a : ℕ), Π (b : ℕ), + (le a b) (le b a))
+      (λ (b : ℕ), inl (le zero b) (le b zero) (b, <_> b))
+      (λ (a : ℕ) (ih : Π (b : ℕ), + (le a b) (le b a)),
+        ℕ-ind (λ (b : ℕ), + (le (succ a) b) (le b (succ a)))
+          (inr (le (succ a) zero) (le zero (succ a)) (succ a, <_> succ a))
+          (λ (b : ℕ) (_ : + (le (succ a) b) (le b (succ a))),
+            +-rec (le a b) (le b a) (+ (le (succ a) (succ b)) (le (succ b) (succ a)))
+              (λ (h : le a b),
+                inl (le (succ a) (succ b)) (le (succ b) (succ a))
+                  (h.1, cong ℕ ℕ succ (plus a h.1) b h.2))
+              (λ (h : le b a),
+                inr (le (succ a) (succ b)) (le (succ b) (succ a))
+                  (h.1, cong ℕ ℕ succ (plus b h.1) a h.2))
+              (ih b)))
+
+def finAppend (A : U) : Π (k1 k2 : ℕ), (Fin k1 → A) → (Fin k2 → A) → Fin (plus k1 k2) → A
+ := ℕ-ind (λ (k1 : ℕ), Π (k2 : ℕ), (Fin k1 → A) → (Fin k2 → A) → Fin (plus k1 k2) → A)
+      (λ (k2 : ℕ) (_ : Fin zero → A) (f2 : Fin k2 → A), f2)
+      (λ (k1 : ℕ) (ih : Π (k2 : ℕ), (Fin k1 → A) → (Fin k2 → A) → Fin (plus k1 k2) → A)
+         (k2 : ℕ) (f1 : Fin (succ k1) → A) (f2 : Fin k2 → A),
+        +-rec 𝟏 (Fin (plus k1 k2)) A
+          (λ (_ : 𝟏), f1 (fzero k1))
+          (ih k2 (λ (i : Fin k1), f1 (fsucc k1 i)) f2))
+
+def finAppend-prop (A : U) (P : A → U)
+  : Π (k1 k2 : ℕ) (f1 : Fin k1 → A) (f2 : Fin k2 → A)
+      (_ : Π (i : Fin k1), P (f1 i)) (_ : Π (j : Fin k2), P (f2 j))
+      (r : Fin (plus k1 k2)), P (finAppend A k1 k2 f1 f2 r)
+ := ℕ-ind
+      (λ (k1 : ℕ), Π (k2 : ℕ) (f1 : Fin k1 → A) (f2 : Fin k2 → A)
+        (_ : Π (i : Fin k1), P (f1 i)) (_ : Π (j : Fin k2), P (f2 j))
+        (r : Fin (plus k1 k2)), P (finAppend A k1 k2 f1 f2 r))
+      (λ (k2 : ℕ) (f1 : Fin zero → A) (f2 : Fin k2 → A) (_ : Π (i : Fin zero), P (f1 i)) (h2 : Π (j : Fin k2), P (f2 j)), h2)
+      (λ (k1 : ℕ)
+         (ih : Π (k2 : ℕ) (f1 : Fin k1 → A) (f2 : Fin k2 → A)
+           (_ : Π (i : Fin k1), P (f1 i)) (_ : Π (j : Fin k2), P (f2 j))
+           (r : Fin (plus k1 k2)), P (finAppend A k1 k2 f1 f2 r))
+         (k2 : ℕ) (f1 : Fin (succ k1) → A) (f2 : Fin k2 → A)
+         (h1 : Π (i : Fin (succ k1)), P (f1 i)) (h2 : Π (j : Fin k2), P (f2 j)),
+        +-ind 𝟏 (Fin (plus k1 k2))
+          (λ (r : Fin (succ (plus k1 k2))), P (finAppend A (succ k1) k2 f1 f2 r))
+          (ind₁ (λ (u : 𝟏), P (f1 (fzero k1))) (h1 (fzero k1)))
+          (ih k2 (λ (i : Fin k1), f1 (fsucc k1 i)) f2 (λ (i : Fin k1), h1 (fsucc k1 i)) h2))
+
+-- 5.2 Ring arithmetic & linear-combination algebra
+
+def noeth-add-interchange (R : abring) (a b c d : R.1.1)
+  : Path R.1.1
+      (ringAdd (abring' R) (ringAdd (abring' R) a b) (ringAdd (abring' R) c d))
+      (ringAdd (abring' R) (ringAdd (abring' R) a c) (ringAdd (abring' R) b d))
+ := pcomp R.1.1
+      (ringAdd (abring' R) (ringAdd (abring' R) a b) (ringAdd (abring' R) c d))
+      (ringAdd (abring' R) a (ringAdd (abring' R) b (ringAdd (abring' R) c d)))
+      (ringAdd (abring' R) (ringAdd (abring' R) a c) (ringAdd (abring' R) b d))
+      (sym R.1.1
+        (ringAdd (abring' R) a (ringAdd (abring' R) b (ringAdd (abring' R) c d)))
+        (ringAdd (abring' R) (ringAdd (abring' R) a b) (ringAdd (abring' R) c d))
+        (isAssocCGroup (ringAbGroup (abring' R)) a b (ringAdd (abring' R) c d)))
+      (pcomp R.1.1
+        (ringAdd (abring' R) a (ringAdd (abring' R) b (ringAdd (abring' R) c d)))
+        (ringAdd (abring' R) a (ringAdd (abring' R) c (ringAdd (abring' R) b d)))
+        (ringAdd (abring' R) (ringAdd (abring' R) a c) (ringAdd (abring' R) b d))
+        (cong R.1.1 R.1.1 (ringAdd (abring' R) a)
+          (ringAdd (abring' R) b (ringAdd (abring' R) c d))
+          (ringAdd (abring' R) c (ringAdd (abring' R) b d))
+          (pcomp R.1.1
+            (ringAdd (abring' R) b (ringAdd (abring' R) c d))
+            (ringAdd (abring' R) (ringAdd (abring' R) b c) d)
+            (ringAdd (abring' R) c (ringAdd (abring' R) b d))
+            (isAssocCGroup (ringAbGroup (abring' R)) b c d)
+            (pcomp R.1.1
+              (ringAdd (abring' R) (ringAdd (abring' R) b c) d)
+              (ringAdd (abring' R) (ringAdd (abring' R) c b) d)
+              (ringAdd (abring' R) c (ringAdd (abring' R) b d))
+              (cong R.1.1 R.1.1 (λ (z : R.1.1), ringAdd (abring' R) z d)
+                (ringAdd (abring' R) b c) (ringAdd (abring' R) c b)
+                (isCommCGroup (ringAbGroup (abring' R)) b c))
+              (sym R.1.1
+                (ringAdd (abring' R) c (ringAdd (abring' R) b d))
+                (ringAdd (abring' R) (ringAdd (abring' R) c b) d)
+                (isAssocCGroup (ringAbGroup (abring' R)) c b d)))))
+        (isAssocCGroup (ringAbGroup (abring' R)) a c (ringAdd (abring' R) b d)))
+
+def noeth-add-negOne-mul (R : abring) (x : R.1.1)
+  : Path R.1.1
+      (ringAdd (abring' R) x (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+      (ringZero (abring' R))
+ := pcomp R.1.1
+      (ringAdd (abring' R) x (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+      (ringAdd (abring' R) (ringMul (abring' R) (ringOne (abring' R)) x)
+        (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+      (ringZero (abring' R))
+      (cong R.1.1 R.1.1
+        (λ (u : R.1.1), ringAdd (abring' R) u (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+        x (ringMul (abring' R) (ringOne (abring' R)) x)
+        (sym R.1.1 (ringMul (abring' R) (ringOne (abring' R)) x) x ((ringMulId (abring' R)).1 x)))
+      (pcomp R.1.1
+        (ringAdd (abring' R) (ringMul (abring' R) (ringOne (abring' R)) x)
+          (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+        (ringMul (abring' R) (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))) x)
+        (ringZero (abring' R))
+        (sym R.1.1
+          (ringMul (abring' R) (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))) x)
+          (ringAdd (abring' R) (ringMul (abring' R) (ringOne (abring' R)) x)
+            (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) x))
+          (ringRDistr (abring' R) x (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))))
+        (pcomp R.1.1
+          (ringMul (abring' R) (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))) x)
+          (ringMul (abring' R) (ringZero (abring' R)) x)
+          (ringZero (abring' R))
+          (cong R.1.1 R.1.1 (λ (z : R.1.1), ringMul (abring' R) z x)
+            (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R))))
+            (ringZero (abring' R))
+            ((hasInvCGroup (ringAbGroup (abring' R))).2 (ringOne (abring' R))))
+          (ringZeroMulL (abring' R) x)))
+
+def noeth-hom-add-negOne-mul (R P : abring) (c : ringhom (abring' R) (abring' P)) (h : P.1.1)
+  : Path P.1.1
+      (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+      (ringZero (abring' P))
+ := pcomp P.1.1
+      (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+      (ringAdd (abring' P) (ringMul (abring' P) (c.1 (ringOne (abring' R))) h)
+        (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+      (ringZero (abring' P))
+      (cong P.1.1 P.1.1
+        (λ (u : P.1.1), ringAdd (abring' P) u (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        h (ringMul (abring' P) (c.1 (ringOne (abring' R))) h)
+        (pcomp P.1.1 h (ringMul (abring' P) (ringOne (abring' P)) h) (ringMul (abring' P) (c.1 (ringOne (abring' R))) h)
+          (sym P.1.1 (ringMul (abring' P) (ringOne (abring' P)) h) h ((ringMulId (abring' P)).1 h))
+          (cong P.1.1 P.1.1 (λ (z : P.1.1), ringMul (abring' P) z h)
+            (ringOne (abring' P)) (c.1 (ringOne (abring' R)))
+            (sym P.1.1 (c.1 (ringOne (abring' R))) (ringOne (abring' P)) c.2.2.2))))
+      (pcomp P.1.1
+        (ringAdd (abring' P) (ringMul (abring' P) (c.1 (ringOne (abring' R))) h)
+          (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        (ringMul (abring' P) (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R))))) h)
+        (ringZero (abring' P))
+        (sym P.1.1
+          (ringMul (abring' P) (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R))))) h)
+          (ringAdd (abring' P) (ringMul (abring' P) (c.1 (ringOne (abring' R))) h)
+            (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          (ringRDistr (abring' P) h (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R))))))
+        (pcomp P.1.1
+          (ringMul (abring' P) (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R))))) h)
+          (ringMul (abring' P) (ringZero (abring' P)) h)
+          (ringZero (abring' P))
+          (cong P.1.1 P.1.1 (λ (z : P.1.1), ringMul (abring' P) z h)
+            (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))))
+            (ringZero (abring' P))
+            (pcomp P.1.1
+              (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))))
+              (c.1 (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))))
+              (ringZero (abring' P))
+              (sym P.1.1
+                (c.1 (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))))
+                (ringAdd (abring' P) (c.1 (ringOne (abring' R))) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))))
+                (c.2.1 (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))))
+              (pcomp P.1.1
+                (c.1 (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R)))))
+                (c.1 (ringZero (abring' R)))
+                (ringZero (abring' P))
+                (cong R.1.1 P.1.1 c.1
+                  (ringAdd (abring' R) (ringOne (abring' R)) (ringNeg (abring' R) (ringOne (abring' R))))
+                  (ringZero (abring' R))
+                  ((hasInvCGroup (ringAbGroup (abring' R))).2 (ringOne (abring' R))))
+                (ringhom-zero R P c))))
+          (ringZeroMulL (abring' P) h)))
+
+def noeth-hom-reconstruct (R P : abring) (c : ringhom (abring' R) (abring' P)) (f h : P.1.1)
+  : Path P.1.1
+      (ringAdd (abring' P) h
+        (ringAdd (abring' P) f (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+      f
+ := pcomp P.1.1
+      (ringAdd (abring' P) h
+        (ringAdd (abring' P) f (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+      (ringAdd (abring' P) f
+        (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+      f
+      (pcomp P.1.1
+        (ringAdd (abring' P) h
+          (ringAdd (abring' P) f (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+        (ringAdd (abring' P) (ringAdd (abring' P) h f)
+          (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        (ringAdd (abring' P) f
+          (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+        (isAssocCGroup (ringAbGroup (abring' P)) h f
+          (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        (pcomp P.1.1
+          (ringAdd (abring' P) (ringAdd (abring' P) h f)
+            (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          (ringAdd (abring' P) (ringAdd (abring' P) f h)
+            (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          (ringAdd (abring' P) f
+            (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+          (cong P.1.1 P.1.1
+            (λ (u : P.1.1), ringAdd (abring' P) u (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+            (ringAdd (abring' P) h f) (ringAdd (abring' P) f h)
+            (isCommCGroup (ringAbGroup (abring' P)) h f))
+          (sym P.1.1
+            (ringAdd (abring' P) f
+              (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+            (ringAdd (abring' P) (ringAdd (abring' P) f h)
+              (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+            (isAssocCGroup (ringAbGroup (abring' P)) f h
+              (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))))
+      (pcomp P.1.1
+        (ringAdd (abring' P) f
+          (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+        (ringAdd (abring' P) f (ringZero (abring' P)))
+        f
+        (cong P.1.1 P.1.1 (ringAdd (abring' P) f)
+          (ringAdd (abring' P) h (ringMul (abring' P) (c.1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          (ringZero (abring' P))
+          (noeth-hom-add-negOne-mul R P c h))
+        ((hasIdCGroup (ringAbGroup (abring' P))).2 f))
+
+def noethLinComb-zero (P : abring)
+  : Π (k : ℕ) (g : Fin k → P.1.1),
+      Path P.1.1 (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) g) (ringZero (abring' P))
+ := ℕ-ind
+      (λ (k : ℕ), Π (g : Fin k → P.1.1),
+        Path P.1.1 (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) g) (ringZero (abring' P)))
+      (λ (_ : Fin zero → P.1.1), <_> ringZero (abring' P))
+      (λ (k : ℕ)
+         (ih : Π (g : Fin k → P.1.1),
+           Path P.1.1 (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) g) (ringZero (abring' P)))
+         (g : Fin (succ k) → P.1.1),
+        pcomp P.1.1
+          (ringAdd (abring' P)
+            (ringMul (abring' P) (ringZero (abring' P)) (g (fzero k)))
+            (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) (λ (i : Fin k), g (fsucc k i))))
+          (ringAdd (abring' P) (ringZero (abring' P)) (ringZero (abring' P)))
+          (ringZero (abring' P))
+          (pcomp P.1.1
+            (ringAdd (abring' P)
+              (ringMul (abring' P) (ringZero (abring' P)) (g (fzero k)))
+              (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) (λ (i : Fin k), g (fsucc k i))))
+            (ringAdd (abring' P) (ringZero (abring' P))
+              (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) (λ (i : Fin k), g (fsucc k i))))
+            (ringAdd (abring' P) (ringZero (abring' P)) (ringZero (abring' P)))
+            (cong P.1.1 P.1.1
+              (λ (u : P.1.1), ringAdd (abring' P) u
+                (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) (λ (i : Fin k), g (fsucc k i))))
+              (ringMul (abring' P) (ringZero (abring' P)) (g (fzero k)))
+              (ringZero (abring' P))
+              (ringZeroMulL (abring' P) (g (fzero k))))
+            (cong P.1.1 P.1.1 (ringAdd (abring' P) (ringZero (abring' P)))
+              (noethLinComb P k (λ (_ : Fin k), ringZero (abring' P)) (λ (i : Fin k), g (fsucc k i)))
+              (ringZero (abring' P))
+              (ih (λ (i : Fin k), g (fsucc k i)))))
+          ((hasIdCGroup (ringAbGroup (abring' P))).1 (ringZero (abring' P))))
+
+def noethLinComb-add (P : abring)
+  : Π (k : ℕ) (c1 c2 g : Fin k → P.1.1),
+      Path P.1.1
+        (ringAdd (abring' P) (noethLinComb P k c1 g) (noethLinComb P k c2 g))
+        (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 i) (c2 i)) g)
+ := ℕ-ind
+      (λ (k : ℕ), Π (c1 c2 g : Fin k → P.1.1),
+        Path P.1.1
+          (ringAdd (abring' P) (noethLinComb P k c1 g) (noethLinComb P k c2 g))
+          (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 i) (c2 i)) g))
+      (λ (_ _ _ : Fin zero → P.1.1), (hasIdCGroup (ringAbGroup (abring' P))).1 (ringZero (abring' P)))
+      (λ (k : ℕ)
+         (ih : Π (c1 c2 g : Fin k → P.1.1),
+           Path P.1.1
+             (ringAdd (abring' P) (noethLinComb P k c1 g) (noethLinComb P k c2 g))
+             (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 i) (c2 i)) g))
+         (c1 c2 g : Fin (succ k) → P.1.1),
+        pcomp P.1.1
+          (ringAdd (abring' P)
+            (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+              (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+            (ringAdd (abring' P) (ringMul (abring' P) (c2 (fzero k)) (g (fzero k)))
+              (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' P)
+            (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+              (ringMul (abring' P) (c2 (fzero k)) (g (fzero k))))
+            (ringAdd (abring' P)
+              (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+              (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' P)
+            (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k)))
+            (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 (fsucc k i)) (c2 (fsucc k i)))
+              (λ (i : Fin k), g (fsucc k i))))
+          (noeth-add-interchange P
+            (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+            (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+            (ringMul (abring' P) (c2 (fzero k)) (g (fzero k)))
+            (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+          (pcomp P.1.1
+            (ringAdd (abring' P)
+              (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+                (ringMul (abring' P) (c2 (fzero k)) (g (fzero k))))
+              (ringAdd (abring' P)
+                (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+                (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' P)
+              (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k)))
+              (ringAdd (abring' P)
+                (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+                (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' P)
+              (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k)))
+              (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 (fsucc k i)) (c2 (fsucc k i)))
+                (λ (i : Fin k), g (fsucc k i))))
+            (cong P.1.1 P.1.1
+              (λ (u : P.1.1), ringAdd (abring' P) u
+                (ringAdd (abring' P)
+                  (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+                  (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+              (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+                (ringMul (abring' P) (c2 (fzero k)) (g (fzero k))))
+              (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k)))
+              (sym P.1.1
+                (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k)))
+                (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k)) (g (fzero k)))
+                  (ringMul (abring' P) (c2 (fzero k)) (g (fzero k))))
+                (ringRDistr (abring' P) (g (fzero k)) (c1 (fzero k)) (c2 (fzero k)))))
+            (cong P.1.1 P.1.1
+              (ringAdd (abring' P) (ringMul (abring' P) (ringAdd (abring' P) (c1 (fzero k)) (c2 (fzero k))) (g (fzero k))))
+              (ringAdd (abring' P)
+                (noethLinComb P k (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+                (noethLinComb P k (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+              (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (c1 (fsucc k i)) (c2 (fsucc k i)))
+                (λ (i : Fin k), g (fsucc k i)))
+              (ih (λ (i : Fin k), c1 (fsucc k i)) (λ (i : Fin k), c2 (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))))
+
+def noethLinComb-scale (P : abring) (a : P.1.1)
+  : Π (k : ℕ) (c g : Fin k → P.1.1),
+      Path P.1.1
+        (ringMul (abring' P) a (noethLinComb P k c g))
+        (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c i)) g)
+ := ℕ-ind
+      (λ (k : ℕ), Π (c g : Fin k → P.1.1),
+        Path P.1.1
+          (ringMul (abring' P) a (noethLinComb P k c g))
+          (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c i)) g))
+      (λ (_ _ : Fin zero → P.1.1), ringZeroMulR (abring' P) a)
+      (λ (k : ℕ)
+         (ih : Π (c g : Fin k → P.1.1),
+           Path P.1.1
+             (ringMul (abring' P) a (noethLinComb P k c g))
+             (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c i)) g))
+         (c g : Fin (succ k) → P.1.1),
+        pcomp P.1.1
+          (ringMul (abring' P) a
+            (ringAdd (abring' P) (ringMul (abring' P) (c (fzero k)) (g (fzero k)))
+              (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' P)
+            (ringMul (abring' P) a (ringMul (abring' P) (c (fzero k)) (g (fzero k))))
+            (ringMul (abring' P) a (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' P)
+            (ringMul (abring' P) (ringMul (abring' P) a (c (fzero k))) (g (fzero k)))
+            (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c (fsucc k i))) (λ (i : Fin k), g (fsucc k i))))
+          (ringLDistr (abring' P) a
+            (ringMul (abring' P) (c (fzero k)) (g (fzero k)))
+            (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+          (pcomp P.1.1
+            (ringAdd (abring' P)
+              (ringMul (abring' P) a (ringMul (abring' P) (c (fzero k)) (g (fzero k))))
+              (ringMul (abring' P) a (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' P)
+              (ringMul (abring' P) (ringMul (abring' P) a (c (fzero k))) (g (fzero k)))
+              (ringMul (abring' P) a (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' P)
+              (ringMul (abring' P) (ringMul (abring' P) a (c (fzero k))) (g (fzero k)))
+              (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c (fsucc k i))) (λ (i : Fin k), g (fsucc k i))))
+            (cong P.1.1 P.1.1
+              (λ (u : P.1.1), ringAdd (abring' P) u
+                (ringMul (abring' P) a (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+              (ringMul (abring' P) a (ringMul (abring' P) (c (fzero k)) (g (fzero k))))
+              (ringMul (abring' P) (ringMul (abring' P) a (c (fzero k))) (g (fzero k)))
+              (ringMulAssoc (abring' P) a (c (fzero k)) (g (fzero k))))
+            (cong P.1.1 P.1.1
+              (ringAdd (abring' P) (ringMul (abring' P) (ringMul (abring' P) a (c (fzero k))) (g (fzero k))))
+              (ringMul (abring' P) a (noethLinComb P k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+              (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (c (fsucc k i))) (λ (i : Fin k), g (fsucc k i)))
+              (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))))
+
+def noethLinComb-append (P : abring)
+  : Π (k1 k2 : ℕ) (c1 g1 : Fin k1 → P.1.1) (c2 g2 : Fin k2 → P.1.1),
+      Path P.1.1
+        (noethLinComb P (plus k1 k2) (finAppend P.1.1 k1 k2 c1 c2) (finAppend P.1.1 k1 k2 g1 g2))
+        (ringAdd (abring' P) (noethLinComb P k1 c1 g1) (noethLinComb P k2 c2 g2))
+ := ℕ-ind
+      (λ (k1 : ℕ), Π (k2 : ℕ) (c1 g1 : Fin k1 → P.1.1) (c2 g2 : Fin k2 → P.1.1),
+        Path P.1.1
+          (noethLinComb P (plus k1 k2) (finAppend P.1.1 k1 k2 c1 c2) (finAppend P.1.1 k1 k2 g1 g2))
+          (ringAdd (abring' P) (noethLinComb P k1 c1 g1) (noethLinComb P k2 c2 g2)))
+      (λ (k2 : ℕ) (_ _ : Fin zero → P.1.1) (c2 g2 : Fin k2 → P.1.1),
+        sym P.1.1 (ringAdd (abring' P) (ringZero (abring' P)) (noethLinComb P k2 c2 g2))
+          (noethLinComb P k2 c2 g2)
+          ((hasIdCGroup (ringAbGroup (abring' P))).1 (noethLinComb P k2 c2 g2)))
+      (λ (k1 : ℕ)
+         (ih : Π (k2 : ℕ) (c1 g1 : Fin k1 → P.1.1) (c2 g2 : Fin k2 → P.1.1),
+           Path P.1.1
+             (noethLinComb P (plus k1 k2) (finAppend P.1.1 k1 k2 c1 c2) (finAppend P.1.1 k1 k2 g1 g2))
+             (ringAdd (abring' P) (noethLinComb P k1 c1 g1) (noethLinComb P k2 c2 g2)))
+         (k2 : ℕ) (c1 g1 : Fin (succ k1) → P.1.1) (c2 g2 : Fin k2 → P.1.1),
+        pcomp P.1.1
+          (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k1)) (g1 (fzero k1)))
+            (noethLinComb P (plus k1 k2)
+              (finAppend P.1.1 k1 k2 (λ (i : Fin k1), c1 (fsucc k1 i)) c2)
+              (finAppend P.1.1 k1 k2 (λ (i : Fin k1), g1 (fsucc k1 i)) g2)))
+          (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k1)) (g1 (fzero k1)))
+            (ringAdd (abring' P)
+              (noethLinComb P k1 (λ (i : Fin k1), c1 (fsucc k1 i)) (λ (i : Fin k1), g1 (fsucc k1 i)))
+              (noethLinComb P k2 c2 g2)))
+          (ringAdd (abring' P)
+            (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k1)) (g1 (fzero k1)))
+              (noethLinComb P k1 (λ (i : Fin k1), c1 (fsucc k1 i)) (λ (i : Fin k1), g1 (fsucc k1 i))))
+            (noethLinComb P k2 c2 g2))
+          (cong P.1.1 P.1.1 (ringAdd (abring' P) (ringMul (abring' P) (c1 (fzero k1)) (g1 (fzero k1))))
+            (noethLinComb P (plus k1 k2)
+              (finAppend P.1.1 k1 k2 (λ (i : Fin k1), c1 (fsucc k1 i)) c2)
+              (finAppend P.1.1 k1 k2 (λ (i : Fin k1), g1 (fsucc k1 i)) g2))
+            (ringAdd (abring' P)
+              (noethLinComb P k1 (λ (i : Fin k1), c1 (fsucc k1 i)) (λ (i : Fin k1), g1 (fsucc k1 i)))
+              (noethLinComb P k2 c2 g2))
+            (ih k2 (λ (i : Fin k1), c1 (fsucc k1 i)) (λ (i : Fin k1), g1 (fsucc k1 i)) c2 g2))
+          (isAssocCGroup (ringAbGroup (abring' P))
+            (ringMul (abring' P) (c1 (fzero k1)) (g1 (fzero k1)))
+            (noethLinComb P k1 (λ (i : Fin k1), c1 (fsucc k1 i)) (λ (i : Fin k1), g1 (fsucc k1 i)))
+            (noethLinComb P k2 c2 g2)))
+
+def inSpan (P : abring) (k : ℕ) (g : Fin k → P.1.1) (x : P.1.1) : U
+ := Σ (c : Fin k → P.1.1), Path P.1.1 x (noethLinComb P k c g)
+
+def inSpan-subst (P : abring) (k : ℕ) (g : Fin k → P.1.1) (x y : P.1.1)
+    (e : Path P.1.1 x y) (hx : inSpan P k g x) : inSpan P k g y
+ := (hx.1, pcomp P.1.1 y x (noethLinComb P k hx.1 g) (sym P.1.1 x y e) hx.2)
+
+def inSpan-add (P : abring) (k : ℕ) (g : Fin k → P.1.1) (x y : P.1.1)
+    (hx : inSpan P k g x) (hy : inSpan P k g y) : inSpan P k g (ringAdd (abring' P) x y)
+ := (λ (i : Fin k), ringAdd (abring' P) (hx.1 i) (hy.1 i),
+     pcomp P.1.1 (ringAdd (abring' P) x y)
+       (ringAdd (abring' P) (noethLinComb P k hx.1 g) (noethLinComb P k hy.1 g))
+       (noethLinComb P k (λ (i : Fin k), ringAdd (abring' P) (hx.1 i) (hy.1 i)) g)
+       (pcomp P.1.1 (ringAdd (abring' P) x y)
+         (ringAdd (abring' P) (noethLinComb P k hx.1 g) y)
+         (ringAdd (abring' P) (noethLinComb P k hx.1 g) (noethLinComb P k hy.1 g))
+         (cong P.1.1 P.1.1 (λ (u : P.1.1), ringAdd (abring' P) u y) x (noethLinComb P k hx.1 g) hx.2)
+         (cong P.1.1 P.1.1 (ringAdd (abring' P) (noethLinComb P k hx.1 g)) y (noethLinComb P k hy.1 g) hy.2))
+       (noethLinComb-add P k hx.1 hy.1 g))
+
+def inSpan-scale (P : abring) (k : ℕ) (g : Fin k → P.1.1) (a x : P.1.1)
+    (hx : inSpan P k g x) : inSpan P k g (ringMul (abring' P) a x)
+ := (λ (i : Fin k), ringMul (abring' P) a (hx.1 i),
+     pcomp P.1.1 (ringMul (abring' P) a x)
+       (ringMul (abring' P) a (noethLinComb P k hx.1 g))
+       (noethLinComb P k (λ (i : Fin k), ringMul (abring' P) a (hx.1 i)) g)
+       (cong P.1.1 P.1.1 (ringMul (abring' P) a) x (noethLinComb P k hx.1 g) hx.2)
+       (noethLinComb-scale P a k hx.1 g))
+
+def inSpan-appendL (P : abring) (k1 k2 : ℕ) (g1 : Fin k1 → P.1.1) (g2 : Fin k2 → P.1.1)
+    (x : P.1.1) (hx : inSpan P k1 g1 x)
+  : inSpan P (plus k1 k2) (finAppend P.1.1 k1 k2 g1 g2) x
+ := (finAppend P.1.1 k1 k2 hx.1 (λ (_ : Fin k2), ringZero (abring' P)),
+     pcomp P.1.1 x (noethLinComb P k1 hx.1 g1)
+       (noethLinComb P (plus k1 k2)
+         (finAppend P.1.1 k1 k2 hx.1 (λ (_ : Fin k2), ringZero (abring' P)))
+         (finAppend P.1.1 k1 k2 g1 g2))
+       hx.2
+       (sym P.1.1
+         (noethLinComb P (plus k1 k2)
+           (finAppend P.1.1 k1 k2 hx.1 (λ (_ : Fin k2), ringZero (abring' P)))
+           (finAppend P.1.1 k1 k2 g1 g2))
+         (noethLinComb P k1 hx.1 g1)
+         (pcomp P.1.1
+           (noethLinComb P (plus k1 k2)
+             (finAppend P.1.1 k1 k2 hx.1 (λ (_ : Fin k2), ringZero (abring' P)))
+             (finAppend P.1.1 k1 k2 g1 g2))
+           (ringAdd (abring' P) (noethLinComb P k1 hx.1 g1)
+             (noethLinComb P k2 (λ (_ : Fin k2), ringZero (abring' P)) g2))
+           (noethLinComb P k1 hx.1 g1)
+           (noethLinComb-append P k1 k2 hx.1 g1 (λ (_ : Fin k2), ringZero (abring' P)) g2)
+           (pcomp P.1.1
+             (ringAdd (abring' P) (noethLinComb P k1 hx.1 g1)
+               (noethLinComb P k2 (λ (_ : Fin k2), ringZero (abring' P)) g2))
+             (ringAdd (abring' P) (noethLinComb P k1 hx.1 g1) (ringZero (abring' P)))
+             (noethLinComb P k1 hx.1 g1)
+             (cong P.1.1 P.1.1 (ringAdd (abring' P) (noethLinComb P k1 hx.1 g1))
+               (noethLinComb P k2 (λ (_ : Fin k2), ringZero (abring' P)) g2)
+               (ringZero (abring' P))
+               (noethLinComb-zero P k2 g2))
+             ((hasIdCGroup (ringAbGroup (abring' P))).2 (noethLinComb P k1 hx.1 g1))))))
+
+def inSpan-appendR (P : abring) (k1 k2 : ℕ) (g1 : Fin k1 → P.1.1) (g2 : Fin k2 → P.1.1)
+    (x : P.1.1) (hx : inSpan P k2 g2 x)
+  : inSpan P (plus k1 k2) (finAppend P.1.1 k1 k2 g1 g2) x
+ := (finAppend P.1.1 k1 k2 (λ (_ : Fin k1), ringZero (abring' P)) hx.1,
+     pcomp P.1.1 x (noethLinComb P k2 hx.1 g2)
+       (noethLinComb P (plus k1 k2)
+         (finAppend P.1.1 k1 k2 (λ (_ : Fin k1), ringZero (abring' P)) hx.1)
+         (finAppend P.1.1 k1 k2 g1 g2))
+       hx.2
+       (sym P.1.1
+         (noethLinComb P (plus k1 k2)
+           (finAppend P.1.1 k1 k2 (λ (_ : Fin k1), ringZero (abring' P)) hx.1)
+           (finAppend P.1.1 k1 k2 g1 g2))
+         (noethLinComb P k2 hx.1 g2)
+         (pcomp P.1.1
+           (noethLinComb P (plus k1 k2)
+             (finAppend P.1.1 k1 k2 (λ (_ : Fin k1), ringZero (abring' P)) hx.1)
+             (finAppend P.1.1 k1 k2 g1 g2))
+           (ringAdd (abring' P) (noethLinComb P k1 (λ (_ : Fin k1), ringZero (abring' P)) g1)
+             (noethLinComb P k2 hx.1 g2))
+           (noethLinComb P k2 hx.1 g2)
+           (noethLinComb-append P k1 k2 (λ (_ : Fin k1), ringZero (abring' P)) g1 hx.1 g2)
+           (pcomp P.1.1
+             (ringAdd (abring' P) (noethLinComb P k1 (λ (_ : Fin k1), ringZero (abring' P)) g1)
+               (noethLinComb P k2 hx.1 g2))
+             (ringAdd (abring' P) (ringZero (abring' P)) (noethLinComb P k2 hx.1 g2))
+             (noethLinComb P k2 hx.1 g2)
+             (cong P.1.1 P.1.1 (λ (u : P.1.1), ringAdd (abring' P) u (noethLinComb P k2 hx.1 g2))
+               (noethLinComb P k1 (λ (_ : Fin k1), ringZero (abring' P)) g1)
+               (ringZero (abring' P))
+               (noethLinComb-zero P k1 g1))
+             ((hasIdCGroup (ringAbGroup (abring' P))).1 (noethLinComb P k2 hx.1 g2))))))
+
+-- 5.3 Univariate Polynomial Ring Interface PolyRingData R
+
+def PolyRingData (R : abring) : U₁
+ := Σ (P : abring),
+    Σ (c : ringhom (abring' R) (abring' P)),
+    Σ (X : P.1.1),
+    Σ (coeff : P.1.1 → ℕ → R.1.1),
+    Σ (degBound : P.1.1 → ℕ → U),
+    Σ (hasDegBound : Π (f : P.1.1), Σ (d : ℕ), degBound f d),
+    Σ (degBound-zero : Π (n : ℕ), degBound (ringZero (abring' P)) n),
+    Σ (coeff-zero : Π (n : ℕ), Path R.1.1 (coeff (ringZero (abring' P)) n) (ringZero (abring' R))),
+    Σ (degBound-add : Π (f g : P.1.1) (d : ℕ), degBound f d → degBound g d → degBound (ringAdd (abring' P) f g) d),
+    Σ (coeff-add : Π (f g : P.1.1) (n : ℕ),
+        Path R.1.1 (coeff (ringAdd (abring' P) f g) n) (ringAdd (abring' R) (coeff f n) (coeff g n))),
+    Σ (degBound-scale : Π (r : R.1.1) (f : P.1.1) (d : ℕ), degBound f d → degBound (ringMul (abring' P) (c.1 r) f) d),
+    Σ (coeff-scale : Π (r : R.1.1) (f : P.1.1) (n : ℕ),
+        Path R.1.1 (coeff (ringMul (abring' P) (c.1 r) f) n) (ringMul (abring' R) r (coeff f n))),
+    Σ (degBound-mulX : Π (f : P.1.1) (d : ℕ), degBound f d → degBound (ringMul (abring' P) X f) (succ d)),
+    Σ (coeff-mulX : Π (f : P.1.1) (n : ℕ), Path R.1.1 (coeff (ringMul (abring' P) X f) (succ n)) (coeff f n)),
+    Σ (degBound-drop : Π (f : P.1.1) (d : ℕ), degBound f (succ d) → Path R.1.1 (coeff f (succ d)) (ringZero (abring' R)) → degBound f d),
+      Π (f : P.1.1), degBound f zero → Path R.1.1 (coeff f zero) (ringZero (abring' R)) → Path P.1.1 f (ringZero (abring' P))
+
+def prRing (R : abring) (PD : PolyRingData R) : abring := PD.1
+def prConst (R : abring) (PD : PolyRingData R) : ringhom (abring' R) (abring' (prRing R PD)) := PD.2.1
+def prX (R : abring) (PD : PolyRingData R) : (prRing R PD).1.1 := PD.2.2.1
+def prCoeff (R : abring) (PD : PolyRingData R) : (prRing R PD).1.1 → ℕ → R.1.1 := PD.2.2.2.1
+def prDegBound (R : abring) (PD : PolyRingData R) : (prRing R PD).1.1 → ℕ → U := PD.2.2.2.2.1
+def prHasDegBound (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) : Σ (d : ℕ), prDegBound R PD f d := PD.2.2.2.2.2.1 f
+def prDegBoundZero (R : abring) (PD : PolyRingData R) (n : ℕ) : prDegBound R PD (ringZero (abring' (prRing R PD))) n := PD.2.2.2.2.2.2.1 n
+def prCoeffZero (R : abring) (PD : PolyRingData R) (n : ℕ) : Path R.1.1 (prCoeff R PD (ringZero (abring' (prRing R PD))) n) (ringZero (abring' R)) := PD.2.2.2.2.2.2.2.1 n
+def prDegBoundAdd (R : abring) (PD : PolyRingData R) (f g : (prRing R PD).1.1) (d : ℕ)
+  : prDegBound R PD f d → prDegBound R PD g d → prDegBound R PD (ringAdd (abring' (prRing R PD)) f g) d
+ := PD.2.2.2.2.2.2.2.2.1 f g d
+def prCoeffAdd (R : abring) (PD : PolyRingData R) (f g : (prRing R PD).1.1) (n : ℕ)
+  : Path R.1.1 (prCoeff R PD (ringAdd (abring' (prRing R PD)) f g) n) (ringAdd (abring' R) (prCoeff R PD f n) (prCoeff R PD g n))
+ := PD.2.2.2.2.2.2.2.2.2.1 f g n
+def prDegBoundScale (R : abring) (PD : PolyRingData R) (r : R.1.1) (f : (prRing R PD).1.1) (d : ℕ)
+  : prDegBound R PD f d → prDegBound R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 r) f) d
+ := PD.2.2.2.2.2.2.2.2.2.2.1 r f d
+def prCoeffScale (R : abring) (PD : PolyRingData R) (r : R.1.1) (f : (prRing R PD).1.1) (n : ℕ)
+  : Path R.1.1 (prCoeff R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 r) f) n) (ringMul (abring' R) r (prCoeff R PD f n))
+ := PD.2.2.2.2.2.2.2.2.2.2.2.1 r f n
+def prDegBoundMulX (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) (d : ℕ)
+  : prDegBound R PD f d → prDegBound R PD (ringMul (abring' (prRing R PD)) (prX R PD) f) (succ d)
+ := PD.2.2.2.2.2.2.2.2.2.2.2.2.1 f d
+def prCoeffMulX (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) (n : ℕ)
+  : Path R.1.1 (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) f) (succ n)) (prCoeff R PD f n)
+ := PD.2.2.2.2.2.2.2.2.2.2.2.2.2.1 f n
+def prDegBoundDrop (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) (d : ℕ)
+  : prDegBound R PD f (succ d) → Path R.1.1 (prCoeff R PD f (succ d)) (ringZero (abring' R)) → prDegBound R PD f d
+ := PD.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 f d
+def prDegBoundZeroVanish (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1)
+  : prDegBound R PD f zero → Path R.1.1 (prCoeff R PD f zero) (ringZero (abring' R)) → Path (prRing R PD).1.1 f (ringZero (abring' (prRing R PD)))
+ := PD.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 f
+
+-- 5.4 Leading-Coefficient Ideals L_n(A) and their Ascending Chain
+
+def leadCoeffIdeal (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) (n : ℕ) : RingIdeal R
+ := (λ (r : R.1.1),
+       Σ (f : (prRing R PD).1.1),
+         prod (A.1 f) (prod (prDegBound R PD f n) (Path R.1.1 (prCoeff R PD f n) r)),
+     ((ringZero (abring' (prRing R PD)),
+       (A.2.1, (prDegBoundZero R PD n, prCoeffZero R PD n))),
+      (λ (r s : R.1.1)
+         (hr : Σ (f : (prRing R PD).1.1), prod (A.1 f) (prod (prDegBound R PD f n) (Path R.1.1 (prCoeff R PD f n) r)))
+         (hs : Σ (f : (prRing R PD).1.1), prod (A.1 f) (prod (prDegBound R PD f n) (Path R.1.1 (prCoeff R PD f n) s))),
+         (ringAdd (abring' (prRing R PD)) hr.1 hs.1,
+          (A.2.2.1 hr.1 hs.1 hr.2.1 hs.2.1,
+           (prDegBoundAdd R PD hr.1 hs.1 n hr.2.2.1 hs.2.2.1,
+            pcomp R.1.1 (prCoeff R PD (ringAdd (abring' (prRing R PD)) hr.1 hs.1) n)
+              (ringAdd (abring' R) (prCoeff R PD hr.1 n) (prCoeff R PD hs.1 n))
+              (ringAdd (abring' R) r s)
+              (prCoeffAdd R PD hr.1 hs.1 n)
+              (pcomp R.1.1
+                (ringAdd (abring' R) (prCoeff R PD hr.1 n) (prCoeff R PD hs.1 n))
+                (ringAdd (abring' R) r (prCoeff R PD hs.1 n))
+                (ringAdd (abring' R) r s)
+                (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (prCoeff R PD hs.1 n))
+                  (prCoeff R PD hr.1 n) r hr.2.2.2)
+                (cong R.1.1 R.1.1 (ringAdd (abring' R) r) (prCoeff R PD hs.1 n) s hs.2.2.2))))),
+       λ (a r : R.1.1)
+         (hr : Σ (f : (prRing R PD).1.1), prod (A.1 f) (prod (prDegBound R PD f n) (Path R.1.1 (prCoeff R PD f n) r))),
+         (ringMul (abring' (prRing R PD)) ((prConst R PD).1 a) hr.1,
+          (A.2.2.2 ((prConst R PD).1 a) hr.1 hr.2.1,
+           (prDegBoundScale R PD a hr.1 n hr.2.2.1,
+            pcomp R.1.1 (prCoeff R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 a) hr.1) n)
+              (ringMul (abring' R) a (prCoeff R PD hr.1 n))
+              (ringMul (abring' R) a r)
+              (prCoeffScale R PD a hr.1 n)
+              (cong R.1.1 R.1.1 (ringMul (abring' R) a) (prCoeff R PD hr.1 n) r hr.2.2.2)))))))
+
+def leadCoeffChain (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) : IdealChain R
+ := (leadCoeffIdeal R PD A,
+     λ (n : ℕ) (r : R.1.1) (hr : (leadCoeffIdeal R PD A n).1 r),
+       (ringMul (abring' (prRing R PD)) (prX R PD) hr.1,
+        (A.2.2.2 (prX R PD) hr.1 hr.2.1,
+         (prDegBoundMulX R PD hr.1 n hr.2.2.1,
+          pcomp R.1.1 (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) hr.1) (succ n))
+            (prCoeff R PD hr.1 n) r
+            (prCoeffMulX R PD hr.1 n) hr.2.2.2))))
+
+-- 5.5 Iterated X-multiplication & Constant Linear Combinations of Bounded Polynomials
+
+def prIterMulX (R : abring) (PD : PolyRingData R) : ℕ → (prRing R PD).1.1 → (prRing R PD).1.1
+ := ℕ-ind (λ (_ : ℕ), (prRing R PD).1.1 → (prRing R PD).1.1)
+      (λ (f : (prRing R PD).1.1), f)
+      (λ (_ : ℕ) (ih : (prRing R PD).1.1 → (prRing R PD).1.1) (f : (prRing R PD).1.1),
+        ringMul (abring' (prRing R PD)) (prX R PD) (ih f))
+
+def prIterMulX-degBound (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) (D : ℕ)
+    (hf : prDegBound R PD f D)
+  : Π (q : ℕ), prDegBound R PD (prIterMulX R PD q f) (plus D q)
+ := ℕ-ind (λ (q : ℕ), prDegBound R PD (prIterMulX R PD q f) (plus D q))
+      (subst ℕ (prDegBound R PD f) D (plus D zero) (sym ℕ (plus D zero) D (plus-zero-r D)) hf)
+      (λ (q : ℕ) (ih : prDegBound R PD (prIterMulX R PD q f) (plus D q)),
+        subst ℕ (prDegBound R PD (ringMul (abring' (prRing R PD)) (prX R PD) (prIterMulX R PD q f)))
+          (succ (plus D q)) (plus D (succ q))
+          (sym ℕ (plus D (succ q)) (succ (plus D q)) (plus-succ-r D q))
+          (prDegBoundMulX R PD (prIterMulX R PD q f) (plus D q) ih))
+
+def prIterMulX-coeff (R : abring) (PD : PolyRingData R) (f : (prRing R PD).1.1) (D : ℕ)
+  : Π (q : ℕ), Path R.1.1 (prCoeff R PD (prIterMulX R PD q f) (plus D q)) (prCoeff R PD f D)
+ := ℕ-ind (λ (q : ℕ), Path R.1.1 (prCoeff R PD (prIterMulX R PD q f) (plus D q)) (prCoeff R PD f D))
+      (cong ℕ R.1.1 (prCoeff R PD f) (plus D zero) D (plus-zero-r D))
+      (λ (q : ℕ) (ih : Path R.1.1 (prCoeff R PD (prIterMulX R PD q f) (plus D q)) (prCoeff R PD f D)),
+        pcomp R.1.1
+          (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) (prIterMulX R PD q f)) (plus D (succ q)))
+          (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) (prIterMulX R PD q f)) (succ (plus D q)))
+          (prCoeff R PD f D)
+          (cong ℕ R.1.1 (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) (prIterMulX R PD q f)))
+            (plus D (succ q)) (succ (plus D q)) (plus-succ-r D q))
+          (pcomp R.1.1
+            (prCoeff R PD (ringMul (abring' (prRing R PD)) (prX R PD) (prIterMulX R PD q f)) (succ (plus D q)))
+            (prCoeff R PD (prIterMulX R PD q f) (plus D q))
+            (prCoeff R PD f D)
+            (prCoeffMulX R PD (prIterMulX R PD q f) (plus D q))
+            ih))
+
+def prIterMulX-inSpan (R : abring) (PD : PolyRingData R) (K : ℕ) (G : Fin K → (prRing R PD).1.1)
+    (f : (prRing R PD).1.1) (hf : inSpan (prRing R PD) K G f)
+  : Π (q : ℕ), inSpan (prRing R PD) K G (prIterMulX R PD q f)
+ := ℕ-ind (λ (q : ℕ), inSpan (prRing R PD) K G (prIterMulX R PD q f))
+      hf
+      (λ (q : ℕ) (ih : inSpan (prRing R PD) K G (prIterMulX R PD q f)),
+        inSpan-scale (prRing R PD) K G (prX R PD) (prIterMulX R PD q f) ih)
+
+def prConstLinComb-degBound (R : abring) (PD : PolyRingData R) (d : ℕ)
+  : Π (k : ℕ) (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+      (Π (i : Fin k), prDegBound R PD (gp i) d) →
+      prDegBound R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d
+ := ℕ-ind
+      (λ (k : ℕ), Π (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+        (Π (i : Fin k), prDegBound R PD (gp i) d) →
+        prDegBound R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d)
+      (λ (_ : Fin zero → R.1.1) (gp : Fin zero → (prRing R PD).1.1) (_ : Π (i : Fin zero), prDegBound R PD (gp i) d),
+        prDegBoundZero R PD d)
+      (λ (k : ℕ)
+         (ih : Π (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+           (Π (i : Fin k), prDegBound R PD (gp i) d) →
+           prDegBound R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d)
+         (rc : Fin (succ k) → R.1.1) (gp : Fin (succ k) → (prRing R PD).1.1)
+         (hd : Π (i : Fin (succ k)), prDegBound R PD (gp i) d),
+        prDegBoundAdd R PD
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k)))
+          (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i)))
+          d
+          (prDegBoundScale R PD (rc (fzero k)) (gp (fzero k)) d (hd (fzero k)))
+          (ih (λ (i : Fin k), rc (fsucc k i)) (λ (i : Fin k), gp (fsucc k i)) (λ (i : Fin k), hd (fsucc k i))))
+
+def prConstLinComb-coeff (R : abring) (PD : PolyRingData R) (d : ℕ)
+  : Π (k : ℕ) (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+      Path R.1.1
+        (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d)
+        (noethLinComb R k rc (λ (i : Fin k), prCoeff R PD (gp i) d))
+ := ℕ-ind
+      (λ (k : ℕ), Π (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+        Path R.1.1
+          (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d)
+          (noethLinComb R k rc (λ (i : Fin k), prCoeff R PD (gp i) d)))
+      (λ (_ : Fin zero → R.1.1) (_ : Fin zero → (prRing R PD).1.1), prCoeffZero R PD d)
+      (λ (k : ℕ)
+         (ih : Π (rc : Fin k → R.1.1) (gp : Fin k → (prRing R PD).1.1),
+           Path R.1.1
+             (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc i)) gp) d)
+             (noethLinComb R k rc (λ (i : Fin k), prCoeff R PD (gp i) d)))
+         (rc : Fin (succ k) → R.1.1) (gp : Fin (succ k) → (prRing R PD).1.1),
+        pcomp R.1.1
+          (prCoeff R PD
+            (ringAdd (abring' (prRing R PD))
+              (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k)))
+              (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))))
+            d)
+          (ringAdd (abring' R)
+            (prCoeff R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k))) d)
+            (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))) d))
+          (ringAdd (abring' R)
+            (ringMul (abring' R) (rc (fzero k)) (prCoeff R PD (gp (fzero k)) d))
+            (noethLinComb R k (λ (i : Fin k), rc (fsucc k i)) (λ (i : Fin k), prCoeff R PD (gp (fsucc k i)) d)))
+          (prCoeffAdd R PD
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k)))
+            (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i)))
+            d)
+          (pcomp R.1.1
+            (ringAdd (abring' R)
+              (prCoeff R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k))) d)
+              (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))) d))
+            (ringAdd (abring' R)
+              (ringMul (abring' R) (rc (fzero k)) (prCoeff R PD (gp (fzero k)) d))
+              (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))) d))
+            (ringAdd (abring' R)
+              (ringMul (abring' R) (rc (fzero k)) (prCoeff R PD (gp (fzero k)) d))
+              (noethLinComb R k (λ (i : Fin k), rc (fsucc k i)) (λ (i : Fin k), prCoeff R PD (gp (fsucc k i)) d)))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R) u
+                (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))) d))
+              (prCoeff R PD (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (rc (fzero k))) (gp (fzero k))) d)
+              (ringMul (abring' R) (rc (fzero k)) (prCoeff R PD (gp (fzero k)) d))
+              (prCoeffScale R PD (rc (fzero k)) (gp (fzero k)) d))
+            (cong R.1.1 R.1.1
+              (ringAdd (abring' R) (ringMul (abring' R) (rc (fzero k)) (prCoeff R PD (gp (fzero k)) d)))
+              (prCoeff R PD (noethLinComb (prRing R PD) k (λ (i : Fin k), (prConst R PD).1 (rc (fsucc k i))) (λ (i : Fin k), gp (fsucc k i))) d)
+              (noethLinComb R k (λ (i : Fin k), rc (fsucc k i)) (λ (i : Fin k), prCoeff R PD (gp (fsucc k i)) d))
+              (ih (λ (i : Fin k), rc (fsucc k i)) (λ (i : Fin k), gp (fsucc k i))))))
+
+def noethLinComb-congrG (R : abring)
+  : Π (k : ℕ) (c g1 g2 : Fin k → R.1.1),
+      (Π (i : Fin k), Path R.1.1 (g1 i) (g2 i)) →
+      Path R.1.1 (noethLinComb R k c g1) (noethLinComb R k c g2)
+ := ℕ-ind
+      (λ (k : ℕ), Π (c g1 g2 : Fin k → R.1.1),
+        (Π (i : Fin k), Path R.1.1 (g1 i) (g2 i)) →
+        Path R.1.1 (noethLinComb R k c g1) (noethLinComb R k c g2))
+      (λ (_ g1 g2 : Fin zero → R.1.1) (_ : Π (i : Fin zero), Path R.1.1 (g1 i) (g2 i)), <_> ringZero (abring' R))
+      (λ (k : ℕ)
+         (ih : Π (c g1 g2 : Fin k → R.1.1),
+           (Π (i : Fin k), Path R.1.1 (g1 i) (g2 i)) →
+           Path R.1.1 (noethLinComb R k c g1) (noethLinComb R k c g2))
+         (c g1 g2 : Fin (succ k) → R.1.1) (he : Π (i : Fin (succ k)), Path R.1.1 (g1 i) (g2 i)),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) (g1 (fzero k)))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g1 (fsucc k i))))
+          (ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) (g2 (fzero k)))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g1 (fsucc k i))))
+          (ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) (g2 (fzero k)))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g2 (fsucc k i))))
+          (cong R.1.1 R.1.1
+            (λ (u : R.1.1), ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) u)
+              (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g1 (fsucc k i))))
+            (g1 (fzero k)) (g2 (fzero k)) (he (fzero k)))
+          (cong R.1.1 R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) (g2 (fzero k))))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g1 (fsucc k i)))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g2 (fsucc k i)))
+            (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g1 (fsucc k i)) (λ (i : Fin k), g2 (fsucc k i))
+              (λ (i : Fin k), he (fsucc k i)))))
+
+-- 5.6 Collecting Finite Generators for L_0(A), ..., L_D(A)
+
+def SingleDegGenPack (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) (d : ℕ) : U
+ := Σ (K : ℕ),
+    Σ (G : Fin K → (prRing R PD).1.1),
+      prod (Π (i : Fin K), A.1 (G i))
+           (Π (r : R.1.1) (_ : (leadCoeffIdeal R PD A d).1 r),
+             Σ (h : (prRing R PD).1.1),
+               prod (inSpan (prRing R PD) K G h)
+                    (prod (prDegBound R PD h d) (Path R.1.1 (prCoeff R PD h d) r)))
+
+def singleDegGenPack-unpack (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) (d : ℕ)
+    (fg : isFinGenIdeal R (leadCoeffIdeal R PD A d))
+  : SingleDegGenPack R PD A d
+ := (fg.1,
+     (λ (i : Fin fg.1), (fg.2.2.1 i).1,
+      (λ (i : Fin fg.1), (fg.2.2.1 i).2.1,
+       λ (r : R.1.1) (hr : (leadCoeffIdeal R PD A d).1 r),
+         (noethLinComb (prRing R PD) fg.1
+            (λ (i : Fin fg.1), (prConst R PD).1 ((fg.2.2.2 r hr).1 i))
+            (λ (i : Fin fg.1), (fg.2.2.1 i).1),
+          ((λ (i : Fin fg.1), (prConst R PD).1 ((fg.2.2.2 r hr).1 i),
+            <_> noethLinComb (prRing R PD) fg.1
+                  (λ (i : Fin fg.1), (prConst R PD).1 ((fg.2.2.2 r hr).1 i))
+                  (λ (i : Fin fg.1), (fg.2.2.1 i).1)),
+           (prConstLinComb-degBound R PD d fg.1 (fg.2.2.2 r hr).1
+              (λ (i : Fin fg.1), (fg.2.2.1 i).1)
+              (λ (i : Fin fg.1), (fg.2.2.1 i).2.2.1),
+            pcomp R.1.1
+              (prCoeff R PD
+                (noethLinComb (prRing R PD) fg.1
+                  (λ (i : Fin fg.1), (prConst R PD).1 ((fg.2.2.2 r hr).1 i))
+                  (λ (i : Fin fg.1), (fg.2.2.1 i).1))
+                d)
+              (noethLinComb R fg.1 (fg.2.2.2 r hr).1 (λ (i : Fin fg.1), prCoeff R PD (fg.2.2.1 i).1 d))
+              r
+              (prConstLinComb-coeff R PD d fg.1 (fg.2.2.2 r hr).1 (λ (i : Fin fg.1), (fg.2.2.1 i).1))
+              (pcomp R.1.1
+                (noethLinComb R fg.1 (fg.2.2.2 r hr).1 (λ (i : Fin fg.1), prCoeff R PD (fg.2.2.1 i).1 d))
+                (noethLinComb R fg.1 (fg.2.2.2 r hr).1 fg.2.1)
+                r
+                (noethLinComb-congrG R fg.1 (fg.2.2.2 r hr).1
+                  (λ (i : Fin fg.1), prCoeff R PD (fg.2.2.1 i).1 d)
+                  fg.2.1
+                  (λ (i : Fin fg.1), (fg.2.2.1 i).2.2.2))
+                (sym R.1.1 r (noethLinComb R fg.1 (fg.2.2.2 r hr).1 fg.2.1) (fg.2.2.2 r hr).2))))))))
+
+def LeadGenPack (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) (D : ℕ) : U
+ := Σ (K : ℕ),
+    Σ (G : Fin K → (prRing R PD).1.1),
+      prod (Π (i : Fin K), A.1 (G i))
+           (Π (m : ℕ) (_ : le m D) (r : R.1.1) (_ : (leadCoeffIdeal R PD A m).1 r),
+             Σ (h : (prRing R PD).1.1),
+               prod (inSpan (prRing R PD) K G h)
+                    (prod (prDegBound R PD h m) (Path R.1.1 (prCoeff R PD h m) r)))
+
+def leadGenPack-zero (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (p0 : SingleDegGenPack R PD A zero) : LeadGenPack R PD A zero
+ := (p0.1,
+     (p0.2.1,
+      (p0.2.2.1,
+       λ (m : ℕ) (hm : le m zero),
+         subst ℕ
+           (λ (k : ℕ), Π (r : R.1.1) (_ : (leadCoeffIdeal R PD A k).1 r),
+             Σ (h : (prRing R PD).1.1),
+               prod (inSpan (prRing R PD) p0.1 p0.2.1 h)
+                    (prod (prDegBound R PD h k) (Path R.1.1 (prCoeff R PD h k) r)))
+           zero m (sym ℕ m zero (noeth-le-zero-eq m hm)) p0.2.2.2)))
+
+def leadGenPack-step (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD)) (D : ℕ)
+    (ih : LeadGenPack R PD A D) (top : SingleDegGenPack R PD A (succ D))
+  : LeadGenPack R PD A (succ D)
+ := (plus ih.1 top.1,
+     (finAppend (prRing R PD).1.1 ih.1 top.1 ih.2.1 top.2.1,
+      (finAppend-prop (prRing R PD).1.1 A.1 ih.1 top.1 ih.2.1 top.2.1 ih.2.2.1 top.2.2.1,
+       λ (m : ℕ) (hm : le m (succ D)),
+         +-rec (le m D) (Path ℕ m (succ D))
+           (Π (r : R.1.1) (_ : (leadCoeffIdeal R PD A m).1 r),
+             Σ (h : (prRing R PD).1.1),
+               prod (inSpan (prRing R PD) (plus ih.1 top.1) (finAppend (prRing R PD).1.1 ih.1 top.1 ih.2.1 top.2.1) h)
+                    (prod (prDegBound R PD h m) (Path R.1.1 (prCoeff R PD h m) r)))
+           (λ (hmd : le m D) (r : R.1.1) (hr : (leadCoeffIdeal R PD A m).1 r),
+             ((ih.2.2.2 m hmd r hr).1,
+              (inSpan-appendL (prRing R PD) ih.1 top.1 ih.2.1 top.2.1 (ih.2.2.2 m hmd r hr).1 (ih.2.2.2 m hmd r hr).2.1,
+               (ih.2.2.2 m hmd r hr).2.2)))
+           (λ (eqm : Path ℕ m (succ D)),
+             subst ℕ
+               (λ (k : ℕ), Π (r : R.1.1) (_ : (leadCoeffIdeal R PD A k).1 r),
+                 Σ (h : (prRing R PD).1.1),
+                   prod (inSpan (prRing R PD) (plus ih.1 top.1) (finAppend (prRing R PD).1.1 ih.1 top.1 ih.2.1 top.2.1) h)
+                        (prod (prDegBound R PD h k) (Path R.1.1 (prCoeff R PD h k) r)))
+               (succ D) m (sym ℕ m (succ D) eqm)
+               (λ (r : R.1.1) (hr : (leadCoeffIdeal R PD A (succ D)).1 r),
+                 ((top.2.2.2 r hr).1,
+                  (inSpan-appendR (prRing R PD) ih.1 top.1 ih.2.1 top.2.1 (top.2.2.2 r hr).1 (top.2.2.2 r hr).2.1,
+                   (top.2.2.2 r hr).2.2))))
+           (noeth-le-succ-split m D hm))))
+
+def collectLeadGens (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (hN : isNoethFinGenRing R)
+  : Π (D : ℕ), LeadGenPack R PD A D
+ := ℕ-ind (λ (D : ℕ), LeadGenPack R PD A D)
+      (leadGenPack-zero R PD A (singleDegGenPack-unpack R PD A zero (hN (leadCoeffIdeal R PD A zero))))
+      (λ (D : ℕ) (ih : LeadGenPack R PD A D),
+        leadGenPack-step R PD A D ih
+          (singleDegGenPack-unpack R PD A (succ D) (hN (leadCoeffIdeal R PD A (succ D)))))
+
+-- 5.7 All-Degree Leading-Term Lifting and Degree-Descent Induction
+
+def AllDegLeadLift (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (K : ℕ) (G : Fin K → (prRing R PD).1.1) : U
+ := Π (d : ℕ) (r : R.1.1) (_ : (leadCoeffIdeal R PD A d).1 r),
+      Σ (h : (prRing R PD).1.1),
+        prod (inSpan (prRing R PD) K G h)
+             (prod (prDegBound R PD h d) (Path R.1.1 (prCoeff R PD h d) r))
+
+def allDegLeadLift-high (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (D : ℕ) (pack : LeadGenPack R PD A D)
+    (d : ℕ) (hle : le D d) (r : R.1.1) (hrD : (leadCoeffIdeal R PD A D).1 r)
+  : Σ (h : (prRing R PD).1.1),
+      prod (inSpan (prRing R PD) pack.1 pack.2.1 h)
+           (prod (prDegBound R PD h d) (Path R.1.1 (prCoeff R PD h d) r))
+ := (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1,
+     (prIterMulX-inSpan R PD pack.1 pack.2.1
+        (pack.2.2.2 D (le-refl D) r hrD).1 (pack.2.2.2 D (le-refl D) r hrD).2.1 hle.1,
+      (subst ℕ (prDegBound R PD (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1))
+         (plus D hle.1) d hle.2
+         (prIterMulX-degBound R PD (pack.2.2.2 D (le-refl D) r hrD).1 D
+           (pack.2.2.2 D (le-refl D) r hrD).2.2.1 hle.1),
+       pcomp R.1.1
+         (prCoeff R PD (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1) d)
+         (prCoeff R PD (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1) (plus D hle.1))
+         r
+         (cong ℕ R.1.1 (prCoeff R PD (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1))
+           d (plus D hle.1) (sym ℕ (plus D hle.1) d hle.2))
+         (pcomp R.1.1
+           (prCoeff R PD (prIterMulX R PD hle.1 (pack.2.2.2 D (le-refl D) r hrD).1) (plus D hle.1))
+           (prCoeff R PD (pack.2.2.2 D (le-refl D) r hrD).1 D)
+           r
+           (prIterMulX-coeff R PD (pack.2.2.2 D (le-refl D) r hrD).1 D hle.1)
+           (pack.2.2.2 D (le-refl D) r hrD).2.2.2))))
+
+def allDegLeadLift-build (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (D : ℕ) (hStab : Π (m : ℕ), le D m → IdealEq R (leadCoeffIdeal R PD A m) (leadCoeffIdeal R PD A D))
+    (pack : LeadGenPack R PD A D)
+  : AllDegLeadLift R PD A pack.1 pack.2.1
+ := λ (d : ℕ) (r : R.1.1) (hr : (leadCoeffIdeal R PD A d).1 r),
+      +-rec (le d D) (le D d)
+        (Σ (h : (prRing R PD).1.1),
+          prod (inSpan (prRing R PD) pack.1 pack.2.1 h)
+               (prod (prDegBound R PD h d) (Path R.1.1 (prCoeff R PD h d) r)))
+        (λ (hdD : le d D), pack.2.2.2 d hdD r hr)
+        (λ (hDd : le D d), allDegLeadLift-high R PD A D pack d hDd r ((hStab d hDd).1 r hr))
+        (noeth-le-total d D)
+
+-- Leading-coefficient cancellation: coeff(f + c(-1)*h, d) = 0 whenever coeff(h, d) = coeff(f, d).
+def prSub-coeff-zero (R : abring) (PD : PolyRingData R) (d : ℕ) (f h : (prRing R PD).1.1)
+    (heq : Path R.1.1 (prCoeff R PD h d) (prCoeff R PD f d))
+  : Path R.1.1
+      (prCoeff R PD
+        (ringAdd (abring' (prRing R PD)) f
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        d)
+      (ringZero (abring' R))
+ := pcomp R.1.1
+      (prCoeff R PD
+        (ringAdd (abring' (prRing R PD)) f
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        d)
+      (ringAdd (abring' R) (prCoeff R PD f d)
+        (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) (prCoeff R PD h d)))
+      (ringZero (abring' R))
+      (pcomp R.1.1
+        (prCoeff R PD
+          (ringAdd (abring' (prRing R PD)) f
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          d)
+        (ringAdd (abring' R) (prCoeff R PD f d)
+          (prCoeff R PD
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+            d))
+        (ringAdd (abring' R) (prCoeff R PD f d)
+          (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) (prCoeff R PD h d)))
+        (prCoeffAdd R PD f
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+          d)
+        (cong R.1.1 R.1.1 (ringAdd (abring' R) (prCoeff R PD f d))
+          (prCoeff R PD
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+            d)
+          (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) (prCoeff R PD h d))
+          (prCoeffScale R PD (ringNeg (abring' R) (ringOne (abring' R))) h d)))
+      (pcomp R.1.1
+        (ringAdd (abring' R) (prCoeff R PD f d)
+          (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) (prCoeff R PD h d)))
+        (ringAdd (abring' R) (prCoeff R PD f d)
+          (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) (prCoeff R PD f d)))
+        (ringZero (abring' R))
+        (cong R.1.1 R.1.1
+          (λ (u : R.1.1), ringAdd (abring' R) (prCoeff R PD f d)
+            (ringMul (abring' R) (ringNeg (abring' R) (ringOne (abring' R))) u))
+          (prCoeff R PD h d) (prCoeff R PD f d) heq)
+        (noeth-add-negOne-mul R (prCoeff R PD f d)))
+
+def hilbert-deg-base (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (K : ℕ) (G : Fin K → (prRing R PD).1.1)
+    (f h : (prRing R PD).1.1)
+    (hdegF : prDegBound R PD f zero)
+    (hSpanH : inSpan (prRing R PD) K G h)
+    (hdegH : prDegBound R PD h zero)
+    (hEq : Path R.1.1 (prCoeff R PD h zero) (prCoeff R PD f zero))
+  : inSpan (prRing R PD) K G f
+ := inSpan-subst (prRing R PD) K G h f
+      (pcomp (prRing R PD).1.1 h
+        (ringAdd (abring' (prRing R PD)) h
+          (ringAdd (abring' (prRing R PD)) f
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+        f
+        (pcomp (prRing R PD).1.1 h
+          (ringAdd (abring' (prRing R PD)) h (ringZero (abring' (prRing R PD))))
+          (ringAdd (abring' (prRing R PD)) h
+            (ringAdd (abring' (prRing R PD)) f
+              (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+          (sym (prRing R PD).1.1 (ringAdd (abring' (prRing R PD)) h (ringZero (abring' (prRing R PD)))) h
+            ((hasIdCGroup (ringAbGroup (abring' (prRing R PD)))).2 h))
+          (cong (prRing R PD).1.1 (prRing R PD).1.1 (ringAdd (abring' (prRing R PD)) h)
+            (ringZero (abring' (prRing R PD)))
+            (ringAdd (abring' (prRing R PD)) f
+              (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+            (sym (prRing R PD).1.1
+              (ringAdd (abring' (prRing R PD)) f
+                (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+              (ringZero (abring' (prRing R PD)))
+              (prDegBoundZeroVanish R PD
+                (ringAdd (abring' (prRing R PD)) f
+                  (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+                (prDegBoundAdd R PD f
+                  (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+                  zero hdegF
+                  (prDegBoundScale R PD (ringNeg (abring' R) (ringOne (abring' R))) h zero hdegH))
+                (prSub-coeff-zero R PD zero f h hEq)))))
+        (noeth-hom-reconstruct R (prRing R PD) (prConst R PD) f h))
+      hSpanH
+
+def hilbert-deg-step (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (K : ℕ) (G : Fin K → (prRing R PD).1.1) (hG : Π (i : Fin K), A.1 (G i))
+    (d : ℕ) (ih : Π (g : (prRing R PD).1.1), A.1 g → prDegBound R PD g d → inSpan (prRing R PD) K G g)
+    (f h : (prRing R PD).1.1)
+    (hf : A.1 f) (hdegF : prDegBound R PD f (succ d))
+    (hSpanH : inSpan (prRing R PD) K G h)
+    (hdegH : prDegBound R PD h (succ d))
+    (hEq : Path R.1.1 (prCoeff R PD h (succ d)) (prCoeff R PD f (succ d)))
+  : inSpan (prRing R PD) K G f
+ := inSpan-subst (prRing R PD) K G
+      (ringAdd (abring' (prRing R PD)) h
+        (ringAdd (abring' (prRing R PD)) f
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)))
+      f
+      (noeth-hom-reconstruct R (prRing R PD) (prConst R PD) f h)
+      (inSpan-add (prRing R PD) K G h
+        (ringAdd (abring' (prRing R PD)) f
+          (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+        hSpanH
+        (ih
+          (ringAdd (abring' (prRing R PD)) f
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+          (A.2.2.1 f
+            (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+            hf
+            (A.2.2.2 ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h
+              (subst (prRing R PD).1.1 A.1 (noethLinComb (prRing R PD) K hSpanH.1 G) h
+                (sym (prRing R PD).1.1 h (noethLinComb (prRing R PD) K hSpanH.1 G) hSpanH.2)
+                (ideal-contains-linComb (prRing R PD) A K hSpanH.1 G hG))))
+          (prDegBoundDrop R PD
+            (ringAdd (abring' (prRing R PD)) f
+              (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h))
+            d
+            (prDegBoundAdd R PD f
+              (ringMul (abring' (prRing R PD)) ((prConst R PD).1 (ringNeg (abring' R) (ringOne (abring' R)))) h)
+              (succ d) hdegF
+              (prDegBoundScale R PD (ringNeg (abring' R) (ringOne (abring' R))) h (succ d) hdegH))
+            (prSub-coeff-zero R PD (succ d) f h hEq))))
+
+def hilbert-deg-descent (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (K : ℕ) (G : Fin K → (prRing R PD).1.1) (hG : Π (i : Fin K), A.1 (G i))
+    (lift : AllDegLeadLift R PD A K G)
+  : Π (d : ℕ) (f : (prRing R PD).1.1), A.1 f → prDegBound R PD f d → inSpan (prRing R PD) K G f
+ := ℕ-ind
+      (λ (d : ℕ), Π (f : (prRing R PD).1.1), A.1 f → prDegBound R PD f d → inSpan (prRing R PD) K G f)
+      (λ (f : (prRing R PD).1.1) (hf : A.1 f) (hdeg : prDegBound R PD f zero),
+        hilbert-deg-base R PD A K G f
+          (lift zero (prCoeff R PD f zero) (f, (hf, (hdeg, <_> prCoeff R PD f zero)))).1
+          hdeg
+          (lift zero (prCoeff R PD f zero) (f, (hf, (hdeg, <_> prCoeff R PD f zero)))).2.1
+          (lift zero (prCoeff R PD f zero) (f, (hf, (hdeg, <_> prCoeff R PD f zero)))).2.2.1
+          (lift zero (prCoeff R PD f zero) (f, (hf, (hdeg, <_> prCoeff R PD f zero)))).2.2.2)
+      (λ (d : ℕ)
+         (ih : Π (g : (prRing R PD).1.1), A.1 g → prDegBound R PD g d → inSpan (prRing R PD) K G g)
+         (f : (prRing R PD).1.1) (hf : A.1 f) (hdeg : prDegBound R PD f (succ d)),
+        hilbert-deg-step R PD A K G hG d ih f
+          (lift (succ d) (prCoeff R PD f (succ d)) (f, (hf, (hdeg, <_> prCoeff R PD f (succ d))))).1
+          hf hdeg
+          (lift (succ d) (prCoeff R PD f (succ d)) (f, (hf, (hdeg, <_> prCoeff R PD f (succ d))))).2.1
+          (lift (succ d) (prCoeff R PD f (succ d)) (f, (hf, (hdeg, <_> prCoeff R PD f (succ d))))).2.2.1
+          (lift (succ d) (prCoeff R PD f (succ d)) (f, (hf, (hdeg, <_> prCoeff R PD f (succ d))))).2.2.2)
+
+-- 5.8 Theorem (Constructive Hilbert Basis Theorem):
+-- If R is Noetherian, then every univariate polynomial ring R[X] over R is Noetherian!
+
+def hilbert-basis-from-stab (R : abring) (PD : PolyRingData R) (A : RingIdeal (prRing R PD))
+    (D : ℕ) (hStab : Π (m : ℕ), le D m → IdealEq R (leadCoeffIdeal R PD A m) (leadCoeffIdeal R PD A D))
+    (pack : LeadGenPack R PD A D)
+  : isFinGenIdeal (prRing R PD) A
+ := (pack.1,
+     (pack.2.1,
+      (pack.2.2.1,
+       λ (f : (prRing R PD).1.1) (hf : A.1 f),
+         hilbert-deg-descent R PD A pack.1 pack.2.1 pack.2.2.1
+           (allDegLeadLift-build R PD A D hStab pack)
+           (prHasDegBound R PD f).1 f hf (prHasDegBound R PD f).2)))
+
+def hilbert-basis-theorem (R : abring) (PD : PolyRingData R) (hN : isNoethFinGenRing R)
+  : isNoethFinGenRing (prRing R PD)
+ := λ (A : RingIdeal (prRing R PD)),
+      hilbert-basis-from-stab R PD A
+        (noetherian-acc-stabilizes R hN (leadCoeffChain R PD A)).1
+        (noetherian-acc-stabilizes R hN (leadCoeffChain R PD A)).2
+        (collectLeadGens R PD A hN (noetherian-acc-stabilizes R hN (leadCoeffChain R PD A)).1)

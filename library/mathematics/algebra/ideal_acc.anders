@@ -1541,3 +1541,1103 @@ def field-isNoethFinGenRing (F : field)
         (λ (w : Σ (u : F.1.1.1), prod (A.1 u) (¬ (Path F.1.1.1 u (ringZero (abring' F.1))))),
           field-ideal-unit-finGen F.1 A w.1 (F.2.2 w.1 w.2.2).1 w.2.1 (F.2.2 w.1 w.2.2).2)
         (decIdeal A)
+
+-- ============================================================================
+-- 7. Concrete Univariate & Multivariate Polynomial Rings R[X], R[X_1,...,X_n]
+--    (Phase B4: zero quotients, zero propositional truncation, zero axioms!)
+-- ============================================================================
+
+-- 7.1 Decidable Zero-Test & Canonical Finite-Support Carrier UniPoly R
+
+def DecZero (R : abring) : U
+ := Π (r : R.1.1), + (Path R.1.1 r (ringZero (abring' R))) (¬ (Path R.1.1 r (ringZero (abring' R))))
+
+def up-funIsSet (A B : U) (hB : isSet B) : isSet (A → B)
+ := λ (f g : A → B) (p q : Path (A → B) f g),
+      <j i> λ (x : A), hB (f x) (g x) (<i> (p @ i) x) (<i> (q @ i) x) @ j @ i
+
+def up-negIsProp (A : U) : isProp (¬ A)
+ := λ (f g : ¬ A), <i> λ (a : A), ind₀ (Path 𝟎 (f a) (g a)) (f a) @ i
+
+def up-unitIsProp : isProp 𝟏
+ := λ (x y : 𝟏), ind₁ (λ (u : 𝟏), Path 𝟏 u y) (ind₁ (λ (v : 𝟏), Path 𝟏 ★ v) (<_> ★) y) x
+
+def up-prodIsProp (A B : U) (pA : isProp A) (pB : isProp B) : isProp (prod A B)
+ := λ (x y : prod A B), <i> (pA x.1 y.1 @ i, pB x.2 y.2 @ i)
+
+def up-vanishesAbove (R : abring) (f : ℕ → R.1.1) (d : ℕ) : U
+ := Π (k : ℕ), Path R.1.1 (f (plus (succ d) k)) (ringZero (abring' R))
+
+def up-vanishesAbove-isProp (R : abring) (f : ℕ → R.1.1) (d : ℕ) : isProp (up-vanishesAbove R f d)
+ := λ (p q : up-vanishesAbove R f d),
+      <i> λ (k : ℕ), R.1.2 (f (plus (succ d) k)) (ringZero (abring' R)) (p k) (q k) @ i
+
+def up-isMinimal (R : abring) (f : ℕ → R.1.1) : ℕ → U
+ := ℕ-ind₁ (λ (_ : ℕ), U) 𝟏 (λ (m : ℕ) (_ : U), ¬ (Path R.1.1 (f (succ m)) (ringZero (abring' R))))
+
+def up-isMinimal-isProp (R : abring) (f : ℕ → R.1.1) : Π (d : ℕ), isProp (up-isMinimal R f d)
+ := ℕ-ind (λ (d : ℕ), isProp (up-isMinimal R f d))
+      up-unitIsProp
+      (λ (m : ℕ) (_ : isProp (up-isMinimal R f m)),
+        up-negIsProp (Path R.1.1 (f (succ m)) (ringZero (abring' R))))
+
+def up-le-split (a b : ℕ) (h : le a b) : + (Path ℕ a b) (le (succ a) b)
+ := ℕ-ind (λ (q : ℕ), Path ℕ (plus a q) b → + (Path ℕ a b) (le (succ a) b))
+      (λ (e : Path ℕ (plus a zero) b),
+        inl (Path ℕ a b) (le (succ a) b)
+          (pcomp ℕ a (plus a zero) b (sym ℕ (plus a zero) a (plus-zero-r a)) e))
+      (λ (q : ℕ) (_ : Path ℕ (plus a q) b → + (Path ℕ a b) (le (succ a) b))
+         (e : Path ℕ (plus a (succ q)) b),
+        inr (Path ℕ a b) (le (succ a) b)
+          (q, pcomp ℕ (succ (plus a q)) (plus a (succ q)) b
+                (sym ℕ (plus a (succ q)) (succ (plus a q)) (plus-succ-r a q)) e))
+      h.1 h.2
+
+def up-lt-absurd (R : abring) (f : ℕ → R.1.1) (d1 d2 : ℕ)
+    (hlt : le (succ d1) d2) (v1 : up-vanishesAbove R f d1) (m2 : up-isMinimal R f d2) : 𝟎
+ := (subst ℕ (up-isMinimal R f) d2 (succ (plus d1 hlt.1))
+       (sym ℕ (succ (plus d1 hlt.1)) d2 hlt.2) m2)
+      (v1 hlt.1)
+
+def up-canonDeg-unique (R : abring) (f : ℕ → R.1.1) (d1 d2 : ℕ)
+    (v1 : up-vanishesAbove R f d1) (m1 : up-isMinimal R f d1)
+    (v2 : up-vanishesAbove R f d2) (m2 : up-isMinimal R f d2)
+  : Path ℕ d1 d2
+ := +-rec (le d1 d2) (le d2 d1) (Path ℕ d1 d2)
+      (λ (h12 : le d1 d2),
+        +-rec (Path ℕ d1 d2) (le (succ d1) d2) (Path ℕ d1 d2)
+          (λ (eq : Path ℕ d1 d2), eq)
+          (λ (hlt : le (succ d1) d2), ind₀ (Path ℕ d1 d2) (up-lt-absurd R f d1 d2 hlt v1 m2))
+          (up-le-split d1 d2 h12))
+      (λ (h21 : le d2 d1),
+        +-rec (Path ℕ d2 d1) (le (succ d2) d1) (Path ℕ d1 d2)
+          (λ (eq : Path ℕ d2 d1), sym ℕ d2 d1 eq)
+          (λ (hlt : le (succ d2) d1), ind₀ (Path ℕ d1 d2) (up-lt-absurd R f d2 d1 hlt v2 m1))
+          (up-le-split d2 d1 h21))
+      (noeth-le-total d1 d2)
+
+def up-isCanonFinSupp (R : abring) (f : ℕ → R.1.1) : U
+ := Σ (d : ℕ), prod (up-vanishesAbove R f d) (up-isMinimal R f d)
+
+def up-isCanonFinSupp-isProp (R : abring) (f : ℕ → R.1.1) : isProp (up-isCanonFinSupp R f)
+ := λ (u v : up-isCanonFinSupp R f),
+      lemSig' ℕ (λ (d : ℕ), prod (up-vanishesAbove R f d) (up-isMinimal R f d))
+        (λ (d : ℕ), up-prodIsProp (up-vanishesAbove R f d) (up-isMinimal R f d)
+          (up-vanishesAbove-isProp R f d) (up-isMinimal-isProp R f d))
+        u v (up-canonDeg-unique R f u.1 v.1 u.2.1 u.2.2 v.2.1 v.2.2)
+
+def up-vanishesAbove-drop (R : abring) (f : ℕ → R.1.1) (m : ℕ)
+    (hv : up-vanishesAbove R f (succ m))
+    (hz : Path R.1.1 (f (succ m)) (ringZero (abring' R)))
+  : up-vanishesAbove R f m
+ := ℕ-ind (λ (k : ℕ), Path R.1.1 (f (plus (succ m) k)) (ringZero (abring' R)))
+      (pcomp R.1.1 (f (plus (succ m) zero)) (f (succ m)) (ringZero (abring' R))
+        (cong ℕ R.1.1 f (plus (succ m) zero) (succ m) (plus-zero-r (succ m))) hz)
+      (λ (k : ℕ) (_ : Path R.1.1 (f (plus (succ m) k)) (ringZero (abring' R))),
+        pcomp R.1.1 (f (plus (succ m) (succ k))) (f (succ (plus (succ m) k))) (ringZero (abring' R))
+          (cong ℕ R.1.1 f (plus (succ m) (succ k)) (succ (plus (succ m) k)) (plus-succ-r (succ m) k))
+          (hv k))
+
+def up-vanishesAbove-mono (R : abring) (f : ℕ → R.1.1) (d1 d2 : ℕ)
+    (hle : le d1 d2) (hv : up-vanishesAbove R f d1)
+  : up-vanishesAbove R f d2
+ := λ (k : ℕ),
+      pcomp R.1.1 (f (plus (succ d2) k)) (f (plus (succ d1) (plus hle.1 k))) (ringZero (abring' R))
+        (cong ℕ R.1.1 f (plus (succ d2) k) (plus (succ d1) (plus hle.1 k))
+          (pcomp ℕ (succ (plus d2 k)) (succ (plus (plus d1 hle.1) k)) (succ (plus d1 (plus hle.1 k)))
+            (cong ℕ ℕ (λ (u : ℕ), succ (plus u k)) d2 (plus d1 hle.1) (sym ℕ (plus d1 hle.1) d2 hle.2))
+            (cong ℕ ℕ succ (plus (plus d1 hle.1) k) (plus d1 (plus hle.1 k))
+              (sym ℕ (plus d1 (plus hle.1 k)) (plus (plus d1 hle.1) k) (plus-assoc d1 hle.1 k)))))
+        (hv (plus hle.1 k))
+
+def up-canon (R : abring) (decZero : DecZero R) (f : ℕ → R.1.1)
+  : Π (d : ℕ), up-vanishesAbove R f d → up-isCanonFinSupp R f
+ := ℕ-ind (λ (d : ℕ), up-vanishesAbove R f d → up-isCanonFinSupp R f)
+      (λ (hv : up-vanishesAbove R f zero), (zero, (hv, ★)))
+      (λ (m : ℕ) (ih : up-vanishesAbove R f m → up-isCanonFinSupp R f)
+         (hv : up-vanishesAbove R f (succ m)),
+        +-rec (Path R.1.1 (f (succ m)) (ringZero (abring' R)))
+              (¬ (Path R.1.1 (f (succ m)) (ringZero (abring' R))))
+              (up-isCanonFinSupp R f)
+          (λ (hz : Path R.1.1 (f (succ m)) (ringZero (abring' R))),
+            ih (up-vanishesAbove-drop R f m hv hz))
+          (λ (hnz : ¬ (Path R.1.1 (f (succ m)) (ringZero (abring' R)))),
+            (succ m, (hv, hnz)))
+          (decZero (f (succ m))))
+
+def UniPoly (R : abring) : U
+ := Σ (f : ℕ → R.1.1), up-isCanonFinSupp R f
+
+def uniPolyIsSet (R : abring) : isSet (UniPoly R)
+ := subSetIsSet (ℕ → R.1.1) (up-isCanonFinSupp R) (up-funIsSet ℕ R.1.1 R.1.2) (up-isCanonFinSupp-isProp R)
+
+def uniPolyEq (R : abring) (p q : UniPoly R) (h : Π (n : ℕ), Path R.1.1 (p.1 n) (q.1 n))
+  : Path (UniPoly R) p q
+ := lemSig' (ℕ → R.1.1) (up-isCanonFinSupp R) (up-isCanonFinSupp-isProp R) p q
+      (<i> λ (n : ℕ), h n @ i)
+
+-- 7.2 Cauchy Convolution & Its Ring Laws (Subtraction-Free)
+
+def upConvAux (R : abring) (f g : ℕ → R.1.1) : ℕ → ℕ → R.1.1
+ := ℕ-ind (λ (_ : ℕ), ℕ → R.1.1)
+      (λ (a : ℕ), ringMul (abring' R) (f a) (g zero))
+      (λ (j : ℕ) (ih : ℕ → R.1.1) (a : ℕ),
+        ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ j))) (ih (succ a)))
+
+def upConv (R : abring) (f g : ℕ → R.1.1) (n : ℕ) : R.1.1
+ := upConvAux R f g n zero
+
+def upConvAux-shift (R : abring) (f g : ℕ → R.1.1)
+  : Π (j a : ℕ), Path R.1.1 (upConvAux R f g j (succ a)) (upConvAux R (λ (k : ℕ), f (succ k)) g j a)
+ := ℕ-ind (λ (j : ℕ), Π (a : ℕ), Path R.1.1 (upConvAux R f g j (succ a)) (upConvAux R (λ (k : ℕ), f (succ k)) g j a))
+      (λ (a : ℕ), <_> ringMul (abring' R) (f (succ a)) (g zero))
+      (λ (j : ℕ)
+         (ih : Π (a : ℕ), Path R.1.1 (upConvAux R f g j (succ a)) (upConvAux R (λ (k : ℕ), f (succ k)) g j a))
+         (a : ℕ),
+        cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f (succ a)) (g (succ j))))
+          (upConvAux R f g j (succ (succ a)))
+          (upConvAux R (λ (k : ℕ), f (succ k)) g j (succ a))
+          (ih (succ a)))
+
+def upConvAux-congrL (R : abring) (f1 f2 g : ℕ → R.1.1)
+    (hf : Π (k : ℕ), Path R.1.1 (f1 k) (f2 k))
+  : Π (j a : ℕ), Path R.1.1 (upConvAux R f1 g j a) (upConvAux R f2 g j a)
+ := ℕ-ind (λ (j : ℕ), Π (a : ℕ), Path R.1.1 (upConvAux R f1 g j a) (upConvAux R f2 g j a))
+      (λ (a : ℕ), cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u (g zero)) (f1 a) (f2 a) (hf a))
+      (λ (j : ℕ) (ih : Π (a : ℕ), Path R.1.1 (upConvAux R f1 g j a) (upConvAux R f2 g j a)) (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (upConvAux R f1 g j (succ a)))
+          (ringAdd (abring' R) (ringMul (abring' R) (f2 a) (g (succ j))) (upConvAux R f1 g j (succ a)))
+          (ringAdd (abring' R) (ringMul (abring' R) (f2 a) (g (succ j))) (upConvAux R f2 g j (succ a)))
+          (cong R.1.1 R.1.1
+            (λ (u : R.1.1), ringAdd (abring' R) (ringMul (abring' R) u (g (succ j))) (upConvAux R f1 g j (succ a)))
+            (f1 a) (f2 a) (hf a))
+          (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f2 a) (g (succ j))))
+            (upConvAux R f1 g j (succ a)) (upConvAux R f2 g j (succ a)) (ih (succ a))))
+
+def upConvAux-zeroL (R : abring) (f g : ℕ → R.1.1)
+    (hz : Π (k : ℕ), Path R.1.1 (f k) (ringZero (abring' R)))
+  : Π (j a : ℕ), Path R.1.1 (upConvAux R f g j a) (ringZero (abring' R))
+ := ℕ-ind (λ (j : ℕ), Π (a : ℕ), Path R.1.1 (upConvAux R f g j a) (ringZero (abring' R)))
+      (λ (a : ℕ),
+        pcomp R.1.1 (ringMul (abring' R) (f a) (g zero)) (ringMul (abring' R) (ringZero (abring' R)) (g zero)) (ringZero (abring' R))
+          (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u (g zero)) (f a) (ringZero (abring' R)) (hz a))
+          (ringZeroMulL (abring' R) (g zero)))
+      (λ (j : ℕ) (ih : Π (a : ℕ), Path R.1.1 (upConvAux R f g j a) (ringZero (abring' R))) (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ j))) (upConvAux R f g j (succ a)))
+          (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+          (ringZero (abring' R))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ j))) (upConvAux R f g j (succ a)))
+            (ringAdd (abring' R) (ringZero (abring' R)) (upConvAux R f g j (succ a)))
+            (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+            (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (upConvAux R f g j (succ a)))
+              (ringMul (abring' R) (f a) (g (succ j))) (ringZero (abring' R))
+              (pcomp R.1.1 (ringMul (abring' R) (f a) (g (succ j)))
+                (ringMul (abring' R) (ringZero (abring' R)) (g (succ j))) (ringZero (abring' R))
+                (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul (abring' R) u (g (succ j))) (f a) (ringZero (abring' R)) (hz a))
+                (ringZeroMulL (abring' R) (g (succ j)))))
+            (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+              (upConvAux R f g j (succ a)) (ringZero (abring' R)) (ih (succ a))))
+          ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))
+
+def upConvAux-addL (R : abring) (f1 f2 g : ℕ → R.1.1)
+  : Π (j a : ℕ),
+      Path R.1.1
+        (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j a)
+        (ringAdd (abring' R) (upConvAux R f1 g j a) (upConvAux R f2 g j a))
+ := ℕ-ind
+      (λ (j : ℕ), Π (a : ℕ),
+        Path R.1.1
+          (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j a)
+          (ringAdd (abring' R) (upConvAux R f1 g j a) (upConvAux R f2 g j a)))
+      (λ (a : ℕ), ringRDistr (abring' R) (g zero) (f1 a) (f2 a))
+      (λ (j : ℕ)
+         (ih : Π (a : ℕ),
+           Path R.1.1
+             (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j a)
+             (ringAdd (abring' R) (upConvAux R f1 g j a) (upConvAux R f2 g j a)))
+         (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (ringAdd (abring' R) (f1 a) (f2 a)) (g (succ j)))
+            (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j (succ a)))
+          (ringAdd (abring' R)
+            (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j))))
+            (ringAdd (abring' R) (upConvAux R f1 g j (succ a)) (upConvAux R f2 g j (succ a))))
+          (ringAdd (abring' R)
+            (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (upConvAux R f1 g j (succ a)))
+            (ringAdd (abring' R) (ringMul (abring' R) (f2 a) (g (succ j))) (upConvAux R f2 g j (succ a))))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (ringAdd (abring' R) (f1 a) (f2 a)) (g (succ j)))
+              (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j (succ a)))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j))))
+              (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j (succ a)))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j))))
+              (ringAdd (abring' R) (upConvAux R f1 g j (succ a)) (upConvAux R f2 g j (succ a))))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R) u
+                (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j (succ a)))
+              (ringMul (abring' R) (ringAdd (abring' R) (f1 a) (f2 a)) (g (succ j)))
+              (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j))))
+              (ringRDistr (abring' R) (g (succ j)) (f1 a) (f2 a)))
+            (cong R.1.1 R.1.1
+              (ringAdd (abring' R)
+                (ringAdd (abring' R) (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j)))))
+              (upConvAux R (λ (k : ℕ), ringAdd (abring' R) (f1 k) (f2 k)) g j (succ a))
+              (ringAdd (abring' R) (upConvAux R f1 g j (succ a)) (upConvAux R f2 g j (succ a)))
+              (ih (succ a))))
+          (noeth-add-interchange R
+            (ringMul (abring' R) (f1 a) (g (succ j))) (ringMul (abring' R) (f2 a) (g (succ j)))
+            (upConvAux R f1 g j (succ a)) (upConvAux R f2 g j (succ a))))
+
+def upConvAux-addR (R : abring) (f g1 g2 : ℕ → R.1.1)
+  : Π (j a : ℕ),
+      Path R.1.1
+        (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j a)
+        (ringAdd (abring' R) (upConvAux R f g1 j a) (upConvAux R f g2 j a))
+ := ℕ-ind
+      (λ (j : ℕ), Π (a : ℕ),
+        Path R.1.1
+          (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j a)
+          (ringAdd (abring' R) (upConvAux R f g1 j a) (upConvAux R f g2 j a)))
+      (λ (a : ℕ), ringLDistr (abring' R) (f a) (g1 zero) (g2 zero))
+      (λ (j : ℕ)
+         (ih : Π (a : ℕ),
+           Path R.1.1
+             (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j a)
+             (ringAdd (abring' R) (upConvAux R f g1 j a) (upConvAux R f g2 j a)))
+         (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f a) (ringAdd (abring' R) (g1 (succ j)) (g2 (succ j))))
+            (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j (succ a)))
+          (ringAdd (abring' R)
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j))))
+            (ringAdd (abring' R) (upConvAux R f g1 j (succ a)) (upConvAux R f g2 j (succ a))))
+          (ringAdd (abring' R)
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (upConvAux R f g1 j (succ a)))
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g2 (succ j))) (upConvAux R f g2 j (succ a))))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (ringAdd (abring' R) (g1 (succ j)) (g2 (succ j))))
+              (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j (succ a)))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j))))
+              (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j (succ a)))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j))))
+              (ringAdd (abring' R) (upConvAux R f g1 j (succ a)) (upConvAux R f g2 j (succ a))))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R) u
+                (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j (succ a)))
+              (ringMul (abring' R) (f a) (ringAdd (abring' R) (g1 (succ j)) (g2 (succ j))))
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j))))
+              (ringLDistr (abring' R) (f a) (g1 (succ j)) (g2 (succ j))))
+            (cong R.1.1 R.1.1
+              (ringAdd (abring' R)
+                (ringAdd (abring' R) (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j)))))
+              (upConvAux R f (λ (k : ℕ), ringAdd (abring' R) (g1 k) (g2 k)) j (succ a))
+              (ringAdd (abring' R) (upConvAux R f g1 j (succ a)) (upConvAux R f g2 j (succ a)))
+              (ih (succ a))))
+          (noeth-add-interchange R
+            (ringMul (abring' R) (f a) (g1 (succ j))) (ringMul (abring' R) (f a) (g2 (succ j)))
+            (upConvAux R f g1 j (succ a)) (upConvAux R f g2 j (succ a))))
+
+def upConvAux-scaleL (R : abring) (r : R.1.1) (f g : ℕ → R.1.1)
+  : Π (j a : ℕ),
+      Path R.1.1
+        (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j a)
+        (ringMul (abring' R) r (upConvAux R f g j a))
+ := ℕ-ind
+      (λ (j : ℕ), Π (a : ℕ),
+        Path R.1.1
+          (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j a)
+          (ringMul (abring' R) r (upConvAux R f g j a)))
+      (λ (a : ℕ),
+        sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) (f a) (g zero)))
+          (ringMul (abring' R) (ringMul (abring' R) r (f a)) (g zero))
+          (ringMulAssoc (abring' R) r (f a) (g zero)))
+      (λ (j : ℕ)
+         (ih : Π (a : ℕ),
+           Path R.1.1
+             (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j a)
+             (ringMul (abring' R) r (upConvAux R f g j a)))
+         (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (ringMul (abring' R) r (f a)) (g (succ j)))
+            (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j (succ a)))
+          (ringAdd (abring' R) (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+            (ringMul (abring' R) r (upConvAux R f g j (succ a))))
+          (ringMul (abring' R) r
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ j))) (upConvAux R f g j (succ a))))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (ringMul (abring' R) r (f a)) (g (succ j)))
+              (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j (succ a)))
+            (ringAdd (abring' R) (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+              (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j (succ a)))
+            (ringAdd (abring' R) (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+              (ringMul (abring' R) r (upConvAux R f g j (succ a))))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R) u
+                (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j (succ a)))
+              (ringMul (abring' R) (ringMul (abring' R) r (f a)) (g (succ j)))
+              (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+              (sym R.1.1 (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+                (ringMul (abring' R) (ringMul (abring' R) r (f a)) (g (succ j)))
+                (ringMulAssoc (abring' R) r (f a) (g (succ j)))))
+            (cong R.1.1 R.1.1
+              (ringAdd (abring' R) (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j)))))
+              (upConvAux R (λ (k : ℕ), ringMul (abring' R) r (f k)) g j (succ a))
+              (ringMul (abring' R) r (upConvAux R f g j (succ a)))
+              (ih (succ a))))
+          (sym R.1.1
+            (ringMul (abring' R) r
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ j))) (upConvAux R f g j (succ a))))
+            (ringAdd (abring' R) (ringMul (abring' R) r (ringMul (abring' R) (f a) (g (succ j))))
+              (ringMul (abring' R) r (upConvAux R f g j (succ a))))
+            (ringLDistr (abring' R) r (ringMul (abring' R) (f a) (g (succ j))) (upConvAux R f g j (succ a)))))
+
+def upConvAux-snoc (R : abring) (f g : ℕ → R.1.1)
+  : Π (j a : ℕ),
+      Path R.1.1
+        (upConvAux R f g (succ j) a)
+        (ringAdd (abring' R)
+          (upConvAux R f (λ (k : ℕ), g (succ k)) j a)
+          (ringMul (abring' R) (f (plus a (succ j))) (g zero)))
+ := ℕ-ind
+      (λ (j : ℕ), Π (a : ℕ),
+        Path R.1.1
+          (upConvAux R f g (succ j) a)
+          (ringAdd (abring' R)
+            (upConvAux R f (λ (k : ℕ), g (succ k)) j a)
+            (ringMul (abring' R) (f (plus a (succ j))) (g zero))))
+      (λ (a : ℕ),
+        cong R.1.1 R.1.1
+          (λ (u : R.1.1), ringAdd (abring' R) (ringMul (abring' R) (f a) (g one)) (ringMul (abring' R) u (g zero)))
+          (f (succ a)) (f (plus a one))
+          (cong ℕ R.1.1 f (succ a) (plus a one)
+            (pcomp ℕ (succ a) (succ (plus a zero)) (plus a one)
+              (cong ℕ ℕ succ a (plus a zero) (sym ℕ (plus a zero) a (plus-zero-r a)))
+              (sym ℕ (plus a one) (succ (plus a zero)) (plus-succ-r a zero)))))
+      (λ (j : ℕ)
+         (ih : Π (a : ℕ),
+           Path R.1.1
+             (upConvAux R f g (succ j) a)
+             (ringAdd (abring' R)
+               (upConvAux R f (λ (k : ℕ), g (succ k)) j a)
+               (ringMul (abring' R) (f (plus a (succ j))) (g zero))))
+         (a : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j)))) (upConvAux R f g (succ j) (succ a)))
+          (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+            (ringAdd (abring' R) (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a))
+              (ringMul (abring' R) (f (plus (succ a) (succ j))) (g zero))))
+          (ringAdd (abring' R)
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+              (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a)))
+            (ringMul (abring' R) (f (plus a (succ (succ j)))) (g zero)))
+          (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j)))))
+            (upConvAux R f g (succ j) (succ a))
+            (ringAdd (abring' R) (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a))
+              (ringMul (abring' R) (f (plus (succ a) (succ j))) (g zero)))
+            (ih (succ a)))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+              (ringAdd (abring' R) (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a))
+                (ringMul (abring' R) (f (plus (succ a) (succ j))) (g zero))))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+                (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a)))
+              (ringMul (abring' R) (f (plus (succ a) (succ j))) (g zero)))
+            (ringAdd (abring' R)
+              (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+                (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a)))
+              (ringMul (abring' R) (f (plus a (succ (succ j)))) (g zero)))
+            (isAssocCGroup (ringAbGroup (abring' R))
+              (ringMul (abring' R) (f a) (g (succ (succ j))))
+              (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a))
+              (ringMul (abring' R) (f (plus (succ a) (succ j))) (g zero)))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R)
+                (ringAdd (abring' R) (ringMul (abring' R) (f a) (g (succ (succ j))))
+                  (upConvAux R f (λ (k : ℕ), g (succ k)) j (succ a)))
+                (ringMul (abring' R) u (g zero)))
+              (f (succ (plus a (succ j)))) (f (plus a (succ (succ j))))
+              (cong ℕ R.1.1 f (succ (plus a (succ j))) (plus a (succ (succ j)))
+                (sym ℕ (plus a (succ (succ j))) (succ (plus a (succ j))) (plus-succ-r a (succ j)))))))
+
+def upConv-comm (R : abring)
+  : Π (n : ℕ) (f g : ℕ → R.1.1), Path R.1.1 (upConv R f g n) (upConv R g f n)
+ := ℕ-ind
+      (λ (n : ℕ), Π (f g : ℕ → R.1.1), Path R.1.1 (upConv R f g n) (upConv R g f n))
+      (λ (f g : ℕ → R.1.1), abringMulComm R (f zero) (g zero))
+      (λ (j : ℕ)
+         (ih : Π (f g : ℕ → R.1.1), Path R.1.1 (upConv R f g j) (upConv R g f j))
+         (f g : ℕ → R.1.1),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ j))) (upConvAux R f g j one))
+          (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j) (ringMul (abring' R) (g (succ j)) (f zero)))
+          (upConv R g f (succ j))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ j))) (upConvAux R f g j one))
+            (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ j))) (upConv R g (λ (k : ℕ), f (succ k)) j))
+            (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j) (ringMul (abring' R) (g (succ j)) (f zero)))
+            (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ j))))
+              (upConvAux R f g j one) (upConv R g (λ (k : ℕ), f (succ k)) j)
+              (pcomp R.1.1 (upConvAux R f g j one) (upConv R (λ (k : ℕ), f (succ k)) g j)
+                (upConv R g (λ (k : ℕ), f (succ k)) j)
+                (upConvAux-shift R f g j zero)
+                (ih (λ (k : ℕ), f (succ k)) g)))
+            (pcomp R.1.1
+              (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ j))) (upConv R g (λ (k : ℕ), f (succ k)) j))
+              (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j) (ringMul (abring' R) (f zero) (g (succ j))))
+              (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j) (ringMul (abring' R) (g (succ j)) (f zero)))
+              (isCommCGroup (ringAbGroup (abring' R))
+                (ringMul (abring' R) (f zero) (g (succ j))) (upConv R g (λ (k : ℕ), f (succ k)) j))
+              (cong R.1.1 R.1.1 (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j))
+                (ringMul (abring' R) (f zero) (g (succ j))) (ringMul (abring' R) (g (succ j)) (f zero))
+                (abringMulComm R (f zero) (g (succ j))))))
+          (sym R.1.1 (upConv R g f (succ j))
+            (ringAdd (abring' R) (upConv R g (λ (k : ℕ), f (succ k)) j) (ringMul (abring' R) (g (succ j)) (f zero)))
+            (upConvAux-snoc R g f j zero)))
+
+def upConv-assoc (R : abring)
+  : Π (n : ℕ) (f g h : ℕ → R.1.1),
+      Path R.1.1 (upConv R f (upConv R g h) n) (upConv R (upConv R f g) h n)
+ := ℕ-ind
+      (λ (n : ℕ), Π (f g h : ℕ → R.1.1),
+        Path R.1.1 (upConv R f (upConv R g h) n) (upConv R (upConv R f g) h n))
+      (λ (f g h : ℕ → R.1.1), ringMulAssoc (abring' R) (f zero) (g zero) (h zero))
+      (λ (m : ℕ)
+         (ih : Π (f g h : ℕ → R.1.1),
+           Path R.1.1 (upConv R f (upConv R g h) m) (upConv R (upConv R f g) h m))
+         (f g h : ℕ → R.1.1),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f zero) (upConv R g h (succ m))) (upConvAux R f (upConv R g h) m one))
+          (ringAdd (abring' R) (ringMul (abring' R) (f zero) (upConv R g h (succ m)))
+            (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+          (upConv R (upConv R f g) h (succ m))
+          (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f zero) (upConv R g h (succ m))))
+            (upConvAux R f (upConv R g h) m one)
+            (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m)
+            (pcomp R.1.1 (upConvAux R f (upConv R g h) m one)
+              (upConv R (λ (k : ℕ), f (succ k)) (upConv R g h) m)
+              (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m)
+              (upConvAux-shift R f (upConv R g h) m zero)
+              (ih (λ (k : ℕ), f (succ k)) g h)))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f zero) (upConv R g h (succ m)))
+              (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+            (ringAdd (abring' R)
+              (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+              (ringAdd (abring' R)
+                (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m)))
+            (upConv R (upConv R f g) h (succ m))
+            (pcomp R.1.1
+              (ringAdd (abring' R)
+                (ringMul (abring' R) (f zero)
+                  (ringAdd (abring' R) (ringMul (abring' R) (g zero) (h (succ m))) (upConvAux R g h m one)))
+                (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+              (ringAdd (abring' R)
+                (ringAdd (abring' R)
+                  (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                  (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m))
+                (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+              (ringAdd (abring' R)
+                (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                (ringAdd (abring' R)
+                  (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                  (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m)))
+              (cong R.1.1 R.1.1
+                (λ (u : R.1.1), ringAdd (abring' R) u (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+                (ringMul (abring' R) (f zero) (upConv R g h (succ m)))
+                (ringAdd (abring' R)
+                  (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                  (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m))
+                (pcomp R.1.1
+                  (ringMul (abring' R) (f zero)
+                    (ringAdd (abring' R) (ringMul (abring' R) (g zero) (h (succ m))) (upConvAux R g h m one)))
+                  (ringAdd (abring' R)
+                    (ringMul (abring' R) (f zero) (ringMul (abring' R) (g zero) (h (succ m))))
+                    (ringMul (abring' R) (f zero) (upConvAux R g h m one)))
+                  (ringAdd (abring' R)
+                    (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                    (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m))
+                  (ringLDistr (abring' R) (f zero) (ringMul (abring' R) (g zero) (h (succ m))) (upConvAux R g h m one))
+                  (pcomp R.1.1
+                    (ringAdd (abring' R)
+                      (ringMul (abring' R) (f zero) (ringMul (abring' R) (g zero) (h (succ m))))
+                      (ringMul (abring' R) (f zero) (upConvAux R g h m one)))
+                    (ringAdd (abring' R)
+                      (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                      (ringMul (abring' R) (f zero) (upConvAux R g h m one)))
+                    (ringAdd (abring' R)
+                      (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                      (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m))
+                    (cong R.1.1 R.1.1
+                      (λ (u : R.1.1), ringAdd (abring' R) u (ringMul (abring' R) (f zero) (upConvAux R g h m one)))
+                      (ringMul (abring' R) (f zero) (ringMul (abring' R) (g zero) (h (succ m))))
+                      (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                      (ringMulAssoc (abring' R) (f zero) (g zero) (h (succ m))))
+                    (cong R.1.1 R.1.1
+                      (ringAdd (abring' R) (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m))))
+                      (ringMul (abring' R) (f zero) (upConvAux R g h m one))
+                      (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                      (pcomp R.1.1
+                        (ringMul (abring' R) (f zero) (upConvAux R g h m one))
+                        (ringMul (abring' R) (f zero) (upConv R (λ (k : ℕ), g (succ k)) h m))
+                        (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                        (cong R.1.1 R.1.1 (ringMul (abring' R) (f zero))
+                          (upConvAux R g h m one) (upConv R (λ (k : ℕ), g (succ k)) h m)
+                          (upConvAux-shift R g h m zero))
+                        (sym R.1.1
+                          (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                          (ringMul (abring' R) (f zero) (upConv R (λ (k : ℕ), g (succ k)) h m))
+                          (upConvAux-scaleL R (f zero) (λ (k : ℕ), g (succ k)) h m zero)))))))
+              (sym R.1.1
+                (ringAdd (abring' R)
+                  (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                  (ringAdd (abring' R)
+                    (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                    (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m)))
+                (ringAdd (abring' R)
+                  (ringAdd (abring' R)
+                    (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                    (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m))
+                  (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+                (isAssocCGroup (ringAbGroup (abring' R))
+                  (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m)))
+                  (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                  (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))))
+            (cong R.1.1 R.1.1
+              (ringAdd (abring' R) (ringMul (abring' R) (ringMul (abring' R) (f zero) (g zero)) (h (succ m))))
+              (ringAdd (abring' R)
+                (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+              (upConvAux R (upConv R f g) h m one)
+              (pcomp R.1.1
+                (ringAdd (abring' R)
+                  (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                  (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+                (upConv R
+                  (λ (k : ℕ), ringAdd (abring' R)
+                    (ringMul (abring' R) (f zero) (g (succ k)))
+                    (upConv R (λ (r : ℕ), f (succ r)) g k))
+                  h m)
+                (upConvAux R (upConv R f g) h m one)
+                (sym R.1.1
+                  (upConv R
+                    (λ (k : ℕ), ringAdd (abring' R)
+                      (ringMul (abring' R) (f zero) (g (succ k)))
+                      (upConv R (λ (r : ℕ), f (succ r)) g k))
+                    h m)
+                  (ringAdd (abring' R)
+                    (upConv R (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k))) h m)
+                    (upConv R (upConv R (λ (k : ℕ), f (succ k)) g) h m))
+                  (upConvAux-addL R
+                    (λ (k : ℕ), ringMul (abring' R) (f zero) (g (succ k)))
+                    (upConv R (λ (r : ℕ), f (succ r)) g) h m zero))
+                (pcomp R.1.1
+                  (upConv R
+                    (λ (k : ℕ), ringAdd (abring' R)
+                      (ringMul (abring' R) (f zero) (g (succ k)))
+                      (upConv R (λ (r : ℕ), f (succ r)) g k))
+                    h m)
+                  (upConv R (λ (k : ℕ), upConv R f g (succ k)) h m)
+                  (upConvAux R (upConv R f g) h m one)
+                  (upConvAux-congrL R
+                    (λ (k : ℕ), ringAdd (abring' R)
+                      (ringMul (abring' R) (f zero) (g (succ k)))
+                      (upConv R (λ (r : ℕ), f (succ r)) g k))
+                    (λ (k : ℕ), upConv R f g (succ k))
+                    h
+                    (λ (k : ℕ),
+                      cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (succ k))))
+                        (upConv R (λ (r : ℕ), f (succ r)) g k) (upConvAux R f g k one)
+                        (sym R.1.1 (upConvAux R f g k one) (upConv R (λ (r : ℕ), f (succ r)) g k)
+                          (upConvAux-shift R f g k zero)))
+                    m zero)
+                  (sym R.1.1 (upConvAux R (upConv R f g) h m one)
+                    (upConv R (λ (k : ℕ), upConv R f g (succ k)) h m)
+                    (upConvAux-shift R (upConv R f g) h m zero)))))))
+
+def upConstFn (R : abring) (r : R.1.1) : ℕ → R.1.1
+ := ℕ-rec R.1.1 r (λ (_ : ℕ) (_ : R.1.1), ringZero (abring' R))
+
+def upXFn (R : abring) : ℕ → R.1.1
+ := ℕ-rec R.1.1 (ringZero (abring' R)) (λ (m : ℕ) (_ : R.1.1), upConstFn R (ringOne (abring' R)) m)
+
+def upConv-constL (R : abring) (r : R.1.1) (g : ℕ → R.1.1)
+  : Π (n : ℕ), Path R.1.1 (upConv R (upConstFn R r) g n) (ringMul (abring' R) r (g n))
+ := ℕ-ind (λ (n : ℕ), Path R.1.1 (upConv R (upConstFn R r) g n) (ringMul (abring' R) r (g n)))
+      (<_> ringMul (abring' R) r (g zero))
+      (λ (j : ℕ) (_ : Path R.1.1 (upConv R (upConstFn R r) g j) (ringMul (abring' R) r (g j))),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) r (g (succ j))) (upConvAux R (upConstFn R r) g j one))
+          (ringAdd (abring' R) (ringMul (abring' R) r (g (succ j))) (ringZero (abring' R)))
+          (ringMul (abring' R) r (g (succ j)))
+          (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringMul (abring' R) r (g (succ j))))
+            (upConvAux R (upConstFn R r) g j one) (ringZero (abring' R))
+            (pcomp R.1.1 (upConvAux R (upConstFn R r) g j one)
+              (upConv R (λ (_ : ℕ), ringZero (abring' R)) g j) (ringZero (abring' R))
+              (upConvAux-shift R (upConstFn R r) g j zero)
+              (upConvAux-zeroL R (λ (_ : ℕ), ringZero (abring' R)) g (λ (_ : ℕ), <_> ringZero (abring' R)) j zero)))
+          ((hasIdCGroup (ringAbGroup (abring' R))).2 (ringMul (abring' R) r (g (succ j)))))
+
+def upConv-oneL (R : abring) (g : ℕ → R.1.1) (n : ℕ)
+  : Path R.1.1 (upConv R (upConstFn R (ringOne (abring' R))) g n) (g n)
+ := pcomp R.1.1 (upConv R (upConstFn R (ringOne (abring' R))) g n)
+      (ringMul (abring' R) (ringOne (abring' R)) (g n)) (g n)
+      (upConv-constL R (ringOne (abring' R)) g n)
+      ((ringMulId (abring' R)).1 (g n))
+
+def upConv-oneR (R : abring) (g : ℕ → R.1.1) (n : ℕ)
+  : Path R.1.1 (upConv R g (upConstFn R (ringOne (abring' R))) n) (g n)
+ := pcomp R.1.1 (upConv R g (upConstFn R (ringOne (abring' R))) n)
+      (upConv R (upConstFn R (ringOne (abring' R))) g n) (g n)
+      (upConv-comm R n g (upConstFn R (ringOne (abring' R))))
+      (upConv-oneL R g n)
+
+def upConv-XL-zero (R : abring) (g : ℕ → R.1.1)
+  : Path R.1.1 (upConv R (upXFn R) g zero) (ringZero (abring' R))
+ := ringZeroMulL (abring' R) (g zero)
+
+def upConv-XL-succ (R : abring) (g : ℕ → R.1.1) (n : ℕ)
+  : Path R.1.1 (upConv R (upXFn R) g (succ n)) (g n)
+ := pcomp R.1.1
+      (ringAdd (abring' R) (ringMul (abring' R) (ringZero (abring' R)) (g (succ n))) (upConvAux R (upXFn R) g n one))
+      (ringAdd (abring' R) (ringZero (abring' R)) (g n))
+      (g n)
+      (pcomp R.1.1
+        (ringAdd (abring' R) (ringMul (abring' R) (ringZero (abring' R)) (g (succ n))) (upConvAux R (upXFn R) g n one))
+        (ringAdd (abring' R) (ringZero (abring' R)) (upConvAux R (upXFn R) g n one))
+        (ringAdd (abring' R) (ringZero (abring' R)) (g n))
+        (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (upConvAux R (upXFn R) g n one))
+          (ringMul (abring' R) (ringZero (abring' R)) (g (succ n))) (ringZero (abring' R))
+          (ringZeroMulL (abring' R) (g (succ n))))
+        (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+          (upConvAux R (upXFn R) g n one) (g n)
+          (pcomp R.1.1 (upConvAux R (upXFn R) g n one)
+            (upConv R (upConstFn R (ringOne (abring' R))) g n) (g n)
+            (upConvAux-shift R (upXFn R) g n zero)
+            (upConv-oneL R g n))))
+      ((hasIdCGroup (ringAbGroup (abring' R))).1 (g n))
+
+def upConv-vanishesAbove (R : abring)
+  : Π (df : ℕ) (f g : ℕ → R.1.1) (dg : ℕ),
+      up-vanishesAbove R f df → up-vanishesAbove R g dg →
+      up-vanishesAbove R (upConv R f g) (plus df dg)
+ := ℕ-ind
+      (λ (df : ℕ), Π (f g : ℕ → R.1.1) (dg : ℕ),
+        up-vanishesAbove R f df → up-vanishesAbove R g dg →
+        up-vanishesAbove R (upConv R f g) (plus df dg))
+      (λ (f g : ℕ → R.1.1) (dg : ℕ) (hf : up-vanishesAbove R f zero) (hg : up-vanishesAbove R g dg) (k : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (plus (succ dg) k)))
+            (upConvAux R f g (plus dg k) one))
+          (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+          (ringZero (abring' R))
+          (pcomp R.1.1
+            (ringAdd (abring' R) (ringMul (abring' R) (f zero) (g (plus (succ dg) k)))
+              (upConvAux R f g (plus dg k) one))
+            (ringAdd (abring' R) (ringZero (abring' R)) (upConvAux R f g (plus dg k) one))
+            (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+            (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (upConvAux R f g (plus dg k) one))
+              (ringMul (abring' R) (f zero) (g (plus (succ dg) k))) (ringZero (abring' R))
+              (pcomp R.1.1 (ringMul (abring' R) (f zero) (g (plus (succ dg) k)))
+                (ringMul (abring' R) (f zero) (ringZero (abring' R))) (ringZero (abring' R))
+                (cong R.1.1 R.1.1 (ringMul (abring' R) (f zero)) (g (plus (succ dg) k)) (ringZero (abring' R)) (hg k))
+                (ringZeroMulR (abring' R) (f zero))))
+            (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+              (upConvAux R f g (plus dg k) one) (ringZero (abring' R))
+              (pcomp R.1.1 (upConvAux R f g (plus dg k) one)
+                (upConv R (λ (m : ℕ), f (succ m)) g (plus dg k)) (ringZero (abring' R))
+                (upConvAux-shift R f g (plus dg k) zero)
+                (upConvAux-zeroL R (λ (m : ℕ), f (succ m)) g hf (plus dg k) zero))))
+          ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))
+      (λ (df : ℕ)
+         (ih : Π (f g : ℕ → R.1.1) (dg : ℕ),
+           up-vanishesAbove R f df → up-vanishesAbove R g dg →
+           up-vanishesAbove R (upConv R f g) (plus df dg))
+         (f g : ℕ → R.1.1) (dg : ℕ) (hf : up-vanishesAbove R f (succ df)) (hg : up-vanishesAbove R g dg) (k : ℕ),
+        pcomp R.1.1
+          (ringAdd (abring' R)
+            (ringMul (abring' R) (f zero) (g (succ (plus (succ (plus df dg)) k))))
+            (upConvAux R f g (plus (succ (plus df dg)) k) one))
+          (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+          (ringZero (abring' R))
+          (pcomp R.1.1
+            (ringAdd (abring' R)
+              (ringMul (abring' R) (f zero) (g (succ (plus (succ (plus df dg)) k))))
+              (upConvAux R f g (plus (succ (plus df dg)) k) one))
+            (ringAdd (abring' R) (ringZero (abring' R)) (upConvAux R f g (plus (succ (plus df dg)) k) one))
+            (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+            (cong R.1.1 R.1.1
+              (λ (u : R.1.1), ringAdd (abring' R) u (upConvAux R f g (plus (succ (plus df dg)) k) one))
+              (ringMul (abring' R) (f zero) (g (succ (plus (succ (plus df dg)) k)))) (ringZero (abring' R))
+              (pcomp R.1.1
+                (ringMul (abring' R) (f zero) (g (succ (plus (succ (plus df dg)) k))))
+                (ringMul (abring' R) (f zero) (ringZero (abring' R))) (ringZero (abring' R))
+                (cong R.1.1 R.1.1 (ringMul (abring' R) (f zero))
+                  (g (succ (plus (succ (plus df dg)) k))) (ringZero (abring' R))
+                  (pcomp R.1.1
+                    (g (succ (plus (succ (plus df dg)) k)))
+                    (g (plus (succ dg) (succ (plus df k))))
+                    (ringZero (abring' R))
+                    (cong ℕ R.1.1 g (succ (plus (succ (plus df dg)) k)) (plus (succ dg) (succ (plus df k)))
+                      (pcomp ℕ (succ (succ (plus (plus df dg) k)))
+                        (succ (succ (plus dg (plus df k))))
+                        (succ (plus dg (succ (plus df k))))
+                        (cong ℕ ℕ (λ (u : ℕ), succ (succ u))
+                          (plus (plus df dg) k) (plus dg (plus df k))
+                          (pcomp ℕ (plus (plus df dg) k) (plus (plus dg df) k) (plus dg (plus df k))
+                            (cong ℕ ℕ (λ (u : ℕ), plus u k) (plus df dg) (plus dg df) (plus-comm df dg))
+                            (sym ℕ (plus dg (plus df k)) (plus (plus dg df) k) (plus-assoc dg df k))))
+                        (cong ℕ ℕ succ (succ (plus dg (plus df k))) (plus dg (succ (plus df k)))
+                          (sym ℕ (plus dg (succ (plus df k))) (succ (plus dg (plus df k))) (plus-succ-r dg (plus df k))))))
+                    (hg (succ (plus df k)))))
+                (ringZeroMulR (abring' R) (f zero))))
+            (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+              (upConvAux R f g (plus (succ (plus df dg)) k) one) (ringZero (abring' R))
+              (pcomp R.1.1 (upConvAux R f g (plus (succ (plus df dg)) k) one)
+                (upConv R (λ (m : ℕ), f (succ m)) g (plus (succ (plus df dg)) k))
+                (ringZero (abring' R))
+                (upConvAux-shift R f g (plus (succ (plus df dg)) k) zero)
+                (ih (λ (m : ℕ), f (succ m)) g dg hf hg k))))
+          ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))
+
+-- 7.3 Concrete Univariate Polynomial Ring uniPolyRing R decZero : abring & DecZero Preservation
+
+def uniPolyZero (R : abring) : UniPoly R
+ := (λ (_ : ℕ), ringZero (abring' R), (zero, (λ (_ : ℕ), <_> ringZero (abring' R), ★)))
+
+def uniPolyConst (R : abring) (r : R.1.1) : UniPoly R
+ := (upConstFn R r, (zero, (λ (_ : ℕ), <_> ringZero (abring' R), ★)))
+
+def uniPolyOne (R : abring) : UniPoly R
+ := uniPolyConst R (ringOne (abring' R))
+
+def uniPolyX (R : abring) (decZero : DecZero R) : UniPoly R
+ := (upXFn R, up-canon R decZero (upXFn R) one (λ (_ : ℕ), <_> ringZero (abring' R)))
+
+def uniPolyAdd (R : abring) (decZero : DecZero R) (p q : UniPoly R) : UniPoly R
+ := (λ (n : ℕ), ringAdd (abring' R) (p.1 n) (q.1 n),
+     up-canon R decZero (λ (n : ℕ), ringAdd (abring' R) (p.1 n) (q.1 n))
+       (noethMax p.2.1 q.2.1)
+       (λ (k : ℕ),
+         pcomp R.1.1
+           (ringAdd (abring' R) (p.1 (plus (succ (noethMax p.2.1 q.2.1)) k))
+             (q.1 (plus (succ (noethMax p.2.1 q.2.1)) k)))
+           (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+           (ringZero (abring' R))
+           (pcomp R.1.1
+             (ringAdd (abring' R) (p.1 (plus (succ (noethMax p.2.1 q.2.1)) k))
+               (q.1 (plus (succ (noethMax p.2.1 q.2.1)) k)))
+             (ringAdd (abring' R) (ringZero (abring' R)) (q.1 (plus (succ (noethMax p.2.1 q.2.1)) k)))
+             (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+             (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (q.1 (plus (succ (noethMax p.2.1 q.2.1)) k)))
+               (p.1 (plus (succ (noethMax p.2.1 q.2.1)) k)) (ringZero (abring' R))
+               (up-vanishesAbove-mono R p.1 p.2.1 (noethMax p.2.1 q.2.1) (noethMax-le-l p.2.1 q.2.1) p.2.2.1 k))
+             (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+               (q.1 (plus (succ (noethMax p.2.1 q.2.1)) k)) (ringZero (abring' R))
+               (up-vanishesAbove-mono R q.1 q.2.1 (noethMax p.2.1 q.2.1) (noethMax-le-r p.2.1 q.2.1) q.2.2.1 k)))
+           ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R)))))
+
+def uniPolyNeg (R : abring) (decZero : DecZero R) (p : UniPoly R) : UniPoly R
+ := (λ (n : ℕ), ringNeg (abring' R) (p.1 n),
+     up-canon R decZero (λ (n : ℕ), ringNeg (abring' R) (p.1 n)) p.2.1
+       (λ (k : ℕ),
+         pcomp R.1.1 (ringNeg (abring' R) (p.1 (plus (succ p.2.1) k)))
+           (ringNeg (abring' R) (ringZero (abring' R))) (ringZero (abring' R))
+           (cong R.1.1 R.1.1 (ringNeg (abring' R)) (p.1 (plus (succ p.2.1) k)) (ringZero (abring' R)) (p.2.2.1 k))
+           (groupInvId (abgroup' (ringAbGroup (abring' R))))))
+
+def uniPolyMul (R : abring) (decZero : DecZero R) (p q : UniPoly R) : UniPoly R
+ := (upConv R p.1 q.1,
+     up-canon R decZero (upConv R p.1 q.1) (plus p.2.1 q.2.1)
+       (upConv-vanishesAbove R p.2.1 p.1 q.1 q.2.1 p.2.2.1 q.2.2.1))
+
+def uniPolyRing (R : abring) (decZero : DecZero R) : abring
+ := ((UniPoly R, uniPolyIsSet R),
+     (((uniPolyMul R decZero,
+        λ (a b c : UniPoly R), uniPolyEq R (uniPolyMul R decZero a (uniPolyMul R decZero b c))
+          (uniPolyMul R decZero (uniPolyMul R decZero a b) c)
+          (λ (n : ℕ), upConv-assoc R n a.1 b.1 c.1),
+        uniPolyOne R,
+        (λ (a : UniPoly R), uniPolyEq R (uniPolyMul R decZero (uniPolyOne R) a) a (upConv-oneL R a.1),
+         λ (a : UniPoly R), uniPolyEq R (uniPolyMul R decZero a (uniPolyOne R)) a (upConv-oneR R a.1))),
+       λ (a b : UniPoly R), uniPolyEq R (uniPolyMul R decZero a b) (uniPolyMul R decZero b a)
+         (λ (n : ℕ), upConv-comm R n a.1 b.1)),
+      ((((uniPolyAdd R decZero,
+          λ (a b c : UniPoly R), uniPolyEq R (uniPolyAdd R decZero a (uniPolyAdd R decZero b c))
+            (uniPolyAdd R decZero (uniPolyAdd R decZero a b) c)
+            (λ (n : ℕ), isAssocCGroup (ringAbGroup (abring' R)) (a.1 n) (b.1 n) (c.1 n)),
+          uniPolyZero R,
+          (λ (a : UniPoly R), uniPolyEq R (uniPolyAdd R decZero (uniPolyZero R) a) a
+             (λ (n : ℕ), (hasIdCGroup (ringAbGroup (abring' R))).1 (a.1 n)),
+           λ (a : UniPoly R), uniPolyEq R (uniPolyAdd R decZero a (uniPolyZero R)) a
+             (λ (n : ℕ), (hasIdCGroup (ringAbGroup (abring' R))).2 (a.1 n)))),
+         (uniPolyNeg R decZero,
+          (λ (a : UniPoly R), uniPolyEq R (uniPolyAdd R decZero (uniPolyNeg R decZero a) a) (uniPolyZero R)
+             (λ (n : ℕ), (hasInvCGroup (ringAbGroup (abring' R))).1 (a.1 n)),
+           λ (a : UniPoly R), uniPolyEq R (uniPolyAdd R decZero a (uniPolyNeg R decZero a)) (uniPolyZero R)
+             (λ (n : ℕ), (hasInvCGroup (ringAbGroup (abring' R))).2 (a.1 n))))),
+        λ (a b : UniPoly R), uniPolyEq R (uniPolyAdd R decZero a b) (uniPolyAdd R decZero b a)
+          (λ (n : ℕ), isCommCGroup (ringAbGroup (abring' R)) (a.1 n) (b.1 n))),
+       (λ (a b c : UniPoly R), uniPolyEq R
+          (uniPolyMul R decZero a (uniPolyAdd R decZero b c))
+          (uniPolyAdd R decZero (uniPolyMul R decZero a b) (uniPolyMul R decZero a c))
+          (λ (n : ℕ), upConvAux-addR R a.1 b.1 c.1 n zero),
+        λ (a b c : UniPoly R), uniPolyEq R
+          (uniPolyMul R decZero (uniPolyAdd R decZero b c) a)
+          (uniPolyAdd R decZero (uniPolyMul R decZero b a) (uniPolyMul R decZero c a))
+          (λ (n : ℕ), upConvAux-addL R b.1 c.1 a.1 n zero)))))
+
+def uniPolyConstHom (R : abring) (decZero : DecZero R)
+  : ringhom (abring' R) (abring' (uniPolyRing R decZero))
+ := (uniPolyConst R,
+     (λ (r s : R.1.1),
+        uniPolyEq R (uniPolyConst R (ringAdd (abring' R) r s))
+          (uniPolyAdd R decZero (uniPolyConst R r) (uniPolyConst R s))
+          (ℕ-ind
+            (λ (n : ℕ), Path R.1.1 (upConstFn R (ringAdd (abring' R) r s) n)
+              (ringAdd (abring' R) (upConstFn R r n) (upConstFn R s n)))
+            (<_> ringAdd (abring' R) r s)
+            (λ (j : ℕ) (_ : Path R.1.1 (upConstFn R (ringAdd (abring' R) r s) j)
+               (ringAdd (abring' R) (upConstFn R r j) (upConstFn R s j))),
+              sym R.1.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+                (ringZero (abring' R)) ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))))),
+      (λ (r s : R.1.1),
+         uniPolyEq R (uniPolyConst R (ringMul (abring' R) r s))
+           (uniPolyMul R decZero (uniPolyConst R r) (uniPolyConst R s))
+           (ℕ-ind
+             (λ (n : ℕ), Path R.1.1 (upConstFn R (ringMul (abring' R) r s) n)
+               (upConv R (upConstFn R r) (upConstFn R s) n))
+             (<_> ringMul (abring' R) r s)
+             (λ (j : ℕ) (_ : Path R.1.1 (upConstFn R (ringMul (abring' R) r s) j)
+                (upConv R (upConstFn R r) (upConstFn R s) j)),
+               sym R.1.1 (upConv R (upConstFn R r) (upConstFn R s) (succ j)) (ringZero (abring' R))
+                 (pcomp R.1.1 (upConv R (upConstFn R r) (upConstFn R s) (succ j))
+                   (ringMul (abring' R) r (ringZero (abring' R))) (ringZero (abring' R))
+                   (upConv-constL R r (upConstFn R s) (succ j))
+                   (ringZeroMulR (abring' R) r)))),
+       <_> uniPolyOne R)))
+
+-- Decidable zero-test is preserved by R -> R[X]!
+def uniPoly-zero-from-deg0 (R : abring) (p : UniPoly R)
+    (hv : up-vanishesAbove R p.1 zero) (h0 : Path R.1.1 (p.1 zero) (ringZero (abring' R)))
+  : Path (UniPoly R) p (uniPolyZero R)
+ := uniPolyEq R p (uniPolyZero R)
+      (ℕ-ind (λ (n : ℕ), Path R.1.1 (p.1 n) (ringZero (abring' R))) h0
+        (λ (k : ℕ) (_ : Path R.1.1 (p.1 k) (ringZero (abring' R))), hv k))
+
+def uniPoly-decZero (R : abring) (decZero : DecZero R) : DecZero (uniPolyRing R decZero)
+ := λ (p : UniPoly R),
+      ℕ-ind
+        (λ (d : ℕ), up-vanishesAbove R p.1 d → up-isMinimal R p.1 d →
+          + (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R))))
+        (λ (hv : up-vanishesAbove R p.1 zero) (_ : 𝟏),
+          +-rec (Path R.1.1 (p.1 zero) (ringZero (abring' R)))
+                (¬ (Path R.1.1 (p.1 zero) (ringZero (abring' R))))
+                (+ (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R))))
+            (λ (h0 : Path R.1.1 (p.1 zero) (ringZero (abring' R))),
+              inl (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R)))
+                (uniPoly-zero-from-deg0 R p hv h0))
+            (λ (hnz : ¬ (Path R.1.1 (p.1 zero) (ringZero (abring' R)))),
+              inr (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R)))
+                (λ (eq : Path (UniPoly R) p (uniPolyZero R)),
+                  hnz (cong (UniPoly R) R.1.1 (λ (q : UniPoly R), q.1 zero) p (uniPolyZero R) eq)))
+            (decZero (p.1 zero)))
+        (λ (m : ℕ) (_ : up-vanishesAbove R p.1 m → up-isMinimal R p.1 m →
+            + (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R))))
+           (_ : up-vanishesAbove R p.1 (succ m))
+           (hnz : ¬ (Path R.1.1 (p.1 (succ m)) (ringZero (abring' R)))),
+          inr (Path (UniPoly R) p (uniPolyZero R)) (¬ (Path (UniPoly R) p (uniPolyZero R)))
+            (λ (eq : Path (UniPoly R) p (uniPolyZero R)),
+              hnz (cong (UniPoly R) R.1.1 (λ (q : UniPoly R), q.1 (succ m)) p (uniPolyZero R) eq)))
+        p.2.1 p.2.2.1 p.2.2.2
+
+-- 7.4 Concrete PolyRingData R & Hilbert Basis Theorem for UniPoly R
+
+def uniPolyRingData (R : abring) (decZero : DecZero R) : PolyRingData R
+ := (uniPolyRing R decZero,
+     (uniPolyConstHom R decZero,
+      (uniPolyX R decZero,
+       (λ (f : UniPoly R) (n : ℕ), f.1 n,
+        (λ (f : UniPoly R) (d : ℕ), up-vanishesAbove R f.1 d,
+         (λ (f : UniPoly R), (f.2.1, f.2.2.1),
+          (λ (_ : ℕ) (_ : ℕ), <_> ringZero (abring' R),
+           (λ (_ : ℕ), <_> ringZero (abring' R),
+            (λ (f g : UniPoly R) (d : ℕ) (hf : up-vanishesAbove R f.1 d) (hg : up-vanishesAbove R g.1 d) (k : ℕ),
+               pcomp R.1.1 (ringAdd (abring' R) (f.1 (plus (succ d) k)) (g.1 (plus (succ d) k)))
+                 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))) (ringZero (abring' R))
+                 (pcomp R.1.1 (ringAdd (abring' R) (f.1 (plus (succ d) k)) (g.1 (plus (succ d) k)))
+                   (ringAdd (abring' R) (ringZero (abring' R)) (g.1 (plus (succ d) k)))
+                   (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+                   (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd (abring' R) u (g.1 (plus (succ d) k)))
+                     (f.1 (plus (succ d) k)) (ringZero (abring' R)) (hf k))
+                   (cong R.1.1 R.1.1 (ringAdd (abring' R) (ringZero (abring' R)))
+                     (g.1 (plus (succ d) k)) (ringZero (abring' R)) (hg k)))
+                 ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R))),
+             (λ (f g : UniPoly R) (n : ℕ), <_> ringAdd (abring' R) (f.1 n) (g.1 n),
+              (λ (r : R.1.1) (f : UniPoly R) (d : ℕ) (hf : up-vanishesAbove R f.1 d) (k : ℕ),
+                 pcomp R.1.1 (upConv R (upConstFn R r) f.1 (plus (succ d) k))
+                   (ringMul (abring' R) r (f.1 (plus (succ d) k))) (ringZero (abring' R))
+                   (upConv-constL R r f.1 (plus (succ d) k))
+                   (pcomp R.1.1 (ringMul (abring' R) r (f.1 (plus (succ d) k)))
+                     (ringMul (abring' R) r (ringZero (abring' R))) (ringZero (abring' R))
+                     (cong R.1.1 R.1.1 (ringMul (abring' R) r) (f.1 (plus (succ d) k)) (ringZero (abring' R)) (hf k))
+                     (ringZeroMulR (abring' R) r)),
+               (λ (r : R.1.1) (f : UniPoly R) (n : ℕ), upConv-constL R r f.1 n,
+                (λ (f : UniPoly R) (d : ℕ) (hf : up-vanishesAbove R f.1 d) (k : ℕ),
+                   pcomp R.1.1 (upConv R (upXFn R) f.1 (plus (succ (succ d)) k))
+                     (f.1 (plus (succ d) k)) (ringZero (abring' R))
+                     (upConv-XL-succ R f.1 (plus (succ d) k)) (hf k),
+                 (λ (f : UniPoly R) (n : ℕ), upConv-XL-succ R f.1 n,
+                  (λ (f : UniPoly R) (d : ℕ), up-vanishesAbove-drop R f.1 d,
+                   λ (f : UniPoly R), uniPoly-zero-from-deg0 R f)))))))))))))))
+
+-- Theorem (Concrete Univariate Hilbert Basis Theorem):
+-- For any Noetherian commutative ring R with decidable zero-test, R[X] is Noetherian!
+def hilbert-basis-unipoly (R : abring) (decZero : DecZero R) (hN : isNoethFinGenRing R)
+  : isNoethFinGenRing (uniPolyRing R decZero)
+ := hilbert-basis-theorem R (uniPolyRingData R decZero) hN
+
+-- 7.5 Concrete Multivariate Polynomial Ring MvPoly R n = R[X_1, ..., X_n]
+
+def MvPolyWithDec (R : abring) (decZero : DecZero R) : ℕ → (Σ (S : abring), DecZero S)
+ := ℕ-ind₁ (λ (_ : ℕ), Σ (S : abring), DecZero S)
+      (R, decZero)
+      (λ (_ : ℕ) (ih : Σ (S : abring), DecZero S),
+        (uniPolyRing ih.1 ih.2, uniPoly-decZero ih.1 ih.2))
+
+def MvPoly (R : abring) (decZero : DecZero R) (n : ℕ) : abring
+ := (MvPolyWithDec R decZero n).1
+
+def mvPoly-decZero (R : abring) (decZero : DecZero R) (n : ℕ) : DecZero (MvPoly R decZero n)
+ := (MvPolyWithDec R decZero n).2
+
+def mvPoly-tower (R : abring) (decZero : DecZero R) : FinGenAlgTower R
+ := (MvPoly R decZero,
+     (ringhomId (abring' R),
+      (λ (y : R.1.1), (y, <_> y),
+       λ (k : ℕ),
+         (uniPolyRingData (MvPoly R decZero k) (mvPoly-decZero R decZero k),
+          (ringhomId (abring' (MvPoly R decZero (succ k))),
+           λ (y : (MvPoly R decZero (succ k)).1.1), (y, <_> y))))))
+
+-- Theorem (Concrete Multivariate Hilbert Basis Theorem):
+-- For any Noetherian ring R with DecZero R, R[X_1, ..., X_n] is Noetherian for every n : N!
+def hilbert-basis-mvpoly (R : abring) (decZero : DecZero R) (hN : isNoethFinGenRing R) (n : ℕ)
+  : isNoethFinGenRing (MvPoly R decZero n)
+ := hilbert-basis-fingen-alg R hN (mvPoly-tower R decZero) n
+
+-- ============================================================================
+-- 8. Noetherian Stabilization Loss B(L) (schanuel.pdf Lemmas 5.1-5.2)
+-- ============================================================================
+
+def b4-idealEq-sym (R : abring) (A B : RingIdeal R) (h : IdealEq R A B) : IdealEq R B A
+ := (h.2, h.1)
+
+def b4-idealEq-trans (R : abring) (A B C : RingIdeal R) (h1 : IdealEq R A B) (h2 : IdealEq R B C)
+  : IdealEq R A C
+ := (λ (x : R.1.1) (hx : A.1 x), h2.1 x (h1.1 x hx),
+     λ (x : R.1.1) (hx : C.1 x), h1.2 x (h2.2 x hx))
+
+-- Every ascending chain in a Noetherian ring reaches its full union ideal at its stabilization stage N.
+def noetherian-chain-union-eq (R : abring) (hN : isNoethFinGenRing R) (C : IdealChain R)
+  : IdealEq R (idealChain-union R C) (C.1 (noetherian-acc-stabilizes R hN C).1)
+ := (λ (x : R.1.1) (hx : Σ (k : ℕ), (C.1 k).1 x),
+       +-rec (le hx.1 (noetherian-acc-stabilizes R hN C).1)
+             (le (noetherian-acc-stabilizes R hN C).1 hx.1)
+             ((C.1 (noetherian-acc-stabilizes R hN C).1).1 x)
+         (λ (h : le hx.1 (noetherian-acc-stabilizes R hN C).1),
+           idealChain-mono R C hx.1 (noetherian-acc-stabilizes R hN C).1 h x hx.2)
+         (λ (h : le (noetherian-acc-stabilizes R hN C).1 hx.1),
+           ((noetherian-acc-stabilizes R hN C).2 hx.1 h).1 x hx.2)
+         (noeth-le-total hx.1 (noetherian-acc-stabilizes R hN C).1),
+     λ (x : R.1.1) (hx : (C.1 (noetherian-acc-stabilizes R hN C).1).1 x),
+       ((noetherian-acc-stabilizes R hN C).1, hx))
+
+-- Theorem (Uniform Stabilization of Finite Families of Ascending Ideal Chains):
+-- Given any finite family of m ascending chains in a Noetherian ring R, there exists an explicit
+-- uniform stabilization index N_max bounding every chain's individual stabilization stage.
+def noetherian-fin-family-stabilizes (R : abring) (hN : isNoethFinGenRing R)
+    (m : ℕ) (Cs : Fin m → IdealChain R)
+  : Σ (Nmax : ℕ),
+      prod (Π (i : Fin m), le (noetherian-acc-stabilizes R hN (Cs i)).1 Nmax)
+           (Π (i : Fin m) (n : ℕ), le Nmax n → IdealEq R ((Cs i).1 n) ((Cs i).1 Nmax))
+ := (finMaxNat m (λ (i : Fin m), (noetherian-acc-stabilizes R hN (Cs i)).1),
+     (finMaxNat-ub m (λ (i : Fin m), (noetherian-acc-stabilizes R hN (Cs i)).1),
+      λ (i : Fin m) (n : ℕ)
+        (hn : le (finMaxNat m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1)) n),
+        b4-idealEq-trans R
+          ((Cs i).1 n)
+          ((Cs i).1 (noetherian-acc-stabilizes R hN (Cs i)).1)
+          ((Cs i).1 (finMaxNat m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1)))
+          ((noetherian-acc-stabilizes R hN (Cs i)).2 n
+            (le-trans (noetherian-acc-stabilizes R hN (Cs i)).1
+              (finMaxNat m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1)) n
+              (finMaxNat-ub m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1) i) hn))
+          (b4-idealEq-sym R
+            ((Cs i).1 (finMaxNat m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1)))
+            ((Cs i).1 (noetherian-acc-stabilizes R hN (Cs i)).1)
+            ((noetherian-acc-stabilizes R hN (Cs i)).2
+              (finMaxNat m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1))
+              (finMaxNat-ub m (λ (j : Fin m), (noetherian-acc-stabilizes R hN (Cs j)).1) i)))))
+
+def noetherian-fin-family-union-eq (R : abring) (hN : isNoethFinGenRing R)
+    (m : ℕ) (Cs : Fin m → IdealChain R) (i : Fin m)
+  : IdealEq R (idealChain-union R (Cs i))
+              ((Cs i).1 (noetherian-fin-family-stabilizes R hN m Cs).1)
+ := b4-idealEq-trans R
+      (idealChain-union R (Cs i))
+      ((Cs i).1 (noetherian-acc-stabilizes R hN (Cs i)).1)
+      ((Cs i).1 (noetherian-fin-family-stabilizes R hN m Cs).1)
+      (noetherian-chain-union-eq R hN (Cs i))
+      (b4-idealEq-sym R
+        ((Cs i).1 (noetherian-fin-family-stabilizes R hN m Cs).1)
+        ((Cs i).1 (noetherian-acc-stabilizes R hN (Cs i)).1)
+        ((noetherian-acc-stabilizes R hN (Cs i)).2
+          (noetherian-fin-family-stabilizes R hN m Cs).1
+          ((noetherian-fin-family-stabilizes R hN m Cs).2.1 i)))
+
+-- Constructive Stabilization-Loss Witness B(L) (schanuel.pdf Lemmas 5.1-5.2):
+-- Packages the uniform stabilization stage B, ideal stabilization, union equality,
+-- monotone complexity/dimension bound dimBound(N_i) <= dimBound(B), and finite generators at stage B.
+def NoetherianStabLoss (R : abring) (hN : isNoethFinGenRing R)
+    (m : ℕ) (Cs : Fin m → IdealChain R) (dimBound : ℕ → ℕ) : U
+ := Σ (B : ℕ),
+      prod (Π (i : Fin m) (n : ℕ), le B n → IdealEq R ((Cs i).1 n) ((Cs i).1 B))
+           (prod (Π (i : Fin m), IdealEq R (idealChain-union R (Cs i)) ((Cs i).1 B))
+                 (prod (Π (i : Fin m), le (dimBound (noetherian-acc-stabilizes R hN (Cs i)).1) (dimBound B))
+                       (Π (i : Fin m), isFinGenIdeal R ((Cs i).1 B))))
+
+def noetherian-stab-loss-witness (R : abring) (hN : isNoethFinGenRing R)
+    (m : ℕ) (Cs : Fin m → IdealChain R)
+    (dimBound : ℕ → ℕ) (hMono : Π (a b : ℕ), le a b → le (dimBound a) (dimBound b))
+  : NoetherianStabLoss R hN m Cs dimBound
+ := ((noetherian-fin-family-stabilizes R hN m Cs).1,
+     ((noetherian-fin-family-stabilizes R hN m Cs).2.2,
+      (noetherian-fin-family-union-eq R hN m Cs,
+       (λ (i : Fin m),
+          hMono (noetherian-acc-stabilizes R hN (Cs i)).1
+            (noetherian-fin-family-stabilizes R hN m Cs).1
+            ((noetherian-fin-family-stabilizes R hN m Cs).2.1 i),
+        λ (i : Fin m), hN ((Cs i).1 (noetherian-fin-family-stabilizes R hN m Cs).1)))))
+
+-- Direct instantiation for concrete multivariate polynomial rings R[X_1, ..., X_n]:
+def mvpoly-fin-family-stabilizes (R : abring) (decZero : DecZero R) (hN : isNoethFinGenRing R)
+    (n m : ℕ) (Cs : Fin m → IdealChain (MvPoly R decZero n))
+  : Σ (Nmax : ℕ),
+      prod (Π (i : Fin m), le (noetherian-acc-stabilizes (MvPoly R decZero n) (hilbert-basis-mvpoly R decZero hN n) (Cs i)).1 Nmax)
+           (Π (i : Fin m) (k : ℕ), le Nmax k → IdealEq (MvPoly R decZero n) ((Cs i).1 k) ((Cs i).1 Nmax))
+ := noetherian-fin-family-stabilizes (MvPoly R decZero n) (hilbert-basis-mvpoly R decZero hN n) m Cs
+
+def mvpoly-stab-loss-witness (R : abring) (decZero : DecZero R) (hN : isNoethFinGenRing R)
+    (n m : ℕ) (Cs : Fin m → IdealChain (MvPoly R decZero n))
+    (dimBound : ℕ → ℕ) (hMono : Π (a b : ℕ), le a b → le (dimBound a) (dimBound b))
+  : NoetherianStabLoss (MvPoly R decZero n) (hilbert-basis-mvpoly R decZero hN n) m Cs dimBound
+ := noetherian-stab-loss-witness (MvPoly R decZero n) (hilbert-basis-mvpoly R decZero hN n) m Cs dimBound hMono

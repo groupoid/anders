@@ -15,6 +15,7 @@
 
 module padic where
 import library/foundations/mltt/nat
+import library/foundations/mltt/bool
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
@@ -171,3 +172,103 @@ def kummer-sah-coboundary (Q2 : field) (a0 a ub0 ub : fCar Q2)
                     (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2))) (fOne Q2)
                     (fInvMulL Q2 (fSub Q2 a0 (fOne Q2)) na0))
                   (fMulOneL Q2 ub0)))))))
+
+-- 4. Concrete 2-Adic Modular Tower Z/2^j Z and Z_2 = InvLimit (Z/2^j Z)
+
+-- Concrete finite ring Z/2^j Z represented as j binary digits (Fin j -> 2),
+-- with index fzero as the top bit (2^(j-1)) and fsucc as the lower bits (mod 2^(j-1)).
+def ZMod2Pow (j : ℕ) : U := Fin j → 𝟐
+
+-- Canonical reduction projection Z/2^(j+1) Z -> Z/2^j Z (dropping the 2^j bit at fzero).
+def zmod2Pow-proj (j : ℕ) (x : ZMod2Pow (succ j)) : ZMod2Pow j
+ := λ (i : Fin j), x (fsucc j i)
+
+def zmod2Pow-cons (j : ℕ) (hi : 𝟐) (lo : ZMod2Pow j) : ZMod2Pow (succ j)
+ := +-rec 𝟏 (Fin j) 𝟐 (λ (_ : 𝟏), hi) lo
+
+-- The concrete projective limit of 2-adic integers: Z_2 = lim_{<-} Z/2^j Z.
+def Z2Int : U := InvLimit ZMod2Pow zmod2Pow-proj
+
+-- Zero element at level j (all j bits equal to 0).
+def zmod2Pow-zero (j : ℕ) : ZMod2Pow j := λ (_ : Fin j), 0₂
+
+def z2Zero : Z2Int
+ := (zmod2Pow-zero, λ (j : ℕ), <_> zmod2Pow-zero j)
+
+-- Ripple-carry successor (+1 mod 2^j) returning (x + 1 mod 2^j, carry-out).
+def zmod2Pow-succ (j : ℕ) : ZMod2Pow j → prod (ZMod2Pow j) 𝟐
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k → prod (ZMod2Pow k) 𝟐)
+      (λ (u : ZMod2Pow zero), (u, 1₂))
+      (λ (k : ℕ) (ih : ZMod2Pow k → prod (ZMod2Pow k) 𝟐) (x : ZMod2Pow (succ k)),
+        (zmod2Pow-cons k (HA (ih (zmod2Pow-proj k x)).2 (x (fzero k))).1 (ih (zmod2Pow-proj k x)).1,
+         (HA (ih (zmod2Pow-proj k x)).2 (x (fzero k))).2))
+      j
+
+def zmod2Pow-inc (j : ℕ) (x : ZMod2Pow j) : ZMod2Pow j := (zmod2Pow-succ j x).1
+
+def zmod2Pow-ofNat (j : ℕ) (n : ℕ) : ZMod2Pow j
+ := ℕ-iter (ZMod2Pow j) (zmod2Pow-zero j) (zmod2Pow-inc j) n
+
+-- Compatibility: reduction commutes with natural-number reduction mod 2^j.
+def zmod2Pow-ofNat-proj (j : ℕ) (n : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-ofNat (succ j) n)) (zmod2Pow-ofNat j n)
+ := ℕ-ind
+      (λ (m : ℕ), Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-ofNat (succ j) m)) (zmod2Pow-ofNat j m))
+      (<_> zmod2Pow-zero j)
+      (λ (m : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-ofNat (succ j) m)) (zmod2Pow-ofNat j m)),
+        cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-inc j)
+          (zmod2Pow-proj j (zmod2Pow-ofNat (succ j) m)) (zmod2Pow-ofNat j m) ih)
+      n
+
+-- Canonical embedding N -> Z_2 = lim_{<-} Z/2^j Z.
+def natToZ2 (n : ℕ) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-ofNat j n, λ (j : ℕ), zmod2Pow-ofNat-proj j n)
+
+-- Ripple-carry addition mod 2^j returning (x + y mod 2^j, carry-out).
+def zmod2Pow-addC (j : ℕ) : ZMod2Pow j → ZMod2Pow j → prod (ZMod2Pow j) 𝟐
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k → ZMod2Pow k → prod (ZMod2Pow k) 𝟐)
+      (λ (_ _ : ZMod2Pow zero), (zmod2Pow-zero zero, 0₂))
+      (λ (k : ℕ) (ih : ZMod2Pow k → ZMod2Pow k → prod (ZMod2Pow k) 𝟐) (x y : ZMod2Pow (succ k)),
+        (zmod2Pow-cons k
+           (FA (x (fzero k)) (y (fzero k)) (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2).1
+           (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).1,
+         (FA (x (fzero k)) (y (fzero k)) (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)).2).2))
+      j
+
+def zmod2Pow-add (j : ℕ) (x y : ZMod2Pow j) : ZMod2Pow j := (zmod2Pow-addC j x y).1
+
+-- Addition on the concrete 2-adic integers Z_2.
+def z2Add (x y : Z2Int) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-add j (x.1 j) (y.1 j),
+     λ (j : ℕ),
+       pcomp (ZMod2Pow j)
+         (zmod2Pow-add j (zmod2Pow-proj j (x.1 (succ j))) (zmod2Pow-proj j (y.1 (succ j))))
+         (zmod2Pow-add j (x.1 j) (zmod2Pow-proj j (y.1 (succ j))))
+         (zmod2Pow-add j (x.1 j) (y.1 j))
+         (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-add j u (zmod2Pow-proj j (y.1 (succ j))))
+           (zmod2Pow-proj j (x.1 (succ j))) (x.1 j) (x.2 j))
+         (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (x.1 j))
+           (zmod2Pow-proj j (y.1 (succ j))) (y.1 j) (y.2 j)))
+
+-- Left-shift by 1 bit (= multiplication by 2 mod 2^j), shifting in bit c at the LSB.
+def zmod2Pow-shl (j : ℕ) : ZMod2Pow j → 𝟐 → prod (ZMod2Pow j) 𝟐
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k → 𝟐 → prod (ZMod2Pow k) 𝟐)
+      (λ (u : ZMod2Pow zero) (c : 𝟐), (u, c))
+      (λ (k : ℕ) (ih : ZMod2Pow k → 𝟐 → prod (ZMod2Pow k) 𝟐) (x : ZMod2Pow (succ k)) (c : 𝟐),
+        (zmod2Pow-cons k (ih (zmod2Pow-proj k x) c).2 (ih (zmod2Pow-proj k x) c).1, x (fzero k)))
+      j
+
+def zmod2Pow-mul2 (j : ℕ) (x : ZMod2Pow j) : ZMod2Pow j := (zmod2Pow-shl j x 0₂).1
+
+-- Multiplication by 2 on Z_2 (the shift operator underlying 2-adic valuation).
+def z2Mul2 (x : Z2Int) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-mul2 j (x.1 j),
+     λ (j : ℕ),
+       cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul2 j)
+         (zmod2Pow-proj j (x.1 (succ j))) (x.1 j) (x.2 j))
+
+-- Zero criterion on the concrete 2-adic tower Z_2.
+def z2-zero-criterion (x : Z2Int)
+    (h : Π (j : ℕ), Path (ZMod2Pow j) (x.1 j) (zmod2Pow-zero j))
+  : Path (Π (j : ℕ), ZMod2Pow j) x.1 zmod2Pow-zero
+ := invLim-zero-proj ZMod2Pow zmod2Pow-proj zmod2Pow-zero x h

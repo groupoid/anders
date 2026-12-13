@@ -16,9 +16,11 @@
 
 module rat where
 import library/foundations/mltt/nat
+import library/foundations/mltt/either
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
 import library/mathematics/algebra/int
 import library/mathematics/algebra/field
 import library/mathematics/algebra/char0
@@ -206,3 +208,423 @@ def qLinInd-to-zLinInd (F : field) (ch : isChar0 F) (n : ℕ) (z : Fin n → fCa
     (qi : ¬ (qLinDep F ch n z))
   : ¬ (zLinDep F n z)
  := λ (zd : zLinDep F n z), qi (zLinDep-to-qLinDep F ch n z zd)
+
+-- Reverse direction: clearing common positive denominator proves Q-linear dependence => Z-linear dependence.
+
+def zScaleNat (k : ℕ) (x : ℤ) : ℤ
+ := ℕ-rec ℤ zeroZ (λ (_ : ℕ) (acc : ℤ), scAddZ x acc) k
+
+def scAddZ-sucZ (x y : ℤ) : Path ℤ (scAddZ x (sucZ y)) (sucZ (scAddZ x y))
+ := +-ind ℕ ℕ (λ (a : ℤ), Π (b : ℤ), Path ℤ (scAddZ a (sucZ b)) (sucZ (scAddZ a b)))
+      (λ (n : ℕ),
+        ℕ-ind (λ (m : ℕ), Π (b : ℤ), Path ℤ (polyIterZ predZ (succ m) (sucZ b)) (sucZ (polyIterZ predZ (succ m) b)))
+          (λ (b : ℤ),
+            pcomp ℤ (predZ (sucZ b)) b (sucZ (predZ b)) (predsucZ b) (sym ℤ (sucZ (predZ b)) b (sucpredZ b)))
+          (λ (m : ℕ) (ih : Π (b : ℤ), Path ℤ (polyIterZ predZ (succ m) (sucZ b)) (sucZ (polyIterZ predZ (succ m) b))) (b : ℤ),
+            pcomp ℤ (predZ (polyIterZ predZ (succ m) (sucZ b))) (predZ (sucZ (polyIterZ predZ (succ m) b)))
+              (sucZ (predZ (polyIterZ predZ (succ m) b)))
+              (cong ℤ ℤ predZ (polyIterZ predZ (succ m) (sucZ b)) (sucZ (polyIterZ predZ (succ m) b)) (ih b))
+              (pcomp ℤ (predZ (sucZ (polyIterZ predZ (succ m) b))) (polyIterZ predZ (succ m) b)
+                (sucZ (predZ (polyIterZ predZ (succ m) b)))
+                (predsucZ (polyIterZ predZ (succ m) b))
+                (sym ℤ (sucZ (predZ (polyIterZ predZ (succ m) b))) (polyIterZ predZ (succ m) b)
+                  (sucpredZ (polyIterZ predZ (succ m) b)))))
+          n)
+      (λ (n : ℕ),
+        ℕ-ind (λ (m : ℕ), Π (b : ℤ), Path ℤ (polyIterZ sucZ m (sucZ b)) (sucZ (polyIterZ sucZ m b)))
+          (λ (b : ℤ), <_> sucZ b)
+          (λ (m : ℕ) (ih : Π (b : ℤ), Path ℤ (polyIterZ sucZ m (sucZ b)) (sucZ (polyIterZ sucZ m b))) (b : ℤ),
+            cong ℤ ℤ sucZ (polyIterZ sucZ m (sucZ b)) (sucZ (polyIterZ sucZ m b)) (ih b))
+          n)
+      x y
+
+def zEmbed-sucZ (F : field) (y : ℤ)
+  : Path (fCar F) (zEmbed F (sucZ y)) (fAdd F (fOne F) (zEmbed F y))
+ := +-ind ℕ ℕ (λ (b : ℤ), Path (fCar F) (zEmbed F (sucZ b)) (fAdd F (fOne F) (zEmbed F b)))
+      (ℕ-ind (λ (n : ℕ), Path (fCar F) (zEmbed F (auxsucZ n)) (fAdd F (fOne F) (fNeg F (fNat F (succ n)))))
+        (pcomp (fCar F) (fZero F) (fAdd F (fOne F) (fNeg F (fOne F))) (fAdd F (fOne F) (fNeg F (fAdd F (fOne F) (fZero F))))
+          (sym (fCar F) (fAdd F (fOne F) (fNeg F (fOne F))) (fZero F) (fAddInvR F (fOne F)))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (fOne F) (fNeg F u)) (fOne F) (fAdd F (fOne F) (fZero F))
+            (sym (fCar F) (fAdd F (fOne F) (fZero F)) (fOne F) (fAddZeroR F (fOne F)))))
+        (λ (n : ℕ) (_ : Path (fCar F) (zEmbed F (auxsucZ n)) (fAdd F (fOne F) (fNeg F (fNat F (succ n))))),
+          pcomp (fCar F) (fNeg F (fNat F (succ n)))
+            (fAdd F (fZero F) (fNeg F (fNat F (succ n))))
+            (fAdd F (fOne F) (fNeg F (fAdd F (fOne F) (fNat F (succ n)))))
+            (sym (fCar F) (fAdd F (fZero F) (fNeg F (fNat F (succ n)))) (fNeg F (fNat F (succ n))) (fAddZeroL F (fNeg F (fNat F (succ n)))))
+            (pcomp (fCar F)
+              (fAdd F (fZero F) (fNeg F (fNat F (succ n))))
+              (fAdd F (fOne F) (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ n)))))
+              (fAdd F (fOne F) (fNeg F (fAdd F (fOne F) (fNat F (succ n)))))
+              (pcomp (fCar F)
+                (fAdd F (fZero F) (fNeg F (fNat F (succ n))))
+                (fAdd F (fAdd F (fOne F) (fNeg F (fOne F))) (fNeg F (fNat F (succ n))))
+                (fAdd F (fOne F) (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ n)))))
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fNat F (succ n))))
+                  (fZero F) (fAdd F (fOne F) (fNeg F (fOne F)))
+                  (sym (fCar F) (fAdd F (fOne F) (fNeg F (fOne F))) (fZero F) (fAddInvR F (fOne F))))
+                (sym (fCar F) (fAdd F (fOne F) (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ n)))))
+                  (fAdd F (fAdd F (fOne F) (fNeg F (fOne F))) (fNeg F (fNat F (succ n))))
+                  (fAddAssoc F (fOne F) (fNeg F (fOne F)) (fNeg F (fNat F (succ n))))))
+              (cong (fCar F) (fCar F) (fAdd F (fOne F))
+                (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ n))))
+                (fNeg F (fAdd F (fOne F) (fNat F (succ n))))
+                (sym (fCar F) (fNeg F (fAdd F (fOne F) (fNat F (succ n))))
+                  (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ n))))
+                  (fNegAdd F (fOne F) (fNat F (succ n))))))))
+      (λ (n : ℕ), <_> fAdd F (fOne F) (fNat F n))
+      y
+
+def zEmbed-predZ (F : field) (y : ℤ)
+  : Path (fCar F) (zEmbed F (predZ y)) (fAdd F (fNeg F (fOne F)) (zEmbed F y))
+ := pcomp (fCar F)
+      (zEmbed F (predZ y))
+      (fAdd F (fNeg F (fOne F)) (fAdd F (fOne F) (zEmbed F (predZ y))))
+      (fAdd F (fNeg F (fOne F)) (zEmbed F y))
+      (sym (fCar F) (fAdd F (fNeg F (fOne F)) (fAdd F (fOne F) (zEmbed F (predZ y)))) (zEmbed F (predZ y))
+        (pcomp (fCar F) (fAdd F (fNeg F (fOne F)) (fAdd F (fOne F) (zEmbed F (predZ y))))
+          (fAdd F (fAdd F (fNeg F (fOne F)) (fOne F)) (zEmbed F (predZ y))) (zEmbed F (predZ y))
+          (fAddAssoc F (fNeg F (fOne F)) (fOne F) (zEmbed F (predZ y)))
+          (pcomp (fCar F) (fAdd F (fAdd F (fNeg F (fOne F)) (fOne F)) (zEmbed F (predZ y)))
+            (fAdd F (fZero F) (zEmbed F (predZ y))) (zEmbed F (predZ y))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (zEmbed F (predZ y)))
+              (fAdd F (fNeg F (fOne F)) (fOne F)) (fZero F) (fAddInvL F (fOne F)))
+            (fAddZeroL F (zEmbed F (predZ y))))))
+      (cong (fCar F) (fCar F) (fAdd F (fNeg F (fOne F)))
+        (fAdd F (fOne F) (zEmbed F (predZ y))) (zEmbed F y)
+        (pcomp (fCar F) (fAdd F (fOne F) (zEmbed F (predZ y))) (zEmbed F (sucZ (predZ y))) (zEmbed F y)
+          (sym (fCar F) (zEmbed F (sucZ (predZ y))) (fAdd F (fOne F) (zEmbed F (predZ y))) (zEmbed-sucZ F (predZ y)))
+          (cong ℤ (fCar F) (zEmbed F) (sucZ (predZ y)) y (sucpredZ y))))
+
+def zEmbed-scAddZ (F : field) (x y : ℤ)
+  : Path (fCar F) (zEmbed F (scAddZ x y)) (fAdd F (zEmbed F x) (zEmbed F y))
+ := +-ind ℕ ℕ (λ (a : ℤ), Path (fCar F) (zEmbed F (scAddZ a y)) (fAdd F (zEmbed F a) (zEmbed F y)))
+      (λ (n : ℕ),
+        ℕ-ind (λ (m : ℕ), Path (fCar F) (zEmbed F (polyIterZ predZ (succ m) y)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y)))
+          (pcomp (fCar F) (zEmbed F (predZ y)) (fAdd F (fNeg F (fOne F)) (zEmbed F y))
+            (fAdd F (fNeg F (fAdd F (fOne F) (fZero F))) (zEmbed F y))
+            (zEmbed-predZ F y)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (fNeg F u) (zEmbed F y))
+              (fOne F) (fAdd F (fOne F) (fZero F)) (sym (fCar F) (fAdd F (fOne F) (fZero F)) (fOne F) (fAddZeroR F (fOne F)))))
+          (λ (m : ℕ) (ih : Path (fCar F) (zEmbed F (polyIterZ predZ (succ m) y)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y))),
+            pcomp (fCar F)
+              (zEmbed F (predZ (polyIterZ predZ (succ m) y)))
+              (fAdd F (fNeg F (fOne F)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y)))
+              (fAdd F (fNeg F (fAdd F (fOne F) (fNat F (succ m)))) (zEmbed F y))
+              (pcomp (fCar F) (zEmbed F (predZ (polyIterZ predZ (succ m) y)))
+                (fAdd F (fNeg F (fOne F)) (zEmbed F (polyIterZ predZ (succ m) y)))
+                (fAdd F (fNeg F (fOne F)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y)))
+                (zEmbed-predZ F (polyIterZ predZ (succ m) y))
+                (cong (fCar F) (fCar F) (fAdd F (fNeg F (fOne F)))
+                  (zEmbed F (polyIterZ predZ (succ m) y)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y)) ih))
+              (pcomp (fCar F)
+                (fAdd F (fNeg F (fOne F)) (fAdd F (fNeg F (fNat F (succ m))) (zEmbed F y)))
+                (fAdd F (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ m)))) (zEmbed F y))
+                (fAdd F (fNeg F (fAdd F (fOne F) (fNat F (succ m)))) (zEmbed F y))
+                (fAddAssoc F (fNeg F (fOne F)) (fNeg F (fNat F (succ m))) (zEmbed F y))
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (zEmbed F y))
+                  (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ m))))
+                  (fNeg F (fAdd F (fOne F) (fNat F (succ m))))
+                  (sym (fCar F) (fNeg F (fAdd F (fOne F) (fNat F (succ m))))
+                    (fAdd F (fNeg F (fOne F)) (fNeg F (fNat F (succ m))))
+                    (fNegAdd F (fOne F) (fNat F (succ m)))))))
+          n)
+      (λ (n : ℕ),
+        ℕ-ind (λ (m : ℕ), Path (fCar F) (zEmbed F (polyIterZ sucZ m y)) (fAdd F (fNat F m) (zEmbed F y)))
+          (sym (fCar F) (fAdd F (fZero F) (zEmbed F y)) (zEmbed F y) (fAddZeroL F (zEmbed F y)))
+          (λ (m : ℕ) (ih : Path (fCar F) (zEmbed F (polyIterZ sucZ m y)) (fAdd F (fNat F m) (zEmbed F y))),
+            pcomp (fCar F)
+              (zEmbed F (sucZ (polyIterZ sucZ m y)))
+              (fAdd F (fOne F) (fAdd F (fNat F m) (zEmbed F y)))
+              (fAdd F (fAdd F (fOne F) (fNat F m)) (zEmbed F y))
+              (pcomp (fCar F) (zEmbed F (sucZ (polyIterZ sucZ m y)))
+                (fAdd F (fOne F) (zEmbed F (polyIterZ sucZ m y)))
+                (fAdd F (fOne F) (fAdd F (fNat F m) (zEmbed F y)))
+                (zEmbed-sucZ F (polyIterZ sucZ m y))
+                (cong (fCar F) (fCar F) (fAdd F (fOne F)) (zEmbed F (polyIterZ sucZ m y)) (fAdd F (fNat F m) (zEmbed F y)) ih))
+              (fAddAssoc F (fOne F) (fNat F m) (zEmbed F y)))
+          n)
+      x
+
+def zEmbed-zScaleNat (F : field) (k : ℕ) (x : ℤ)
+  : Path (fCar F) (zEmbed F (zScaleNat k x)) (fMul F (fNat F k) (zEmbed F x))
+ := ℕ-ind (λ (m : ℕ), Path (fCar F) (zEmbed F (zScaleNat m x)) (fMul F (fNat F m) (zEmbed F x)))
+      (sym (fCar F) (fMul F (fZero F) (zEmbed F x)) (fZero F) (ringZeroMulL (fRing F) (zEmbed F x)))
+      (λ (m : ℕ) (ih : Path (fCar F) (zEmbed F (zScaleNat m x)) (fMul F (fNat F m) (zEmbed F x))),
+        pcomp (fCar F)
+          (zEmbed F (scAddZ x (zScaleNat m x)))
+          (fAdd F (fMul F (fOne F) (zEmbed F x)) (fMul F (fNat F m) (zEmbed F x)))
+          (fMul F (fAdd F (fOne F) (fNat F m)) (zEmbed F x))
+          (pcomp (fCar F) (zEmbed F (scAddZ x (zScaleNat m x)))
+            (fAdd F (zEmbed F x) (zEmbed F (zScaleNat m x)))
+            (fAdd F (fMul F (fOne F) (zEmbed F x)) (fMul F (fNat F m) (zEmbed F x)))
+            (zEmbed-scAddZ F x (zScaleNat m x))
+            (pcomp (fCar F) (fAdd F (zEmbed F x) (zEmbed F (zScaleNat m x)))
+              (fAdd F (fMul F (fOne F) (zEmbed F x)) (zEmbed F (zScaleNat m x)))
+              (fAdd F (fMul F (fOne F) (zEmbed F x)) (fMul F (fNat F m) (zEmbed F x)))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (zEmbed F (zScaleNat m x)))
+                (zEmbed F x) (fMul F (fOne F) (zEmbed F x))
+                (sym (fCar F) (fMul F (fOne F) (zEmbed F x)) (zEmbed F x) (fMulOneL F (zEmbed F x))))
+              (cong (fCar F) (fCar F) (fAdd F (fMul F (fOne F) (zEmbed F x)))
+                (zEmbed F (zScaleNat m x)) (fMul F (fNat F m) (zEmbed F x)) ih)))
+          (sym (fCar F) (fMul F (fAdd F (fOne F) (fNat F m)) (zEmbed F x))
+            (fAdd F (fMul F (fOne F) (zEmbed F x)) (fMul F (fNat F m) (zEmbed F x)))
+            (fRDistr F (zEmbed F x) (fOne F) (fNat F m))))
+      k
+
+def fNat-plus (F : field) (a b : ℕ) : Path (fCar F) (fNat F (plus a b)) (fAdd F (fNat F a) (fNat F b))
+ := ℕ-ind (λ (k : ℕ), Path (fCar F) (fNat F (plus k b)) (fAdd F (fNat F k) (fNat F b)))
+      (sym (fCar F) (fAdd F (fZero F) (fNat F b)) (fNat F b) (fAddZeroL F (fNat F b)))
+      (λ (k : ℕ) (ih : Path (fCar F) (fNat F (plus k b)) (fAdd F (fNat F k) (fNat F b))),
+        pcomp (fCar F) (fAdd F (fOne F) (fNat F (plus k b)))
+          (fAdd F (fOne F) (fAdd F (fNat F k) (fNat F b)))
+          (fAdd F (fAdd F (fOne F) (fNat F k)) (fNat F b))
+          (cong (fCar F) (fCar F) (fAdd F (fOne F)) (fNat F (plus k b)) (fAdd F (fNat F k) (fNat F b)) ih)
+          (fAddAssoc F (fOne F) (fNat F k) (fNat F b)))
+      a
+
+def fNat-mult (F : field) (a b : ℕ) : Path (fCar F) (fNat F (mult a b)) (fMul F (fNat F a) (fNat F b))
+ := ℕ-ind (λ (k : ℕ), Path (fCar F) (fNat F (mult k b)) (fMul F (fNat F k) (fNat F b)))
+      (sym (fCar F) (fMul F (fZero F) (fNat F b)) (fZero F) (ringZeroMulL (fRing F) (fNat F b)))
+      (λ (k : ℕ) (ih : Path (fCar F) (fNat F (mult k b)) (fMul F (fNat F k) (fNat F b))),
+        pcomp (fCar F) (fNat F (plus b (mult k b)))
+          (fAdd F (fMul F (fOne F) (fNat F b)) (fMul F (fNat F k) (fNat F b)))
+          (fMul F (fAdd F (fOne F) (fNat F k)) (fNat F b))
+          (pcomp (fCar F) (fNat F (plus b (mult k b)))
+            (fAdd F (fNat F b) (fNat F (mult k b)))
+            (fAdd F (fMul F (fOne F) (fNat F b)) (fMul F (fNat F k) (fNat F b)))
+            (fNat-plus F b (mult k b))
+            (pcomp (fCar F) (fAdd F (fNat F b) (fNat F (mult k b)))
+              (fAdd F (fMul F (fOne F) (fNat F b)) (fNat F (mult k b)))
+              (fAdd F (fMul F (fOne F) (fNat F b)) (fMul F (fNat F k) (fNat F b)))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNat F (mult k b)))
+                (fNat F b) (fMul F (fOne F) (fNat F b))
+                (sym (fCar F) (fMul F (fOne F) (fNat F b)) (fNat F b) (fMulOneL F (fNat F b))))
+              (cong (fCar F) (fCar F) (fAdd F (fMul F (fOne F) (fNat F b)))
+                (fNat F (mult k b)) (fMul F (fNat F k) (fNat F b)) ih)))
+          (sym (fCar F) (fMul F (fAdd F (fOne F) (fNat F k)) (fNat F b))
+            (fAdd F (fMul F (fOne F) (fNat F b)) (fMul F (fNat F k) (fNat F b)))
+            (fRDistr F (fNat F b) (fOne F) (fNat F k))))
+      a
+
+def dotF-comm (F : field) (n : ℕ)
+  : Π (u v : Fin n → fCar F), Path (fCar F) (dotF F n u v) (dotF F n v u)
+ := ℕ-ind (λ (k : ℕ), Π (u v : Fin k → fCar F), Path (fCar F) (dotF F k u v) (dotF F k v u))
+      (λ (_ _ : Fin zero → fCar F), <_> fZero F)
+      (λ (k : ℕ) (ih : Π (u v : Fin k → fCar F), Path (fCar F) (dotF F k u v) (dotF F k v u))
+         (u v : Fin (succ k) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+          (fAdd F (fMul F (v (fzero k)) (u (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+          (fAdd F (fMul F (v (fzero k)) (u (fzero k))) (dotF F k (λ (i : Fin k), v (fsucc k i)) (λ (i : Fin k), u (fsucc k i))))
+          (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+            (fMul F (u (fzero k)) (v (fzero k))) (fMul F (v (fzero k)) (u (fzero k))) (fMulComm F (u (fzero k)) (v (fzero k))))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F (v (fzero k)) (u (fzero k))))
+            (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+            (dotF F k (λ (i : Fin k), v (fsucc k i)) (λ (i : Fin k), u (fsucc k i)))
+            (ih (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+      n
+
+def dotF-scale-l (F : field) (n : ℕ) (c : fCar F) (u v : Fin n → fCar F)
+  : Path (fCar F) (dotF F n (λ (i : Fin n), fMul F c (u i)) v) (fMul F c (dotF F n u v))
+ := pcomp (fCar F)
+      (dotF F n (λ (i : Fin n), fMul F c (u i)) v)
+      (fMul F c (dotF F n v u))
+      (fMul F c (dotF F n u v))
+      (pcomp (fCar F) (dotF F n (λ (i : Fin n), fMul F c (u i)) v) (dotF F n v (λ (i : Fin n), fMul F c (u i))) (fMul F c (dotF F n v u))
+        (dotF-comm F n (λ (i : Fin n), fMul F c (u i)) v)
+        (dotF-scale-r F n c v u))
+      (cong (fCar F) (fCar F) (fMul F c) (dotF F n v u) (dotF F n u v) (dotF-comm F n v u))
+
+-- Common denominator clearing for Fin n -> QFrac
+def clearQDen (F : field) (ch : isChar0 F) (n : ℕ)
+  : Π (r : Fin n → QFrac),
+      Σ (D0 : ℕ),
+      Σ (m : Fin n → ℤ),
+        prod (Π (i : Fin n), Path (fCar F) (zEmbed F (m i)) (fMul F (fNat F (succ D0)) (qEmbed F ch (r i))))
+             (coeffsZero n m → qCoeffsZero n r)
+ := ℕ-ind
+      (λ (k : ℕ), Π (r : Fin k → QFrac),
+        Σ (D0 : ℕ),
+        Σ (m : Fin k → ℤ),
+          prod (Π (i : Fin k), Path (fCar F) (zEmbed F (m i)) (fMul F (fNat F (succ D0)) (qEmbed F ch (r i))))
+               (coeffsZero k m → qCoeffsZero k r))
+      (λ (r0 : Fin zero → QFrac),
+        (zero, (λ (i : Fin zero), ind₀ ℤ i,
+                (λ (i : Fin zero), ind₀ (Path (fCar F) (zEmbed F (ind₀ ℤ i)) (fMul F (fNat F one) (qEmbed F ch (r0 i)))) i,
+                 λ (_ : coeffsZero zero (λ (i : Fin zero), ind₀ ℤ i)) (i : Fin zero), ind₀ (Path ℤ (r0 i).1 zeroZ) i))))
+      (λ (k : ℕ)
+         (ih : Π (r : Fin k → QFrac),
+           Σ (D0 : ℕ),
+           Σ (m : Fin k → ℤ),
+             prod (Π (i : Fin k), Path (fCar F) (zEmbed F (m i)) (fMul F (fNat F (succ D0)) (qEmbed F ch (r i))))
+                  (coeffsZero k m → qCoeffsZero k r))
+         (r : Fin (succ k) → QFrac),
+        (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (i : Fin k), r (fsucc k i))).1),
+         (+-rec 𝟏 (Fin k) ℤ
+            (λ (_ : 𝟏), zScaleNat (succ (ih (λ (i : Fin k), r (fsucc k i))).1) (r (fzero k)).1)
+            (λ (i : Fin k), zScaleNat (succ (r (fzero k)).2) ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i)),
+          (+-ind 𝟏 (Fin k)
+             (λ (i : Fin (succ k)),
+               Path (fCar F)
+                 (zEmbed F (+-rec 𝟏 (Fin k) ℤ
+                   (λ (_ : 𝟏), zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1)
+                   (λ (j : Fin k), zScaleNat (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)) i))
+                 (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                   (qEmbed F ch (r i))))
+             (ind₁ (λ (u : 𝟏),
+               Path (fCar F)
+                 (zEmbed F (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1))
+                 (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                   (qEmbed F ch (r (0₂, u)))))
+               (pcomp (fCar F)
+                 (zEmbed F (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1))
+                 (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k)))))
+                 (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                   (qEmbed F ch (r (fzero k))))
+                 (pcomp (fCar F)
+                   (zEmbed F (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1))
+                   (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (zEmbed F (r (fzero k)).1))
+                   (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k)))))
+                   (zEmbed-zScaleNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1)
+                   (cong (fCar F) (fCar F) (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                     (zEmbed F (r (fzero k)).1) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k))))
+                     (sym (fCar F) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k)))) (zEmbed F (r (fzero k)).1)
+                       (qEmbed-clear F ch (r (fzero k))))))
+                 (pcomp (fCar F)
+                   (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k)))))
+                   (fMul F (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1))) (qEmbed F ch (r (fzero k))))
+                   (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                     (qEmbed F ch (r (fzero k))))
+                   (pcomp (fCar F)
+                     (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fMul F (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k)))))
+                     (fMul F (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fNat F (succ (r (fzero k)).2))) (qEmbed F ch (r (fzero k))))
+                     (fMul F (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1))) (qEmbed F ch (r (fzero k))))
+                     (fMulAssoc F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fNat F (succ (r (fzero k)).2)) (qEmbed F ch (r (fzero k))))
+                     (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (qEmbed F ch (r (fzero k))))
+                       (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fNat F (succ (r (fzero k)).2)))
+                       (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (fMulComm F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (fNat F (succ (r (fzero k)).2)))))
+                   (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (qEmbed F ch (r (fzero k))))
+                     (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                     (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                     (pcomp (fCar F)
+                       (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (fNat F (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                       (sym (fCar F) (fNat F (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (fNat-mult F (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (cong ℕ (fCar F) (fNat F)
+                         (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1))
+                         (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (mult-succ-r (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1)))))))
+             (λ (i : Fin k),
+               pcomp (fCar F)
+                 (zEmbed F (zScaleNat (succ (r (fzero k)).2) ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i)))
+                 (fMul F (fNat F (succ (r (fzero k)).2)) (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (qEmbed F ch (r (fsucc k i)))))
+                 (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                   (qEmbed F ch (r (fsucc k i))))
+                 (pcomp (fCar F)
+                   (zEmbed F (zScaleNat (succ (r (fzero k)).2) ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i)))
+                   (fMul F (fNat F (succ (r (fzero k)).2)) (zEmbed F ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i)))
+                   (fMul F (fNat F (succ (r (fzero k)).2)) (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (qEmbed F ch (r (fsucc k i)))))
+                   (zEmbed-zScaleNat F (succ (r (fzero k)).2) ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i))
+                   (cong (fCar F) (fCar F) (fMul F (fNat F (succ (r (fzero k)).2)))
+                     (zEmbed F ((ih (λ (j : Fin k), r (fsucc k j))).2.1 i))
+                     (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (qEmbed F ch (r (fsucc k i))))
+                     ((ih (λ (j : Fin k), r (fsucc k j))).2.2.1 i)))
+                 (pcomp (fCar F)
+                   (fMul F (fNat F (succ (r (fzero k)).2)) (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (qEmbed F ch (r (fsucc k i)))))
+                   (fMul F (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1))) (qEmbed F ch (r (fsucc k i))))
+                   (fMul F (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                     (qEmbed F ch (r (fsucc k i))))
+                   (fMulAssoc F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (qEmbed F ch (r (fsucc k i))))
+                   (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (qEmbed F ch (r (fsucc k i))))
+                     (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                     (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                     (pcomp (fCar F)
+                       (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (fNat F (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (fNat F (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1))))
+                       (sym (fCar F) (fNat F (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (fMul F (fNat F (succ (r (fzero k)).2)) (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (fNat-mult F (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                       (cong ℕ (fCar F) (fNat F)
+                         (mult (succ (r (fzero k)).2) (succ (ih (λ (j : Fin k), r (fsucc k j))).1))
+                         (succ (plus (r (fzero k)).2 (mult (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1)))
+                         (mult-succ-r (succ (r (fzero k)).2) (ih (λ (j : Fin k), r (fsucc k j))).1)))))),
+           λ (cz : coeffsZero (succ k)
+               (+-rec 𝟏 (Fin k) ℤ
+                 (λ (_ : 𝟏), zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1)
+                 (λ (j : Fin k), zScaleNat (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))),
+             +-ind 𝟏 (Fin k) (λ (i : Fin (succ k)), Path ℤ (r i).1 zeroZ)
+               (ind₁ (λ (u : 𝟏), Path ℤ (r (0₂, u)).1 zeroZ)
+                 (zEmbed-zero-inv F ch (r (fzero k)).1
+                   (fieldCancelZero F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (zEmbed F (r (fzero k)).1)
+                     (ch (ih (λ (j : Fin k), r (fsucc k j))).1)
+                     (pcomp (fCar F) (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (zEmbed F (r (fzero k)).1))
+                       (zEmbed F (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1)) (fZero F)
+                       (sym (fCar F) (zEmbed F (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1))
+                         (fMul F (fNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1)) (zEmbed F (r (fzero k)).1))
+                         (zEmbed-zScaleNat F (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1))
+                       (cong ℤ (fCar F) (zEmbed F)
+                         (zScaleNat (succ (ih (λ (j : Fin k), r (fsucc k j))).1) (r (fzero k)).1) zeroZ (cz (fzero k)))))))
+               (λ (i : Fin k),
+                 (ih (λ (j : Fin k), r (fsucc k j))).2.2.2
+                   (λ (j : Fin k),
+                     zEmbed-zero-inv F ch ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)
+                       (fieldCancelZero F (fNat F (succ (r (fzero k)).2))
+                         (zEmbed F ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)) (ch (r (fzero k)).2)
+                         (pcomp (fCar F)
+                           (fMul F (fNat F (succ (r (fzero k)).2)) (zEmbed F ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))
+                           (zEmbed F (zScaleNat (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))
+                           (fZero F)
+                           (sym (fCar F)
+                             (zEmbed F (zScaleNat (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))
+                             (fMul F (fNat F (succ (r (fzero k)).2)) (zEmbed F ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))
+                             (zEmbed-zScaleNat F (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j)))
+                           (cong ℤ (fCar F) (zEmbed F)
+                             (zScaleNat (succ (r (fzero k)).2) ((ih (λ (l : Fin k), r (fsucc k l))).2.1 j))
+                             zeroZ (cz (fsucc k j)))))) i)))))
+      n
+
+-- Theorem: Q-linear dependence implies Z-linear dependence (clearing denominators).
+def qLinDep-to-zLinDep (F : field) (ch : isChar0 F) (n : ℕ) (z : Fin n → fCar F)
+    (qd : qLinDep F ch n z)
+  : zLinDep F n z
+ := ((clearQDen F ch n qd.1).2.1,
+     (λ (cz : coeffsZero n (clearQDen F ch n qd.1).2.1), qd.2.1 ((clearQDen F ch n qd.1).2.2.2 cz),
+      pcomp (fCar F)
+        (zDot F n (clearQDen F ch n qd.1).2.1 z)
+        (fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qDot F ch n qd.1 z))
+        (fZero F)
+        (pcomp (fCar F)
+          (zDot F n (clearQDen F ch n qd.1).2.1 z)
+          (dotF F n (λ (i : Fin n), fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qEmbed F ch (qd.1 i))) z)
+          (fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qDot F ch n qd.1 z))
+          (pcomp (fCar F)
+            (zDot F n (clearQDen F ch n qd.1).2.1 z)
+            (dotF F n (λ (i : Fin n), zEmbed F ((clearQDen F ch n qd.1).2.1 i)) z)
+            (dotF F n (λ (i : Fin n), fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qEmbed F ch (qd.1 i))) z)
+            (zDot-eq-dotF F n (clearQDen F ch n qd.1).2.1 z)
+            (cong (Fin n → fCar F) (fCar F) (λ (u : Fin n → fCar F), dotF F n u z)
+              (λ (i : Fin n), zEmbed F ((clearQDen F ch n qd.1).2.1 i))
+              (λ (i : Fin n), fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qEmbed F ch (qd.1 i)))
+              (funext (Fin n) (fCar F)
+                (λ (i : Fin n), zEmbed F ((clearQDen F ch n qd.1).2.1 i))
+                (λ (i : Fin n), fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qEmbed F ch (qd.1 i)))
+                (clearQDen F ch n qd.1).2.2.1)))
+          (dotF-scale-l F n (fNat F (succ (clearQDen F ch n qd.1).1)) (λ (i : Fin n), qEmbed F ch (qd.1 i)) z))
+        (pcomp (fCar F)
+          (fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (qDot F ch n qd.1 z))
+          (fMul F (fNat F (succ (clearQDen F ch n qd.1).1)) (fZero F))
+          (fZero F)
+          (cong (fCar F) (fCar F) (fMul F (fNat F (succ (clearQDen F ch n qd.1).1))) (qDot F ch n qd.1 z) (fZero F) qd.2.2)
+          (ringZeroMulR (fRing F) (fNat F (succ (clearQDen F ch n qd.1).1))))))
+
+-- Equivalence: Z-linear independence <-> Q-linear independence in any characteristic-0 field.
+def zLinInd-iff-qLinInd (F : field) (ch : isChar0 F) (n : ℕ) (z : Fin n → fCar F)
+  : prod ((¬ (zLinDep F n z)) → ¬ (qLinDep F ch n z))
+         ((¬ (qLinDep F ch n z)) → ¬ (zLinDep F n z))
+ := (λ (zi : ¬ (zLinDep F n z)) (qd : qLinDep F ch n z), zi (qLinDep-to-zLinDep F ch n z qd),
+     qLinInd-to-zLinInd F ch n z)

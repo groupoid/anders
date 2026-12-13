@@ -19,11 +19,15 @@
 
 module cexp where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/either
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/extensionality
 import library/mathematics/algebra/field
+import library/mathematics/algebra/int
 import library/mathematics/algebra/char0
+import library/mathematics/algebra/poly
 import library/mathematics/algebra/expfield
 import library/mathematics/algebra/deriv
 
@@ -239,3 +243,157 @@ def cexp-period-1 (CE : ComplexEField)
             (fNeg (ceField CE) (fOne (ceField CE)))
             (fMulOneL (ceField CE) (fNeg (ceField CE) (fOne (ceField CE)))))
           (fNegNeg (ceField CE) (fOne (ceField CE)))))
+
+-- 3. Exponential Power Laws: exp(k * z) = (exp z)^k and exp(-z) = (exp z)^{-1}
+
+def eExp-fNsmul (E : EField) (k : ℕ) (z : fCar (efField E))
+  : Path (fCar (efField E)) (eExp E (fNsmul (efField E) k z)) (fPow (efField E) (eExp E z) k)
+ := ℕ-ind (λ (m : ℕ), Path (fCar (efField E)) (eExp E (fNsmul (efField E) m z)) (fPow (efField E) (eExp E z) m))
+      (eExpZero E)
+      (λ (m : ℕ) (ih : Path (fCar (efField E)) (eExp E (fNsmul (efField E) m z)) (fPow (efField E) (eExp E z) m)),
+        pcomp (fCar (efField E))
+          (eExp E (fAdd (efField E) z (fNsmul (efField E) m z)))
+          (fMul (efField E) (eExp E z) (eExp E (fNsmul (efField E) m z)))
+          (fMul (efField E) (eExp E z) (fPow (efField E) (eExp E z) m))
+          (eExpAdd E z (fNsmul (efField E) m z))
+          (cong (fCar (efField E)) (fCar (efField E)) (fMul (efField E) (eExp E z))
+            (eExp E (fNsmul (efField E) m z)) (fPow (efField E) (eExp E z) m) ih))
+      k
+
+def eExp-neg (E : EField) (z : fCar (efField E))
+  : Path (fCar (efField E)) (eExp E (fNeg (efField E) z)) (fInv (efField E) (eExp E z) (eExpNz E z))
+ := fInvUnique (efField E) (eExp E (fNeg (efField E) z)) (eExp E z) (fInv (efField E) (eExp E z) (eExpNz E z))
+      (pcomp (fCar (efField E))
+        (fMul (efField E) (eExp E (fNeg (efField E) z)) (eExp E z))
+        (eExp E (fAdd (efField E) (fNeg (efField E) z) z))
+        (fOne (efField E))
+        (sym (fCar (efField E)) (eExp E (fAdd (efField E) (fNeg (efField E) z) z))
+          (fMul (efField E) (eExp E (fNeg (efField E) z)) (eExp E z))
+          (eExpAdd E (fNeg (efField E) z) z))
+        (pcomp (fCar (efField E))
+          (eExp E (fAdd (efField E) (fNeg (efField E) z) z))
+          (eExp E (fZero (efField E)))
+          (fOne (efField E))
+          (cong (fCar (efField E)) (fCar (efField E)) (eExp E)
+            (fAdd (efField E) (fNeg (efField E) z) z) (fZero (efField E)) (fAddInvL (efField E) z))
+          (eExpZero E)))
+      (fInvMulL (efField E) (eExp E z) (eExpNz E z))
+
+def fPowNz (F : field) (x : fCar F) (nx : ¬ (Path (fCar F) x (fZero F))) (k : ℕ)
+  : ¬ (Path (fCar F) (fPow F x k) (fZero F))
+ := ℕ-ind (λ (m : ℕ), ¬ (Path (fCar F) (fPow F x m) (fZero F)))
+      (fOneNz F)
+      (λ (m : ℕ) (ih : ¬ (Path (fCar F) (fPow F x m) (fZero F))),
+        fMulNz F x (fPow F x m) nx ih)
+      k
+
+def fInv-cong (F : field) (a b : fCar F)
+    (na : ¬ (Path (fCar F) a (fZero F)))
+    (nb : ¬ (Path (fCar F) b (fZero F)))
+    (eq : Path (fCar F) a b)
+  : Path (fCar F) (fInv F a na) (fInv F b nb)
+ := fInvUnique F (fInv F a na) b (fInv F b nb)
+      (pcomp (fCar F) (fMul F (fInv F a na) b) (fMul F (fInv F a na) a) (fOne F)
+        (cong (fCar F) (fCar F) (fMul F (fInv F a na)) b a (sym (fCar F) a b eq))
+        (fInvMulL F a na))
+      (fInvMulL F b nb)
+
+-- Integer powers x^k in a field F for x != 0 (inl n = -(n+1), inr n = +n).
+def fZPow (F : field) (x : fCar F) (nx : ¬ (Path (fCar F) x (fZero F))) (k : ℤ) : fCar F
+ := +-rec ℕ ℕ (fCar F)
+      (λ (n : ℕ), fInv F (fPow F x (succ n)) (fPowNz F x nx (succ n)))
+      (λ (n : ℕ), fPow F x n)
+      k
+
+-- Theorem: Exponential integer-multiple law exp(k * z) = (exp z)^k for all k : Z.
+def eExp-zSMul (E : EField) (k : ℤ) (z : fCar (efField E))
+  : Path (fCar (efField E)) (eExp E (zSMul (efField E) k z)) (fZPow (efField E) (eExp E z) (eExpNz E z) k)
+ := +-ind ℕ ℕ
+      (λ (c : ℤ), Path (fCar (efField E)) (eExp E (zSMul (efField E) c z)) (fZPow (efField E) (eExp E z) (eExpNz E z) c))
+      (λ (n : ℕ),
+        pcomp (fCar (efField E))
+          (eExp E (fNeg (efField E) (fNsmul (efField E) (succ n) z)))
+          (fInv (efField E) (eExp E (fNsmul (efField E) (succ n) z)) (eExpNz E (fNsmul (efField E) (succ n) z)))
+          (fInv (efField E) (fPow (efField E) (eExp E z) (succ n)) (fPowNz (efField E) (eExp E z) (eExpNz E z) (succ n)))
+          (eExp-neg E (fNsmul (efField E) (succ n) z))
+          (fInv-cong (efField E)
+            (eExp E (fNsmul (efField E) (succ n) z))
+            (fPow (efField E) (eExp E z) (succ n))
+            (eExpNz E (fNsmul (efField E) (succ n) z))
+            (fPowNz (efField E) (eExp E z) (eExpNz E z) (succ n))
+            (eExp-fNsmul E (succ n) z)))
+      (λ (n : ℕ), eExp-fNsmul E n z)
+      k
+
+-- Finite integer-exponent product prod_{i=1}^n a_i^{m_i} in F.
+def fZProd (F : field) (n : ℕ)
+  : Π (m : Fin n → ℤ) (a : Fin n → fCar F),
+      (Π (i : Fin n), ¬ (Path (fCar F) (a i) (fZero F))) → fCar F
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ) (a : Fin k → fCar F),
+        (Π (i : Fin k), ¬ (Path (fCar F) (a i) (fZero F))) → fCar F)
+      (λ (_ : Fin zero → ℤ) (a0 : Fin zero → fCar F) (_ : Π (i : Fin zero), ¬ (Path (fCar F) (a0 i) (fZero F))), fOne F)
+      (λ (k : ℕ)
+         (ih : Π (m : Fin k → ℤ) (a : Fin k → fCar F),
+           (Π (i : Fin k), ¬ (Path (fCar F) (a i) (fZero F))) → fCar F)
+         (m : Fin (succ k) → ℤ) (a : Fin (succ k) → fCar F)
+         (na : Π (i : Fin (succ k)), ¬ (Path (fCar F) (a i) (fZero F))),
+        fMul F
+          (fZPow F (a (fzero k)) (na (fzero k)) (m (fzero k)))
+          (ih (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), a (fsucc k i)) (λ (i : Fin k), na (fsucc k i))))
+      n
+
+-- Theorem: exp(sum_{i=1}^n m_i * z_i) = prod_{i=1}^n (exp z_i)^{m_i}.
+def eExp-zDot (E : EField) (n : ℕ)
+  : Π (m : Fin n → ℤ) (z : Fin n → fCar (efField E)),
+      Path (fCar (efField E))
+        (eExp E (zDot (efField E) n m z))
+        (fZProd (efField E) n m (λ (i : Fin n), eExp E (z i)) (λ (i : Fin n), eExpNz E (z i)))
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ) (z : Fin k → fCar (efField E)),
+        Path (fCar (efField E))
+          (eExp E (zDot (efField E) k m z))
+          (fZProd (efField E) k m (λ (i : Fin k), eExp E (z i)) (λ (i : Fin k), eExpNz E (z i))))
+      (λ (_ : Fin zero → ℤ) (_ : Fin zero → fCar (efField E)), eExpZero E)
+      (λ (k : ℕ)
+         (ih : Π (m : Fin k → ℤ) (z : Fin k → fCar (efField E)),
+           Path (fCar (efField E))
+             (eExp E (zDot (efField E) k m z))
+             (fZProd (efField E) k m (λ (i : Fin k), eExp E (z i)) (λ (i : Fin k), eExpNz E (z i))))
+         (m : Fin (succ k) → ℤ) (z : Fin (succ k) → fCar (efField E)),
+        pcomp (fCar (efField E))
+          (eExp E (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (z (fzero k)))
+            (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+          (fMul (efField E)
+            (eExp E (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+            (eExp E (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+          (fMul (efField E)
+            (fZPow (efField E) (eExp E (z (fzero k))) (eExpNz E (z (fzero k))) (m (fzero k)))
+            (fZProd (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), eExp E (z (fsucc k i)))
+              (λ (i : Fin k), eExpNz E (z (fsucc k i)))))
+          (eExpAdd E (zSMul (efField E) (m (fzero k)) (z (fzero k)))
+            (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))
+          (pcomp (fCar (efField E))
+            (fMul (efField E)
+              (eExp E (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+              (eExp E (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+            (fMul (efField E)
+              (fZPow (efField E) (eExp E (z (fzero k))) (eExpNz E (z (fzero k))) (m (fzero k)))
+              (eExp E (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+            (fMul (efField E)
+              (fZPow (efField E) (eExp E (z (fzero k))) (eExpNz E (z (fzero k))) (m (fzero k)))
+              (fZProd (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), eExp E (z (fsucc k i)))
+                (λ (i : Fin k), eExpNz E (z (fsucc k i)))))
+            (cong (fCar (efField E)) (fCar (efField E))
+              (λ (u : fCar (efField E)),
+                fMul (efField E) u (eExp E (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+              (eExp E (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+              (fZPow (efField E) (eExp E (z (fzero k))) (eExpNz E (z (fzero k))) (m (fzero k)))
+              (eExp-zSMul E (m (fzero k)) (z (fzero k))))
+            (cong (fCar (efField E)) (fCar (efField E))
+              (fMul (efField E) (fZPow (efField E) (eExp E (z (fzero k))) (eExpNz E (z (fzero k))) (m (fzero k))))
+              (eExp E (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))
+              (fZProd (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), eExp E (z (fsucc k i)))
+                (λ (i : Fin k), eExpNz E (z (fsucc k i))))
+              (ih (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))))
+      n

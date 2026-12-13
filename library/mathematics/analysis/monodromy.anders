@@ -21,6 +21,9 @@ import library/foundations/mltt/nat
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
 import library/mathematics/algebra/jet
 
 -- 1. Order Antisymmetry & Finite Natural Sums
@@ -133,3 +136,275 @@ def period-orbit-bound-vanishing (q : ℕ)
             (le-trans (succ (h q0 (<_> succ q0)).1) (h q0 (<_> succ q0)).2.1 (h q0 (<_> succ q0)).1
               (h q0 (<_> succ q0)).2.2.2 (h q0 (<_> succ q0)).2.2.1)))
       q contraPos
+
+-- 4. Section 5.2: Flag States and Size Formula (monodromy.pdf Theorem 5.2, Eq. (5.3), p. 30-31)
+
+-- Eq. (5.3): size L(V, F; G) = 2*R*dim(V) - wt(V) + 2*eta*h(F) + 2*(1 - eta)*h(G)
+def flagStateSize (F : field) (R eta dimV wtV hF hG : fCar F) : fCar F
+ := fAdd F
+      (fSub F (fMul F (fNat F two) (fMul F R dimV)) wtV)
+      (fAdd F
+        (fMul F (fNat F two) (fMul F eta hF))
+        (fMul F (fNat F two) (fMul F (fSub F (fOne F) eta) hG)))
+
+-- Helper: a + (b - a) = b in any field F.
+def fAdd-sub-cancel (F : field) (a b : fCar F)
+  : Path (fCar F) (fAdd F a (fSub F b a)) b
+ := pcomp (fCar F) (fAdd F a (fAdd F b (fNeg F a))) (fAdd F (fAdd F a (fNeg F a)) b) b
+      (pcomp (fCar F) (fAdd F a (fAdd F b (fNeg F a))) (fAdd F a (fAdd F (fNeg F a) b)) (fAdd F (fAdd F a (fNeg F a)) b)
+        (cong (fCar F) (fCar F) (fAdd F a) (fAdd F b (fNeg F a)) (fAdd F (fNeg F a) b) (fAddComm F b (fNeg F a)))
+        (fAddAssoc F a (fNeg F a) b))
+      (pcomp (fCar F) (fAdd F (fAdd F a (fNeg F a)) b) (fAdd F (fZero F) b) b
+        (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u b) (fAdd F a (fNeg F a)) (fZero F) (fAddInvR F a))
+        (fAddZeroL F b))
+
+-- Helper: (a - b) + (c + (b - d)) = a + (c - d) in any field F.
+def fSub-add-rearrange (F : field) (a b c d : fCar F)
+  : Path (fCar F) (fAdd F (fSub F a b) (fAdd F c (fSub F b d))) (fAdd F a (fSub F c d))
+ := pcomp (fCar F)
+      (fAdd F (fAdd F a (fNeg F b)) (fAdd F c (fAdd F b (fNeg F d))))
+      (fAdd F (fAdd F a c) (fAdd F (fNeg F b) (fAdd F b (fNeg F d))))
+      (fAdd F a (fAdd F c (fNeg F d)))
+      (fAddSwapMid F a (fNeg F b) c (fAdd F b (fNeg F d)))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F a c) (fAdd F (fNeg F b) (fAdd F b (fNeg F d))))
+        (fAdd F (fAdd F a c) (fNeg F d))
+        (fAdd F a (fAdd F c (fNeg F d)))
+        (cong (fCar F) (fCar F) (fAdd F (fAdd F a c))
+          (fAdd F (fNeg F b) (fAdd F b (fNeg F d))) (fNeg F d)
+          (pcomp (fCar F)
+            (fAdd F (fNeg F b) (fAdd F b (fNeg F d)))
+            (fAdd F (fAdd F (fNeg F b) b) (fNeg F d))
+            (fNeg F d)
+            (fAddAssoc F (fNeg F b) b (fNeg F d))
+            (pcomp (fCar F)
+              (fAdd F (fAdd F (fNeg F b) b) (fNeg F d))
+              (fAdd F (fZero F) (fNeg F d))
+              (fNeg F d)
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F d))
+                (fAdd F (fNeg F b) b) (fZero F) (fAddInvL F b))
+              (fAddZeroL F (fNeg F d)))))
+        (sym (fCar F) (fAdd F a (fAdd F c (fNeg F d))) (fAdd F (fAdd F a c) (fNeg F d))
+          (fAddAssoc F a c (fNeg F d))))
+
+-- Helper: 2 * ((1 - eta) * hG) = (2 * hG) - eta * (2 * hG)
+def flagState-dormant-expand (F : field) (eta hG : fCar F)
+  : Path (fCar F)
+      (fMul F (fNat F two) (fMul F (fSub F (fOne F) eta) hG))
+      (fSub F (fMul F (fNat F two) hG) (fMul F eta (fMul F (fNat F two) hG)))
+ := pcomp (fCar F)
+      (fMul F (fNat F two) (fMul F (fAdd F (fOne F) (fNeg F eta)) hG))
+      (fMul F (fAdd F (fOne F) (fNeg F eta)) (fMul F (fNat F two) hG))
+      (fAdd F (fMul F (fNat F two) hG) (fNeg F (fMul F eta (fMul F (fNat F two) hG))))
+      (pcomp (fCar F)
+        (fMul F (fNat F two) (fMul F (fAdd F (fOne F) (fNeg F eta)) hG))
+        (fMul F (fMul F (fNat F two) (fAdd F (fOne F) (fNeg F eta))) hG)
+        (fMul F (fAdd F (fOne F) (fNeg F eta)) (fMul F (fNat F two) hG))
+        (fMulAssoc F (fNat F two) (fAdd F (fOne F) (fNeg F eta)) hG)
+        (pcomp (fCar F)
+          (fMul F (fMul F (fNat F two) (fAdd F (fOne F) (fNeg F eta))) hG)
+          (fMul F (fMul F (fAdd F (fOne F) (fNeg F eta)) (fNat F two)) hG)
+          (fMul F (fAdd F (fOne F) (fNeg F eta)) (fMul F (fNat F two) hG))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u hG)
+            (fMul F (fNat F two) (fAdd F (fOne F) (fNeg F eta)))
+            (fMul F (fAdd F (fOne F) (fNeg F eta)) (fNat F two))
+            (fMulComm F (fNat F two) (fAdd F (fOne F) (fNeg F eta))))
+          (sym (fCar F)
+            (fMul F (fAdd F (fOne F) (fNeg F eta)) (fMul F (fNat F two) hG))
+            (fMul F (fMul F (fAdd F (fOne F) (fNeg F eta)) (fNat F two)) hG)
+            (fMulAssoc F (fAdd F (fOne F) (fNeg F eta)) (fNat F two) hG))))
+      (pcomp (fCar F)
+        (fMul F (fAdd F (fOne F) (fNeg F eta)) (fMul F (fNat F two) hG))
+        (fAdd F (fMul F (fOne F) (fMul F (fNat F two) hG)) (fMul F (fNeg F eta) (fMul F (fNat F two) hG)))
+        (fAdd F (fMul F (fNat F two) hG) (fNeg F (fMul F eta (fMul F (fNat F two) hG))))
+        (ringRDistr (fRing F) (fMul F (fNat F two) hG) (fOne F) (fNeg F eta))
+        (pcomp (fCar F)
+          (fAdd F (fMul F (fOne F) (fMul F (fNat F two) hG)) (fMul F (fNeg F eta) (fMul F (fNat F two) hG)))
+          (fAdd F (fMul F (fNat F two) hG) (fMul F (fNeg F eta) (fMul F (fNat F two) hG)))
+          (fAdd F (fMul F (fNat F two) hG) (fNeg F (fMul F eta (fMul F (fNat F two) hG))))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (fNeg F eta) (fMul F (fNat F two) hG)))
+            (fMul F (fOne F) (fMul F (fNat F two) hG)) (fMul F (fNat F two) hG)
+            (fMulOneL F (fMul F (fNat F two) hG)))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F (fNat F two) hG))
+            (fMul F (fNeg F eta) (fMul F (fNat F two) hG))
+            (fNeg F (fMul F eta (fMul F (fNat F two) hG)))
+            (fNegMulL F eta (fMul F (fNat F two) hG)))))
+
+-- Theorem (monodromy.pdf Sec. 5.2b, p. 31, dormant Hodge flag):
+-- Under Hodge symmetry 2*h(G) = wt(V),
+--   size L(V, F) = 2*R*dim(V) + eta * (2*h(F) - wt(V)).
+def flagState-hodge-symmetry (F : field) (R eta dimV wtV hF hG : fCar F)
+    (hSym : Path (fCar F) (fMul F (fNat F two) hG) wtV)
+  : Path (fCar F)
+      (flagStateSize F R eta dimV wtV hF hG)
+      (fAdd F (fMul F (fNat F two) (fMul F R dimV))
+        (fMul F eta (fSub F (fMul F (fNat F two) hF) wtV)))
+ := pcomp (fCar F)
+      (flagStateSize F R eta dimV wtV hF hG)
+      (fAdd F (fMul F (fNat F two) (fMul F R dimV))
+        (fSub F (fMul F (fNat F two) (fMul F eta hF)) (fMul F eta wtV)))
+      (fAdd F (fMul F (fNat F two) (fMul F R dimV))
+        (fMul F eta (fSub F (fMul F (fNat F two) hF) wtV)))
+      (pcomp (fCar F)
+        (flagStateSize F R eta dimV wtV hF hG)
+        (fAdd F (fSub F (fMul F (fNat F two) (fMul F R dimV)) wtV)
+          (fAdd F (fMul F (fNat F two) (fMul F eta hF)) (fSub F wtV (fMul F eta wtV))))
+        (fAdd F (fMul F (fNat F two) (fMul F R dimV))
+          (fSub F (fMul F (fNat F two) (fMul F eta hF)) (fMul F eta wtV)))
+        (cong (fCar F) (fCar F)
+          (λ (u : fCar F), fAdd F (fSub F (fMul F (fNat F two) (fMul F R dimV)) wtV)
+            (fAdd F (fMul F (fNat F two) (fMul F eta hF)) u))
+          (fMul F (fNat F two) (fMul F (fSub F (fOne F) eta) hG))
+          (fSub F wtV (fMul F eta wtV))
+          (pcomp (fCar F)
+            (fMul F (fNat F two) (fMul F (fSub F (fOne F) eta) hG))
+            (fSub F (fMul F (fNat F two) hG) (fMul F eta (fMul F (fNat F two) hG)))
+            (fSub F wtV (fMul F eta wtV))
+            (flagState-dormant-expand F eta hG)
+            (cong (fCar F) (fCar F) (λ (w : fCar F), fSub F w (fMul F eta w))
+              (fMul F (fNat F two) hG) wtV hSym)))
+        (fSub-add-rearrange F (fMul F (fNat F two) (fMul F R dimV)) wtV
+          (fMul F (fNat F two) (fMul F eta hF)) (fMul F eta wtV)))
+      (cong (fCar F) (fCar F) (fAdd F (fMul F (fNat F two) (fMul F R dimV)))
+        (fSub F (fMul F (fNat F two) (fMul F eta hF)) (fMul F eta wtV))
+        (fMul F eta (fSub F (fMul F (fNat F two) hF) wtV))
+        (pcomp (fCar F)
+          (fAdd F (fMul F (fNat F two) (fMul F eta hF)) (fNeg F (fMul F eta wtV)))
+          (fAdd F (fMul F eta (fMul F (fNat F two) hF)) (fMul F eta (fNeg F wtV)))
+          (fMul F eta (fAdd F (fMul F (fNat F two) hF) (fNeg F wtV)))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (fNat F two) (fMul F eta hF)) (fNeg F (fMul F eta wtV)))
+            (fAdd F (fMul F eta (fMul F (fNat F two) hF)) (fNeg F (fMul F eta wtV)))
+            (fAdd F (fMul F eta (fMul F (fNat F two) hF)) (fMul F eta (fNeg F wtV)))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fMul F eta wtV)))
+              (fMul F (fNat F two) (fMul F eta hF))
+              (fMul F eta (fMul F (fNat F two) hF))
+              (pcomp (fCar F)
+                (fMul F (fNat F two) (fMul F eta hF))
+                (fMul F (fMul F (fNat F two) eta) hF)
+                (fMul F eta (fMul F (fNat F two) hF))
+                (fMulAssoc F (fNat F two) eta hF)
+                (pcomp (fCar F)
+                  (fMul F (fMul F (fNat F two) eta) hF)
+                  (fMul F (fMul F eta (fNat F two)) hF)
+                  (fMul F eta (fMul F (fNat F two) hF))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u hF)
+                    (fMul F (fNat F two) eta) (fMul F eta (fNat F two)) (fMulComm F (fNat F two) eta))
+                  (sym (fCar F) (fMul F eta (fMul F (fNat F two) hF)) (fMul F (fMul F eta (fNat F two)) hF)
+                    (fMulAssoc F eta (fNat F two) hF)))))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F eta (fMul F (fNat F two) hF)))
+              (fNeg F (fMul F eta wtV)) (fMul F eta (fNeg F wtV))
+              (sym (fCar F) (fMul F eta (fNeg F wtV)) (fNeg F (fMul F eta wtV))
+                (pcomp (fCar F) (fMul F eta (fNeg F wtV)) (fMul F (fNeg F wtV) eta) (fNeg F (fMul F eta wtV))
+                  (fMulComm F eta (fNeg F wtV))
+                  (pcomp (fCar F) (fMul F (fNeg F wtV) eta) (fNeg F (fMul F wtV eta)) (fNeg F (fMul F eta wtV))
+                    (fNegMulL F wtV eta)
+                    (cong (fCar F) (fCar F) (fNeg F) (fMul F wtV eta) (fMul F eta wtV) (fMulComm F wtV eta)))))))
+          (sym (fCar F)
+            (fMul F eta (fAdd F (fMul F (fNat F two) hF) (fNeg F wtV)))
+            (fAdd F (fMul F eta (fMul F (fNat F two) hF)) (fMul F eta (fNeg F wtV)))
+            (fLDistr F eta (fMul F (fNat F two) hF) (fNeg F wtV)))))
+
+-- Corollary (monodromy.pdf p. 31): When F = G is the Hodge filtration (2*h(F) = wt(V)),
+-- size L_H(V) = 2*R*dim(V).
+def flagState-hodge-self (F : field) (R eta dimV wtV hG : fCar F)
+    (hSym : Path (fCar F) (fMul F (fNat F two) hG) wtV)
+  : Path (fCar F) (flagStateSize F R eta dimV wtV hG hG) (fMul F (fNat F two) (fMul F R dimV))
+ := pcomp (fCar F)
+      (flagStateSize F R eta dimV wtV hG hG)
+      (fAdd F (fMul F (fNat F two) (fMul F R dimV)) (fMul F eta (fSub F (fMul F (fNat F two) hG) wtV)))
+      (fMul F (fNat F two) (fMul F R dimV))
+      (flagState-hodge-symmetry F R eta dimV wtV hG hG hSym)
+      (pcomp (fCar F)
+        (fAdd F (fMul F (fNat F two) (fMul F R dimV)) (fMul F eta (fSub F (fMul F (fNat F two) hG) wtV)))
+        (fAdd F (fMul F (fNat F two) (fMul F R dimV)) (fZero F))
+        (fMul F (fNat F two) (fMul F R dimV))
+        (cong (fCar F) (fCar F) (fAdd F (fMul F (fNat F two) (fMul F R dimV)))
+          (fMul F eta (fSub F (fMul F (fNat F two) hG) wtV)) (fZero F)
+          (pcomp (fCar F)
+            (fMul F eta (fSub F (fMul F (fNat F two) hG) wtV))
+            (fMul F eta (fZero F))
+            (fZero F)
+            (cong (fCar F) (fCar F) (fMul F eta)
+              (fSub F (fMul F (fNat F two) hG) wtV) (fZero F)
+              (pcomp (fCar F) (fAdd F (fMul F (fNat F two) hG) (fNeg F wtV)) (fAdd F wtV (fNeg F wtV)) (fZero F)
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F wtV))
+                  (fMul F (fNat F two) hG) wtV hSym)
+                (fAddInvR F wtV)))
+            (ringZeroMulR (fRing F) eta)))
+        (fAddZeroR F (fMul F (fNat F two) (fMul F R dimV))))
+
+-- 5. Section 6: Density Test (Lemma 6.2) & Orbit Estimate Smith Normal Form (Theorem 6.1)
+
+-- Theorem (monodromy.pdf Lemma 6.2, Density Test, p. 35-38):
+-- If instability of D produces two packets (R and gR) where:
+--   (1) Theorem 5.5 equates the arrow test: arrowHolds R -> arrowHolds gR,
+--   (2) the hot quotient test proves arrowHolds R,
+--   (3) the cold band test disproves arrowHolds gR,
+-- then instability is absurd (constructive ¬¬-stability of D otimes Q_2).
+def density-test-lemma6_2 (isStable : U)
+    (failureData : Π (_ : ¬ isStable),
+      Σ (arrowR arrowGR : U),
+        prod (arrowR → arrowGR) (prod arrowR (¬ arrowGR)))
+  : ¬ (¬ isStable)
+ := λ (ns : ¬ isStable),
+      (failureData ns).2.2.2.2 ((failureData ns).2.2.1 (failureData ns).2.2.2.1)
+
+-- Helper: a + b <= a + c implies b <= c on N.
+def le-plus-cancel-l (a b c : ℕ) (h : le (plus a b) (plus a c)) : le b c
+ := (h.1,
+     plus-cancel-l a (plus b h.1) c
+       (pcomp ℕ (plus a (plus b h.1)) (plus (plus a b) h.1) (plus a c)
+         (plus-assoc a b h.1) h.2))
+
+-- Helper: a <= b implies m * a <= m * b on N.
+def mult-le-r (m a b : ℕ) (h : le a b) : le (mult m a) (mult m b)
+ := (mult m h.1,
+     pcomp ℕ (plus (mult m a) (mult m h.1)) (mult m (plus a h.1)) (mult m b)
+       (pcomp ℕ (plus (mult m a) (mult m h.1)) (plus (mult a m) (mult h.1 m)) (mult m (plus a h.1))
+         (pcomp ℕ (plus (mult m a) (mult m h.1)) (plus (mult a m) (mult m h.1)) (plus (mult a m) (mult h.1 m))
+           (cong ℕ ℕ (λ (u : ℕ), plus u (mult m h.1)) (mult m a) (mult a m) (mult-comm m a))
+           (cong ℕ ℕ (plus (mult a m)) (mult m h.1) (mult h.1 m) (mult-comm m h.1)))
+         (pcomp ℕ (plus (mult a m) (mult h.1 m)) (mult (plus a h.1) m) (mult m (plus a h.1))
+           (sym ℕ (mult (plus a h.1) m) (plus (mult a m) (mult h.1 m)) (mult-distr-r a h.1 m))
+           (mult-comm (plus a h.1) m)))
+       (cong ℕ ℕ (mult m) (plus a h.1) b h.2))
+
+-- Theorem (monodromy.pdf Theorem 6.1, Smith Normal Form codimension & index bound, p. 36):
+-- From m*c + S <= E + m*d with d <= c and E < m (i.e. succ E <= m),
+-- we deduce both exact codimension equality d = c and the 2-adic index bound S <= E.
+def smith-codim-eq (d c m S E : ℕ)
+    (hLe : le d c)
+    (hErr : le (succ E) m)
+    (hSNF : le (plus (mult m c) S) (plus E (mult m d)))
+  : prod (Path ℕ d c) (le S E)
+ := (ℕ-ind
+      (λ (k : ℕ), Path ℕ (plus d k) c → prod (Path ℕ d c) (le S E))
+      (λ (eq0 : Path ℕ (plus d zero) c),
+        (pcomp ℕ d (plus d zero) c (sym ℕ (plus d zero) d (plus-zero-r d)) eq0,
+         le-plus-cancel-l (mult m d) S E
+           (subst ℕ (le (plus (mult m d) S)) (plus E (mult m d)) (plus (mult m d) E)
+             (plus-comm E (mult m d))
+             (subst ℕ (λ (u : ℕ), le (plus (mult m u) S) (plus E (mult m d)))
+               c d
+               (sym ℕ d c (pcomp ℕ d (plus d zero) c (sym ℕ (plus d zero) d (plus-zero-r d)) eq0))
+               hSNF))))
+      (λ (k0 : ℕ) (_ : Path ℕ (plus d k0) c → prod (Path ℕ d c) (le S E))
+         (eqS : Path ℕ (plus d (succ k0)) c),
+        ind₀ (prod (Path ℕ d c) (le S E))
+          (le-succ-not (plus E (mult m d))
+            (le-trans (succ (plus E (mult m d))) (plus (mult m c) S) (plus E (mult m d))
+              (le-trans (succ (plus E (mult m d))) (plus m (mult m d)) (plus (mult m c) S)
+                (le-plus-r (succ E) m (mult m d) hErr)
+                (le-trans (plus m (mult m d)) (mult m c) (plus (mult m c) S)
+                  (subst ℕ (λ (u : ℕ), le u (mult m c))
+                    (mult m (succ d)) (plus m (mult m d))
+                    (mult-succ-r m d)
+                    (mult-le-r m (succ d) c
+                      (k0,
+                       pcomp ℕ (plus (succ d) k0) (plus d (succ k0)) c
+                         (sym ℕ (plus d (succ k0)) (succ (plus d k0)) (plus-succ-r d k0))
+                         eqS)))
+                  (S, <_> plus (mult m c) S)))
+              hSNF)))
+      hLe.1) hLe.2

@@ -1,0 +1,159 @@
+{- 2-Adic Arithmetic and Kummer Image Algebra (schanuel.pdf Sec. 3.2, Lemma 3.1).
+
+   Pedagogical formalization of the algebraic heart of Lemma 3.1 in schanuel.pdf:
+   - Powers of two pow2 j = 2^j and 2-adic divisibility / separability (intersection of 2^j L is 0)
+   - kummer-lemma3_1-forward: from the inverse-limit Galois equation
+       D * (lam . b) = (a - 1) * (D * r)
+     with D = succ d0 in any characteristic-0 field Q2 (regardless of parity of D),
+     dividing by D yields (a, b) in H = { (a, b) : lam . b = r * (a - 1) }
+   - kummer-sah-coboundary: from Sah's cocycle commutation
+       u . b0 + a0 * (u . b) = u . b + a * (u . b0)
+     with a0 != 1, putting c0 = (a0 - 1)^{-1} * (u . b0) yields
+       u . b = (a - 1) * c0  (schanuel.pdf p. 10).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module padic where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+
+-- 1. Powers of Two and 2-Adic Separability
+
+def pow2 (j : ℕ) : ℕ := ℕ-iter ℕ one (λ (x : ℕ), plus x x) j
+
+def fPow2 (F : field) (j : ℕ) : fCar F := fNat F (pow2 j)
+
+-- A 2-adically separated abelian group / lattice:
+-- if x is divisible by 2^j for every j : N, then x = 0 (used in Lemma 3.1, p. 11).
+def Padic2Separated (M : U) (mZero : M) (mScale : ℕ → M → M) : U
+ := Π (x : M), (Π (j : ℕ), Σ (y : M), Path M x (mScale (pow2 j) y)) → Path M x mZero
+
+-- 2. Lemma 3.1 Forward Inclusion: Gamma <= H over Q_2 (schanuel.pdf p. 10)
+
+-- Helper: a - b = 0 implies a = b in any field F.
+def fSub-zero-eq (F : field) (a b : fCar F)
+    (h : Path (fCar F) (fSub F a b) (fZero F))
+  : Path (fCar F) a b
+ := pcomp (fCar F) a (fAdd F a (fZero F)) b
+      (sym (fCar F) (fAdd F a (fZero F)) a (fAddZeroR F a))
+      (pcomp (fCar F) (fAdd F a (fZero F)) (fAdd F a (fAdd F (fNeg F b) b)) b
+        (cong (fCar F) (fCar F) (fAdd F a) (fZero F) (fAdd F (fNeg F b) b)
+          (sym (fCar F) (fAdd F (fNeg F b) b) (fZero F) (fAddInvL F b)))
+        (pcomp (fCar F) (fAdd F a (fAdd F (fNeg F b) b)) (fAdd F (fSub F a b) b) b
+          (fAddAssoc F a (fNeg F b) b)
+          (pcomp (fCar F) (fAdd F (fSub F a b) b) (fAdd F (fZero F) b) b
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u b) (fSub F a b) (fZero F) h)
+            (fAddZeroL F b))))
+
+-- Helper: x * a = x * b with x != 0 implies a = b in any field F.
+def fMul-cancel-l (F : field) (x a b : fCar F)
+    (nx : ¬ (Path (fCar F) x (fZero F)))
+    (eq : Path (fCar F) (fMul F x a) (fMul F x b))
+  : Path (fCar F) a b
+ := fSub-zero-eq F a b
+      (fieldCancelZero F x (fSub F a b) nx
+        (pcomp (fCar F) (fMul F x (fAdd F a (fNeg F b))) (fAdd F (fMul F x a) (fNeg F (fMul F x b))) (fZero F)
+          (pcomp (fCar F) (fMul F x (fAdd F a (fNeg F b))) (fAdd F (fMul F x a) (fMul F x (fNeg F b)))
+            (fAdd F (fMul F x a) (fNeg F (fMul F x b)))
+            (fLDistr F x a (fNeg F b))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F x a)) (fMul F x (fNeg F b)) (fNeg F (fMul F x b))
+              (pcomp (fCar F) (fMul F x (fNeg F b)) (fMul F (fNeg F b) x) (fNeg F (fMul F x b))
+                (fMulComm F x (fNeg F b))
+                (pcomp (fCar F) (fMul F (fNeg F b) x) (fNeg F (fMul F b x)) (fNeg F (fMul F x b))
+                  (fNegMulL F b x)
+                  (cong (fCar F) (fCar F) (fNeg F) (fMul F b x) (fMul F x b) (fMulComm F b x))))))
+          (pcomp (fCar F) (fAdd F (fMul F x a) (fNeg F (fMul F x b))) (fAdd F (fMul F x b) (fNeg F (fMul F x b))) (fZero F)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fMul F x b))) (fMul F x a) (fMul F x b) eq)
+            (fAddInvR F (fMul F x b)))))
+
+-- Theorem (schanuel.pdf Lemma 3.1, forward direction):
+-- Dividing D * (lam . b) = (a - 1) * (D * r) by D = succ d0 in Q2 gives (a, b) in H.
+def kummer-lemma3_1-forward (Q2 : field) (ch : isChar0 Q2) (s : ℕ)
+    (lam : Fin s → fCar Q2) (r : fCar Q2) (g : AffElem Q2 s)
+    (d0 : ℕ)
+    (limEq : Path (fCar Q2)
+      (fMul Q2 (fNat Q2 (succ d0)) (dotF Q2 s lam g.2.2))
+      (fMul Q2 (fSub Q2 g.1 (fOne Q2)) (fMul Q2 (fNat Q2 (succ d0)) r)))
+  : inKummerSubgroup Q2 s lam r g
+ := fMul-cancel-l Q2 (fNat Q2 (succ d0)) (dotF Q2 s lam g.2.2) (fMul Q2 r (fSub Q2 g.1 (fOne Q2))) (ch d0)
+      (pcomp (fCar Q2)
+        (fMul Q2 (fNat Q2 (succ d0)) (dotF Q2 s lam g.2.2))
+        (fMul Q2 (fSub Q2 g.1 (fOne Q2)) (fMul Q2 (fNat Q2 (succ d0)) r))
+        (fMul Q2 (fNat Q2 (succ d0)) (fMul Q2 r (fSub Q2 g.1 (fOne Q2))))
+        limEq
+        (pcomp (fCar Q2)
+          (fMul Q2 (fSub Q2 g.1 (fOne Q2)) (fMul Q2 (fNat Q2 (succ d0)) r))
+          (fMul Q2 (fMul Q2 (fNat Q2 (succ d0)) r) (fSub Q2 g.1 (fOne Q2)))
+          (fMul Q2 (fNat Q2 (succ d0)) (fMul Q2 r (fSub Q2 g.1 (fOne Q2))))
+          (fMulComm Q2 (fSub Q2 g.1 (fOne Q2)) (fMul Q2 (fNat Q2 (succ d0)) r))
+          (sym (fCar Q2)
+            (fMul Q2 (fNat Q2 (succ d0)) (fMul Q2 r (fSub Q2 g.1 (fOne Q2))))
+            (fMul Q2 (fMul Q2 (fNat Q2 (succ d0)) r) (fSub Q2 g.1 (fOne Q2)))
+            (fMulAssoc Q2 (fNat Q2 (succ d0)) r (fSub Q2 g.1 (fOne Q2))))))
+
+-- 3. Lemma 3.1 Reverse Inclusion: Sah's Lemma Coboundary Formula (schanuel.pdf p. 10)
+
+def kummer-sah-coboundary (Q2 : field) (a0 a ub0 ub : fCar Q2)
+    (na0 : ¬ (Path (fCar Q2) (fSub Q2 a0 (fOne Q2)) (fZero Q2)))
+    (comm : Path (fCar Q2) (fAdd Q2 ub0 (fMul Q2 a0 ub)) (fAdd Q2 ub (fMul Q2 a ub0)))
+  : Path (fCar Q2) ub (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+ := fMul-cancel-l Q2 (fSub Q2 a0 (fOne Q2)) ub
+      (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)) na0
+      (pcomp (fCar Q2)
+        (fMul Q2 (fSub Q2 a0 (fOne Q2)) ub)
+        (fMul Q2 (fSub Q2 a (fOne Q2)) ub0)
+        (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+        (sah-cocycle-identity Q2 a0 a ub0 ub comm)
+        (sym (fCar Q2)
+          (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+          (fMul Q2 (fSub Q2 a (fOne Q2)) ub0)
+          (pcomp (fCar Q2)
+            (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+            (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+            (fMul Q2 (fSub Q2 a (fOne Q2)) ub0)
+            (pcomp (fCar Q2)
+              (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+              (fMul Q2 (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fSub Q2 a (fOne Q2))) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+              (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+              (fMulAssoc Q2 (fSub Q2 a0 (fOne Q2)) (fSub Q2 a (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+              (pcomp (fCar Q2)
+                (fMul Q2 (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fSub Q2 a (fOne Q2))) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                (fMul Q2 (fMul Q2 (fSub Q2 a (fOne Q2)) (fSub Q2 a0 (fOne Q2))) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+                (cong (fCar Q2) (fCar Q2) (λ (u : fCar Q2), fMul Q2 u (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                  (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fSub Q2 a (fOne Q2)))
+                  (fMul Q2 (fSub Q2 a (fOne Q2)) (fSub Q2 a0 (fOne Q2)))
+                  (fMulComm Q2 (fSub Q2 a0 (fOne Q2)) (fSub Q2 a (fOne Q2))))
+                (sym (fCar Q2)
+                  (fMul Q2 (fSub Q2 a (fOne Q2)) (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))
+                  (fMul Q2 (fMul Q2 (fSub Q2 a (fOne Q2)) (fSub Q2 a0 (fOne Q2))) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                  (fMulAssoc Q2 (fSub Q2 a (fOne Q2)) (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)))))
+            (cong (fCar Q2) (fCar Q2) (fMul Q2 (fSub Q2 a (fOne Q2)))
+              (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)) ub0
+              (pcomp (fCar Q2)
+                (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                (fMul Q2 (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2))) ub0)
+                ub0
+                (pcomp (fCar Q2)
+                  (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0))
+                  (fMul Q2 (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0)) ub0)
+                  (fMul Q2 (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2))) ub0)
+                  (fMulAssoc Q2 (fSub Q2 a0 (fOne Q2)) (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) ub0)
+                  (cong (fCar Q2) (fCar Q2) (λ (u : fCar Q2), fMul Q2 u ub0)
+                    (fMul Q2 (fSub Q2 a0 (fOne Q2)) (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0))
+                    (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2)))
+                    (fMulComm Q2 (fSub Q2 a0 (fOne Q2)) (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0))))
+                (pcomp (fCar Q2)
+                  (fMul Q2 (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2))) ub0)
+                  (fMul Q2 (fOne Q2) ub0)
+                  ub0
+                  (cong (fCar Q2) (fCar Q2) (λ (u : fCar Q2), fMul Q2 u ub0)
+                    (fMul Q2 (fInv Q2 (fSub Q2 a0 (fOne Q2)) na0) (fSub Q2 a0 (fOne Q2))) (fOne Q2)
+                    (fInvMulL Q2 (fSub Q2 a0 (fOne Q2)) na0))
+                  (fMulOneL Q2 ub0)))))))

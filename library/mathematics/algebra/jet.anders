@@ -1,0 +1,430 @@
+{- Binomial Jet Counting and Section 7 Combinatorial Bounds.
+
+   Pedagogical formalization of the polynomial/jet dimension bounds in schanuel.pdf
+   (Sec. 4.2, Sec. 5 Lemma 5.1, Sec. 6.2, and Sec. 7 p. 20):
+   - Natural factorial factN, powers natPow, and binomial coefficients binom (Pascal's triangle)
+   - Arithmetic order lemmas for le on N (le-refl, le-add, le-mult-l, le-mult-r, le-mult)
+   - binom-absorb:      (k + 1) * binom(n + 1, k + 1) = (n + 1) * binom(n, k)
+   - jetSpaceDim-pos:   1 <= binom(d + h, h)  (q = dim Q_d > 0, schanuel.pdf p. 18)
+   - binom-lower-fact:  d^h <= h! * binom(d + h, h)  (schanuel.pdf Sec. 7, p. 20)
+   - sumPow-upper:      sum_{j=1}^{n} j^h <= n^(h + 1)  (schanuel.pdf Sec. 7, p. 20).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module jet where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+
+-- 1. Order Monotonicity Helpers on N
+
+def le-refl (n : ℕ) : le n n := (zero, plus-zero-r n)
+
+def le-add-r (a b : ℕ) : le a (plus a b) := (b, <_> plus a b)
+
+def le-plus-l (k a b : ℕ) (h : le a b) : le (plus k a) (plus k b)
+ := (h.1,
+     pcomp ℕ (plus (plus k a) h.1) (plus k (plus a h.1)) (plus k b)
+       (sym ℕ (plus k (plus a h.1)) (plus (plus k a) h.1) (plus-assoc k a h.1))
+       (cong ℕ ℕ (plus k) (plus a h.1) b h.2))
+
+def le-add (a b c d : ℕ) (h1 : le a b) (h2 : le c d) : le (plus a c) (plus b d)
+ := le-trans (plus a c) (plus b c) (plus b d) (le-plus-r a b c h1) (le-plus-l b c d h2)
+
+def mult-distr-l (a b c : ℕ) : Path ℕ (mult a (plus b c)) (plus (mult a b) (mult a c))
+ := pcomp ℕ (mult a (plus b c)) (mult (plus b c) a) (plus (mult a b) (mult a c))
+      (mult-comm a (plus b c))
+      (pcomp ℕ (mult (plus b c) a) (plus (mult b a) (mult c a)) (plus (mult a b) (mult a c))
+        (mult-distr-r b c a)
+        (pcomp ℕ (plus (mult b a) (mult c a)) (plus (mult a b) (mult c a)) (plus (mult a b) (mult a c))
+          (cong ℕ ℕ (λ (u : ℕ), plus u (mult c a)) (mult b a) (mult a b) (mult-comm b a))
+          (cong ℕ ℕ (plus (mult a b)) (mult c a) (mult a c) (mult-comm c a))))
+
+def le-mult-l (k a b : ℕ) (h : le a b) : le (mult k a) (mult k b)
+ := (mult k h.1,
+     pcomp ℕ (plus (mult k a) (mult k h.1)) (mult k (plus a h.1)) (mult k b)
+       (sym ℕ (mult k (plus a h.1)) (plus (mult k a) (mult k h.1)) (mult-distr-l k a h.1))
+       (cong ℕ ℕ (mult k) (plus a h.1) b h.2))
+
+def le-mult-r (k a b : ℕ) (h : le a b) : le (mult a k) (mult b k)
+ := (mult h.1 k,
+     pcomp ℕ (plus (mult a k) (mult h.1 k)) (mult (plus a h.1) k) (mult b k)
+       (sym ℕ (mult (plus a h.1) k) (plus (mult a k) (mult h.1 k)) (mult-distr-r a h.1 k))
+       (cong ℕ ℕ (λ (u : ℕ), mult u k) (plus a h.1) b h.2))
+
+def le-mult (a b c d : ℕ) (h1 : le a b) (h2 : le c d) : le (mult a c) (mult b d)
+ := le-trans (mult a c) (mult b c) (mult b d) (le-mult-r c a b h1) (le-mult-l b c d h2)
+
+-- 2. Factorials, Natural Powers, and Binomial Coefficients
+
+def factN (n : ℕ) : ℕ
+ := ℕ-rec ℕ one (λ (k : ℕ) (acc : ℕ), mult (succ k) acc) n
+
+def natPow (b e : ℕ) : ℕ
+ := ℕ-rec ℕ one (λ (_ : ℕ) (acc : ℕ), mult b acc) e
+
+def natPow-mono (a b e : ℕ) (h : le a b) : le (natPow a e) (natPow b e)
+ := ℕ-ind (λ (k : ℕ), le (natPow a k) (natPow b k))
+      (le-refl one)
+      (λ (k : ℕ) (ih : le (natPow a k) (natPow b k)), le-mult a b (natPow a k) (natPow b k) h ih)
+      e
+
+def binom : ℕ → ℕ → ℕ
+ := ℕ-rec (ℕ → ℕ)
+      (ℕ-rec ℕ one (λ (_ : ℕ) (_ : ℕ), zero))
+      (λ (_ : ℕ) (prev : ℕ → ℕ),
+        ℕ-rec ℕ one (λ (k : ℕ) (_ : ℕ), plus (prev k) (prev (succ k))))
+
+def binom-n-0 (n : ℕ) : Path ℕ (binom n zero) one
+ := ℕ-ind (λ (m : ℕ), Path ℕ (binom m zero) one) (<_> one) (λ (m : ℕ) (_ : Path ℕ (binom m zero) one), <_> one) n
+
+-- Theorem (Absorption Identity): (k + 1) * binom(n + 1, k + 1) = (n + 1) * binom(n, k)
+def binom-absorb : Π (n k : ℕ), Path ℕ (mult (succ k) (binom (succ n) (succ k))) (mult (succ n) (binom n k))
+ := ℕ-ind
+      (λ (n : ℕ), Π (k : ℕ), Path ℕ (mult (succ k) (binom (succ n) (succ k))) (mult (succ n) (binom n k)))
+      (ℕ-ind (λ (k : ℕ), Path ℕ (mult (succ k) (binom one (succ k))) (mult one (binom zero k)))
+        (<_> one)
+        (λ (k : ℕ) (_ : Path ℕ (mult (succ k) (binom one (succ k))) (mult one (binom zero k))),
+          pcomp ℕ (mult (succ (succ k)) zero) zero (mult one zero)
+            (mult-zero-r (succ (succ k))) (<_> zero)))
+      (λ (n : ℕ)
+         (ih : Π (k : ℕ), Path ℕ (mult (succ k) (binom (succ n) (succ k))) (mult (succ n) (binom n k))),
+        ℕ-ind (λ (k : ℕ), Path ℕ (mult (succ k) (binom (succ (succ n)) (succ k))) (mult (succ (succ n)) (binom (succ n) k)))
+          (pcomp ℕ
+            (plus (plus one (binom (succ n) one)) zero)
+            (plus one (binom (succ n) one))
+            (plus one (mult (succ n) one))
+            (plus-zero-r (plus one (binom (succ n) one)))
+            (cong ℕ ℕ (plus one) (binom (succ n) one) (mult (succ n) one)
+              (pcomp ℕ (binom (succ n) one) (mult one (binom (succ n) one)) (mult (succ n) one)
+                (sym ℕ (plus (binom (succ n) one) zero) (binom (succ n) one) (plus-zero-r (binom (succ n) one)))
+                (pcomp ℕ (mult one (binom (succ n) one)) (mult (succ n) (binom n zero)) (mult (succ n) one)
+                  (ih zero) (cong ℕ ℕ (mult (succ n)) (binom n zero) one (binom-n-0 n))))))
+          (λ (k : ℕ) (_ : Path ℕ (mult (succ k) (binom (succ (succ n)) (succ k))) (mult (succ (succ n)) (binom (succ n) k))),
+            pcomp ℕ
+              (mult (succ (succ k)) (plus (binom (succ n) (succ k)) (binom (succ n) (succ (succ k)))))
+              (plus (binom (succ n) (succ k)) (mult (succ n) (binom (succ n) (succ k))))
+              (mult (succ (succ n)) (binom (succ n) (succ k)))
+              (pcomp ℕ
+                (mult (succ (succ k)) (plus (binom (succ n) (succ k)) (binom (succ n) (succ (succ k)))))
+                (plus (mult (succ (succ k)) (binom (succ n) (succ k))) (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                (plus (binom (succ n) (succ k)) (mult (succ n) (binom (succ n) (succ k))))
+                (mult-distr-l (succ (succ k)) (binom (succ n) (succ k)) (binom (succ n) (succ (succ k))))
+                (pcomp ℕ
+                  (plus (plus (binom (succ n) (succ k)) (mult (succ k) (binom (succ n) (succ k))))
+                        (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                  (plus (binom (succ n) (succ k))
+                        (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k)))))
+                  (plus (binom (succ n) (succ k)) (mult (succ n) (binom (succ n) (succ k))))
+                  (pcomp ℕ
+                    (plus (plus (binom (succ n) (succ k)) (mult (succ k) (binom (succ n) (succ k))))
+                          (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                    (plus (binom (succ n) (succ k))
+                          (plus (mult (succ k) (binom (succ n) (succ k))) (mult (succ (succ k)) (binom (succ n) (succ (succ k))))))
+                    (plus (binom (succ n) (succ k))
+                          (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k)))))
+                    (sym ℕ
+                      (plus (binom (succ n) (succ k))
+                            (plus (mult (succ k) (binom (succ n) (succ k))) (mult (succ (succ k)) (binom (succ n) (succ (succ k))))))
+                      (plus (plus (binom (succ n) (succ k)) (mult (succ k) (binom (succ n) (succ k))))
+                            (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                      (plus-assoc (binom (succ n) (succ k)) (mult (succ k) (binom (succ n) (succ k)))
+                        (mult (succ (succ k)) (binom (succ n) (succ (succ k))))))
+                    (cong ℕ ℕ (plus (binom (succ n) (succ k)))
+                      (plus (mult (succ k) (binom (succ n) (succ k))) (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                      (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k))))
+                      (pcomp ℕ
+                        (plus (mult (succ k) (binom (succ n) (succ k))) (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                        (plus (mult (succ n) (binom n k)) (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                        (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k))))
+                        (cong ℕ ℕ (λ (u : ℕ), plus u (mult (succ (succ k)) (binom (succ n) (succ (succ k)))))
+                          (mult (succ k) (binom (succ n) (succ k))) (mult (succ n) (binom n k)) (ih k))
+                        (cong ℕ ℕ (plus (mult (succ n) (binom n k)))
+                          (mult (succ (succ k)) (binom (succ n) (succ (succ k)))) (mult (succ n) (binom n (succ k))) (ih (succ k))))))
+                  (cong ℕ ℕ (plus (binom (succ n) (succ k)))
+                    (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k))))
+                    (mult (succ n) (binom (succ n) (succ k)))
+                    (sym ℕ (mult (succ n) (plus (binom n k) (binom n (succ k))))
+                      (plus (mult (succ n) (binom n k)) (mult (succ n) (binom n (succ k))))
+                      (mult-distr-l (succ n) (binom n k) (binom n (succ k)))))))
+              (<_> mult (succ (succ n)) (binom (succ n) (succ k)))))
+
+-- 3. Section 4.2, 6.2 & 7 Jet Dimension Bounds
+
+-- q = dim Q_d = binom(d + h, h)
+def jetSpaceDim (h d : ℕ) : ℕ := binom (plus d h) h
+
+-- Theorem (schanuel.pdf p. 18): q = dim Q_d >= 1 for all d, h.
+def jetSpaceDim-pos (h d : ℕ) : le one (jetSpaceDim h d)
+ := ℕ-ind (λ (k : ℕ), le one (binom (plus d k) k))
+      (subst ℕ (le one) one (binom (plus d zero) zero)
+        (sym ℕ (binom (plus d zero) zero) one (binom-n-0 (plus d zero)))
+        (le-refl one))
+      (λ (k : ℕ) (ih : le one (binom (plus d k) k)),
+        subst ℕ (λ (u : ℕ), le one (binom u (succ k)))
+          (succ (plus d k)) (plus d (succ k))
+          (sym ℕ (plus d (succ k)) (succ (plus d k)) (plus-succ-r d k))
+          (le-trans one (binom (plus d k) k) (plus (binom (plus d k) k) (binom (plus d k) (succ k)))
+            ih (le-add-r (binom (plus d k) k) (binom (plus d k) (succ k)))))
+      h
+
+-- Theorem (schanuel.pdf Sec. 7, p. 20): d^h <= h! * binom(d + h, h).
+def binom-lower-fact (d h : ℕ) : le (natPow d h) (mult (factN h) (binom (plus d h) h))
+ := ℕ-ind (λ (k : ℕ), le (natPow d k) (mult (factN k) (binom (plus d k) k)))
+      (subst ℕ (le one) one (mult one (binom (plus d zero) zero))
+        (sym ℕ (plus (binom (plus d zero) zero) zero) one
+          (pcomp ℕ (plus (binom (plus d zero) zero) zero) (binom (plus d zero) zero) one
+            (plus-zero-r (binom (plus d zero) zero)) (binom-n-0 (plus d zero))))
+        (le-refl one))
+      (λ (k : ℕ) (ih : le (natPow d k) (mult (factN k) (binom (plus d k) k))),
+        subst ℕ (le (mult d (natPow d k)))
+          (mult (succ (plus d k)) (mult (factN k) (binom (plus d k) k)))
+          (mult (mult (succ k) (factN k)) (binom (plus d (succ k)) (succ k)))
+          (pcomp ℕ
+            (mult (succ (plus d k)) (mult (factN k) (binom (plus d k) k)))
+            (mult (factN k) (mult (succ (plus d k)) (binom (plus d k) k)))
+            (mult (mult (succ k) (factN k)) (binom (plus d (succ k)) (succ k)))
+            (pcomp ℕ
+              (mult (succ (plus d k)) (mult (factN k) (binom (plus d k) k)))
+              (mult (mult (succ (plus d k)) (factN k)) (binom (plus d k) k))
+              (mult (factN k) (mult (succ (plus d k)) (binom (plus d k) k)))
+              (mult-assoc (succ (plus d k)) (factN k) (binom (plus d k) k))
+              (pcomp ℕ
+                (mult (mult (succ (plus d k)) (factN k)) (binom (plus d k) k))
+                (mult (mult (factN k) (succ (plus d k))) (binom (plus d k) k))
+                (mult (factN k) (mult (succ (plus d k)) (binom (plus d k) k)))
+                (cong ℕ ℕ (λ (u : ℕ), mult u (binom (plus d k) k))
+                  (mult (succ (plus d k)) (factN k)) (mult (factN k) (succ (plus d k)))
+                  (mult-comm (succ (plus d k)) (factN k)))
+                (sym ℕ (mult (factN k) (mult (succ (plus d k)) (binom (plus d k) k)))
+                  (mult (mult (factN k) (succ (plus d k))) (binom (plus d k) k))
+                  (mult-assoc (factN k) (succ (plus d k)) (binom (plus d k) k)))))
+            (pcomp ℕ
+              (mult (factN k) (mult (succ (plus d k)) (binom (plus d k) k)))
+              (mult (factN k) (mult (succ k) (binom (succ (plus d k)) (succ k))))
+              (mult (mult (succ k) (factN k)) (binom (plus d (succ k)) (succ k)))
+              (cong ℕ ℕ (mult (factN k))
+                (mult (succ (plus d k)) (binom (plus d k) k))
+                (mult (succ k) (binom (succ (plus d k)) (succ k)))
+                (sym ℕ (mult (succ k) (binom (succ (plus d k)) (succ k)))
+                  (mult (succ (plus d k)) (binom (plus d k) k))
+                  (binom-absorb (plus d k) k)))
+              (pcomp ℕ
+                (mult (factN k) (mult (succ k) (binom (succ (plus d k)) (succ k))))
+                (mult (mult (factN k) (succ k)) (binom (succ (plus d k)) (succ k)))
+                (mult (mult (succ k) (factN k)) (binom (plus d (succ k)) (succ k)))
+                (mult-assoc (factN k) (succ k) (binom (succ (plus d k)) (succ k)))
+                (pcomp ℕ
+                  (mult (mult (factN k) (succ k)) (binom (succ (plus d k)) (succ k)))
+                  (mult (mult (succ k) (factN k)) (binom (succ (plus d k)) (succ k)))
+                  (mult (mult (succ k) (factN k)) (binom (plus d (succ k)) (succ k)))
+                  (cong ℕ ℕ (λ (u : ℕ), mult u (binom (succ (plus d k)) (succ k)))
+                    (mult (factN k) (succ k)) (mult (succ k) (factN k)) (mult-comm (factN k) (succ k)))
+                  (cong ℕ ℕ (λ (u : ℕ), mult (mult (succ k) (factN k)) (binom u (succ k)))
+                    (succ (plus d k)) (plus d (succ k))
+                    (sym ℕ (plus d (succ k)) (succ (plus d k)) (plus-succ-r d k)))))))
+          (le-mult d (succ (plus d k)) (natPow d k) (mult (factN k) (binom (plus d k) k))
+            (succ k, plus-succ-r d k) ih))
+      h
+
+-- Sum of powers: sumPow n h = sum_{j=1}^{n} j^h
+def sumPow (n h : ℕ) : ℕ
+ := ℕ-rec ℕ zero (λ (k : ℕ) (acc : ℕ), plus (natPow (succ k) h) acc) n
+
+-- Theorem (schanuel.pdf Sec. 7, p. 20): sum_{j=1}^{n} j^h <= n^(h + 1).
+def sumPow-upper (n h : ℕ) : le (sumPow n h) (natPow n (succ h))
+ := ℕ-ind (λ (m : ℕ), le (sumPow m h) (mult m (natPow m h)))
+      (le-refl zero)
+      (λ (m : ℕ) (ih : le (sumPow m h) (mult m (natPow m h))),
+        le-trans (plus (natPow (succ m) h) (sumPow m h))
+          (plus (natPow (succ m) h) (mult m (natPow m h)))
+          (plus (natPow (succ m) h) (mult m (natPow (succ m) h)))
+          (le-plus-l (natPow (succ m) h) (sumPow m h) (mult m (natPow m h)) ih)
+          (le-plus-l (natPow (succ m) h) (mult m (natPow m h)) (mult m (natPow (succ m) h))
+            (le-mult-l m (natPow m h) (natPow (succ m) h)
+              (natPow-mono m (succ m) h
+                (one, pcomp ℕ (plus m one) (succ (plus m zero)) (succ m)
+                  (plus-succ-r m zero) (<i> succ (plus-zero-r m @ i)))))))
+      n
+
+-- 4. Exact Section 7 Mean-Order Inequality (schanuel.pdf p. 20)
+
+-- (a * b)^e = a^e * b^e
+def natPow-mult (a b e : ℕ) : Path ℕ (natPow (mult a b) e) (mult (natPow a e) (natPow b e))
+ := ℕ-ind (λ (k : ℕ), Path ℕ (natPow (mult a b) k) (mult (natPow a k) (natPow b k)))
+      (<_> one)
+      (λ (k : ℕ) (ih : Path ℕ (natPow (mult a b) k) (mult (natPow a k) (natPow b k))),
+        pcomp ℕ (mult (mult a b) (natPow (mult a b) k))
+          (mult (mult a b) (mult (natPow a k) (natPow b k)))
+          (mult (mult a (natPow a k)) (mult b (natPow b k)))
+          (cong ℕ ℕ (mult (mult a b)) (natPow (mult a b) k) (mult (natPow a k) (natPow b k)) ih)
+          (pcomp ℕ (mult (mult a b) (mult (natPow a k) (natPow b k)))
+            (mult a (mult b (mult (natPow a k) (natPow b k))))
+            (mult (mult a (natPow a k)) (mult b (natPow b k)))
+            (sym ℕ (mult a (mult b (mult (natPow a k) (natPow b k))))
+              (mult (mult a b) (mult (natPow a k) (natPow b k)))
+              (mult-assoc a b (mult (natPow a k) (natPow b k))))
+            (pcomp ℕ (mult a (mult b (mult (natPow a k) (natPow b k))))
+              (mult a (mult (natPow a k) (mult b (natPow b k))))
+              (mult (mult a (natPow a k)) (mult b (natPow b k)))
+              (cong ℕ ℕ (mult a)
+                (mult b (mult (natPow a k) (natPow b k)))
+                (mult (natPow a k) (mult b (natPow b k)))
+                (pcomp ℕ (mult b (mult (natPow a k) (natPow b k)))
+                  (mult (mult b (natPow a k)) (natPow b k))
+                  (mult (natPow a k) (mult b (natPow b k)))
+                  (mult-assoc b (natPow a k) (natPow b k))
+                  (pcomp ℕ (mult (mult b (natPow a k)) (natPow b k))
+                    (mult (mult (natPow a k) b) (natPow b k))
+                    (mult (natPow a k) (mult b (natPow b k)))
+                    (cong ℕ ℕ (λ (u : ℕ), mult u (natPow b k)) (mult b (natPow a k)) (mult (natPow a k) b) (mult-comm b (natPow a k)))
+                    (sym ℕ (mult (natPow a k) (mult b (natPow b k))) (mult (mult (natPow a k) b) (natPow b k))
+                      (mult-assoc (natPow a k) b (natPow b k))))))
+              (mult-assoc a (natPow a k) (mult b (natPow b k))))))
+      e
+
+-- Theorem (schanuel.pdf p. 20): C1 * sum_{j=1}^{L*d} j^h0 <= q * (C1 * (h0+1)! * L^(h0+1))
+-- where q = binom(d + h0 + 1, h0 + 1).
+def sec7-loss-bound (C1 L d h0 : ℕ)
+  : le (mult C1 (sumPow (mult L d) h0))
+       (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0)))))
+ := le-trans
+      (mult C1 (sumPow (mult L d) h0))
+      (mult C1 (natPow (mult L d) (succ h0)))
+      (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0)))))
+      (le-mult-l C1 (sumPow (mult L d) h0) (natPow (mult L d) (succ h0)) (sumPow-upper (mult L d) h0))
+      (subst ℕ (λ (u : ℕ), le u (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0))))))
+        (mult (mult C1 (natPow L (succ h0))) (natPow d (succ h0)))
+        (mult C1 (natPow (mult L d) (succ h0)))
+        (sym ℕ (mult C1 (natPow (mult L d) (succ h0))) (mult (mult C1 (natPow L (succ h0))) (natPow d (succ h0)))
+          (pcomp ℕ (mult C1 (natPow (mult L d) (succ h0)))
+            (mult C1 (mult (natPow L (succ h0)) (natPow d (succ h0))))
+            (mult (mult C1 (natPow L (succ h0))) (natPow d (succ h0)))
+            (cong ℕ ℕ (mult C1) (natPow (mult L d) (succ h0)) (mult (natPow L (succ h0)) (natPow d (succ h0)))
+              (natPow-mult L d (succ h0)))
+            (mult-assoc C1 (natPow L (succ h0)) (natPow d (succ h0)))))
+        (subst ℕ (le (mult (mult C1 (natPow L (succ h0))) (natPow d (succ h0))))
+          (mult (mult C1 (natPow L (succ h0))) (mult (factN (succ h0)) (jetSpaceDim (succ h0) d)))
+          (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0)))))
+          (pcomp ℕ
+            (mult (mult C1 (natPow L (succ h0))) (mult (factN (succ h0)) (jetSpaceDim (succ h0) d)))
+            (mult (mult (mult C1 (natPow L (succ h0))) (factN (succ h0))) (jetSpaceDim (succ h0) d))
+            (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0)))))
+            (mult-assoc (mult C1 (natPow L (succ h0))) (factN (succ h0)) (jetSpaceDim (succ h0) d))
+            (pcomp ℕ
+              (mult (mult (mult C1 (natPow L (succ h0))) (factN (succ h0))) (jetSpaceDim (succ h0) d))
+              (mult (jetSpaceDim (succ h0) d) (mult (mult C1 (natPow L (succ h0))) (factN (succ h0))))
+              (mult (jetSpaceDim (succ h0) d) (mult C1 (mult (factN (succ h0)) (natPow L (succ h0)))))
+              (mult-comm (mult (mult C1 (natPow L (succ h0))) (factN (succ h0))) (jetSpaceDim (succ h0) d))
+              (cong ℕ ℕ (mult (jetSpaceDim (succ h0) d))
+                (mult (mult C1 (natPow L (succ h0))) (factN (succ h0)))
+                (mult C1 (mult (factN (succ h0)) (natPow L (succ h0))))
+                (pcomp ℕ
+                  (mult (mult C1 (natPow L (succ h0))) (factN (succ h0)))
+                  (mult C1 (mult (natPow L (succ h0)) (factN (succ h0))))
+                  (mult C1 (mult (factN (succ h0)) (natPow L (succ h0))))
+                  (sym ℕ (mult C1 (mult (natPow L (succ h0)) (factN (succ h0))))
+                    (mult (mult C1 (natPow L (succ h0))) (factN (succ h0)))
+                    (mult-assoc C1 (natPow L (succ h0)) (factN (succ h0))))
+                  (cong ℕ ℕ (mult C1) (mult (natPow L (succ h0)) (factN (succ h0))) (mult (factN (succ h0)) (natPow L (succ h0)))
+                    (mult-comm (natPow L (succ h0)) (factN (succ h0))))))))
+          (le-mult-l (mult C1 (natPow L (succ h0))) (natPow d (succ h0)) (mult (factN (succ h0)) (jetSpaceDim (succ h0) d))
+            (binom-lower-fact d (succ h0)))))
+
+-- Helper: if 1 <= q and (succ m) * q <= m * q, contradiction.
+def le-succ-mult-pos-not (m q : ℕ) (hq : le one q) (h : le (mult (succ m) q) (mult m q)) : 𝟎
+ := le-succ-not (mult m q)
+      (le-trans (succ (mult m q)) (plus q (mult m q)) (mult m q)
+        (subst ℕ (λ (u : ℕ), le u (plus q (mult m q))) (plus one (mult m q)) (succ (mult m q)) (<_> succ (mult m q))
+          (le-plus-r one q (mult m q) hq))
+        h)
+
+-- Theorem (Exact Section 7 Contradiction, schanuel.pdf p. 20):
+-- Given h = succ h0, upper slope C (Prop. 6.1), and contact constant C1 (Lemma 5.1),
+-- choosing L = succ C and d = succ (C1 * h! * L^h), no hFp : N can satisfy both:
+--   hUpper : hFp <= (C * d) * q
+--   hLower : (L * d) * q <= hFp + C1 * sum_{j=1}^{L*d} j^h0
+-- where q = binom(d + h, h).
+def sec7-exact-contradiction (C C1 h0 : ℕ)
+    (hFp : ℕ)
+    (hUpper : le hFp (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                           (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))))
+    (hLower : le (mult (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                       (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                 (plus hFp (mult C1 (sumPow (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))) h0))))
+  : 𝟎
+ := le-succ-mult-pos-not
+      (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+            (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+      (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+      (jetSpaceDim-pos (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+      (subst ℕ
+        (λ (u : ℕ), le (mult u (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                       (mult (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                                   (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                             (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))))
+        (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+        (succ (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                    (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+        (<i> succ (plus-comm
+          (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))
+          (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))) @ i))
+        (le-trans
+          (mult (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+          (plus hFp (mult C1 (sumPow (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))) h0)))
+          (mult (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                      (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+          hLower
+          (subst ℕ
+            (le (plus hFp (mult C1 (sumPow (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))) h0))))
+            (plus (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                        (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                  (mult (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                        (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+            (mult (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                        (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                  (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+            (pcomp ℕ
+              (plus (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                          (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                    (mult (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                          (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+              (plus (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                          (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                    (mult (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))
+                          (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))))
+              (mult (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                          (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                    (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+              (cong ℕ ℕ
+                (plus (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                            (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))))
+                (mult (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                      (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                (mult (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))
+                      (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                (mult-comm
+                  (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                  (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+              (sym ℕ
+                (mult (plus (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                            (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+                      (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                (plus (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                            (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+                      (mult (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))
+                            (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))))
+                (mult-distr-r
+                  (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                  (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))
+                  (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))))
+            (le-add hFp
+              (mult (mult C (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                    (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))))
+              (mult C1 (sumPow (mult (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))) h0))
+              (mult (jetSpaceDim (succ h0) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))))
+                    (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
+              hUpper
+              (sec7-loss-bound C1 (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))) h0)))))

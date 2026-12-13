@@ -1,10 +1,22 @@
-{- Conditional Schanuel.
+{- Schanuel's Conjecture: Conditional Corollaries & Proof Architecture.
 
-   Schanuel is a proposition, not a proof.
-   No inhabitant of Schanuel is constructed.
-   schanuel-hl is the Hermite–Lindemann reduction:
-   an algebraic nonzero input has transcendental exponential.
-   The analytic exponential, and exp(i·π) = −1, are not constructed.
+   - Conditional 1-variable & 2-variable corollaries of Schanuel E:
+     * schanuel-hl, schanuel-hl-log (Hermite-Lindemann & dual)
+     * schanuel-e-transcendental, schanuel-ipi-transcendental, schanuel-theta-transcendental
+     * schanuel-e-pi-indep (schanuel.pdf Cor. 1.2 base case: e, i*pi)
+     * schanuel-log2-alg-ind (schanuel.pdf Cor. 1.3, n = 2)
+     * schanuel-e-ee-indep (schanuel.pdf p. 2: e, e^e)
+   - Proof architecture following ./doc/schanuel.pdf:
+     * Sec. 1.1: FieldDeriv, exponential differential defect w_delta(z) = delta(z) - delta(e^z)/e^z,
+       proved additive (expDiffForm-zero, expDiffForm-add), and Theorem 1.5 => Theorem 1.1
+     * Sec. 2: Concrete affine group M_s = G_m \ltimes G_a^s (associativity, adjoint action
+       Ad(a,b)(0,m) = (0,am) with cancellation) and residue reduction (Props 2.1 + 3.2 => Thm 1.5)
+     * Sec. 5-7: Jet mean-order contradiction + Chevalley transfer => Prop 2.1,
+       assembled into schanuel-openai-pipeline.
+   - Note: Deep external results from [19] (Monodromy and algebraic relations among periods),
+     mixed Hodge theory, Kummer image, Rosenlicht residues, and Chevalley constructibility
+     are represented as explicit interface hypotheses; no false axiom from schanuel-short.tex
+     is assumed.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -15,94 +27,1552 @@ import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/extensionality
+import library/mathematics/algebra/int
 import library/mathematics/algebra/field
 import library/mathematics/algebra/char0
 import library/mathematics/algebra/poly
 import library/mathematics/algebra/transcendence
 import library/mathematics/algebra/expfield
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/algebra/padic
+import library/mathematics/algebra/jet
+import library/mathematics/algebra/filtration
+import library/mathematics/analysis/residue
+import library/mathematics/analysis/cexp
+import library/mathematics/analysis/period
 
-def expGraph-inl (E : EField) (n : ℕ) (z : Fin n → fCar (eField E)) (i : Fin n)
- : Path (fCar (eField E)) (expGraph E n z (inl (Fin n) (Fin n) i)) (z i)
+def expGraph-inl (E : EField) (n : ℕ) (z : Fin n → fCar (efField E)) (i : Fin n)
+ : Path (fCar (efField E)) (expGraph E n z (inl (Fin n) (Fin n) i)) (z i)
  := <_> z i
 
-def expGraph-inr (E : EField) (n : ℕ) (z : Fin n → fCar (eField E)) (i : Fin n)
- : Path (fCar (eField E)) (expGraph E n z (inr (Fin n) (Fin n) i)) (eExp E (z i))
+def expGraph-inr (E : EField) (n : ℕ) (z : Fin n → fCar (efField E)) (i : Fin n)
+ : Path (fCar (efField E)) (expGraph E n z (inr (Fin n) (Fin n) i)) (eExp E (z i))
  := <_> eExp E (z i)
 
-def picked (E : EField) (a : fCar (eField E)) (ι : Fin one → + (Fin one) (Fin one))
- : Fin one → fCar (eField E)
+def picked (E : EField) (a : fCar (efField E)) (ι : Fin one → + (Fin one) (Fin one))
+ : Fin one → fCar (efField E)
  := λ (i : Fin one), expGraph E one (λ (_ : Fin one), a) (ι i)
 
-def picked-const (E : EField) (a : fCar (eField E)) (ι : Fin one → + (Fin one) (Fin one))
-    (target : fCar (eField E))
-    (q : Path (fCar (eField E)) (expGraph E one (λ (_ : Fin one), a) (ι (fzero zero))) target)
- : Path (Fin one → fCar (eField E)) (picked E a ι) (λ (_ : Fin one), target)
- := funext (Fin one) (fCar (eField E)) (picked E a ι) (λ (_ : Fin one), target)
+def picked-const (E : EField) (a : fCar (efField E)) (ι : Fin one → + (Fin one) (Fin one))
+    (target : fCar (efField E))
+    (q : Path (fCar (efField E)) (expGraph E one (λ (_ : Fin one), a) (ι (fzero zero))) target)
+ : Path (Fin one → fCar (efField E)) (picked E a ι) (λ (_ : Fin one), target)
+ := funext (Fin one) (fCar (efField E)) (picked E a ι) (λ (_ : Fin one), target)
       (λ (i : Fin one),
-        pcomp (fCar (eField E))
+        pcomp (fCar (efField E))
           (picked E a ι i)
           (expGraph E one (λ (_ : Fin one), a) (ι (fzero zero)))
           target
-          (cong (+ (Fin one) (Fin one)) (fCar (eField E))
+          (cong (+ (Fin one) (Fin one)) (fCar (efField E))
             (expGraph E one (λ (_ : Fin one), a))
             (ι i) (ι (fzero zero))
             (cong (Fin one) (+ (Fin one) (Fin one)) ι i (fzero zero) (fin1-unique i)))
           q)
 
 def schanuel-hl (E : EField) (sc : Schanuel E)
-    (a : fCar (eField E))
-    (ha : isZAlgebraic (eField E) a)
-    (nz : ¬ (Path (fCar (eField E)) a (fZero (eField E))))
-  : algIndFam (eField E) one (λ (_ : Fin one), eExp E a)
+    (a : fCar (efField E))
+    (ha : isZAlgebraic (efField E) a)
+    (nz : ¬ (Path (fCar (efField E)) a (fZero (efField E))))
+  : algIndFam (efField E) one (λ (_ : Fin one), eExp E a)
  := +-ind
-      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
-      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))
+      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
+      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))
       (λ (_ : +
-            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
-            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))),
-        algIndFam (eField E) one (λ (_ : Fin one), eExp E a))
-      (λ (left : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j)),
-        ind₀ (algIndFam (eField E) one (λ (_ : Fin one), eExp E a))
-          (algebraic-not-ind (eField E) a ha
-            (algInd-cast (eField E) one
-              (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1))
+            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
+            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))),
+        algIndFam (efField E) one (λ (_ : Fin one), eExp E a))
+      (λ (left : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j)),
+        ind₀ (algIndFam (efField E) one (λ (_ : Fin one), eExp E a))
+          (algebraic-not-ind (efField E) a ha
+            (algInd-cast (efField E) one
+              (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1))
               (λ (_ : Fin one), a)
-              (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1) a
-                (pcomp (fCar (eField E))
-                  (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)))
+              (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1) a
+                (pcomp (fCar (efField E))
+                  (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
                   (expGraph E one (λ (_ : Fin one), a) (inl (Fin one) (Fin one) left.1))
                   a
-                  (cong (+ (Fin one) (Fin one)) (fCar (eField E))
+                  (cong (+ (Fin one) (Fin one)) (fCar (efField E))
                     (expGraph E one (λ (_ : Fin one), a))
-                    ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero))
+                    ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero))
                     (inl (Fin one) (Fin one) left.1)
                     left.2)
-                  (pcomp (fCar (eField E))
+                  (pcomp (fCar (efField E))
                     (expGraph E one (λ (_ : Fin one), a) (inl (Fin one) (Fin one) left.1))
                     a
                     a
                     (expGraph-inl E one (λ (_ : Fin one), a) left.1)
                     (<_> a))))
-              ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).2.2))))
-      (λ (right : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j)),
-        algInd-cast (eField E) one
-          (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1))
+              ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).2.2))))
+      (λ (right : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j)),
+        algInd-cast (efField E) one
+          (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1))
           (λ (_ : Fin one), eExp E a)
-          (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1) (eExp E a)
-            (pcomp (fCar (eField E))
-              (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)))
+          (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1) (eExp E a)
+            (pcomp (fCar (efField E))
+              (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
               (expGraph E one (λ (_ : Fin one), a) (inr (Fin one) (Fin one) right.1))
               (eExp E a)
-              (cong (+ (Fin one) (Fin one)) (fCar (eField E))
+              (cong (+ (Fin one) (Fin one)) (fCar (efField E))
                 (expGraph E one (λ (_ : Fin one), a))
-                ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero))
+                ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero))
                 (inr (Fin one) (Fin one) right.1)
                 right.2)
-              (pcomp (fCar (eField E))
+              (pcomp (fCar (efField E))
                 (expGraph E one (λ (_ : Fin one), a) (inr (Fin one) (Fin one) right.1))
                 (eExp E a)
                 (eExp E a)
                 (expGraph-inr E one (λ (_ : Fin one), a) right.1)
                 (<_> eExp E a))))
-          ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).2.2))
-      (+-η (Fin one) (Fin one) ((sc one (λ (_ : Fin one), a) (singletonLinInd (eField E) (eChar E) a nz)).1 (fzero zero)))
+          ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).2.2))
+      (+-η (Fin one) (Fin one) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
+
+-- Dual 1-variable Hermite-Lindemann: nonzero logarithm of an algebraic number is transcendental.
+def schanuel-hl-log (E : EField) (sc : Schanuel E)
+    (a : fCar (efField E))
+    (hea : isZAlgebraic (efField E) (eExp E a))
+    (nz : ¬ (Path (fCar (efField E)) a (fZero (efField E))))
+  : algIndFam (efField E) one (λ (_ : Fin one), a)
+ := +-ind
+      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
+      (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))
+      (λ (_ : +
+            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j))
+            (Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j))),
+        algIndFam (efField E) one (λ (_ : Fin one), a))
+      (λ (left : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inl (Fin one) (Fin one) j)),
+        algInd-cast (efField E) one
+          (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1))
+          (λ (_ : Fin one), a)
+          (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1) a
+            (pcomp (fCar (efField E))
+              (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
+              (expGraph E one (λ (_ : Fin one), a) (inl (Fin one) (Fin one) left.1))
+              a
+              (cong (+ (Fin one) (Fin one)) (fCar (efField E))
+                (expGraph E one (λ (_ : Fin one), a))
+                ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero))
+                (inl (Fin one) (Fin one) left.1)
+                left.2)
+              (expGraph-inl E one (λ (_ : Fin one), a) left.1)))
+          ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).2.2))
+      (λ (right : Σ (j : Fin one), Path (+ (Fin one) (Fin one)) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)) (inr (Fin one) (Fin one) j)),
+        ind₀ (algIndFam (efField E) one (λ (_ : Fin one), a))
+          (algebraic-not-ind (efField E) (eExp E a) hea
+            (algInd-cast (efField E) one
+              (picked E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1))
+              (λ (_ : Fin one), eExp E a)
+              (picked-const E a ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1) (eExp E a)
+                (pcomp (fCar (efField E))
+                  (expGraph E one (λ (_ : Fin one), a) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
+                  (expGraph E one (λ (_ : Fin one), a) (inr (Fin one) (Fin one) right.1))
+                  (eExp E a)
+                  (cong (+ (Fin one) (Fin one)) (fCar (efField E))
+                    (expGraph E one (λ (_ : Fin one), a))
+                    ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero))
+                    (inr (Fin one) (Fin one) right.1)
+                    right.2)
+                  (expGraph-inr E one (λ (_ : Fin one), a) right.1)))
+              ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).2.2))))
+      (+-η (Fin one) (Fin one) ((sc one (λ (_ : Fin one), a) (singletonLinInd (efField E) (eChar E) a nz)).1 (fzero zero)))
+
+-- Transcendence of e = exp(1) directly from Schanuel E (no extra hypotheses).
+def schanuel-e-transcendental (E : EField) (sc : Schanuel E)
+  : algIndFam (efField E) one (λ (_ : Fin one), eExp E (fOne (efField E)))
+ := schanuel-hl E sc (fOne (efField E)) (one-isZAlgebraic (efField E)) (fOneNz (efField E))
+
+-- Transcendence of i*pi from exp(i*pi) = -1 and i*pi != 0.
+def schanuel-ipi-transcendental (E : EField) (sc : Schanuel E)
+    (ipi : fCar (efField E))
+    (nz : ¬ (Path (fCar (efField E)) ipi (fZero (efField E))))
+    (euler : Path (fCar (efField E)) (eExp E ipi) (fNeg (efField E) (fOne (efField E))))
+  : algIndFam (efField E) one (λ (_ : Fin one), ipi)
+ := schanuel-hl-log E sc ipi
+      (subst (fCar (efField E)) (isZAlgebraic (efField E))
+        (fNeg (efField E) (fOne (efField E))) (eExp E ipi)
+        (sym (fCar (efField E)) (eExp E ipi) (fNeg (efField E) (fOne (efField E))) euler)
+        (negOne-isZAlgebraic (efField E)))
+      nz
+
+-- Transcendence of theta = 2*pi*i from exp(theta) = 1 and theta != 0.
+def schanuel-theta-transcendental (E : EField) (sc : Schanuel E)
+    (theta : fCar (efField E))
+    (nz : ¬ (Path (fCar (efField E)) theta (fZero (efField E))))
+    (period : Path (fCar (efField E)) (eExp E theta) (fOne (efField E)))
+  : algIndFam (efField E) one (λ (_ : Fin one), theta)
+ := schanuel-hl-log E sc theta
+      (subst (fCar (efField E)) (isZAlgebraic (efField E))
+        (fOne (efField E)) (eExp E theta)
+        (sym (fCar (efField E)) (eExp E theta) (fOne (efField E)) period)
+        (one-isZAlgebraic (efField E)))
+      nz
+
+-- Two-element Schanuel corollaries (schanuel.pdf Corollaries 1.2 & 1.3, n = 2)
+
+def fin2-0-neq-1 : ¬ (Path (Fin two) fin2-0 fin2-1)
+ := λ (p : Path (Fin two) fin2-0 fin2-1), inlNotinr 𝟏 (Fin one) ★ (fzero zero) p
+
+def sumFin2-ind (C : + (Fin two) (Fin two) → U)
+    (c0 : C (inl (Fin two) (Fin two) fin2-0))
+    (c1 : C (inl (Fin two) (Fin two) fin2-1))
+    (c2 : C (inr (Fin two) (Fin two) fin2-0))
+    (c3 : C (inr (Fin two) (Fin two) fin2-1))
+    (w : + (Fin two) (Fin two)) : C w
+ := +-ind (Fin two) (Fin two) C
+      (+-ind 𝟏 (Fin one) (λ (i : Fin two), C (inl (Fin two) (Fin two) i))
+        (ind₁ (λ (u : 𝟏), C (inl (Fin two) (Fin two) (0₂, u))) c0)
+        (λ (j : Fin one),
+          subst (Fin one) (λ (k : Fin one), C (inl (Fin two) (Fin two) (fsucc one k)))
+            (fzero zero) j (sym (Fin one) j (fzero zero) (fin1-unique j)) c1))
+      (+-ind 𝟏 (Fin one) (λ (i : Fin two), C (inr (Fin two) (Fin two) i))
+        (ind₁ (λ (u : 𝟏), C (inr (Fin two) (Fin two) (0₂, u))) c2)
+        (λ (j : Fin one),
+          subst (Fin one) (λ (k : Fin one), C (inr (Fin two) (Fin two) (fsucc one k)))
+            (fzero zero) j (sym (Fin one) j (fzero zero) (fin1-unique j)) c3))
+      w
+
+def algInd2-from-picked (F : field) (a : + (Fin two) (Fin two) → fCar F)
+    (ι : Fin two → + (Fin two) (Fin two))
+    (p q : + (Fin two) (Fin two))
+    (eq0 : Path (+ (Fin two) (Fin two)) (ι fin2-0) p)
+    (eq1 : Path (+ (Fin two) (Fin two)) (ι fin2-1) q)
+    (hind : algIndFam F two (λ (i : Fin two), a (ι i)))
+  : algIndFam F two (pair2 (fCar F) (a p) (a q))
+ := algInd-cast F two (λ (i : Fin two), a (ι i)) (pair2 (fCar F) (a p) (a q))
+      (pcomp (Fin two → fCar F)
+        (λ (i : Fin two), a (ι i))
+        (pair2 (fCar F) (a (ι fin2-0)) (a (ι fin2-1)))
+        (pair2 (fCar F) (a p) (a q))
+        (pair2-eta (fCar F) (λ (i : Fin two), a (ι i)))
+        (funext (Fin two) (fCar F)
+          (pair2 (fCar F) (a (ι fin2-0)) (a (ι fin2-1)))
+          (pair2 (fCar F) (a p) (a q))
+          (+-ind 𝟏 (Fin one)
+            (λ (i : Fin two), Path (fCar F) (pair2 (fCar F) (a (ι fin2-0)) (a (ι fin2-1)) i) (pair2 (fCar F) (a p) (a q) i))
+            (λ (_ : 𝟏), cong (+ (Fin two) (Fin two)) (fCar F) a (ι fin2-0) p eq0)
+            (λ (_ : Fin one), cong (+ (Fin two) (Fin two)) (fCar F) a (ι fin2-1) q eq1))))
+      hind
+
+def algInd2-cast-pair (F : field) (x0 y0 x1 y1 : fCar F)
+    (px : Path (fCar F) x0 x1) (py : Path (fCar F) y0 y1)
+    (h : algIndFam F two (pair2 (fCar F) x0 y0))
+  : algIndFam F two (pair2 (fCar F) x1 y1)
+ := algInd-cast F two (pair2 (fCar F) x0 y0) (pair2 (fCar F) x1 y1)
+      (funext (Fin two) (fCar F) (pair2 (fCar F) x0 y0) (pair2 (fCar F) x1 y1)
+        (+-ind 𝟏 (Fin one)
+          (λ (i : Fin two), Path (fCar F) (pair2 (fCar F) x0 y0 i) (pair2 (fCar F) x1 y1 i))
+          (λ (_ : 𝟏), px) (λ (_ : Fin one), py)))
+      h
+
+-- Eliminate two algebraic positions out of four:
+-- (1) inl 0 and inr 1 algebraic => {inl 1, inr 0} algebraically independent
+def pick2-elim-03 (F : field) (a : + (Fin two) (Fin two) → fCar F)
+    (td : tdAtLeast F two (+ (Fin two) (Fin two)) a)
+    (h0 : isZAlgebraic F (a (inl (Fin two) (Fin two) fin2-0)))
+    (h3 : isZAlgebraic F (a (inr (Fin two) (Fin two) fin2-1)))
+  : algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)))
+ := (sumFin2-ind
+      (λ (p : + (Fin two) (Fin two)),
+        Path (+ (Fin two) (Fin two)) (td.1 fin2-0) p →
+        algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0)),
+        ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+          (algInd2-not-alg-0 F (λ (i : Fin two), a (td.1 i))
+            (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-0))
+              (sym (fCar F) (a (td.1 fin2-0)) (a (inl (Fin two) (Fin two) fin2-0))
+                (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0) e0))
+              h0)
+            td.2.2))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1))
+                  h0)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            algInd2-from-picked F a td.1 (inl (Fin two) (Fin two) fin2-1) (inr (Fin two) (Fin two) fin2-0) e0 e1 td.2.2)
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1) e1))
+                  h3)
+                td.2.2))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1))
+                  h0)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            algInd2-swap F (a (inr (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))
+              (algInd2-from-picked F a td.1 (inr (Fin two) (Fin two) fin2-0) (inl (Fin two) (Fin two) fin2-1) e0 e1 td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1) e1))
+                  h3)
+                td.2.2))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1)),
+        ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))))
+          (algInd2-not-alg-0 F (λ (i : Fin two), a (td.1 i))
+            (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-0))
+              (sym (fCar F) (a (td.1 fin2-0)) (a (inr (Fin two) (Fin two) fin2-1))
+                (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1) e0))
+              h3)
+            td.2.2))
+      (td.1 fin2-0)) (<_> td.1 fin2-0)
+
+-- Corollary 1.2 (base case): algebraic independence of i*pi and e from Schanuel E.
+def schanuel-e-pi-indep (E : EField) (sc : Schanuel E)
+    (ipi : fCar (efField E))
+    (euler : Path (fCar (efField E)) (eExp E ipi) (fNeg (efField E) (fOne (efField E))))
+    (lind : ¬ (zLinDep (efField E) two (pair2 (fCar (efField E)) (fOne (efField E)) ipi)))
+  : algIndFam (efField E) two (pair2 (fCar (efField E)) ipi (eExp E (fOne (efField E))))
+ := pick2-elim-03 (efField E)
+      (expGraph E two (pair2 (fCar (efField E)) (fOne (efField E)) ipi))
+      (sc two (pair2 (fCar (efField E)) (fOne (efField E)) ipi) lind)
+      (one-isZAlgebraic (efField E))
+      (subst (fCar (efField E)) (isZAlgebraic (efField E))
+        (fNeg (efField E) (fOne (efField E))) (eExp E ipi)
+        (sym (fCar (efField E)) (eExp E ipi) (fNeg (efField E) (fOne (efField E))) euler)
+        (negOne-isZAlgebraic (efField E)))
+
+-- (2) inr 0 and inr 1 algebraic => {inl 0, inl 1} algebraically independent (Corollary 1.3, n = 2)
+def pick2-elim-23 (F : field) (a : + (Fin two) (Fin two) → fCar F)
+    (td : tdAtLeast F two (+ (Fin two) (Fin two)) a)
+    (h2 : isZAlgebraic F (a (inr (Fin two) (Fin two) fin2-0)))
+    (h3 : isZAlgebraic F (a (inr (Fin two) (Fin two) fin2-1)))
+  : algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1)))
+ := (sumFin2-ind
+      (λ (p : + (Fin two) (Fin two)),
+        Path (+ (Fin two) (Fin two)) (td.1 fin2-0) p →
+        algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            algInd2-from-picked F a td.1 (inl (Fin two) (Fin two) fin2-0) (inl (Fin two) (Fin two) fin2-1) e0 e1 td.2.2)
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0) e1))
+                  h2)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1) e1))
+                  h3)
+                td.2.2))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            algInd2-swap F (a (inl (Fin two) (Fin two) fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+              (algInd2-from-picked F a td.1 (inl (Fin two) (Fin two) fin2-1) (inl (Fin two) (Fin two) fin2-0) e0 e1 td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0) e1))
+                  h2)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1) e1))
+                  h3)
+                td.2.2))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0)),
+        ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+          (algInd2-not-alg-0 F (λ (i : Fin two), a (td.1 i))
+            (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-0))
+              (sym (fCar F) (a (td.1 fin2-0)) (a (inr (Fin two) (Fin two) fin2-0))
+                (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0) e0))
+              h2)
+            td.2.2))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1)),
+        ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1))))
+          (algInd2-not-alg-0 F (λ (i : Fin two), a (td.1 i))
+            (subst (fCar F) (isZAlgebraic F) (a (inr (Fin two) (Fin two) fin2-1)) (a (td.1 fin2-0))
+              (sym (fCar F) (a (td.1 fin2-0)) (a (inr (Fin two) (Fin two) fin2-1))
+                (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1) e0))
+              h3)
+            td.2.2))
+      (td.1 fin2-0)) (<_> td.1 fin2-0)
+
+-- Corollary 1.3 (n = 2): Q-linearly independent logarithms of algebraic numbers are algebraically independent.
+def schanuel-log2-alg-ind (E : EField) (sc : Schanuel E)
+    (z0 z1 : fCar (efField E))
+    (he0 : isZAlgebraic (efField E) (eExp E z0))
+    (he1 : isZAlgebraic (efField E) (eExp E z1))
+    (lind : ¬ (zLinDep (efField E) two (pair2 (fCar (efField E)) z0 z1)))
+  : algIndFam (efField E) two (pair2 (fCar (efField E)) z0 z1)
+ := pick2-elim-23 (efField E)
+      (expGraph E two (pair2 (fCar (efField E)) z0 z1))
+      (sc two (pair2 (fCar (efField E)) z0 z1) lind)
+      he0 he1
+
+-- (3) inl 0 algebraic and a (inl 1) = a (inr 0) => {a (inl 1), a (inr 1)} algebraically independent
+def pick2-elim-0-eq12 (F : field) (a : + (Fin two) (Fin two) → fCar F)
+    (td : tdAtLeast F two (+ (Fin two) (Fin two)) a)
+    (h0 : isZAlgebraic F (a (inl (Fin two) (Fin two) fin2-0)))
+    (eq12 : Path (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)))
+  : algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1)))
+ := (sumFin2-ind
+      (λ (p : + (Fin two) (Fin two)),
+        Path (+ (Fin two) (Fin two)) (td.1 fin2-0) p →
+        algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0)),
+        ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+          (algInd2-not-alg-0 F (λ (i : Fin two), a (td.1 i))
+            (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-0))
+              (sym (fCar F) (a (td.1 fin2-0)) (a (inl (Fin two) (Fin two) fin2-0))
+                (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-0) e0))
+              h0)
+            td.2.2))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1))
+                  h0)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inl (Fin two) (Fin two) fin2-1) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-eq F (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)))
+                eq12
+                (algInd2-from-picked F a td.1 (inl (Fin two) (Fin two) fin2-1) (inr (Fin two) (Fin two) fin2-0) e0 e1 td.2.2)))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            algInd2-from-picked F a td.1 (inl (Fin two) (Fin two) fin2-1) (inr (Fin two) (Fin two) fin2-1) e0 e1 td.2.2)
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1))
+                  h0)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-eq F (pair2 (fCar F) (a (inr (Fin two) (Fin two) fin2-0)) (a (inl (Fin two) (Fin two) fin2-1)))
+                (sym (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)) eq12)
+                (algInd2-from-picked F a td.1 (inr (Fin two) (Fin two) fin2-0) (inl (Fin two) (Fin two) fin2-1) e0 e1 td.2.2)))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-0) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0) e1)))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            algInd2-cast-pair F
+              (a (inr (Fin two) (Fin two) fin2-0)) (a (inr (Fin two) (Fin two) fin2-1))
+              (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+              (sym (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)) eq12)
+              (<_> a (inr (Fin two) (Fin two) fin2-1))
+              (algInd2-from-picked F a td.1 (inr (Fin two) (Fin two) fin2-0) (inr (Fin two) (Fin two) fin2-1) e0 e1 td.2.2))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (λ (e0 : Path (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1)),
+        sumFin2-ind
+          (λ (q : + (Fin two) (Fin two)),
+            Path (+ (Fin two) (Fin two)) (td.1 fin2-1) q →
+            algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (algInd2-not-alg-1 F (λ (i : Fin two), a (td.1 i))
+                (subst (fCar F) (isZAlgebraic F) (a (inl (Fin two) (Fin two) fin2-0)) (a (td.1 fin2-1))
+                  (sym (fCar F) (a (td.1 fin2-1)) (a (inl (Fin two) (Fin two) fin2-0))
+                    (cong (+ (Fin two) (Fin two)) (fCar F) a (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-0) e1))
+                  h0)
+                td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inl (Fin two) (Fin two) fin2-1)),
+            algInd2-swap F (a (inr (Fin two) (Fin two) fin2-1)) (a (inl (Fin two) (Fin two) fin2-1))
+              (algInd2-from-picked F a td.1 (inr (Fin two) (Fin two) fin2-1) (inl (Fin two) (Fin two) fin2-1) e0 e1 td.2.2))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-0)),
+            algInd2-cast-pair F
+              (a (inr (Fin two) (Fin two) fin2-0)) (a (inr (Fin two) (Fin two) fin2-1))
+              (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))
+              (sym (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0)) eq12)
+              (<_> a (inr (Fin two) (Fin two) fin2-1))
+              (algInd2-swap F (a (inr (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-0))
+                (algInd2-from-picked F a td.1 (inr (Fin two) (Fin two) fin2-1) (inr (Fin two) (Fin two) fin2-0) e0 e1 td.2.2)))
+          (λ (e1 : Path (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1)),
+            ind₀ (algIndFam F two (pair2 (fCar F) (a (inl (Fin two) (Fin two) fin2-1)) (a (inr (Fin two) (Fin two) fin2-1))))
+              (fin2-0-neq-1 (td.2.1 fin2-0 fin2-1
+                (pcomp (+ (Fin two) (Fin two)) (td.1 fin2-0) (inr (Fin two) (Fin two) fin2-1) (td.1 fin2-1)
+                  e0 (sym (+ (Fin two) (Fin two)) (td.1 fin2-1) (inr (Fin two) (Fin two) fin2-1) e1)))))
+          (td.1 fin2-1) (<_> td.1 fin2-1))
+      (td.1 fin2-0)) (<_> td.1 fin2-0)
+
+-- schanuel.pdf p. 2: algebraic independence of e and e^e from Schanuel E.
+def schanuel-e-ee-indep (E : EField) (sc : Schanuel E)
+    (lind : ¬ (zLinDep (efField E) two (pair2 (fCar (efField E)) (fOne (efField E)) (eExp E (fOne (efField E))))))
+  : algIndFam (efField E) two (pair2 (fCar (efField E)) (eExp E (fOne (efField E))) (eExp E (eExp E (fOne (efField E)))))
+ := pick2-elim-0-eq12 (efField E)
+      (expGraph E two (pair2 (fCar (efField E)) (fOne (efField E)) (eExp E (fOne (efField E)))))
+      (sc two (pair2 (fCar (efField E)) (fOne (efField E)) (eExp E (fOne (efField E)))) lind)
+      (one-isZAlgebraic (efField E))
+      (<_> eExp E (fOne (efField E)))
+
+--------------------------------------------------------------------------------
+-- Proof Architecture following ./doc/schanuel.pdf
+-- (FieldDeriv & KahlerDiff in algebra/deriv.anders;
+--  Affine group M_s & Kummer subgroup in algebra/affine.anders;
+--  Rosenlicht Laurent-series residue theorem in analysis/residue.anders)
+--------------------------------------------------------------------------------
+
+-- ============================================================================
+-- Section 1.1: Exponential Differential Form w_D & Theorem 1.5 => Theorem 1.1
+-- ============================================================================
+
+-- Exponential differential form w_D(z) = D(z) - D(e^z)/e^z (schanuel.pdf Sec. 1.1)
+def expDiffForm (E : EField) (D : FieldDeriv (efField E)) (z : fCar (efField E)) : fCar (efField E)
+ := fAdd (efField E) (D.1 z)
+      (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (D.1 (eExp E z))))
+
+def expDiffForm-zero (E : EField) (D : FieldDeriv (efField E))
+  : Path (fCar (efField E)) (expDiffForm E D (fZero (efField E))) (fZero (efField E))
+ := pcomp (fCar (efField E))
+      (expDiffForm E D (fZero (efField E)))
+      (fAdd (efField E) (fZero (efField E)) (fZero (efField E)))
+      (fZero (efField E))
+      (pcomp (fCar (efField E))
+        (expDiffForm E D (fZero (efField E)))
+        (fAdd (efField E) (fZero (efField E))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E)))))))
+        (fAdd (efField E) (fZero (efField E)) (fZero (efField E)))
+        (cong (fCar (efField E)) (fCar (efField E))
+          (λ (u : fCar (efField E)),
+            fAdd (efField E) u
+              (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E)))))))
+          (D.1 (fZero (efField E))) (fZero (efField E)) (fdZero (efField E) D))
+        (cong (fCar (efField E)) (fCar (efField E)) (fAdd (efField E) (fZero (efField E)))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E))))))
+          (fZero (efField E))
+          (pcomp (fCar (efField E))
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E))))))
+            (fNeg (efField E) (fZero (efField E)))
+            (fZero (efField E))
+            (cong (fCar (efField E)) (fCar (efField E)) (fNeg (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E)))))
+              (fZero (efField E))
+              (pcomp (fCar (efField E))
+                (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (D.1 (eExp E (fZero (efField E)))))
+                (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))) (fZero (efField E)))
+                (fZero (efField E))
+                (cong (fCar (efField E)) (fCar (efField E))
+                  (fMul (efField E) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))))
+                  (D.1 (eExp E (fZero (efField E)))) (fZero (efField E))
+                  (pcomp (fCar (efField E)) (D.1 (eExp E (fZero (efField E)))) (D.1 (fOne (efField E))) (fZero (efField E))
+                    (cong (fCar (efField E)) (fCar (efField E)) D.1 (eExp E (fZero (efField E))) (fOne (efField E)) (eExpZero E))
+                    (fdOne (efField E) D)))
+                (ringZeroMulR (fRing (efField E)) (fInv (efField E) (eExp E (fZero (efField E))) (eExpNz E (fZero (efField E)))))))
+            (fNegZero (efField E)))))
+      (fAddZeroR (efField E) (fZero (efField E)))
+
+-- Inverse of exp(x + y) equals inv(exp x) * inv(exp y)
+def expInv-add (E : EField) (x y : fCar (efField E))
+  : Path (fCar (efField E))
+      (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y)))
+      (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+ := fInvUnique (efField E)
+      (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y)))
+      (eExp E (fAdd (efField E) x y))
+      (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+      (fInvMulL (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y)))
+      (pcomp (fCar (efField E))
+        (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))) (eExp E (fAdd (efField E) x y)))
+        (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))) (fMul (efField E) (eExp E x) (eExp E y)))
+        (fOne (efField E))
+        (cong (fCar (efField E)) (fCar (efField E))
+          (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))))
+          (eExp E (fAdd (efField E) x y)) (fMul (efField E) (eExp E x) (eExp E y)) (eExpAdd E x y))
+        (pcomp (fCar (efField E))
+          (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))) (fMul (efField E) (eExp E x) (eExp E y)))
+          (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+          (fOne (efField E))
+          (pcomp (fCar (efField E))
+            (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))) (fMul (efField E) (eExp E x) (eExp E y)))
+            (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y))))
+            (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+            (sym (fCar (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y))))
+              (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))) (fMul (efField E) (eExp E x) (eExp E y)))
+              (fMulAssoc (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y))))
+            (pcomp (fCar (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y))))
+              (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fMul (efField E) (eExp E x) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y))))
+              (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+              (cong (fCar (efField E)) (fCar (efField E)) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)))
+                (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y)))
+                (fMul (efField E) (eExp E x) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+                (pcomp (fCar (efField E))
+                  (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (fMul (efField E) (eExp E x) (eExp E y)))
+                  (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E x)) (eExp E y))
+                  (fMul (efField E) (eExp E x) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+                  (fMulAssoc (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E x) (eExp E y))
+                  (pcomp (fCar (efField E))
+                    (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E x)) (eExp E y))
+                    (fMul (efField E) (fMul (efField E) (eExp E x) (fInv (efField E) (eExp E y) (eExpNz E y))) (eExp E y))
+                    (fMul (efField E) (eExp E x) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+                    (cong (fCar (efField E)) (fCar (efField E)) (λ (u : fCar (efField E)), fMul (efField E) u (eExp E y))
+                      (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E x))
+                      (fMul (efField E) (eExp E x) (fInv (efField E) (eExp E y) (eExpNz E y)))
+                      (fMulComm (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E x)))
+                    (sym (fCar (efField E))
+                      (fMul (efField E) (eExp E x) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+                      (fMul (efField E) (fMul (efField E) (eExp E x) (fInv (efField E) (eExp E y) (eExpNz E y))) (eExp E y))
+                      (fMulAssoc (efField E) (eExp E x) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y))))))
+              (fMulAssoc (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)
+                (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))))
+          (pcomp (fCar (efField E))
+            (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+            (fMul (efField E) (fOne (efField E)) (fOne (efField E)))
+            (fOne (efField E))
+            (pcomp (fCar (efField E))
+              (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+              (fMul (efField E) (fOne (efField E)) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+              (fMul (efField E) (fOne (efField E)) (fOne (efField E)))
+              (cong (fCar (efField E)) (fCar (efField E))
+                (λ (u : fCar (efField E)), fMul (efField E) u (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)))
+                (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (eExp E x)) (fOne (efField E))
+                (fInvMulL (efField E) (eExp E x) (eExpNz E x)))
+              (cong (fCar (efField E)) (fCar (efField E)) (fMul (efField E) (fOne (efField E)))
+                (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (eExp E y)) (fOne (efField E))
+                (fInvMulL (efField E) (eExp E y) (eExpNz E y))))
+            (fMulOneL (efField E) (fOne (efField E))))))
+
+-- Log-derivative additivity helper: (u^{-1} v^{-1})(u dv + v du) = u^{-1} du + v^{-1} dv
+def logDeriv-mul (F : field) (u v du dv : fCar F)
+    (nu : ¬ (Path (fCar F) u (fZero F)))
+    (nv : ¬ (Path (fCar F) v (fZero F)))
+  : Path (fCar F)
+      (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fAdd F (fMul F u dv) (fMul F v du)))
+      (fAdd F (fMul F (fInv F u nu) du) (fMul F (fInv F v nv) dv))
+ := pcomp (fCar F)
+      (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fAdd F (fMul F u dv) (fMul F v du)))
+      (fAdd F
+        (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+        (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du)))
+      (fAdd F (fMul F (fInv F u nu) du) (fMul F (fInv F v nv) dv))
+      (fLDistr F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv) (fMul F v du))
+      (pcomp (fCar F)
+        (fAdd F
+          (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+          (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du)))
+        (fAdd F (fMul F (fInv F v nv) dv) (fMul F (fInv F u nu) du))
+        (fAdd F (fMul F (fInv F u nu) du) (fMul F (fInv F v nv) dv))
+        (pcomp (fCar F)
+          (fAdd F
+            (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+            (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du)))
+          (fAdd F (fMul F (fInv F v nv) dv)
+            (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du)))
+          (fAdd F (fMul F (fInv F v nv) dv) (fMul F (fInv F u nu) du))
+          (cong (fCar F) (fCar F)
+            (λ (w : fCar F), fAdd F w (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du)))
+            (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+            (fMul F (fInv F v nv) dv)
+            (pcomp (fCar F)
+              (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+              (fMul F (fMul F (fInv F u nu) u) (fMul F (fInv F v nv) dv))
+              (fMul F (fInv F v nv) dv)
+              (pcomp (fCar F)
+                (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+                (fMul F (fInv F u nu) (fMul F (fInv F v nv) (fMul F u dv)))
+                (fMul F (fMul F (fInv F u nu) u) (fMul F (fInv F v nv) dv))
+                (sym (fCar F)
+                  (fMul F (fInv F u nu) (fMul F (fInv F v nv) (fMul F u dv)))
+                  (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F u dv))
+                  (fMulAssoc F (fInv F u nu) (fInv F v nv) (fMul F u dv)))
+                (pcomp (fCar F)
+                  (fMul F (fInv F u nu) (fMul F (fInv F v nv) (fMul F u dv)))
+                  (fMul F (fInv F u nu) (fMul F u (fMul F (fInv F v nv) dv)))
+                  (fMul F (fMul F (fInv F u nu) u) (fMul F (fInv F v nv) dv))
+                  (cong (fCar F) (fCar F) (fMul F (fInv F u nu))
+                    (fMul F (fInv F v nv) (fMul F u dv))
+                    (fMul F u (fMul F (fInv F v nv) dv))
+                    (pcomp (fCar F)
+                      (fMul F (fInv F v nv) (fMul F u dv))
+                      (fMul F (fMul F (fInv F v nv) u) dv)
+                      (fMul F u (fMul F (fInv F v nv) dv))
+                      (fMulAssoc F (fInv F v nv) u dv)
+                      (pcomp (fCar F)
+                        (fMul F (fMul F (fInv F v nv) u) dv)
+                        (fMul F (fMul F u (fInv F v nv)) dv)
+                        (fMul F u (fMul F (fInv F v nv) dv))
+                        (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w dv)
+                          (fMul F (fInv F v nv) u) (fMul F u (fInv F v nv)) (fMulComm F (fInv F v nv) u))
+                        (sym (fCar F) (fMul F u (fMul F (fInv F v nv) dv)) (fMul F (fMul F u (fInv F v nv)) dv)
+                          (fMulAssoc F u (fInv F v nv) dv)))))
+                  (fMulAssoc F (fInv F u nu) u (fMul F (fInv F v nv) dv))))
+              (pcomp (fCar F)
+                (fMul F (fMul F (fInv F u nu) u) (fMul F (fInv F v nv) dv))
+                (fMul F (fOne F) (fMul F (fInv F v nv) dv))
+                (fMul F (fInv F v nv) dv)
+                (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (fMul F (fInv F v nv) dv))
+                  (fMul F (fInv F u nu) u) (fOne F) (fInvMulL F u nu))
+                (fMulOneL F (fMul F (fInv F v nv) dv)))))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F (fInv F v nv) dv))
+            (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du))
+            (fMul F (fInv F u nu) du)
+            (pcomp (fCar F)
+              (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du))
+              (fMul F (fInv F u nu) (fMul F (fMul F (fInv F v nv) v) du))
+              (fMul F (fInv F u nu) du)
+              (pcomp (fCar F)
+                (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du))
+                (fMul F (fInv F u nu) (fMul F (fInv F v nv) (fMul F v du)))
+                (fMul F (fInv F u nu) (fMul F (fMul F (fInv F v nv) v) du))
+                (sym (fCar F)
+                  (fMul F (fInv F u nu) (fMul F (fInv F v nv) (fMul F v du)))
+                  (fMul F (fMul F (fInv F u nu) (fInv F v nv)) (fMul F v du))
+                  (fMulAssoc F (fInv F u nu) (fInv F v nv) (fMul F v du)))
+                (cong (fCar F) (fCar F) (fMul F (fInv F u nu))
+                  (fMul F (fInv F v nv) (fMul F v du))
+                  (fMul F (fMul F (fInv F v nv) v) du)
+                  (fMulAssoc F (fInv F v nv) v du)))
+              (cong (fCar F) (fCar F) (fMul F (fInv F u nu))
+                (fMul F (fMul F (fInv F v nv) v) du) du
+                (pcomp (fCar F) (fMul F (fMul F (fInv F v nv) v) du) (fMul F (fOne F) du) du
+                  (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w du)
+                    (fMul F (fInv F v nv) v) (fOne F) (fInvMulL F v nv))
+                  (fMulOneL F du))))))
+        (fAddComm F (fMul F (fInv F v nv) dv) (fMul F (fInv F u nu) du)))
+
+-- Additivity of w_D (schanuel.pdf Sec. 1.1: product rule on e^{x+y} = e^x e^y makes w additive)
+def expDiffForm-add (E : EField) (D : FieldDeriv (efField E)) (x y : fCar (efField E))
+  : Path (fCar (efField E))
+      (expDiffForm E D (fAdd (efField E) x y))
+      (fAdd (efField E) (expDiffForm E D x) (expDiffForm E D y))
+ := pcomp (fCar (efField E))
+      (expDiffForm E D (fAdd (efField E) x y))
+      (fAdd (efField E)
+        (fAdd (efField E) (D.1 x) (D.1 y))
+        (fAdd (efField E)
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x))))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y))))))
+      (fAdd (efField E) (expDiffForm E D x) (expDiffForm E D y))
+      (pcomp (fCar (efField E))
+        (expDiffForm E D (fAdd (efField E) x y))
+        (fAdd (efField E) (fAdd (efField E) (D.1 x) (D.1 y))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y))))))
+        (fAdd (efField E)
+          (fAdd (efField E) (D.1 x) (D.1 y))
+          (fAdd (efField E)
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x))))
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y))))))
+        (cong (fCar (efField E)) (fCar (efField E))
+          (λ (u : fCar (efField E)),
+            fAdd (efField E) u
+              (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y))))))
+          (D.1 (fAdd (efField E) x y)) (fAdd (efField E) (D.1 x) (D.1 y)) (D.2.1 x y))
+        (cong (fCar (efField E)) (fCar (efField E)) (fAdd (efField E) (fAdd (efField E) (D.1 x) (D.1 y)))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y)))))
+          (fAdd (efField E)
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x))))
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y)))))
+          (pcomp (fCar (efField E))
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y)))))
+            (fNeg (efField E)
+              (fAdd (efField E)
+                (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x)))
+                (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y)))))
+            (fAdd (efField E)
+              (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x))))
+              (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y)))))
+            (cong (fCar (efField E)) (fCar (efField E)) (fNeg (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y))))
+              (fAdd (efField E)
+                (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x)))
+                (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y))))
+              (pcomp (fCar (efField E))
+                (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y))))
+                (fMul (efField E)
+                  (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+                  (fAdd (efField E) (fMul (efField E) (eExp E x) (D.1 (eExp E y))) (fMul (efField E) (eExp E y) (D.1 (eExp E x)))))
+                (fAdd (efField E)
+                  (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x)))
+                  (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y))))
+                (pcomp (fCar (efField E))
+                  (fMul (efField E) (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y))) (D.1 (eExp E (fAdd (efField E) x y))))
+                  (fMul (efField E)
+                    (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+                    (D.1 (eExp E (fAdd (efField E) x y))))
+                  (fMul (efField E)
+                    (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+                    (fAdd (efField E) (fMul (efField E) (eExp E x) (D.1 (eExp E y))) (fMul (efField E) (eExp E y) (D.1 (eExp E x)))))
+                  (cong (fCar (efField E)) (fCar (efField E)) (λ (u : fCar (efField E)), fMul (efField E) u (D.1 (eExp E (fAdd (efField E) x y))))
+                    (fInv (efField E) (eExp E (fAdd (efField E) x y)) (eExpNz E (fAdd (efField E) x y)))
+                    (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y)))
+                    (expInv-add E x y))
+                  (cong (fCar (efField E)) (fCar (efField E))
+                    (fMul (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (fInv (efField E) (eExp E y) (eExpNz E y))))
+                    (D.1 (eExp E (fAdd (efField E) x y)))
+                    (fAdd (efField E) (fMul (efField E) (eExp E x) (D.1 (eExp E y))) (fMul (efField E) (eExp E y) (D.1 (eExp E x))))
+                    (pcomp (fCar (efField E))
+                      (D.1 (eExp E (fAdd (efField E) x y)))
+                      (D.1 (fMul (efField E) (eExp E x) (eExp E y)))
+                      (fAdd (efField E) (fMul (efField E) (eExp E x) (D.1 (eExp E y))) (fMul (efField E) (eExp E y) (D.1 (eExp E x))))
+                      (cong (fCar (efField E)) (fCar (efField E)) D.1 (eExp E (fAdd (efField E) x y)) (fMul (efField E) (eExp E x) (eExp E y)) (eExpAdd E x y))
+                      (D.2.2 (eExp E x) (eExp E y)))))
+                (logDeriv-mul (efField E) (eExp E x) (eExp E y) (D.1 (eExp E x)) (D.1 (eExp E y)) (eExpNz E x) (eExpNz E y))))
+            (fNegAdd (efField E)
+              (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x)))
+              (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y)))))))
+      (fAddSwapMid (efField E) (D.1 x) (D.1 y)
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E x) (eExpNz E x)) (D.1 (eExp E x))))
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E y) (eExpNz E y)) (D.1 (eExp E y)))))
+
+-- Theorem 1.5 (Differential independence on the exponential graph, schanuel.pdf p. 4)
+-- First: Z-linearity and special values of w_D (schanuel.pdf Sec. 1.1 & Sec. 2)
+
+def expDiffForm-neg (E : EField) (D : FieldDeriv (efField E)) (x : fCar (efField E))
+  : Path (fCar (efField E)) (expDiffForm E D (fNeg (efField E) x)) (fNeg (efField E) (expDiffForm E D x))
+ := groupInvUnique (fGroup (efField E)) (expDiffForm E D x) (expDiffForm E D (fNeg (efField E) x))
+      (pcomp (fCar (efField E))
+        (fAdd (efField E) (expDiffForm E D x) (expDiffForm E D (fNeg (efField E) x)))
+        (expDiffForm E D (fAdd (efField E) x (fNeg (efField E) x)))
+        (fZero (efField E))
+        (sym (fCar (efField E))
+          (expDiffForm E D (fAdd (efField E) x (fNeg (efField E) x)))
+          (fAdd (efField E) (expDiffForm E D x) (expDiffForm E D (fNeg (efField E) x)))
+          (expDiffForm-add E D x (fNeg (efField E) x)))
+        (pcomp (fCar (efField E))
+          (expDiffForm E D (fAdd (efField E) x (fNeg (efField E) x)))
+          (expDiffForm E D (fZero (efField E)))
+          (fZero (efField E))
+          (cong (fCar (efField E)) (fCar (efField E)) (expDiffForm E D)
+            (fAdd (efField E) x (fNeg (efField E) x)) (fZero (efField E))
+            (fAddInvR (efField E) x))
+          (expDiffForm-zero E D)))
+
+def expDiffForm-fNsmul (E : EField) (D : FieldDeriv (efField E)) (n : ℕ) (x : fCar (efField E))
+  : Path (fCar (efField E)) (expDiffForm E D (fNsmul (efField E) n x)) (fNsmul (efField E) n (expDiffForm E D x))
+ := ℕ-ind
+      (λ (k : ℕ), Path (fCar (efField E)) (expDiffForm E D (fNsmul (efField E) k x)) (fNsmul (efField E) k (expDiffForm E D x)))
+      (expDiffForm-zero E D)
+      (λ (k : ℕ) (ih : Path (fCar (efField E)) (expDiffForm E D (fNsmul (efField E) k x)) (fNsmul (efField E) k (expDiffForm E D x))),
+        pcomp (fCar (efField E))
+          (expDiffForm E D (fAdd (efField E) x (fNsmul (efField E) k x)))
+          (fAdd (efField E) (expDiffForm E D x) (expDiffForm E D (fNsmul (efField E) k x)))
+          (fAdd (efField E) (expDiffForm E D x) (fNsmul (efField E) k (expDiffForm E D x)))
+          (expDiffForm-add E D x (fNsmul (efField E) k x))
+          (cong (fCar (efField E)) (fCar (efField E)) (fAdd (efField E) (expDiffForm E D x))
+            (expDiffForm E D (fNsmul (efField E) k x)) (fNsmul (efField E) k (expDiffForm E D x)) ih))
+      n
+
+def expDiffForm-zSMul (E : EField) (D : FieldDeriv (efField E)) (k : ℤ) (x : fCar (efField E))
+  : Path (fCar (efField E)) (expDiffForm E D (zSMul (efField E) k x)) (zSMul (efField E) k (expDiffForm E D x))
+ := +-ind ℕ ℕ
+      (λ (c : ℤ), Path (fCar (efField E)) (expDiffForm E D (zSMul (efField E) c x)) (zSMul (efField E) c (expDiffForm E D x)))
+      (λ (n : ℕ),
+        pcomp (fCar (efField E))
+          (expDiffForm E D (fNeg (efField E) (fNsmul (efField E) (succ n) x)))
+          (fNeg (efField E) (expDiffForm E D (fNsmul (efField E) (succ n) x)))
+          (fNeg (efField E) (fNsmul (efField E) (succ n) (expDiffForm E D x)))
+          (expDiffForm-neg E D (fNsmul (efField E) (succ n) x))
+          (cong (fCar (efField E)) (fCar (efField E)) (fNeg (efField E))
+            (expDiffForm E D (fNsmul (efField E) (succ n) x))
+            (fNsmul (efField E) (succ n) (expDiffForm E D x))
+            (expDiffForm-fNsmul E D (succ n) x)))
+      (λ (n : ℕ), expDiffForm-fNsmul E D n x)
+      k
+
+def expDiffForm-zDot (E : EField) (D : FieldDeriv (efField E)) (n : ℕ)
+  : Π (m : Fin n → ℤ) (z : Fin n → fCar (efField E)),
+      Path (fCar (efField E))
+        (expDiffForm E D (zDot (efField E) n m z))
+        (zDot (efField E) n m (λ (i : Fin n), expDiffForm E D (z i)))
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ) (z : Fin k → fCar (efField E)),
+        Path (fCar (efField E))
+          (expDiffForm E D (zDot (efField E) k m z))
+          (zDot (efField E) k m (λ (i : Fin k), expDiffForm E D (z i))))
+      (λ (_ : Fin zero → ℤ) (_ : Fin zero → fCar (efField E)), expDiffForm-zero E D)
+      (λ (k : ℕ)
+         (ih : Π (m : Fin k → ℤ) (z : Fin k → fCar (efField E)),
+           Path (fCar (efField E))
+             (expDiffForm E D (zDot (efField E) k m z))
+             (zDot (efField E) k m (λ (i : Fin k), expDiffForm E D (z i))))
+         (m : Fin (succ k) → ℤ) (z : Fin (succ k) → fCar (efField E)),
+        pcomp (fCar (efField E))
+          (expDiffForm E D (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (z (fzero k)))
+            (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+          (fAdd (efField E) (expDiffForm E D (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+            (expDiffForm E D (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+          (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (expDiffForm E D (z (fzero k))))
+            (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), expDiffForm E D (z (fsucc k i)))))
+          (expDiffForm-add E D (zSMul (efField E) (m (fzero k)) (z (fzero k)))
+            (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))
+          (pcomp (fCar (efField E))
+            (fAdd (efField E) (expDiffForm E D (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+              (expDiffForm E D (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+            (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (expDiffForm E D (z (fzero k))))
+              (expDiffForm E D (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+            (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (expDiffForm E D (z (fzero k))))
+              (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), expDiffForm E D (z (fsucc k i)))))
+            (cong (fCar (efField E)) (fCar (efField E))
+              (λ (u : fCar (efField E)),
+                fAdd (efField E) u
+                  (expDiffForm E D (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i)))))
+              (expDiffForm E D (zSMul (efField E) (m (fzero k)) (z (fzero k))))
+              (zSMul (efField E) (m (fzero k)) (expDiffForm E D (z (fzero k))))
+              (expDiffForm-zSMul E D (m (fzero k)) (z (fzero k))))
+            (cong (fCar (efField E)) (fCar (efField E))
+              (fAdd (efField E) (zSMul (efField E) (m (fzero k)) (expDiffForm E D (z (fzero k)))))
+              (expDiffForm E D (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))
+              (zDot (efField E) k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), expDiffForm E D (z (fsucc k i))))
+              (ih (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), z (fsucc k i))))))
+      n
+
+-- Special values of w_D (schanuel.pdf p. 4 & p. 6):
+-- (a) If exp(theta) = 1 then w_D(theta) = D(theta)
+def expDiffForm-of-expOne (E : EField) (D : FieldDeriv (efField E)) (theta : fCar (efField E))
+    (h : Path (fCar (efField E)) (eExp E theta) (fOne (efField E)))
+  : Path (fCar (efField E)) (expDiffForm E D theta) (D.1 theta)
+ := pcomp (fCar (efField E))
+      (expDiffForm E D theta)
+      (fAdd (efField E) (D.1 theta) (fZero (efField E)))
+      (D.1 theta)
+      (cong (fCar (efField E)) (fCar (efField E)) (fAdd (efField E) (D.1 theta))
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)) (D.1 (eExp E theta))))
+        (fZero (efField E))
+        (pcomp (fCar (efField E))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)) (D.1 (eExp E theta))))
+          (fNeg (efField E) (fZero (efField E)))
+          (fZero (efField E))
+          (cong (fCar (efField E)) (fCar (efField E)) (fNeg (efField E))
+            (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)) (D.1 (eExp E theta)))
+            (fZero (efField E))
+            (pcomp (fCar (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)) (D.1 (eExp E theta)))
+              (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)) (fZero (efField E)))
+              (fZero (efField E))
+              (cong (fCar (efField E)) (fCar (efField E)) (fMul (efField E) (fInv (efField E) (eExp E theta) (eExpNz E theta)))
+                (D.1 (eExp E theta)) (fZero (efField E))
+                (pcomp (fCar (efField E)) (D.1 (eExp E theta)) (D.1 (fOne (efField E))) (fZero (efField E))
+                  (cong (fCar (efField E)) (fCar (efField E)) D.1 (eExp E theta) (fOne (efField E)) h)
+                  (fdOne (efField E) D)))
+              (ringZeroMulR (fRing (efField E)) (fInv (efField E) (eExp E theta) (eExpNz E theta)))))
+          (fNegZero (efField E))))
+      (fAddZeroR (efField E) (D.1 theta))
+
+-- (a2) If exp(z) is separable algebraic (p(exp z) = 0, p'(exp z) != 0), then w_D(z) = D(z) (schanuel.pdf p. 4)
+def expDiffForm-of-sep-alg-exp (E : EField) (D : FieldDeriv (efField E)) (z : fCar (efField E))
+    (p : ZPolyN one)
+    (root : Path (fCar (efField E)) (evalZN (efField E) one p (λ (_ : Fin one), eExp E z)) (fZero (efField E)))
+    (sep : ¬ (Path (fCar (efField E)) (polyDiffEval1 (efField E) p (eExp E z)) (fZero (efField E))))
+  : Path (fCar (efField E)) (expDiffForm E D z) (D.1 z)
+ := pcomp (fCar (efField E))
+      (expDiffForm E D z)
+      (fAdd (efField E) (D.1 z) (fZero (efField E)))
+      (D.1 z)
+      (cong (fCar (efField E)) (fCar (efField E)) (fAdd (efField E) (D.1 z))
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (D.1 (eExp E z))))
+        (fZero (efField E))
+        (pcomp (fCar (efField E))
+          (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (D.1 (eExp E z))))
+          (fNeg (efField E) (fZero (efField E)))
+          (fZero (efField E))
+          (cong (fCar (efField E)) (fCar (efField E)) (fNeg (efField E))
+            (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (D.1 (eExp E z)))
+            (fZero (efField E))
+            (pcomp (fCar (efField E))
+              (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (D.1 (eExp E z)))
+              (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)) (fZero (efField E)))
+              (fZero (efField E))
+              (cong (fCar (efField E)) (fCar (efField E)) (fMul (efField E) (fInv (efField E) (eExp E z) (eExpNz E z)))
+                (D.1 (eExp E z)) (fZero (efField E))
+                (fdKills-separable-alg (efField E) D (eExp E z) p root sep))
+              (ringZeroMulR (fRing (efField E)) (fInv (efField E) (eExp E z) (eExpNz E z)))))
+          (fNegZero (efField E))))
+      (fAddZeroR (efField E) (D.1 z))
+
+-- (b) w_D(1) = -D(e)/e (schanuel.pdf p. 4)
+def expDiffForm-at-one (E : EField) (D : FieldDeriv (efField E))
+  : Path (fCar (efField E))
+      (expDiffForm E D (fOne (efField E)))
+      (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E)))) (D.1 (eExp E (fOne (efField E))))))
+ := pcomp (fCar (efField E))
+      (expDiffForm E D (fOne (efField E)))
+      (fAdd (efField E) (fZero (efField E))
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E)))) (D.1 (eExp E (fOne (efField E)))))))
+      (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E)))) (D.1 (eExp E (fOne (efField E))))))
+      (cong (fCar (efField E)) (fCar (efField E))
+        (λ (u : fCar (efField E)),
+          fAdd (efField E) u
+            (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E)))) (D.1 (eExp E (fOne (efField E)))))))
+        (D.1 (fOne (efField E))) (fZero (efField E)) (fdOne (efField E) D))
+      (fAddZeroL (efField E)
+        (fNeg (efField E) (fMul (efField E) (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E)))) (D.1 (eExp E (fOne (efField E)))))))
+
+-- Constructive converse of Theorem 1.5 (schanuel.pdf p. 4):
+-- If w_D(z_1), ..., w_D(z_n) can take arbitrary values, then z_1, ..., z_n are Z-linearly independent.
+def zDot-zero-vec (F : field) (n : ℕ)
+  : Π (m : Fin n → ℤ),
+      Path (fCar F) (zDot F n m (λ (_ : Fin n), fZero F)) (fZero F)
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ), Path (fCar F) (zDot F k m (λ (_ : Fin k), fZero F)) (fZero F))
+      (λ (_ : Fin zero → ℤ), <_> fZero F)
+      (λ (k : ℕ) (ih : Π (m : Fin k → ℤ), Path (fCar F) (zDot F k m (λ (_ : Fin k), fZero F)) (fZero F))
+         (m : Fin (succ k) → ℤ),
+        pcomp (fCar F)
+          (fAdd F (zSMul F (m (fzero k)) (fZero F)) (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (_ : Fin k), fZero F)))
+          (fAdd F (fZero F) (fZero F))
+          (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (zSMul F (m (fzero k)) (fZero F)) (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (_ : Fin k), fZero F)))
+            (fAdd F (fZero F) (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (_ : Fin k), fZero F)))
+            (fAdd F (fZero F) (fZero F))
+            (cong (fCar F) (fCar F)
+              (λ (u : fCar F), fAdd F u (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (_ : Fin k), fZero F)))
+              (zSMul F (m (fzero k)) (fZero F)) (fZero F)
+              (pcomp (fCar F) (zSMul F (m (fzero k)) (fZero F)) (fMul F (zEmbed F (m (fzero k))) (fZero F)) (fZero F)
+                (zSMul-embed F (m (fzero k)) (fZero F))
+                (ringZeroMulR (fRing F) (zEmbed F (m (fzero k))))))
+            (cong (fCar F) (fCar F) (fAdd F (fZero F))
+              (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (_ : Fin k), fZero F)) (fZero F)
+              (ih (λ (i : Fin k), m (fsucc k i)))))
+          (fAddZeroR F (fZero F)))
+      n
+
+def kroneckerF (F : field) (n : ℕ) : Fin n → Fin n → fCar F
+ := ℕ-ind (λ (k : ℕ), Fin k → Fin k → fCar F)
+      (λ (i : Fin zero) (_ : Fin zero), ind₀ (fCar F) i)
+      (λ (k : ℕ) (ih : Fin k → Fin k → fCar F),
+        +-rec 𝟏 (Fin k) (Fin (succ k) → fCar F)
+          (λ (_ : 𝟏), +-rec 𝟏 (Fin k) (fCar F) (λ (_ : 𝟏), fOne F) (λ (_ : Fin k), fZero F))
+          (λ (i : Fin k), +-rec 𝟏 (Fin k) (fCar F) (λ (_ : 𝟏), fZero F) (λ (j : Fin k), ih i j)))
+      n
+
+def zDot-kronecker (F : field) (n : ℕ)
+  : Π (m : Fin n → ℤ) (i : Fin n),
+      Path (fCar F) (zDot F n m (kroneckerF F n i)) (zEmbed F (m i))
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ) (i : Fin k), Path (fCar F) (zDot F k m (kroneckerF F k i)) (zEmbed F (m i)))
+      (λ (m0 : Fin zero → ℤ) (i : Fin zero), ind₀ (Path (fCar F) (fZero F) (zEmbed F (m0 i))) i)
+      (λ (k : ℕ)
+         (ih : Π (m : Fin k → ℤ) (i : Fin k), Path (fCar F) (zDot F k m (kroneckerF F k i)) (zEmbed F (m i)))
+         (m : Fin (succ k) → ℤ),
+        +-ind 𝟏 (Fin k) (λ (i : Fin (succ k)), Path (fCar F) (zDot F (succ k) m (kroneckerF F (succ k) i)) (zEmbed F (m i)))
+          (ind₁ (λ (u : 𝟏), Path (fCar F) (zDot F (succ k) m (kroneckerF F (succ k) (0₂, u))) (zEmbed F (m (0₂, u))))
+            (pcomp (fCar F)
+              (fAdd F (zSMul F (m (fzero k)) (fOne F)) (zDot F k (λ (j : Fin k), m (fsucc k j)) (λ (_ : Fin k), fZero F)))
+              (fAdd F (zEmbed F (m (fzero k))) (fZero F))
+              (zEmbed F (m (fzero k)))
+              (pcomp (fCar F)
+                (fAdd F (zSMul F (m (fzero k)) (fOne F)) (zDot F k (λ (j : Fin k), m (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                (fAdd F (zEmbed F (m (fzero k))) (zDot F k (λ (j : Fin k), m (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                (fAdd F (zEmbed F (m (fzero k))) (fZero F))
+                (cong (fCar F) (fCar F)
+                  (λ (u : fCar F), fAdd F u (zDot F k (λ (j : Fin k), m (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                  (zSMul F (m (fzero k)) (fOne F)) (zEmbed F (m (fzero k))) (zSMul-one F (m (fzero k))))
+                (cong (fCar F) (fCar F) (fAdd F (zEmbed F (m (fzero k))))
+                  (zDot F k (λ (j : Fin k), m (fsucc k j)) (λ (_ : Fin k), fZero F)) (fZero F)
+                  (zDot-zero-vec F k (λ (j : Fin k), m (fsucc k j)))))
+              (fAddZeroR F (zEmbed F (m (fzero k))))))
+          (λ (i : Fin k),
+            pcomp (fCar F)
+              (fAdd F (zSMul F (m (fzero k)) (fZero F)) (zDot F k (λ (j : Fin k), m (fsucc k j)) (kroneckerF F k i)))
+              (fAdd F (fZero F) (zEmbed F (m (fsucc k i))))
+              (zEmbed F (m (fsucc k i)))
+              (pcomp (fCar F)
+                (fAdd F (zSMul F (m (fzero k)) (fZero F)) (zDot F k (λ (j : Fin k), m (fsucc k j)) (kroneckerF F k i)))
+                (fAdd F (fZero F) (zDot F k (λ (j : Fin k), m (fsucc k j)) (kroneckerF F k i)))
+                (fAdd F (fZero F) (zEmbed F (m (fsucc k i))))
+                (cong (fCar F) (fCar F)
+                  (λ (u : fCar F), fAdd F u (zDot F k (λ (j : Fin k), m (fsucc k j)) (kroneckerF F k i)))
+                  (zSMul F (m (fzero k)) (fZero F)) (fZero F)
+                  (pcomp (fCar F) (zSMul F (m (fzero k)) (fZero F)) (fMul F (zEmbed F (m (fzero k))) (fZero F)) (fZero F)
+                    (zSMul-embed F (m (fzero k)) (fZero F))
+                    (ringZeroMulR (fRing F) (zEmbed F (m (fzero k))))))
+                (cong (fCar F) (fCar F) (fAdd F (fZero F))
+                  (zDot F k (λ (j : Fin k), m (fsucc k j)) (kroneckerF F k i))
+                  (zEmbed F (m (fsucc k i)))
+                  (ih (λ (j : Fin k), m (fsucc k j)) i)))
+              (fAddZeroL F (zEmbed F (m (fsucc k i))))))
+      n
+
+def diffIndep-implies-zLinInd (E : EField) (n : ℕ) (z : Fin n → fCar (efField E))
+    (prescribe : Π (v : Fin n → fCar (efField E)),
+      Σ (D : FieldDeriv (efField E)),
+        Π (i : Fin n), Path (fCar (efField E)) (expDiffForm E D (z i)) (v i))
+  : ¬ (zLinDep (efField E) n z)
+ := λ (dep : zLinDep (efField E) n z),
+      dep.2.1 (λ (i : Fin n),
+        zEmbed-zero-inv (efField E) (eChar E) (dep.1 i)
+          (pcomp (fCar (efField E))
+            (zEmbed (efField E) (dep.1 i))
+            (zDot (efField E) n dep.1 (kroneckerF (efField E) n i))
+            (fZero (efField E))
+            (sym (fCar (efField E)) (zDot (efField E) n dep.1 (kroneckerF (efField E) n i))
+              (zEmbed (efField E) (dep.1 i)) (zDot-kronecker (efField E) n dep.1 i))
+            (pcomp (fCar (efField E))
+              (zDot (efField E) n dep.1 (kroneckerF (efField E) n i))
+              (zDot (efField E) n dep.1 (λ (j : Fin n), expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j)))
+              (fZero (efField E))
+              (cong (Fin n → fCar (efField E)) (fCar (efField E)) (zDot (efField E) n dep.1)
+                (kroneckerF (efField E) n i)
+                (λ (j : Fin n), expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j))
+                (funext (Fin n) (fCar (efField E))
+                  (kroneckerF (efField E) n i)
+                  (λ (j : Fin n), expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j))
+                  (λ (j : Fin n),
+                    sym (fCar (efField E))
+                      (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j))
+                      (kroneckerF (efField E) n i j)
+                      ((prescribe (kroneckerF (efField E) n i)).2 j))))
+              (pcomp (fCar (efField E))
+                (zDot (efField E) n dep.1 (λ (j : Fin n), expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j)))
+                (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (zDot (efField E) n dep.1 z))
+                (fZero (efField E))
+                (sym (fCar (efField E))
+                  (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (zDot (efField E) n dep.1 z))
+                  (zDot (efField E) n dep.1 (λ (j : Fin n), expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (z j)))
+                  (expDiffForm-zDot E (prescribe (kroneckerF (efField E) n i)).1 n dep.1 z))
+                (pcomp (fCar (efField E))
+                  (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (zDot (efField E) n dep.1 z))
+                  (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1 (fZero (efField E)))
+                  (fZero (efField E))
+                  (cong (fCar (efField E)) (fCar (efField E))
+                    (expDiffForm E (prescribe (kroneckerF (efField E) n i)).1)
+                    (zDot (efField E) n dep.1 z) (fZero (efField E)) dep.2.2)
+                  (expDiffForm-zero E (prescribe (kroneckerF (efField E) n i)).1))))))
+
+-- Theorem 1.5 (Differential independence on the exponential graph, schanuel.pdf p. 4)
+def DiffIndep (E : EField) : U
+ := Π (n : ℕ) (z : Fin n → fCar (efField E))
+      (_ : ¬ (zLinDep (efField E) n z))
+      (v : Fin n → fCar (efField E)),
+        Σ (D : FieldDeriv (efField E)),
+          Π (i : Fin n), Path (fCar (efField E)) (expDiffForm E D (z i)) (v i)
+
+-- Kahler differential rank bridge: span of d(Q(z, e^z)) has dim = trdeg and contains w(z_j)
+def KahlerRankBridge (E : EField) : U
+ := Π (n : ℕ) (z : Fin n → fCar (efField E)),
+      (Π (v : Fin n → fCar (efField E)),
+        Σ (D : FieldDeriv (efField E)),
+          Π (i : Fin n), Path (fCar (efField E)) (expDiffForm E D (z i)) (v i)) →
+      tdAtLeast (efField E) n (+ (Fin n) (Fin n)) (expGraph E n z)
+
+-- Deduction of Theorem 1.1 (Schanuel's conjecture) from Theorem 1.5 (schanuel.pdf Sec. 1.1)
+def theorem1_1-from-theorem1_5 (E : EField) (kb : KahlerRankBridge E) (di : DiffIndep E)
+  : Schanuel E
+ := λ (n : ℕ) (z : Fin n → fCar (efField E)) (lind : ¬ (zLinDep (efField E) n z)),
+      kb n z (di n z lind)
+
+-- ============================================================================
+-- Sections 2, 3, 5-7: Structured OpenAI Proof Pipeline (schanuel.pdf)
+-- ============================================================================
+
+-- Minimal counterexample datum to DiffIndep (Sec. 1.2 & Sec. 2):
+-- Carries s, tuple z : Fin s -> F, tangent image A_x predicate on translations,
+-- exclusion of nonzero rational translations, and case split on endpoints.
+def MinCounterexample (E : EField) : U₁
+ := Σ (s : ℕ),
+    Σ (z : Fin s → fCar (efField E)),
+    Σ (inAx : (Fin s → fCar (efField E)) → U),
+      prod (Π (m : Fin s → ℤ), ¬ (coeffsZero s m) → ¬ (inAx (λ (i : Fin s), zEmbed (efField E) (m i))))
+           (+ (Π (i : Fin s), isZAlgebraic (efField E) (eExp E (z i)))
+              (Σ (i0 : Fin s), ¬ (isZAlgebraic (efField E) (eExp E (z i0)))))
+
+-- Proposition 3.2 (Sec. 3): algebraic endpoints rule out a counterexample
+-- (via Kummer image Lemma 3.1 and Fixed Line Test [19, Cor. 7.2])
+def Prop3_2 (E : EField) : U₁
+ := Π (mc : MinCounterexample E),
+      (Π (i : Fin mc.1), isZAlgebraic (efField E) (eExp E (mc.2.1 i))) → 𝟎
+
+-- Proposition 2.1 + Rosenlicht residue (Sec. 2 & Sec. 7):
+-- Supplies a group element g = (a, b) in M_s and a nonzero integral residue m in Z^s
+-- whose pulled-back adjoint translation a^{-1} Ad(g)(0, m) lies in A_x.
+def SubgroupInImage (E : EField) (mc : MinCounterexample E) : U
+ := Σ (g : AffElem (efField E) mc.1),
+    Σ (m : Fin mc.1 → ℤ),
+      prod (¬ (coeffsZero mc.1 m))
+           (mc.2.2.1 (λ (i : Fin mc.1),
+             fMul (efField E) (fInv (efField E) g.1 g.2.1)
+               (affAdTrans (efField E) mc.1 g (λ (j : Fin mc.1), zEmbed (efField E) (m j)) i)))
+
+-- Transport residue from a^{-1} Ad(a, b)(0, m) in A_x to (0, m) in A_x (schanuel.pdf p. 8)
+def residue-in-Ax (E : EField) (mc : MinCounterexample E) (sg : SubgroupInImage E mc)
+  : mc.2.2.1 (λ (i : Fin mc.1), zEmbed (efField E) (sg.2.1 i))
+ := subst (Fin mc.1 → fCar (efField E)) mc.2.2.1
+      (λ (i : Fin mc.1),
+        fMul (efField E) (fInv (efField E) sg.1.1 sg.1.2.1)
+          (affAdTrans (efField E) mc.1 sg.1 (λ (j : Fin mc.1), zEmbed (efField E) (sg.2.1 j)) i))
+      (λ (i : Fin mc.1), zEmbed (efField E) (sg.2.1 i))
+      (affAdTrans-cancel (efField E) mc.1 sg.1 (λ (j : Fin mc.1), zEmbed (efField E) (sg.2.1 j)))
+      sg.2.2.2
+
+-- Section 5-7 Exact Jet Mean-Order Bounds (Lemmas 5.1-5.2, Prop. 6.1, Sec. 7 p. 20):
+-- Supplies h = succ h0, uniform upper slope C (Prop. 6.1), contact constant C1 (Lemma 5.1),
+-- total positive jet step sum hFp(L, d), exact Proposition 6.1 upper bound hFp <= (C*d)*q,
+-- exact Lemmas 5.1-5.2 lower bound (L*d)*q <= hFp + C1 * sum_{j=1}^{L*d} j^h0 (where q = binom(d+h, h)),
+-- and Chevalley + Rosenlicht transfer from InImageOnSheet.
+def JetOrderData (E : EField) (mc : MinCounterexample E) (InImageOnSheet : U) : U
+ := Σ (C : ℕ),
+    Σ (C1 : ℕ),
+    Σ (h0 : ℕ),
+    Σ (hFp : ℕ → ℕ → ℕ),
+    Σ (prop6_1 : Π (L d : ℕ), le (hFp L d) (mult (mult C d) (jetSpaceDim (succ h0) d))),
+    Σ (lem5_1_5_2 : Π (_ : ¬ InImageOnSheet) (L d : ℕ),
+         le (mult (mult L d) (jetSpaceDim (succ h0) d))
+            (plus (hFp L d) (mult C1 (sumPow (mult L d) h0)))),
+      (InImageOnSheet → SubgroupInImage E mc)
+
+-- Section 7 constructive contradiction (schanuel.pdf p. 20):
+-- L = succ C and d = succ (C1 * h! * L^h) forces ¬ InImageOnSheet -> 0 via sec7-exact-contradiction.
+def jetOrder-not-outside (E : EField) (mc : MinCounterexample E) (InImageOnSheet : U)
+    (jod : JetOrderData E mc InImageOnSheet)
+  : ¬ (¬ InImageOnSheet)
+ := λ (nf : ¬ InImageOnSheet),
+      sec7-exact-contradiction jod.1 jod.2.1 jod.2.2.1
+        (jod.2.2.2.1 (succ jod.1) (succ (mult jod.2.1 (mult (factN (succ jod.2.2.1)) (natPow (succ jod.1) (succ jod.2.2.1))))))
+        (jod.2.2.2.2.1 (succ jod.1) (succ (mult jod.2.1 (mult (factN (succ jod.2.2.1)) (natPow (succ jod.1) (succ jod.2.2.1))))))
+        (jod.2.2.2.2.2.1 nf (succ jod.1) (succ (mult jod.2.1 (mult (factN (succ jod.2.2.1)) (natPow (succ jod.1) (succ jod.2.2.1))))))
+
+-- Constructive ¬¬-monad combinators (internal classical subtopos, zero classical axioms)
+def dne-map (A B : U) (f : A → B) (ha : ¬ (¬ A)) : ¬ (¬ B)
+ := λ (nb : ¬ B), ha (λ (a : A), nb (f a))
+
+def dne-bind (A B : U) (ha : ¬ (¬ A)) (f : A → ¬ (¬ B)) : ¬ (¬ B)
+ := λ (nb : ¬ B), ha (λ (a : A), f a nb)
+
+-- Section 7 proof of ¬¬ (Proposition 2.1) from JetOrderData — NO decSheet needed!
+def prop2_1-dne (E : EField) (mc : MinCounterexample E)
+    (InImageOnSheet : U)
+    (jod : JetOrderData E mc InImageOnSheet)
+  : ¬ (¬ (SubgroupInImage E mc))
+ := dne-map InImageOnSheet (SubgroupInImage E mc)
+      jod.2.2.2.2.2.2
+      (jetOrder-not-outside E mc InImageOnSheet jod)
+
+-- Section 2 Deduction of ¬¬ DiffIndep from Propositions 3.2 and ¬¬ Proposition 2.1
+def diffIndep-not-not (E : EField)
+    (minCE : ¬ (DiffIndep E) → MinCounterexample E)
+    (p32 : Prop3_2 E)
+    (p21 : Π (mc : MinCounterexample E),
+             (Σ (i0 : Fin mc.1), ¬ (isZAlgebraic (efField E) (eExp E (mc.2.1 i0)))) →
+             ¬ (¬ (SubgroupInImage E mc)))
+  : ¬ (¬ (DiffIndep E))
+ := λ (ndi : ¬ (DiffIndep E)),
+      +-rec
+        (Π (i : Fin (minCE ndi).1), isZAlgebraic (efField E) (eExp E ((minCE ndi).2.1 i)))
+        (Σ (i0 : Fin (minCE ndi).1), ¬ (isZAlgebraic (efField E) (eExp E ((minCE ndi).2.1 i0))))
+        𝟎
+        (λ (allAlg : Π (i : Fin (minCE ndi).1), isZAlgebraic (efField E) (eExp E ((minCE ndi).2.1 i))),
+          p32 (minCE ndi) allAlg)
+        (λ (hasTrans : Σ (i0 : Fin (minCE ndi).1), ¬ (isZAlgebraic (efField E) (eExp E ((minCE ndi).2.1 i0)))),
+          p21 (minCE ndi) hasTrans
+            (λ (sg : SubgroupInImage E (minCE ndi)),
+              (minCE ndi).2.2.2.1 sg.2.1 sg.2.2.1 (residue-in-Ax E (minCE ndi) sg)))
+        (minCE ndi).2.2.2.2
+
+-- Complete schanuel.pdf proof pipeline bundle (zero dne, zero decSheet!):
+-- Chains Sec. 5-7 (JetOrderData + sec7-exact-contradiction) + Sec. 3 (Prop3_2) => Sec. 2 (¬¬ Thm 1.5) => Sec. 1.1 (¬¬ Thm 1.1).
+def OpenAISchanuelBundle (E : EField) : U₁
+ := Σ (kb : KahlerRankBridge E),
+    Σ (minCE : ¬ (DiffIndep E) → MinCounterexample E),
+    Σ (p32 : Prop3_2 E),
+      Π (mc : MinCounterexample E)
+        (_ : Σ (i0 : Fin mc.1), ¬ (isZAlgebraic (efField E) (eExp E (mc.2.1 i0)))),
+        Σ (InImageOnSheet : U), JetOrderData E mc InImageOnSheet
+
+def schanuel-openai-pipeline (E : EField) (B : OpenAISchanuelBundle E) : ¬ (¬ (Schanuel E))
+ := dne-map (DiffIndep E) (Schanuel E) (theorem1_1-from-theorem1_5 E B.1)
+      (diffIndep-not-not E B.2.1 B.2.2.1
+        (λ (mc : MinCounterexample E)
+           (ht : Σ (i0 : Fin mc.1), ¬ (isZAlgebraic (efField E) (eExp E (mc.2.1 i0)))),
+          prop2_1-dne E mc (B.2.2.2 mc ht).1 (B.2.2.2 mc ht).2))
+
+-- Direct extraction of transcendence / algebraic independence from ¬¬ (Schanuel E)
+-- with ZERO classical axioms (via algIndFam-dne):
+
+def schanuel-e-transcendental-dne (E : EField) (B : OpenAISchanuelBundle E)
+  : algIndFam (efField E) one (λ (_ : Fin one), eExp E (fOne (efField E)))
+ := algIndFam-dne (efField E) one (λ (_ : Fin one), eExp E (fOne (efField E)))
+      (dne-map (Schanuel E) (algIndFam (efField E) one (λ (_ : Fin one), eExp E (fOne (efField E))))
+        (schanuel-e-transcendental E) (schanuel-openai-pipeline E B))
+
+def schanuel-e-pi-indep-dne (E : EField) (B : OpenAISchanuelBundle E)
+    (ipi : fCar (efField E))
+    (euler : Path (fCar (efField E)) (eExp E ipi) (fNeg (efField E) (fOne (efField E))))
+    (lind : ¬ (zLinDep (efField E) two (pair2 (fCar (efField E)) (fOne (efField E)) ipi)))
+  : algIndFam (efField E) two (pair2 (fCar (efField E)) ipi (eExp E (fOne (efField E))))
+ := algIndFam-dne (efField E) two (pair2 (fCar (efField E)) ipi (eExp E (fOne (efField E))))
+      (dne-map (Schanuel E) (algIndFam (efField E) two (pair2 (fCar (efField E)) ipi (eExp E (fOne (efField E)))))
+        (λ (sc : Schanuel E), schanuel-e-pi-indep E sc ipi euler lind)
+        (schanuel-openai-pipeline E B))
+
+-- ComplexEField instantiations (connecting cexp.anders with Schanuel corollaries)
+
+def cexp-schanuel-ipi-transcendental (CE : ComplexEField) (sc : Schanuel (ceEField CE))
+  : algIndFam (ceField CE) one (λ (_ : Fin one), fMul (ceField CE) (ceIm CE) (cePi CE))
+ := schanuel-ipi-transcendental (ceEField CE) sc
+      (fMul (ceField CE) (ceIm CE) (cePi CE)) (cexp-ipi-nz CE) (ceEuler CE)
+
+def cexp-schanuel-theta-transcendental (CE : ComplexEField) (sc : Schanuel (ceEField CE))
+  : algIndFam (ceField CE) one (λ (_ : Fin one), ceTheta CE)
+ := schanuel-theta-transcendental (ceEField CE) sc
+      (ceTheta CE) (cexp-2pii-nz CE) (cexp-period-1 CE)
+
+def cexp-schanuel-e-pi-indep (CE : ComplexEField) (sc : Schanuel (ceEField CE))
+    (lind : ¬ (zLinDep (ceField CE) two (pair2 (fCar (ceField CE)) (fOne (ceField CE)) (fMul (ceField CE) (ceIm CE) (cePi CE)))))
+  : algIndFam (ceField CE) two (pair2 (fCar (ceField CE)) (fMul (ceField CE) (ceIm CE) (cePi CE)) (eExp (ceEField CE) (fOne (ceField CE))))
+ := schanuel-e-pi-indep (ceEField CE) sc
+      (fMul (ceField CE) (ceIm CE) (cePi CE)) (ceEuler CE) lind
+
+-- ============================================================================
+-- Corollary 1.3: Four Exponentials 2x2 Determinant Reduction (schanuel.pdf p. 2-3)
+-- ============================================================================
+
+def fourExpMat (F : field) (x1 x2 y1 y2 : fCar F) : Mat2 F
+ := ((fMul F x1 y1, fMul F x1 y2), (fMul F x2 y1, fMul F x2 y2))
+
+-- Rank-one identity: (x1 * y1) * (x2 * y2) = (x1 * y2) * (x2 * y1)
+def fourExp-rank1-eq (F : field) (x1 x2 y1 y2 : fCar F)
+  : Path (fCar F) (fMul F (fMul F x1 y1) (fMul F x2 y2)) (fMul F (fMul F x1 y2) (fMul F x2 y1))
+ := pcomp (fCar F)
+      (fMul F (fMul F x1 y1) (fMul F x2 y2))
+      (fMul F x1 (fMul F y1 (fMul F x2 y2)))
+      (fMul F (fMul F x1 y2) (fMul F x2 y1))
+      (sym (fCar F) (fMul F x1 (fMul F y1 (fMul F x2 y2))) (fMul F (fMul F x1 y1) (fMul F x2 y2))
+        (fMulAssoc F x1 y1 (fMul F x2 y2)))
+      (pcomp (fCar F)
+        (fMul F x1 (fMul F y1 (fMul F x2 y2)))
+        (fMul F x1 (fMul F y2 (fMul F x2 y1)))
+        (fMul F (fMul F x1 y2) (fMul F x2 y1))
+        (cong (fCar F) (fCar F) (fMul F x1) (fMul F y1 (fMul F x2 y2)) (fMul F y2 (fMul F x2 y1))
+          (pcomp (fCar F) (fMul F y1 (fMul F x2 y2)) (fMul F (fMul F y1 y2) x2) (fMul F y2 (fMul F x2 y1))
+            (pcomp (fCar F) (fMul F y1 (fMul F x2 y2)) (fMul F y1 (fMul F y2 x2)) (fMul F (fMul F y1 y2) x2)
+              (cong (fCar F) (fCar F) (fMul F y1) (fMul F x2 y2) (fMul F y2 x2) (fMulComm F x2 y2))
+              (fMulAssoc F y1 y2 x2))
+            (pcomp (fCar F) (fMul F (fMul F y1 y2) x2) (fMul F (fMul F y2 y1) x2) (fMul F y2 (fMul F x2 y1))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u x2) (fMul F y1 y2) (fMul F y2 y1) (fMulComm F y1 y2))
+              (pcomp (fCar F) (fMul F (fMul F y2 y1) x2) (fMul F y2 (fMul F y1 x2)) (fMul F y2 (fMul F x2 y1))
+                (sym (fCar F) (fMul F y2 (fMul F y1 x2)) (fMul F (fMul F y2 y1) x2) (fMulAssoc F y2 y1 x2))
+                (cong (fCar F) (fCar F) (fMul F y2) (fMul F y1 x2) (fMul F x2 y1) (fMulComm F y1 x2))))))
+        (fMulAssoc F x1 y2 (fMul F x2 y1)))
+
+-- Theorem (schanuel.pdf p. 2): The 2x2 matrix (x_i * y_j) has determinant zero.
+def fourExpMat-det-zero (F : field) (x1 x2 y1 y2 : fCar F)
+  : Path (fCar F) (mat2Det F (fourExpMat F x1 x2 y1 y2)) (fZero F)
+ := pcomp (fCar F)
+      (fAdd F (fMul F (fMul F x1 y1) (fMul F x2 y2)) (fNeg F (fMul F (fMul F x1 y2) (fMul F x2 y1))))
+      (fAdd F (fMul F (fMul F x1 y2) (fMul F x2 y1)) (fNeg F (fMul F (fMul F x1 y2) (fMul F x2 y1))))
+      (fZero F)
+      (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fMul F (fMul F x1 y2) (fMul F x2 y1))))
+        (fMul F (fMul F x1 y1) (fMul F x2 y2)) (fMul F (fMul F x1 y2) (fMul F x2 y1))
+        (fourExp-rank1-eq F x1 x2 y1 y2))
+      (fAddInvR F (fMul F (fMul F x1 y2) (fMul F x2 y1)))
+
+-- Helper: a Z-linearly independent pair (u, v) has u != 0.
+def zLinInd2-nz-0 (F : field) (u v : fCar F)
+    (lind : ¬ (zLinDep F two (pair2 (fCar F) u v)))
+  : ¬ (Path (fCar F) u (fZero F))
+ := λ (uz : Path (fCar F) u (fZero F)),
+      lind
+        (pair2 ℤ zOne zeroZ,
+         (λ (cz : coeffsZero two (pair2 ℤ zOne zeroZ)), snotz zero (inr-inj ℕ ℕ one zero (cz fin2-0)),
+          pcomp (fCar F)
+            (fAdd F (fAdd F u (fZero F)) (fAdd F (fZero F) (fZero F)))
+            (fAdd F (fZero F) (fZero F))
+            (fZero F)
+            (pcomp (fCar F)
+              (fAdd F (fAdd F u (fZero F)) (fAdd F (fZero F) (fZero F)))
+              (fAdd F u (fAdd F (fZero F) (fZero F)))
+              (fAdd F (fZero F) (fZero F))
+              (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (fAdd F (fZero F) (fZero F)))
+                (fAdd F u (fZero F)) u (fAddZeroR F u))
+              (pcomp (fCar F)
+                (fAdd F u (fAdd F (fZero F) (fZero F)))
+                (fAdd F (fZero F) (fAdd F (fZero F) (fZero F)))
+                (fAdd F (fZero F) (fZero F))
+                (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (fAdd F (fZero F) (fZero F))) u (fZero F) uz)
+                (cong (fCar F) (fCar F) (fAdd F (fZero F)) (fAdd F (fZero F) (fZero F)) (fZero F) (fAddZeroR F (fZero F)))))
+            (fAddZeroR F (fZero F))))
+
+-- Integer negation helper for zRatio-gives-zLinDep2
+def negZ-for-lin (k : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ (λ (n : ℕ), inr ℕ ℕ (succ n))
+      (ℕ-rec ℤ zeroZ (λ (n : ℕ) (_ : ℤ), inl ℕ ℕ n)) k
+
+def negZ-zero-inv (k : ℤ) (h : Path ℤ (negZ-for-lin k) zeroZ) : Path ℤ k zeroZ
+ := +-ind ℕ ℕ (λ (c : ℤ), Path ℤ (negZ-for-lin c) zeroZ → Path ℤ c zeroZ)
+      (λ (n : ℕ) (q : Path ℤ (inr ℕ ℕ (succ n)) zeroZ),
+        ind₀ (Path ℤ (inl ℕ ℕ n) zeroZ) (snotz n (inr-inj ℕ ℕ (succ n) zero q)))
+      (ℕ-ind (λ (n : ℕ), Path ℤ (negZ-for-lin (inr ℕ ℕ n)) zeroZ → Path ℤ (inr ℕ ℕ n) zeroZ)
+        (λ (_ : Path ℤ zeroZ zeroZ), <_> zeroZ)
+        (λ (n : ℕ) (_ : Path ℤ (negZ-for-lin (inr ℕ ℕ n)) zeroZ → Path ℤ (inr ℕ ℕ n) zeroZ)
+           (q : Path ℤ (inl ℕ ℕ n) zeroZ),
+          ind₀ (Path ℤ (inr ℕ ℕ (succ n)) zeroZ) (inlNotinr ℕ ℕ n zero q)))
+      k h
+
+def zSMul-negZ (F : field) (k : ℤ) (v : fCar F)
+  : Path (fCar F) (zSMul F (negZ-for-lin k) v) (fNeg F (zSMul F k v))
+ := +-ind ℕ ℕ (λ (c : ℤ), Path (fCar F) (zSMul F (negZ-for-lin c) v) (fNeg F (zSMul F c v)))
+      (λ (n : ℕ), sym (fCar F) (fNeg F (fNeg F (fNsmul F (succ n) v))) (fNsmul F (succ n) v) (fNegNeg F (fNsmul F (succ n) v)))
+      (ℕ-ind (λ (n : ℕ), Path (fCar F) (zSMul F (negZ-for-lin (inr ℕ ℕ n)) v) (fNeg F (zSMul F (inr ℕ ℕ n) v)))
+        (sym (fCar F) (fNeg F (fZero F)) (fZero F) (fNegZero F))
+        (λ (n : ℕ) (_ : Path (fCar F) (zSMul F (negZ-for-lin (inr ℕ ℕ n)) v) (fNeg F (zSMul F (inr ℕ ℕ n) v))),
+          <_> fNeg F (fNsmul F (succ n) v)))
+      k
+
+-- Helper: a * u = b * v with a, b in Z and b != 0 gives zLinDep F two (pair2 u v).
+def zRatio-gives-zLinDep2 (F : field) (u v : fCar F) (a b : ℤ)
+    (nb : ¬ (Path ℤ b zeroZ))
+    (eq : Path (fCar F) (zSMul F a u) (zSMul F b v))
+  : zLinDep F two (pair2 (fCar F) u v)
+ := (pair2 ℤ a (negZ-for-lin b),
+     (λ (cz : coeffsZero two (pair2 ℤ a (negZ-for-lin b))),
+        nb (negZ-zero-inv b (cz fin2-1)),
+      pcomp (fCar F)
+        (fAdd F (zSMul F a u) (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F)))
+        (fAdd F (zSMul F b v) (fNeg F (zSMul F b v)))
+        (fZero F)
+        (pcomp (fCar F)
+          (fAdd F (zSMul F a u) (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F)))
+          (fAdd F (zSMul F b v) (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F)))
+          (fAdd F (zSMul F b v) (fNeg F (zSMul F b v)))
+          (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F)))
+            (zSMul F a u) (zSMul F b v) eq)
+          (cong (fCar F) (fCar F) (fAdd F (zSMul F b v))
+            (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F))
+            (fNeg F (zSMul F b v))
+            (pcomp (fCar F) (fAdd F (zSMul F (negZ-for-lin b) v) (fZero F)) (zSMul F (negZ-for-lin b) v) (fNeg F (zSMul F b v))
+              (fAddZeroR F (zSMul F (negZ-for-lin b) v))
+              (zSMul-negZ F b v))))
+        (fAddInvR F (zSMul F b v))))
+
+-- Theorem (Corollary 1.3 Four Exponentials Reduction, schanuel.pdf p. 3):
+-- Given Q-linearly independent pairs (x1, x2) and (y1, y2), a rational proportionality
+-- b*(x1*y2) = a*(x1*y1) (giving y2/y1 = a/b) or b*(x2*y1) = a*(x1*y1) (giving x2/x1 = a/b)
+-- with b != 0 is contradictory.
+def fourExp-ratio-absurd (F : field) (x1 x2 y1 y2 : fCar F)
+    (lindX : ¬ (zLinDep F two (pair2 (fCar F) x1 x2)))
+    (lindY : ¬ (zLinDep F two (pair2 (fCar F) y1 y2)))
+    (ratio : + (Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x1 y2))))
+               (Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x2 y1)))))
+  : 𝟎
+ := +-rec
+      (Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x1 y2))))
+      (Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x2 y1))))
+      𝟎
+      (λ (ry : Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x1 y2)))),
+        lindY (zRatio-gives-zLinDep2 F y1 y2 ry.1 ry.2.1 ry.2.2.1
+          (fMul-cancel-l F x1 (zSMul F ry.1 y1) (zSMul F ry.2.1 y2) (zLinInd2-nz-0 F x1 x2 lindX)
+            (pcomp (fCar F) (fMul F x1 (zSMul F ry.1 y1)) (zSMul F ry.1 (fMul F x1 y1)) (fMul F x1 (zSMul F ry.2.1 y2))
+              (pcomp (fCar F) (fMul F x1 (zSMul F ry.1 y1)) (fMul F (zEmbed F ry.1) (fMul F x1 y1)) (zSMul F ry.1 (fMul F x1 y1))
+                (pcomp (fCar F) (fMul F x1 (zSMul F ry.1 y1)) (fMul F x1 (fMul F (zEmbed F ry.1) y1)) (fMul F (zEmbed F ry.1) (fMul F x1 y1))
+                  (cong (fCar F) (fCar F) (fMul F x1) (zSMul F ry.1 y1) (fMul F (zEmbed F ry.1) y1) (zSMul-embed F ry.1 y1))
+                  (pcomp (fCar F) (fMul F x1 (fMul F (zEmbed F ry.1) y1)) (fMul F (fMul F x1 (zEmbed F ry.1)) y1) (fMul F (zEmbed F ry.1) (fMul F x1 y1))
+                    (fMulAssoc F x1 (zEmbed F ry.1) y1)
+                    (pcomp (fCar F) (fMul F (fMul F x1 (zEmbed F ry.1)) y1) (fMul F (fMul F (zEmbed F ry.1) x1) y1) (fMul F (zEmbed F ry.1) (fMul F x1 y1))
+                      (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w y1) (fMul F x1 (zEmbed F ry.1)) (fMul F (zEmbed F ry.1) x1) (fMulComm F x1 (zEmbed F ry.1)))
+                      (sym (fCar F) (fMul F (zEmbed F ry.1) (fMul F x1 y1)) (fMul F (fMul F (zEmbed F ry.1) x1) y1) (fMulAssoc F (zEmbed F ry.1) x1 y1)))))
+                (sym (fCar F) (zSMul F ry.1 (fMul F x1 y1)) (fMul F (zEmbed F ry.1) (fMul F x1 y1)) (zSMul-embed F ry.1 (fMul F x1 y1))))
+              (pcomp (fCar F) (zSMul F ry.1 (fMul F x1 y1)) (zSMul F ry.2.1 (fMul F x1 y2)) (fMul F x1 (zSMul F ry.2.1 y2))
+                ry.2.2.2
+                (pcomp (fCar F) (zSMul F ry.2.1 (fMul F x1 y2)) (fMul F (zEmbed F ry.2.1) (fMul F x1 y2)) (fMul F x1 (zSMul F ry.2.1 y2))
+                  (zSMul-embed F ry.2.1 (fMul F x1 y2))
+                  (pcomp (fCar F) (fMul F (zEmbed F ry.2.1) (fMul F x1 y2)) (fMul F x1 (fMul F (zEmbed F ry.2.1) y2)) (fMul F x1 (zSMul F ry.2.1 y2))
+                    (pcomp (fCar F) (fMul F (zEmbed F ry.2.1) (fMul F x1 y2)) (fMul F (fMul F (zEmbed F ry.2.1) x1) y2) (fMul F x1 (fMul F (zEmbed F ry.2.1) y2))
+                      (fMulAssoc F (zEmbed F ry.2.1) x1 y2)
+                      (pcomp (fCar F) (fMul F (fMul F (zEmbed F ry.2.1) x1) y2) (fMul F (fMul F x1 (zEmbed F ry.2.1)) y2) (fMul F x1 (fMul F (zEmbed F ry.2.1) y2))
+                        (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w y2) (fMul F (zEmbed F ry.2.1) x1) (fMul F x1 (zEmbed F ry.2.1)) (fMulComm F (zEmbed F ry.2.1) x1))
+                        (sym (fCar F) (fMul F x1 (fMul F (zEmbed F ry.2.1) y2)) (fMul F (fMul F x1 (zEmbed F ry.2.1)) y2) (fMulAssoc F x1 (zEmbed F ry.2.1) y2))))
+                    (cong (fCar F) (fCar F) (fMul F x1) (fMul F (zEmbed F ry.2.1) y2) (zSMul F ry.2.1 y2)
+                      (sym (fCar F) (zSMul F ry.2.1 y2) (fMul F (zEmbed F ry.2.1) y2) (zSMul-embed F ry.2.1 y2))))))))))
+      (λ (rx : Σ (a : ℤ), Σ (b : ℤ), prod (¬ (Path ℤ b zeroZ)) (Path (fCar F) (zSMul F a (fMul F x1 y1)) (zSMul F b (fMul F x2 y1)))),
+        lindX (zRatio-gives-zLinDep2 F x1 x2 rx.1 rx.2.1 rx.2.2.1
+          (fMul-cancel-l F y1 (zSMul F rx.1 x1) (zSMul F rx.2.1 x2) (zLinInd2-nz-0 F y1 y2 lindY)
+            (pcomp (fCar F) (fMul F y1 (zSMul F rx.1 x1)) (zSMul F rx.1 (fMul F x1 y1)) (fMul F y1 (zSMul F rx.2.1 x2))
+              (pcomp (fCar F) (fMul F y1 (zSMul F rx.1 x1)) (fMul F (zEmbed F rx.1) (fMul F x1 y1)) (zSMul F rx.1 (fMul F x1 y1))
+                (pcomp (fCar F) (fMul F y1 (zSMul F rx.1 x1)) (fMul F y1 (fMul F (zEmbed F rx.1) x1)) (fMul F (zEmbed F rx.1) (fMul F x1 y1))
+                  (cong (fCar F) (fCar F) (fMul F y1) (zSMul F rx.1 x1) (fMul F (zEmbed F rx.1) x1) (zSMul-embed F rx.1 x1))
+                  (pcomp (fCar F) (fMul F y1 (fMul F (zEmbed F rx.1) x1)) (fMul F (fMul F (zEmbed F rx.1) x1) y1) (fMul F (zEmbed F rx.1) (fMul F x1 y1))
+                    (fMulComm F y1 (fMul F (zEmbed F rx.1) x1))
+                    (sym (fCar F) (fMul F (zEmbed F rx.1) (fMul F x1 y1)) (fMul F (fMul F (zEmbed F rx.1) x1) y1) (fMulAssoc F (zEmbed F rx.1) x1 y1))))
+                (sym (fCar F) (zSMul F rx.1 (fMul F x1 y1)) (fMul F (zEmbed F rx.1) (fMul F x1 y1)) (zSMul-embed F rx.1 (fMul F x1 y1))))
+              (pcomp (fCar F) (zSMul F rx.1 (fMul F x1 y1)) (zSMul F rx.2.1 (fMul F x2 y1)) (fMul F y1 (zSMul F rx.2.1 x2))
+                rx.2.2.2
+                (pcomp (fCar F) (zSMul F rx.2.1 (fMul F x2 y1)) (fMul F (zEmbed F rx.2.1) (fMul F x2 y1)) (fMul F y1 (zSMul F rx.2.1 x2))
+                  (zSMul-embed F rx.2.1 (fMul F x2 y1))
+                  (pcomp (fCar F) (fMul F (zEmbed F rx.2.1) (fMul F x2 y1)) (fMul F y1 (fMul F (zEmbed F rx.2.1) x2)) (fMul F y1 (zSMul F rx.2.1 x2))
+                    (pcomp (fCar F) (fMul F (zEmbed F rx.2.1) (fMul F x2 y1)) (fMul F (fMul F (zEmbed F rx.2.1) x2) y1) (fMul F y1 (fMul F (zEmbed F rx.2.1) x2))
+                      (fMulAssoc F (zEmbed F rx.2.1) x2 y1)
+                      (fMulComm F (fMul F (zEmbed F rx.2.1) x2) y1))
+                    (cong (fCar F) (fCar F) (fMul F y1) (fMul F (zEmbed F rx.2.1) x2) (zSMul F rx.2.1 x2)
+                      (sym (fCar F) (zSMul F rx.2.1 x2) (fMul F (zEmbed F rx.2.1) x2) (zSMul-embed F rx.2.1 x2))))))))))
+      ratio

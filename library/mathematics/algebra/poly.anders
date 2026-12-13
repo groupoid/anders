@@ -16,27 +16,18 @@ import library/foundations/mltt/vec
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/hedberg
 import library/mathematics/algebra/int
 import library/mathematics/algebra/char0
 
+def polyIterZ (f : ℤ → ℤ) (n : ℕ) (y : ℤ) : ℤ
+ := ℕ-rec ℤ y (λ (_ : ℕ) (acc : ℤ), f acc) n
+
 def scAddZ (x y : ℤ) : ℤ
- := +-rec ℕ ℕ ℤ (λ (n : ℕ), iterZ predZ (succ n) y) (λ (n : ℕ), iterZ sucZ n y) x
+ := +-rec ℕ ℕ ℤ (λ (n : ℕ), polyIterZ predZ (succ n) y) (λ (n : ℕ), polyIterZ sucZ n y) x
 
 def Term (n : ℕ) : U := prod (Vec ℕ n) ℤ
 def ZPolyN (n : ℕ) : U := List (Term n)
-
-def natEqb (n m : ℕ) : 𝟐
- := ℕ-ind (λ (_ : ℕ), ℕ → 𝟐)
-      (λ (m : ℕ), ℕ-ind (λ (_ : ℕ), 𝟐) 1₂ (λ (_ : ℕ) (_ : 𝟐), 0₂) m)
-      (λ (n : ℕ) (ih : ℕ → 𝟐) (m : ℕ), ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (k : ℕ) (_ : 𝟐), ih k) m)
-      n m
-
-def vecEqb (n : ℕ) : Vec ℕ n → Vec ℕ n → 𝟐
- := ℕ-ind (λ (k : ℕ), Vec ℕ k → Vec ℕ k → 𝟐)
-      (λ (_ : Vec ℕ zero) (_ : Vec ℕ zero), 1₂)
-      (λ (k : ℕ) (ih : Vec ℕ k → Vec ℕ k → 𝟐) (v w : Vec ℕ (succ k)),
-        ind₂ (λ (_ : 𝟐), 𝟐) 0₂ (ih v.2 w.2) (natEqb v.1 w.1))
-      n
 
 def coeffStep (n : ℕ) (e f : Vec ℕ n) (c acc : ℤ) : ℤ
  := ind₂ (λ (_ : 𝟐), ℤ) acc (scAddZ c acc) (vecEqb n e f)
@@ -50,13 +41,6 @@ def formallyZero (n : ℕ) (p : ZPolyN n) : U
 
 def fPow (F : field) (a : fCar F) (k : ℕ) : fCar F
  := ℕ-rec (fCar F) (fOne F) (λ (_ : ℕ) (acc : fCar F), fMul F a acc) k
-
-def finToVec (A : U) (n : ℕ) (f : Fin n → A) : Vec A n
- := ℕ-ind (λ (k : ℕ), (Fin k → A) → Vec A k)
-      (λ (_ : Fin zero → A), vzero A)
-      (λ (k : ℕ) (ih : (Fin k → A) → Vec A k) (f : Fin (succ k) → A),
-        vsucc A k (f (fzero k)) (ih (λ (i : Fin k), f (fsucc k i))))
-      n f
 
 def monEval (F : field) (n : ℕ) (e : Vec ℕ n) (xs : Vec (fCar F) n) : fCar F
  := ℕ-ind (λ (k : ℕ), Vec ℕ k → Vec (fCar F) k → fCar F)
@@ -84,3 +68,464 @@ def isZAlgebraic (F : field) (a : fCar F) : U
 def algebraic-not-ind (F : field) (a : fCar F) (ha : isZAlgebraic F a)
  : ¬ (algIndFam F one (λ (_ : Fin one), a))
  := λ (h : algIndFam F one (λ (_ : Fin one), a)), ha.2.1 (h ha.1 ha.2.2)
+
+-- Constructive double-negation stability of Z-equality and algIndFam (zero classical axioms)
+def z-dne (x y : ℤ) : ¬ (¬ (Path ℤ x y)) → Path ℤ x y
+ := decStable (Path ℤ x y) (orDisc ℕ ℕ natDec natDec x y)
+
+def algIndFam-dne (F : field) (n : ℕ) (a : Fin n → fCar F)
+    (h : ¬ (¬ (algIndFam F n a)))
+  : algIndFam F n a
+ := λ (p : ZPolyN n) (ev : Path (fCar F) (evalZN F n p a) (fZero F)) (e : Vec ℕ n),
+      z-dne (coeffOf n e p) zeroZ
+        (λ (neq : ¬ (Path ℤ (coeffOf n e p) zeroZ)),
+          h (λ (ind : algIndFam F n a), neq (ind p ev e)))
+
+-- Algebraic witnesses for 1 and -1 in any field
+def zOne : ℤ := inr ℕ ℕ one
+def zNegOne : ℤ := inl ℕ ℕ zero
+
+def polyXMinus1 : ZPolyN one
+ := cons (Term one) ((one, ★), zOne)
+      (cons (Term one) ((zero, ★), zNegOne) (nil (Term one)))
+
+def polyXPlus1 : ZPolyN one
+ := cons (Term one) ((one, ★), zOne)
+      (cons (Term one) ((zero, ★), zOne) (nil (Term one)))
+
+def coeffOf-nil (n : ℕ) (e : Vec ℕ n) : Path ℤ (coeffOf n e (nil (Term n))) zeroZ
+ := listIter-nil (Term n) ℤ zeroZ (λ (t : Term n) (acc : ℤ), coeffStep n e t.1 t.2 acc)
+
+def coeffOf-cons (n : ℕ) (e : Vec ℕ n) (t : Term n) (p : ZPolyN n)
+  : Path ℤ (coeffOf n e (cons (Term n) t p)) (coeffStep n e t.1 t.2 (coeffOf n e p))
+ := listIter-cons (Term n) ℤ zeroZ (λ (u : Term n) (acc : ℤ), coeffStep n e u.1 u.2 acc) t p
+
+def evalZN-nil (F : field) (n : ℕ) (xs : Fin n → fCar F)
+  : Path (fCar F) (evalZN F n (nil (Term n)) xs) (fZero F)
+ := listIter-nil (Term n) (fCar F) (fZero F) (λ (t : Term n) (acc : fCar F), fAdd F (termEval F n t xs) acc)
+
+def evalZN-cons (F : field) (n : ℕ) (t : Term n) (p : ZPolyN n) (xs : Fin n → fCar F)
+  : Path (fCar F) (evalZN F n (cons (Term n) t p) xs) (fAdd F (termEval F n t xs) (evalZN F n p xs))
+ := listIter-cons (Term n) (fCar F) (fZero F) (λ (u : Term n) (acc : fCar F), fAdd F (termEval F n u xs) acc) t p
+
+def polyXMinus1-coeff0 : Path ℤ (coeffOf one (zero, ★) polyXMinus1) zNegOne
+ := pcomp ℤ
+      (coeffOf one (zero, ★) polyXMinus1)
+      (coeffOf one (zero, ★) (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))))
+      zNegOne
+      (coeffOf-cons one (zero, ★) ((one, ★), zOne) (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))))
+      (pcomp ℤ
+        (coeffOf one (zero, ★) (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))))
+        (scAddZ zNegOne (coeffOf one (zero, ★) (nil (Term one))))
+        zNegOne
+        (coeffOf-cons one (zero, ★) ((zero, ★), zNegOne) (nil (Term one)))
+        (cong ℤ ℤ (scAddZ zNegOne) (coeffOf one (zero, ★) (nil (Term one))) zeroZ
+          (coeffOf-nil one (zero, ★))))
+
+def polyXPlus1-coeff0 : Path ℤ (coeffOf one (zero, ★) polyXPlus1) zOne
+ := pcomp ℤ
+      (coeffOf one (zero, ★) polyXPlus1)
+      (coeffOf one (zero, ★) (cons (Term one) ((zero, ★), zOne) (nil (Term one))))
+      zOne
+      (coeffOf-cons one (zero, ★) ((one, ★), zOne) (cons (Term one) ((zero, ★), zOne) (nil (Term one))))
+      (pcomp ℤ
+        (coeffOf one (zero, ★) (cons (Term one) ((zero, ★), zOne) (nil (Term one))))
+        (scAddZ zOne (coeffOf one (zero, ★) (nil (Term one))))
+        zOne
+        (coeffOf-cons one (zero, ★) ((zero, ★), zOne) (nil (Term one)))
+        (cong ℤ ℤ (scAddZ zOne) (coeffOf one (zero, ★) (nil (Term one))) zeroZ
+          (coeffOf-nil one (zero, ★))))
+
+def termEval-1-x (F : field) (x : fCar F)
+  : Path (fCar F) (termEval F one ((one, ★), zOne) (λ (_ : Fin one), x)) x
+ := pcomp (fCar F)
+      (fAdd F (fMul F (fMul F x (fOne F)) (fOne F)) (fZero F))
+      (fMul F (fMul F x (fOne F)) (fOne F))
+      x
+      (fAddZeroR F (fMul F (fMul F x (fOne F)) (fOne F)))
+      (pcomp (fCar F) (fMul F (fMul F x (fOne F)) (fOne F)) (fMul F x (fOne F)) x
+        (fMulOneR F (fMul F x (fOne F)))
+        (fMulOneR F x))
+
+def termEval-0-pos (F : field) (x : fCar F)
+  : Path (fCar F) (termEval F one ((zero, ★), zOne) (λ (_ : Fin one), x)) (fOne F)
+ := pcomp (fCar F)
+      (fAdd F (fMul F (fOne F) (fOne F)) (fZero F))
+      (fMul F (fOne F) (fOne F))
+      (fOne F)
+      (fAddZeroR F (fMul F (fOne F) (fOne F)))
+      (fMulOneR F (fOne F))
+
+def termEval-0-neg (F : field) (x : fCar F)
+  : Path (fCar F) (termEval F one ((zero, ★), zNegOne) (λ (_ : Fin one), x)) (fNeg F (fOne F))
+ := cong (fCar F) (fCar F) (fNeg F)
+      (fAdd F (fMul F (fOne F) (fOne F)) (fZero F)) (fOne F)
+      (termEval-0-pos F x)
+
+def one-isZAlgebraic (F : field) : isZAlgebraic F (fOne F)
+ := (polyXMinus1,
+     (λ (fz : formallyZero one polyXMinus1),
+       inlNotinr ℕ ℕ zero zero
+         (pcomp ℤ zNegOne (coeffOf one (zero, ★) polyXMinus1) zeroZ
+           (sym ℤ (coeffOf one (zero, ★) polyXMinus1) zNegOne polyXMinus1-coeff0)
+           (fz (zero, ★))),
+      pcomp (fCar F)
+        (evalZN F one polyXMinus1 (λ (_ : Fin one), fOne F))
+        (fAdd F (fOne F) (fNeg F (fOne F)))
+        (fZero F)
+        (pcomp (fCar F)
+          (evalZN F one polyXMinus1 (λ (_ : Fin one), fOne F))
+          (fAdd F (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fOne F))
+            (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F)))
+          (fAdd F (fOne F) (fNeg F (fOne F)))
+          (evalZN-cons F one ((one, ★), zOne) (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F))
+          (pcomp (fCar F)
+            (fAdd F (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fOne F))
+              (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F)))
+            (fAdd F (fOne F)
+              (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F)))
+            (fAdd F (fOne F) (fNeg F (fOne F)))
+            (cong (fCar F) (fCar F)
+              (λ (u : fCar F), fAdd F u (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F)))
+              (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fOne F)) (fOne F)
+              (termEval-1-x F (fOne F)))
+            (cong (fCar F) (fCar F) (fAdd F (fOne F))
+              (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F))
+              (fNeg F (fOne F))
+              (pcomp (fCar F)
+                (evalZN F one (cons (Term one) ((zero, ★), zNegOne) (nil (Term one))) (λ (_ : Fin one), fOne F))
+                (fAdd F (termEval F one ((zero, ★), zNegOne) (λ (_ : Fin one), fOne F)) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)))
+                (fNeg F (fOne F))
+                (evalZN-cons F one ((zero, ★), zNegOne) (nil (Term one)) (λ (_ : Fin one), fOne F))
+                (pcomp (fCar F)
+                  (fAdd F (termEval F one ((zero, ★), zNegOne) (λ (_ : Fin one), fOne F)) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)))
+                  (fAdd F (fNeg F (fOne F)) (fZero F))
+                  (fNeg F (fOne F))
+                  (pcomp (fCar F)
+                    (fAdd F (termEval F one ((zero, ★), zNegOne) (λ (_ : Fin one), fOne F)) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)))
+                    (fAdd F (fNeg F (fOne F)) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)))
+                    (fAdd F (fNeg F (fOne F)) (fZero F))
+                    (cong (fCar F) (fCar F)
+                      (λ (u : fCar F), fAdd F u (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)))
+                      (termEval F one ((zero, ★), zNegOne) (λ (_ : Fin one), fOne F)) (fNeg F (fOne F))
+                      (termEval-0-neg F (fOne F)))
+                    (cong (fCar F) (fCar F) (fAdd F (fNeg F (fOne F)))
+                      (evalZN F one (nil (Term one)) (λ (_ : Fin one), fOne F)) (fZero F)
+                      (evalZN-nil F one (λ (_ : Fin one), fOne F))))
+                  (fAddZeroR F (fNeg F (fOne F))))))))
+        ((hasInvCGroup (fAb F)).2 (fOne F))))
+
+def negOne-isZAlgebraic (F : field) : isZAlgebraic F (fNeg F (fOne F))
+ := (polyXPlus1,
+     (λ (fz : formallyZero one polyXPlus1),
+       snotz zero (inr-inj ℕ ℕ one zero
+         (pcomp ℤ zOne (coeffOf one (zero, ★) polyXPlus1) zeroZ
+           (sym ℤ (coeffOf one (zero, ★) polyXPlus1) zOne polyXPlus1-coeff0)
+           (fz (zero, ★)))),
+      pcomp (fCar F)
+        (evalZN F one polyXPlus1 (λ (_ : Fin one), fNeg F (fOne F)))
+        (fAdd F (fNeg F (fOne F)) (fOne F))
+        (fZero F)
+        (pcomp (fCar F)
+          (evalZN F one polyXPlus1 (λ (_ : Fin one), fNeg F (fOne F)))
+          (fAdd F (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F)))
+            (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F))))
+          (fAdd F (fNeg F (fOne F)) (fOne F))
+          (evalZN-cons F one ((one, ★), zOne) (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F)))
+          (pcomp (fCar F)
+            (fAdd F (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F)))
+              (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F))))
+            (fAdd F (fNeg F (fOne F))
+              (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F))))
+            (fAdd F (fNeg F (fOne F)) (fOne F))
+            (cong (fCar F) (fCar F)
+              (λ (u : fCar F), fAdd F u (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F))))
+              (termEval F one ((one, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F))) (fNeg F (fOne F))
+              (termEval-1-x F (fNeg F (fOne F))))
+            (cong (fCar F) (fCar F) (fAdd F (fNeg F (fOne F)))
+              (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F)))
+              (fOne F)
+              (pcomp (fCar F)
+                (evalZN F one (cons (Term one) ((zero, ★), zOne) (nil (Term one))) (λ (_ : Fin one), fNeg F (fOne F)))
+                (fAdd F (termEval F one ((zero, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F))) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))))
+                (fOne F)
+                (evalZN-cons F one ((zero, ★), zOne) (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F)))
+                (pcomp (fCar F)
+                  (fAdd F (termEval F one ((zero, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F))) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))))
+                  (fAdd F (fOne F) (fZero F))
+                  (fOne F)
+                  (pcomp (fCar F)
+                    (fAdd F (termEval F one ((zero, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F))) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))))
+                    (fAdd F (fOne F) (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))))
+                    (fAdd F (fOne F) (fZero F))
+                    (cong (fCar F) (fCar F)
+                      (λ (u : fCar F), fAdd F u (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))))
+                      (termEval F one ((zero, ★), zOne) (λ (_ : Fin one), fNeg F (fOne F))) (fOne F)
+                      (termEval-0-pos F (fNeg F (fOne F))))
+                    (cong (fCar F) (fCar F) (fAdd F (fOne F))
+                      (evalZN F one (nil (Term one)) (λ (_ : Fin one), fNeg F (fOne F))) (fZero F)
+                      (evalZN-nil F one (λ (_ : Fin one), fNeg F (fOne F)))))
+                  (fAddZeroR F (fOne F)))))))
+        ((hasInvCGroup (fAb F)).1 (fOne F))))
+
+-- Two-variable algebraic independence helpers
+
+def fin2-0 : Fin two := fzero one
+def fin2-1 : Fin two := fsucc one (fzero zero)
+
+def pair2 (A : U) (x y : A) : Fin two → A
+ := +-rec 𝟏 (Fin one) A (λ (_ : 𝟏), x) (λ (_ : Fin one), y)
+
+def pair2-eta (A : U) (f : Fin two → A)
+  : Path (Fin two → A) f (pair2 A (f fin2-0) (f fin2-1))
+ := funext (Fin two) A f (pair2 A (f fin2-0) (f fin2-1))
+      (+-ind 𝟏 (Fin one) (λ (i : Fin two), Path A (f i) (pair2 A (f fin2-0) (f fin2-1) i))
+        (ind₁ (λ (u : 𝟏), Path A (f (0₂, u)) (f fin2-0)) (<_> f fin2-0))
+        (λ (j : Fin one), cong (Fin one) A (λ (k : Fin one), f (fsucc one k)) j (fzero zero) (fin1-unique j)))
+
+def boolAnd2 (a b : 𝟐) : 𝟐 := ind₂ (λ (_ : 𝟐), 𝟐) 0₂ (ind₂ (λ (_ : 𝟐), 𝟐) 0₂ 1₂ b) a
+
+def boolAnd2-comm (a b : 𝟐) : Path 𝟐 (boolAnd2 a b) (boolAnd2 b a)
+ := ind₂ (λ (x : 𝟐), Π (y : 𝟐), Path 𝟐 (boolAnd2 x y) (boolAnd2 y x))
+      (ind₂ (λ (y : 𝟐), Path 𝟐 0₂ (boolAnd2 y 0₂)) (<_> 0₂) (<_> 0₂))
+      (ind₂ (λ (y : 𝟐), Path 𝟐 (boolAnd2 1₂ y) (boolAnd2 y 1₂)) (<_> 0₂) (<_> 1₂))
+      a b
+
+def lift0Term (t : Term one) : Term two := ((t.1.1, (zero, ★)), t.2)
+def lift0Poly (p : ZPolyN one) : ZPolyN two := listMap (Term one) (Term two) lift0Term p
+
+def lift0-coeff (e : ℕ) (p : ZPolyN one)
+  : Path ℤ (coeffOf two (e, (zero, ★)) (lift0Poly p)) (coeffOf one (e, ★) p)
+ := listIter-map (Term one) (Term two) ℤ lift0Term zeroZ
+      (λ (t : Term one) (acc : ℤ), coeffStep one (e, ★) t.1 t.2 acc)
+      (λ (t : Term two) (acc : ℤ), coeffStep two (e, (zero, ★)) t.1 t.2 acc)
+      (λ (t : Term one) (acc : ℤ), <_> coeffStep one (e, ★) t.1 t.2 acc) p
+
+def lift0-eval (F : field) (a : Fin two → fCar F) (p : ZPolyN one)
+  : Path (fCar F) (evalZN F two (lift0Poly p) a) (evalZN F one p (λ (_ : Fin one), a fin2-0))
+ := listIter-map (Term one) (Term two) (fCar F) lift0Term (fZero F)
+      (λ (t : Term one) (acc : fCar F), fAdd F (termEval F one t (λ (_ : Fin one), a fin2-0)) acc)
+      (λ (t : Term two) (acc : fCar F), fAdd F (termEval F two t a) acc)
+      (λ (t : Term one) (acc : fCar F),
+        cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u acc)
+          (termEval F two (lift0Term t) a) (termEval F one t (λ (_ : Fin one), a fin2-0))
+          (cong (fCar F) (fCar F) (zSMul F t.2)
+            (fMul F (fPow F (a fin2-0) t.1.1) (fMul F (fOne F) (fOne F)))
+            (fMul F (fPow F (a fin2-0) t.1.1) (fOne F))
+            (cong (fCar F) (fCar F) (fMul F (fPow F (a fin2-0) t.1.1))
+              (fMul F (fOne F) (fOne F)) (fOne F) (fMulOneL F (fOne F))))) p
+
+def algInd2-not-alg-0 (F : field) (a : Fin two → fCar F)
+    (ha : isZAlgebraic F (a fin2-0))
+  : ¬ (algIndFam F two a)
+ := λ (h : algIndFam F two a),
+      ha.2.1 (λ (e : Vec ℕ one),
+        pcomp ℤ (coeffOf one e ha.1) (coeffOf two (e.1, (zero, ★)) (lift0Poly ha.1)) zeroZ
+          (sym ℤ (coeffOf two (e.1, (zero, ★)) (lift0Poly ha.1)) (coeffOf one e ha.1) (lift0-coeff e.1 ha.1))
+          (h (lift0Poly ha.1)
+            (pcomp (fCar F) (evalZN F two (lift0Poly ha.1) a) (evalZN F one ha.1 (λ (_ : Fin one), a fin2-0)) (fZero F)
+              (lift0-eval F a ha.1) ha.2.2)
+            (e.1, (zero, ★))))
+
+def lift1Term (t : Term one) : Term two := ((zero, (t.1.1, ★)), t.2)
+def lift1Poly (p : ZPolyN one) : ZPolyN two := listMap (Term one) (Term two) lift1Term p
+
+def lift1-coeff (e : ℕ) (p : ZPolyN one)
+  : Path ℤ (coeffOf two (zero, (e, ★)) (lift1Poly p)) (coeffOf one (e, ★) p)
+ := listIter-map (Term one) (Term two) ℤ lift1Term zeroZ
+      (λ (t : Term one) (acc : ℤ), coeffStep one (e, ★) t.1 t.2 acc)
+      (λ (t : Term two) (acc : ℤ), coeffStep two (zero, (e, ★)) t.1 t.2 acc)
+      (λ (t : Term one) (acc : ℤ), <_> coeffStep one (e, ★) t.1 t.2 acc) p
+
+def lift1-eval (F : field) (a : Fin two → fCar F) (p : ZPolyN one)
+  : Path (fCar F) (evalZN F two (lift1Poly p) a) (evalZN F one p (λ (_ : Fin one), a fin2-1))
+ := listIter-map (Term one) (Term two) (fCar F) lift1Term (fZero F)
+      (λ (t : Term one) (acc : fCar F), fAdd F (termEval F one t (λ (_ : Fin one), a fin2-1)) acc)
+      (λ (t : Term two) (acc : fCar F), fAdd F (termEval F two t a) acc)
+      (λ (t : Term one) (acc : fCar F),
+        cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u acc)
+          (termEval F two (lift1Term t) a) (termEval F one t (λ (_ : Fin one), a fin2-1))
+          (cong (fCar F) (fCar F) (zSMul F t.2)
+            (fMul F (fOne F) (fMul F (fPow F (a fin2-1) t.1.1) (fOne F)))
+            (fMul F (fPow F (a fin2-1) t.1.1) (fOne F))
+            (fMulOneL F (fMul F (fPow F (a fin2-1) t.1.1) (fOne F))))) p
+
+def algInd2-not-alg-1 (F : field) (a : Fin two → fCar F)
+    (ha : isZAlgebraic F (a fin2-1))
+  : ¬ (algIndFam F two a)
+ := λ (h : algIndFam F two a),
+      ha.2.1 (λ (e : Vec ℕ one),
+        pcomp ℤ (coeffOf one e ha.1) (coeffOf two (zero, (e.1, ★)) (lift1Poly ha.1)) zeroZ
+          (sym ℤ (coeffOf two (zero, (e.1, ★)) (lift1Poly ha.1)) (coeffOf one e ha.1) (lift1-coeff e.1 ha.1))
+          (h (lift1Poly ha.1)
+            (pcomp (fCar F) (evalZN F two (lift1Poly ha.1) a) (evalZN F one ha.1 (λ (_ : Fin one), a fin2-1)) (fZero F)
+              (lift1-eval F a ha.1) ha.2.2)
+            (zero, (e.1, ★))))
+
+def swapTerm (t : Term two) : Term two := ((t.1.2.1, (t.1.1, ★)), t.2)
+def swapPoly (p : ZPolyN two) : ZPolyN two := listMap (Term two) (Term two) swapTerm p
+
+def swap-coeff (e : Vec ℕ two) (p : ZPolyN two)
+  : Path ℤ (coeffOf two (e.2.1, (e.1, ★)) (swapPoly p)) (coeffOf two e p)
+ := listIter-map (Term two) (Term two) ℤ swapTerm zeroZ
+      (λ (t : Term two) (acc : ℤ), coeffStep two e t.1 t.2 acc)
+      (λ (t : Term two) (acc : ℤ), coeffStep two (e.2.1, (e.1, ★)) t.1 t.2 acc)
+      (λ (t : Term two) (acc : ℤ),
+        cong 𝟐 ℤ (ind₂ (λ (_ : 𝟐), ℤ) acc (scAddZ t.2 acc))
+          (boolAnd2 (natEqb e.2.1 t.1.2.1) (natEqb e.1 t.1.1))
+          (boolAnd2 (natEqb e.1 t.1.1) (natEqb e.2.1 t.1.2.1))
+          (boolAnd2-comm (natEqb e.2.1 t.1.2.1) (natEqb e.1 t.1.1))) p
+
+def swap-eval (F : field) (x y : fCar F) (p : ZPolyN two)
+  : Path (fCar F) (evalZN F two (swapPoly p) (pair2 (fCar F) x y))
+                  (evalZN F two p (pair2 (fCar F) y x))
+ := listIter-map (Term two) (Term two) (fCar F) swapTerm (fZero F)
+      (λ (t : Term two) (acc : fCar F), fAdd F (termEval F two t (pair2 (fCar F) y x)) acc)
+      (λ (t : Term two) (acc : fCar F), fAdd F (termEval F two t (pair2 (fCar F) x y)) acc)
+      (λ (t : Term two) (acc : fCar F),
+        cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u acc)
+          (termEval F two (swapTerm t) (pair2 (fCar F) x y))
+          (termEval F two t (pair2 (fCar F) y x))
+          (cong (fCar F) (fCar F) (zSMul F t.2)
+            (fMul F (fPow F x t.1.2.1) (fMul F (fPow F y t.1.1) (fOne F)))
+            (fMul F (fPow F y t.1.1) (fMul F (fPow F x t.1.2.1) (fOne F)))
+            (pcomp (fCar F)
+              (fMul F (fPow F x t.1.2.1) (fMul F (fPow F y t.1.1) (fOne F)))
+              (fMul F (fPow F x t.1.2.1) (fPow F y t.1.1))
+              (fMul F (fPow F y t.1.1) (fMul F (fPow F x t.1.2.1) (fOne F)))
+              (cong (fCar F) (fCar F) (fMul F (fPow F x t.1.2.1))
+                (fMul F (fPow F y t.1.1) (fOne F)) (fPow F y t.1.1) (fMulOneR F (fPow F y t.1.1)))
+              (pcomp (fCar F)
+                (fMul F (fPow F x t.1.2.1) (fPow F y t.1.1))
+                (fMul F (fPow F y t.1.1) (fPow F x t.1.2.1))
+                (fMul F (fPow F y t.1.1) (fMul F (fPow F x t.1.2.1) (fOne F)))
+                (fMulComm F (fPow F x t.1.2.1) (fPow F y t.1.1))
+                (cong (fCar F) (fCar F) (fMul F (fPow F y t.1.1))
+                  (fPow F x t.1.2.1) (fMul F (fPow F x t.1.2.1) (fOne F))
+                  (sym (fCar F) (fMul F (fPow F x t.1.2.1) (fOne F)) (fPow F x t.1.2.1) (fMulOneR F (fPow F x t.1.2.1)))))))) p
+
+def algInd2-swap (F : field) (x y : fCar F)
+    (h : algIndFam F two (pair2 (fCar F) x y))
+  : algIndFam F two (pair2 (fCar F) y x)
+ := λ (p : ZPolyN two) (ev : Path (fCar F) (evalZN F two p (pair2 (fCar F) y x)) (fZero F)) (e : Vec ℕ two),
+      pcomp ℤ (coeffOf two e p) (coeffOf two (e.2.1, (e.1, ★)) (swapPoly p)) zeroZ
+        (sym ℤ (coeffOf two (e.2.1, (e.1, ★)) (swapPoly p)) (coeffOf two e p) (swap-coeff e p))
+        (h (swapPoly p)
+          (pcomp (fCar F) (evalZN F two (swapPoly p) (pair2 (fCar F) x y))
+            (evalZN F two p (pair2 (fCar F) y x)) (fZero F) (swap-eval F x y p) ev)
+          (e.2.1, (e.1, ★)))
+
+-- X_0 - X_1 rules out equal coordinates in an algebraically independent pair
+def polyX0MinusX1 : ZPolyN two
+ := cons (Term two) ((one, (zero, ★)), zOne)
+      (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two)))
+
+def polyX0MinusX1-coeff : Path ℤ (coeffOf two (zero, (one, ★)) polyX0MinusX1) zNegOne
+ := pcomp ℤ
+      (coeffOf two (zero, (one, ★)) polyX0MinusX1)
+      (coeffOf two (zero, (one, ★)) (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))))
+      zNegOne
+      (coeffOf-cons two (zero, (one, ★)) ((one, (zero, ★)), zOne) (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))))
+      (pcomp ℤ
+        (coeffOf two (zero, (one, ★)) (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))))
+        (scAddZ zNegOne (coeffOf two (zero, (one, ★)) (nil (Term two))))
+        zNegOne
+        (coeffOf-cons two (zero, (one, ★)) ((zero, (one, ★)), zNegOne) (nil (Term two)))
+        (cong ℤ ℤ (scAddZ zNegOne) (coeffOf two (zero, (one, ★)) (nil (Term two))) zeroZ
+          (coeffOf-nil two (zero, (one, ★)))))
+
+def termEval2-x0 (F : field) (a : Fin two → fCar F)
+  : Path (fCar F) (termEval F two ((one, (zero, ★)), zOne) a) (a fin2-0)
+ := pcomp (fCar F)
+      (fAdd F (fMul F (fMul F (a fin2-0) (fOne F)) (fMul F (fOne F) (fOne F))) (fZero F))
+      (fMul F (fMul F (a fin2-0) (fOne F)) (fMul F (fOne F) (fOne F)))
+      (a fin2-0)
+      (fAddZeroR F (fMul F (fMul F (a fin2-0) (fOne F)) (fMul F (fOne F) (fOne F))))
+      (pcomp (fCar F)
+        (fMul F (fMul F (a fin2-0) (fOne F)) (fMul F (fOne F) (fOne F)))
+        (fMul F (a fin2-0) (fOne F))
+        (a fin2-0)
+        (pcomp (fCar F)
+          (fMul F (fMul F (a fin2-0) (fOne F)) (fMul F (fOne F) (fOne F)))
+          (fMul F (fMul F (a fin2-0) (fOne F)) (fOne F))
+          (fMul F (a fin2-0) (fOne F))
+          (cong (fCar F) (fCar F) (fMul F (fMul F (a fin2-0) (fOne F)))
+            (fMul F (fOne F) (fOne F)) (fOne F) (fMulOneL F (fOne F)))
+          (fMulOneR F (fMul F (a fin2-0) (fOne F))))
+        (fMulOneR F (a fin2-0)))
+
+def termEval2-neg-x1 (F : field) (a : Fin two → fCar F)
+  : Path (fCar F) (termEval F two ((zero, (one, ★)), zNegOne) a) (fNeg F (a fin2-1))
+ := cong (fCar F) (fCar F) (fNeg F)
+      (fAdd F (fMul F (fOne F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F))) (fZero F))
+      (a fin2-1)
+      (pcomp (fCar F)
+        (fAdd F (fMul F (fOne F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F))) (fZero F))
+        (fMul F (fOne F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F)))
+        (a fin2-1)
+        (fAddZeroR F (fMul F (fOne F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F))))
+        (pcomp (fCar F)
+          (fMul F (fOne F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F)))
+          (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F))
+          (a fin2-1)
+          (fMulOneL F (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F)))
+          (pcomp (fCar F) (fMul F (fMul F (a fin2-1) (fOne F)) (fOne F)) (fMul F (a fin2-1) (fOne F)) (a fin2-1)
+            (fMulOneR F (fMul F (a fin2-1) (fOne F)))
+            (fMulOneR F (a fin2-1)))))
+
+def algInd2-not-eq (F : field) (a : Fin two → fCar F)
+    (eq : Path (fCar F) (a fin2-0) (a fin2-1))
+  : ¬ (algIndFam F two a)
+ := λ (h : algIndFam F two a),
+      inlNotinr ℕ ℕ zero zero
+        (pcomp ℤ zNegOne (coeffOf two (zero, (one, ★)) polyX0MinusX1) zeroZ
+          (sym ℤ (coeffOf two (zero, (one, ★)) polyX0MinusX1) zNegOne polyX0MinusX1-coeff)
+          (h polyX0MinusX1
+            (pcomp (fCar F)
+              (evalZN F two polyX0MinusX1 a)
+              (fAdd F (a fin2-1) (fNeg F (a fin2-1)))
+              (fZero F)
+              (pcomp (fCar F)
+                (evalZN F two polyX0MinusX1 a)
+                (fAdd F (termEval F two ((one, (zero, ★)), zOne) a)
+                  (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a))
+                (fAdd F (a fin2-1) (fNeg F (a fin2-1)))
+                (evalZN-cons F two ((one, (zero, ★)), zOne)
+                  (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a)
+                (pcomp (fCar F)
+                  (fAdd F (termEval F two ((one, (zero, ★)), zOne) a)
+                    (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a))
+                  (fAdd F (a fin2-1)
+                    (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a))
+                  (fAdd F (a fin2-1) (fNeg F (a fin2-1)))
+                  (cong (fCar F) (fCar F)
+                    (λ (u : fCar F), fAdd F u (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a))
+                    (termEval F two ((one, (zero, ★)), zOne) a) (a fin2-1)
+                    (pcomp (fCar F) (termEval F two ((one, (zero, ★)), zOne) a) (a fin2-0) (a fin2-1)
+                      (termEval2-x0 F a) eq))
+                  (cong (fCar F) (fCar F) (fAdd F (a fin2-1))
+                    (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a)
+                    (fNeg F (a fin2-1))
+                    (pcomp (fCar F)
+                      (evalZN F two (cons (Term two) ((zero, (one, ★)), zNegOne) (nil (Term two))) a)
+                      (fAdd F (termEval F two ((zero, (one, ★)), zNegOne) a) (evalZN F two (nil (Term two)) a))
+                      (fNeg F (a fin2-1))
+                      (evalZN-cons F two ((zero, (one, ★)), zNegOne) (nil (Term two)) a)
+                      (pcomp (fCar F)
+                        (fAdd F (termEval F two ((zero, (one, ★)), zNegOne) a) (evalZN F two (nil (Term two)) a))
+                        (fAdd F (fNeg F (a fin2-1)) (fZero F))
+                        (fNeg F (a fin2-1))
+                        (pcomp (fCar F)
+                          (fAdd F (termEval F two ((zero, (one, ★)), zNegOne) a) (evalZN F two (nil (Term two)) a))
+                          (fAdd F (fNeg F (a fin2-1)) (evalZN F two (nil (Term two)) a))
+                          (fAdd F (fNeg F (a fin2-1)) (fZero F))
+                          (cong (fCar F) (fCar F)
+                            (λ (u : fCar F), fAdd F u (evalZN F two (nil (Term two)) a))
+                            (termEval F two ((zero, (one, ★)), zNegOne) a) (fNeg F (a fin2-1))
+                            (termEval2-neg-x1 F a))
+                          (cong (fCar F) (fCar F) (fAdd F (fNeg F (a fin2-1)))
+                            (evalZN F two (nil (Term two)) a) (fZero F)
+                            (evalZN-nil F two a)))
+                        (fAddZeroR F (fNeg F (a fin2-1))))))))
+              ((hasInvCGroup (fAb F)).2 (a fin2-1)))
+            (zero, (one, ★))))

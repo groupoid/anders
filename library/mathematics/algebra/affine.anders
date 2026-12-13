@@ -1,0 +1,482 @@
+{- Affine Group M_s = G_m \ltimes G_a^s and Kummer Algebraic Subgroups.
+
+   Pedagogical formalization of the affine group action in schanuel.pdf (Sec. 2 & Sec. 3):
+   - Dot product dotF over a field F with zero, additivity, and scaling laws
+   - Affine group M_s(F) = F^* \ltimes F^s with (a,b)(a',b') = (aa', b + ab'),
+     identity (1, 0), inverse (a^{-1}, -a^{-1} b), associativity, and left-inverse laws
+   - Adjoint action on pure translations Ad(a,b)(0,m) = (0, am) and cancellation
+   - Kummer subgroup H = { (a,b) in M_s : lam . b = r * (a - 1) } (Lemma 3.1):
+     proved to contain the identity and be closed under multiplication
+   - Sah's lemma cocycle identity (Sec. 3.2, p. 10):
+     u.(b0 + a0 b) = u.(b + a b0)  ==>  (a0 - 1)(u.b) = (a - 1)(u.b0)
+   - Left translation action g^{-1} u on coordinates (Sec. 3.3, p. 11).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module affine where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+
+-- 1. Finite Dot Product over F
+
+def dotF (F : field) (s : ℕ) : (Fin s → fCar F) → (Fin s → fCar F) → fCar F
+ := ℕ-ind (λ (k : ℕ), (Fin k → fCar F) → (Fin k → fCar F) → fCar F)
+      (λ (_ : Fin zero → fCar F) (_ : Fin zero → fCar F), fZero F)
+      (λ (k : ℕ) (ih : (Fin k → fCar F) → (Fin k → fCar F) → fCar F)
+         (u v : Fin (succ k) → fCar F),
+        fAdd F (fMul F (u (fzero k)) (v (fzero k)))
+          (ih (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+      s
+
+def dotF-zero-r (F : field) (s : ℕ)
+  : Π (u : Fin s → fCar F), Path (fCar F) (dotF F s u (λ (_ : Fin s), fZero F)) (fZero F)
+ := ℕ-ind (λ (k : ℕ), Π (u : Fin k → fCar F), Path (fCar F) (dotF F k u (λ (_ : Fin k), fZero F)) (fZero F))
+      (λ (_ : Fin zero → fCar F), <_> fZero F)
+      (λ (k : ℕ) (ih : Π (u : Fin k → fCar F), Path (fCar F) (dotF F k u (λ (_ : Fin k), fZero F)) (fZero F))
+         (u : Fin (succ k) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (u (fzero k)) (fZero F)) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (_ : Fin k), fZero F)))
+          (fAdd F (fZero F) (fZero F))
+          (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (fMul F (u (fzero k)) (fZero F)) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (_ : Fin k), fZero F)))
+            (fAdd F (fZero F) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (_ : Fin k), fZero F)))
+            (fAdd F (fZero F) (fZero F))
+            (cong (fCar F) (fCar F)
+              (λ (w : fCar F), fAdd F w (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (_ : Fin k), fZero F)))
+              (fMul F (u (fzero k)) (fZero F)) (fZero F) (ringZeroMulR (fRing F) (u (fzero k))))
+            (cong (fCar F) (fCar F) (fAdd F (fZero F))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (_ : Fin k), fZero F)) (fZero F)
+              (ih (λ (i : Fin k), u (fsucc k i)))))
+          (fAddZeroR F (fZero F)))
+      s
+
+def dotF-add-r (F : field) (s : ℕ)
+  : Π (u v w : Fin s → fCar F),
+      Path (fCar F) (dotF F s u (λ (i : Fin s), fAdd F (v i) (w i)))
+                    (fAdd F (dotF F s u v) (dotF F s u w))
+ := ℕ-ind
+      (λ (k : ℕ), Π (u v w : Fin k → fCar F),
+        Path (fCar F) (dotF F k u (λ (i : Fin k), fAdd F (v i) (w i)))
+                      (fAdd F (dotF F k u v) (dotF F k u w)))
+      (λ (_ _ _ : Fin zero → fCar F), sym (fCar F) (fAdd F (fZero F) (fZero F)) (fZero F) (fAddZeroR F (fZero F)))
+      (λ (k : ℕ)
+         (ih : Π (u v w : Fin k → fCar F),
+           Path (fCar F) (dotF F k u (λ (i : Fin k), fAdd F (v i) (w i)))
+                         (fAdd F (dotF F k u v) (dotF F k u w)))
+         (u v w : Fin (succ k) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (u (fzero k)) (fAdd F (v (fzero k)) (w (fzero k))))
+            (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fAdd F (v (fsucc k i)) (w (fsucc k i)))))
+          (fAdd F (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (fMul F (u (fzero k)) (w (fzero k))))
+            (fAdd F (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+                    (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), w (fsucc k i)))))
+          (fAdd F (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+                  (fAdd F (fMul F (u (fzero k)) (w (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), w (fsucc k i)))))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (u (fzero k)) (fAdd F (v (fzero k)) (w (fzero k))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fAdd F (v (fsucc k i)) (w (fsucc k i)))))
+            (fAdd F (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (fMul F (u (fzero k)) (w (fzero k))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fAdd F (v (fsucc k i)) (w (fsucc k i)))))
+            (fAdd F (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (fMul F (u (fzero k)) (w (fzero k))))
+              (fAdd F (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+                      (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), w (fsucc k i)))))
+            (cong (fCar F) (fCar F)
+              (λ (x : fCar F), fAdd F x (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fAdd F (v (fsucc k i)) (w (fsucc k i)))))
+              (fMul F (u (fzero k)) (fAdd F (v (fzero k)) (w (fzero k))))
+              (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (fMul F (u (fzero k)) (w (fzero k))))
+              (fLDistr F (u (fzero k)) (v (fzero k)) (w (fzero k))))
+            (cong (fCar F) (fCar F)
+              (fAdd F (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (fMul F (u (fzero k)) (w (fzero k)))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fAdd F (v (fsucc k i)) (w (fsucc k i))))
+              (fAdd F (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+                      (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), w (fsucc k i))))
+              (ih (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)) (λ (i : Fin k), w (fsucc k i)))))
+          (fAddSwapMid F
+            (fMul F (u (fzero k)) (v (fzero k)))
+            (fMul F (u (fzero k)) (w (fzero k)))
+            (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+            (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), w (fsucc k i)))))
+      s
+
+def dotF-scale-r (F : field) (s : ℕ)
+  : Π (c : fCar F) (u v : Fin s → fCar F),
+      Path (fCar F) (dotF F s u (λ (i : Fin s), fMul F c (v i)))
+                    (fMul F c (dotF F s u v))
+ := ℕ-ind
+      (λ (k : ℕ), Π (c : fCar F) (u v : Fin k → fCar F),
+        Path (fCar F) (dotF F k u (λ (i : Fin k), fMul F c (v i)))
+                      (fMul F c (dotF F k u v)))
+      (λ (c : fCar F) (_ _ : Fin zero → fCar F), sym (fCar F) (fMul F c (fZero F)) (fZero F) (ringZeroMulR (fRing F) c))
+      (λ (k : ℕ)
+         (ih : Π (c : fCar F) (u v : Fin k → fCar F),
+           Path (fCar F) (dotF F k u (λ (i : Fin k), fMul F c (v i)))
+                         (fMul F c (dotF F k u v)))
+         (c : fCar F) (u v : Fin (succ k) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (u (fzero k)) (fMul F c (v (fzero k))))
+            (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fMul F c (v (fsucc k i)))))
+          (fAdd F (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+            (fMul F c (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+          (fMul F c (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (u (fzero k)) (fMul F c (v (fzero k))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fMul F c (v (fsucc k i)))))
+            (fAdd F (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fMul F c (v (fsucc k i)))))
+            (fAdd F (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+              (fMul F c (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+            (cong (fCar F) (fCar F)
+              (λ (x : fCar F), fAdd F x (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fMul F c (v (fsucc k i)))))
+              (fMul F (u (fzero k)) (fMul F c (v (fzero k))))
+              (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+              (pcomp (fCar F) (fMul F (u (fzero k)) (fMul F c (v (fzero k)))) (fMul F (fMul F (u (fzero k)) c) (v (fzero k)))
+                (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+                (fMulAssoc F (u (fzero k)) c (v (fzero k)))
+                (pcomp (fCar F) (fMul F (fMul F (u (fzero k)) c) (v (fzero k))) (fMul F (fMul F c (u (fzero k))) (v (fzero k)))
+                  (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+                  (cong (fCar F) (fCar F) (λ (x : fCar F), fMul F x (v (fzero k)))
+                    (fMul F (u (fzero k)) c) (fMul F c (u (fzero k))) (fMulComm F (u (fzero k)) c))
+                  (sym (fCar F) (fMul F c (fMul F (u (fzero k)) (v (fzero k)))) (fMul F (fMul F c (u (fzero k))) (v (fzero k)))
+                    (fMulAssoc F c (u (fzero k)) (v (fzero k)))))))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F c (fMul F (u (fzero k)) (v (fzero k)))))
+              (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), fMul F c (v (fsucc k i))))
+              (fMul F c (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+              (ih c (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+          (sym (fCar F)
+            (fMul F c (fAdd F (fMul F (u (fzero k)) (v (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+            (fAdd F (fMul F c (fMul F (u (fzero k)) (v (fzero k))))
+              (fMul F c (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+            (fLDistr F c (fMul F (u (fzero k)) (v (fzero k))) (dotF F k (λ (i : Fin k), u (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))))
+      s
+
+-- 2. The Affine Group M_s(F) = F^* \ltimes F^s
+
+def AffElem (F : field) (s : ℕ) : U
+ := Σ (a : fCar F), prod (¬ (Path (fCar F) a (fZero F))) (Fin s → fCar F)
+
+def affId (F : field) (s : ℕ) : AffElem F s
+ := (fOne F, (fOneNz F, λ (_ : Fin s), fZero F))
+
+def affMul (F : field) (s : ℕ) (g h : AffElem F s) : AffElem F s
+ := (fMul F g.1 h.1,
+     (fMulNz F g.1 h.1 g.2.1 h.2.1,
+      λ (i : Fin s), fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))))
+
+def fInvNz (F : field) (a : fCar F) (na : ¬ (Path (fCar F) a (fZero F)))
+  : ¬ (Path (fCar F) (fInv F a na) (fZero F))
+ := λ (eq : Path (fCar F) (fInv F a na) (fZero F)),
+      fOneNz F
+        (pcomp (fCar F) (fOne F) (fMul F (fInv F a na) a) (fZero F)
+          (sym (fCar F) (fMul F (fInv F a na) a) (fOne F) (fInvMulL F a na))
+          (pcomp (fCar F) (fMul F (fInv F a na) a) (fMul F (fZero F) a) (fZero F)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u a) (fInv F a na) (fZero F) eq)
+            (ringZeroMulL (fRing F) a)))
+
+def affInv (F : field) (s : ℕ) (g : AffElem F s) : AffElem F s
+ := (fInv F g.1 g.2.1,
+     (fInvNz F g.1 g.2.1,
+      λ (i : Fin s), fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))))
+
+def affMul-assoc-scalar (F : field) (s : ℕ) (g h k : AffElem F s)
+  : Path (fCar F) (affMul F s g (affMul F s h k)).1 (affMul F s (affMul F s g h) k).1
+ := fMulAssoc F g.1 h.1 k.1
+
+def affMul-assoc-trans (F : field) (s : ℕ) (g h k : AffElem F s) (i : Fin s)
+  : Path (fCar F) ((affMul F s g (affMul F s h k)).2.2 i) ((affMul F s (affMul F s g h) k).2.2 i)
+ := pcomp (fCar F)
+      (fAdd F (g.2.2 i) (fMul F g.1 (fAdd F (h.2.2 i) (fMul F h.1 (k.2.2 i)))))
+      (fAdd F (g.2.2 i) (fAdd F (fMul F g.1 (h.2.2 i)) (fMul F g.1 (fMul F h.1 (k.2.2 i)))))
+      (fAdd F (fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))) (fMul F (fMul F g.1 h.1) (k.2.2 i)))
+      (cong (fCar F) (fCar F) (fAdd F (g.2.2 i))
+        (fMul F g.1 (fAdd F (h.2.2 i) (fMul F h.1 (k.2.2 i))))
+        (fAdd F (fMul F g.1 (h.2.2 i)) (fMul F g.1 (fMul F h.1 (k.2.2 i))))
+        (fLDistr F g.1 (h.2.2 i) (fMul F h.1 (k.2.2 i))))
+      (pcomp (fCar F)
+        (fAdd F (g.2.2 i) (fAdd F (fMul F g.1 (h.2.2 i)) (fMul F g.1 (fMul F h.1 (k.2.2 i)))))
+        (fAdd F (fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))) (fMul F g.1 (fMul F h.1 (k.2.2 i))))
+        (fAdd F (fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))) (fMul F (fMul F g.1 h.1) (k.2.2 i)))
+        (fAddAssoc F (g.2.2 i) (fMul F g.1 (h.2.2 i)) (fMul F g.1 (fMul F h.1 (k.2.2 i))))
+        (cong (fCar F) (fCar F) (fAdd F (fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))))
+          (fMul F g.1 (fMul F h.1 (k.2.2 i))) (fMul F (fMul F g.1 h.1) (k.2.2 i))
+          (fMulAssoc F g.1 h.1 (k.2.2 i))))
+
+def affMul-inv-l-scalar (F : field) (s : ℕ) (g : AffElem F s)
+  : Path (fCar F) (affMul F s (affInv F s g) g).1 (affId F s).1
+ := fInvMulL F g.1 g.2.1
+
+def affMul-inv-l-trans (F : field) (s : ℕ) (g : AffElem F s) (i : Fin s)
+  : Path (fCar F) ((affMul F s (affInv F s g) g).2.2 i) ((affId F s).2.2 i)
+ := fAddInvL F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))
+
+-- Adjoint action on pure translations: Ad(a, b)(0, m) = (0, a * m) (schanuel.pdf p. 8)
+def affAdTrans (F : field) (s : ℕ) (g : AffElem F s) (m : Fin s → fCar F) : Fin s → fCar F
+ := λ (i : Fin s), fMul F g.1 (m i)
+
+def affAdTrans-cancel (F : field) (s : ℕ) (g : AffElem F s) (m : Fin s → fCar F)
+  : Path (Fin s → fCar F)
+      (λ (i : Fin s), fMul F (fInv F g.1 g.2.1) (affAdTrans F s g m i)) m
+ := funext (Fin s) (fCar F)
+      (λ (i : Fin s), fMul F (fInv F g.1 g.2.1) (affAdTrans F s g m i)) m
+      (λ (i : Fin s),
+        pcomp (fCar F)
+          (fMul F (fInv F g.1 g.2.1) (fMul F g.1 (m i)))
+          (fMul F (fMul F (fInv F g.1 g.2.1) g.1) (m i))
+          (m i)
+          (fMulAssoc F (fInv F g.1 g.2.1) g.1 (m i))
+          (pcomp (fCar F)
+            (fMul F (fMul F (fInv F g.1 g.2.1) g.1) (m i))
+            (fMul F (fOne F) (m i))
+            (m i)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (m i))
+              (fMul F (fInv F g.1 g.2.1) g.1) (fOne F) (fInvMulL F g.1 g.2.1))
+            (fMulOneL F (m i))))
+
+-- 3. Section 3.2: Kummer Algebraic Subgroup H = { (a, b) : lam . b = r * (a - 1) }
+
+def fSub (F : field) (x y : fCar F) : fCar F := fAdd F x (fNeg F y)
+
+def inKummerSubgroup (F : field) (s : ℕ) (lam : Fin s → fCar F) (r : fCar F) (g : AffElem F s) : U
+ := Path (fCar F) (dotF F s lam g.2.2) (fMul F r (fSub F g.1 (fOne F)))
+
+def kummer-contains-id (F : field) (s : ℕ) (lam : Fin s → fCar F) (r : fCar F)
+  : inKummerSubgroup F s lam r (affId F s)
+ := pcomp (fCar F) (dotF F s lam (λ (_ : Fin s), fZero F)) (fZero F) (fMul F r (fSub F (fOne F) (fOne F)))
+      (dotF-zero-r F s lam)
+      (sym (fCar F) (fMul F r (fSub F (fOne F) (fOne F))) (fZero F)
+        (pcomp (fCar F) (fMul F r (fSub F (fOne F) (fOne F))) (fMul F r (fZero F)) (fZero F)
+          (cong (fCar F) (fCar F) (fMul F r) (fSub F (fOne F) (fOne F)) (fZero F) (fAddInvR F (fOne F)))
+          (ringZeroMulR (fRing F) r)))
+
+-- Helper: (a - 1) + a * (a' - 1) = a * a' - 1
+def affSub-mul-id (F : field) (a b : fCar F)
+  : Path (fCar F) (fAdd F (fSub F a (fOne F)) (fMul F a (fSub F b (fOne F)))) (fSub F (fMul F a b) (fOne F))
+ := pcomp (fCar F)
+      (fAdd F (fAdd F a (fNeg F (fOne F))) (fMul F a (fAdd F b (fNeg F (fOne F)))))
+      (fAdd F (fAdd F a (fNeg F (fOne F))) (fAdd F (fMul F a b) (fNeg F a)))
+      (fAdd F (fMul F a b) (fNeg F (fOne F)))
+      (cong (fCar F) (fCar F) (fAdd F (fAdd F a (fNeg F (fOne F))))
+        (fMul F a (fAdd F b (fNeg F (fOne F))))
+        (fAdd F (fMul F a b) (fNeg F a))
+        (pcomp (fCar F)
+          (fMul F a (fAdd F b (fNeg F (fOne F))))
+          (fAdd F (fMul F a b) (fMul F a (fNeg F (fOne F))))
+          (fAdd F (fMul F a b) (fNeg F a))
+          (fLDistr F a b (fNeg F (fOne F)))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F a b)) (fMul F a (fNeg F (fOne F))) (fNeg F a)
+            (pcomp (fCar F) (fMul F a (fNeg F (fOne F))) (fMul F (fNeg F (fOne F)) a) (fNeg F a)
+              (fMulComm F a (fNeg F (fOne F)))
+              (pcomp (fCar F) (fMul F (fNeg F (fOne F)) a) (fNeg F (fMul F (fOne F) a)) (fNeg F a)
+                (fNegMulL F (fOne F) a)
+                (cong (fCar F) (fCar F) (fNeg F) (fMul F (fOne F) a) a (fMulOneL F a)))))))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F a (fNeg F (fOne F))) (fAdd F (fMul F a b) (fNeg F a)))
+        (fAdd F (fAdd F a (fNeg F a)) (fAdd F (fMul F a b) (fNeg F (fOne F))))
+        (fAdd F (fMul F a b) (fNeg F (fOne F)))
+        (pcomp (fCar F)
+          (fAdd F (fAdd F a (fNeg F (fOne F))) (fAdd F (fMul F a b) (fNeg F a)))
+          (fAdd F (fAdd F a (fNeg F (fOne F))) (fAdd F (fNeg F a) (fMul F a b)))
+          (fAdd F (fAdd F a (fNeg F a)) (fAdd F (fMul F a b) (fNeg F (fOne F))))
+          (cong (fCar F) (fCar F) (fAdd F (fAdd F a (fNeg F (fOne F))))
+            (fAdd F (fMul F a b) (fNeg F a)) (fAdd F (fNeg F a) (fMul F a b)) (fAddComm F (fMul F a b) (fNeg F a)))
+          (pcomp (fCar F)
+            (fAdd F (fAdd F a (fNeg F (fOne F))) (fAdd F (fNeg F a) (fMul F a b)))
+            (fAdd F (fAdd F a (fNeg F a)) (fAdd F (fNeg F (fOne F)) (fMul F a b)))
+            (fAdd F (fAdd F a (fNeg F a)) (fAdd F (fMul F a b) (fNeg F (fOne F))))
+            (fAddSwapMid F a (fNeg F (fOne F)) (fNeg F a) (fMul F a b))
+            (cong (fCar F) (fCar F) (fAdd F (fAdd F a (fNeg F a)))
+              (fAdd F (fNeg F (fOne F)) (fMul F a b)) (fAdd F (fMul F a b) (fNeg F (fOne F)))
+              (fAddComm F (fNeg F (fOne F)) (fMul F a b)))))
+        (pcomp (fCar F)
+          (fAdd F (fAdd F a (fNeg F a)) (fAdd F (fMul F a b) (fNeg F (fOne F))))
+          (fAdd F (fZero F) (fAdd F (fMul F a b) (fNeg F (fOne F))))
+          (fAdd F (fMul F a b) (fNeg F (fOne F)))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fAdd F (fMul F a b) (fNeg F (fOne F))))
+            (fAdd F a (fNeg F a)) (fZero F) (fAddInvR F a))
+          (fAddZeroL F (fAdd F (fMul F a b) (fNeg F (fOne F))))))
+
+-- Theorem (schanuel.pdf Lemma 3.1): The Kummer locus H is closed under group multiplication.
+def kummer-closed-mul (F : field) (s : ℕ) (lam : Fin s → fCar F) (r : fCar F)
+    (g h : AffElem F s)
+    (hg : inKummerSubgroup F s lam r g)
+    (hh : inKummerSubgroup F s lam r h)
+  : inKummerSubgroup F s lam r (affMul F s g h)
+ := pcomp (fCar F)
+      (dotF F s lam (λ (i : Fin s), fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))))
+      (fAdd F (dotF F s lam g.2.2) (fMul F g.1 (dotF F s lam h.2.2)))
+      (fMul F r (fSub F (fMul F g.1 h.1) (fOne F)))
+      (pcomp (fCar F)
+        (dotF F s lam (λ (i : Fin s), fAdd F (g.2.2 i) (fMul F g.1 (h.2.2 i))))
+        (fAdd F (dotF F s lam g.2.2) (dotF F s lam (λ (i : Fin s), fMul F g.1 (h.2.2 i))))
+        (fAdd F (dotF F s lam g.2.2) (fMul F g.1 (dotF F s lam h.2.2)))
+        (dotF-add-r F s lam g.2.2 (λ (i : Fin s), fMul F g.1 (h.2.2 i)))
+        (cong (fCar F) (fCar F) (fAdd F (dotF F s lam g.2.2))
+          (dotF F s lam (λ (i : Fin s), fMul F g.1 (h.2.2 i)))
+          (fMul F g.1 (dotF F s lam h.2.2))
+          (dotF-scale-r F s g.1 lam h.2.2)))
+      (pcomp (fCar F)
+        (fAdd F (dotF F s lam g.2.2) (fMul F g.1 (dotF F s lam h.2.2)))
+        (fAdd F (fMul F r (fSub F g.1 (fOne F))) (fMul F r (fMul F g.1 (fSub F h.1 (fOne F)))))
+        (fMul F r (fSub F (fMul F g.1 h.1) (fOne F)))
+        (pcomp (fCar F)
+          (fAdd F (dotF F s lam g.2.2) (fMul F g.1 (dotF F s lam h.2.2)))
+          (fAdd F (fMul F r (fSub F g.1 (fOne F))) (fMul F g.1 (dotF F s lam h.2.2)))
+          (fAdd F (fMul F r (fSub F g.1 (fOne F))) (fMul F r (fMul F g.1 (fSub F h.1 (fOne F)))))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F g.1 (dotF F s lam h.2.2)))
+            (dotF F s lam g.2.2) (fMul F r (fSub F g.1 (fOne F))) hg)
+          (cong (fCar F) (fCar F) (fAdd F (fMul F r (fSub F g.1 (fOne F))))
+            (fMul F g.1 (dotF F s lam h.2.2))
+            (fMul F r (fMul F g.1 (fSub F h.1 (fOne F))))
+            (pcomp (fCar F)
+              (fMul F g.1 (dotF F s lam h.2.2))
+              (fMul F g.1 (fMul F r (fSub F h.1 (fOne F))))
+              (fMul F r (fMul F g.1 (fSub F h.1 (fOne F))))
+              (cong (fCar F) (fCar F) (fMul F g.1) (dotF F s lam h.2.2) (fMul F r (fSub F h.1 (fOne F))) hh)
+              (pcomp (fCar F) (fMul F g.1 (fMul F r (fSub F h.1 (fOne F)))) (fMul F (fMul F g.1 r) (fSub F h.1 (fOne F)))
+                (fMul F r (fMul F g.1 (fSub F h.1 (fOne F))))
+                (fMulAssoc F g.1 r (fSub F h.1 (fOne F)))
+                (pcomp (fCar F) (fMul F (fMul F g.1 r) (fSub F h.1 (fOne F))) (fMul F (fMul F r g.1) (fSub F h.1 (fOne F)))
+                  (fMul F r (fMul F g.1 (fSub F h.1 (fOne F))))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (fSub F h.1 (fOne F)))
+                    (fMul F g.1 r) (fMul F r g.1) (fMulComm F g.1 r))
+                  (sym (fCar F) (fMul F r (fMul F g.1 (fSub F h.1 (fOne F)))) (fMul F (fMul F r g.1) (fSub F h.1 (fOne F)))
+                    (fMulAssoc F r g.1 (fSub F h.1 (fOne F)))))))))
+        (pcomp (fCar F)
+          (fAdd F (fMul F r (fSub F g.1 (fOne F))) (fMul F r (fMul F g.1 (fSub F h.1 (fOne F)))))
+          (fMul F r (fAdd F (fSub F g.1 (fOne F)) (fMul F g.1 (fSub F h.1 (fOne F)))))
+          (fMul F r (fSub F (fMul F g.1 h.1) (fOne F)))
+          (sym (fCar F)
+            (fMul F r (fAdd F (fSub F g.1 (fOne F)) (fMul F g.1 (fSub F h.1 (fOne F)))))
+            (fAdd F (fMul F r (fSub F g.1 (fOne F))) (fMul F r (fMul F g.1 (fSub F h.1 (fOne F)))))
+            (fLDistr F r (fSub F g.1 (fOne F)) (fMul F g.1 (fSub F h.1 (fOne F)))))
+          (cong (fCar F) (fCar F) (fMul F r)
+            (fAdd F (fSub F g.1 (fOne F)) (fMul F g.1 (fSub F h.1 (fOne F))))
+            (fSub F (fMul F g.1 h.1) (fOne F))
+            (affSub-mul-id F g.1 h.1))))
+
+-- Theorem (Sah's lemma cocycle identity, schanuel.pdf Sec. 3.2, p. 10):
+-- If x + a0 * y = y + a * x, then (a0 - 1) * y = (a - 1) * x.
+def sah-cocycle-identity (F : field) (a0 a x y : fCar F)
+    (comm : Path (fCar F) (fAdd F x (fMul F a0 y)) (fAdd F y (fMul F a x)))
+  : Path (fCar F) (fMul F (fSub F a0 (fOne F)) y) (fMul F (fSub F a (fOne F)) x)
+ := pcomp (fCar F)
+      (fMul F (fAdd F a0 (fNeg F (fOne F))) y)
+      (fAdd F (fMul F a0 y) (fNeg F y))
+      (fMul F (fAdd F a (fNeg F (fOne F))) x)
+      (pcomp (fCar F)
+        (fMul F (fAdd F a0 (fNeg F (fOne F))) y)
+        (fAdd F (fMul F a0 y) (fMul F (fNeg F (fOne F)) y))
+        (fAdd F (fMul F a0 y) (fNeg F y))
+        (fRDistr F y a0 (fNeg F (fOne F)))
+        (cong (fCar F) (fCar F) (fAdd F (fMul F a0 y)) (fMul F (fNeg F (fOne F)) y) (fNeg F y)
+          (pcomp (fCar F) (fMul F (fNeg F (fOne F)) y) (fNeg F (fMul F (fOne F) y)) (fNeg F y)
+            (fNegMulL F (fOne F) y)
+            (cong (fCar F) (fCar F) (fNeg F) (fMul F (fOne F) y) y (fMulOneL F y)))))
+      (pcomp (fCar F)
+        (fAdd F (fMul F a0 y) (fNeg F y))
+        (fAdd F (fMul F a x) (fNeg F x))
+        (fMul F (fAdd F a (fNeg F (fOne F))) x)
+        (pcomp (fCar F)
+          (fAdd F (fMul F a0 y) (fNeg F y))
+          (fAdd F (fAdd F (fNeg F x) (fAdd F x (fMul F a0 y))) (fNeg F y))
+          (fAdd F (fMul F a x) (fNeg F x))
+          (sym (fCar F)
+            (fAdd F (fAdd F (fNeg F x) (fAdd F x (fMul F a0 y))) (fNeg F y))
+            (fAdd F (fMul F a0 y) (fNeg F y))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F y))
+              (fAdd F (fNeg F x) (fAdd F x (fMul F a0 y))) (fMul F a0 y)
+              (pcomp (fCar F) (fAdd F (fNeg F x) (fAdd F x (fMul F a0 y))) (fAdd F (fAdd F (fNeg F x) x) (fMul F a0 y)) (fMul F a0 y)
+                (fAddAssoc F (fNeg F x) x (fMul F a0 y))
+                (pcomp (fCar F) (fAdd F (fAdd F (fNeg F x) x) (fMul F a0 y)) (fAdd F (fZero F) (fMul F a0 y)) (fMul F a0 y)
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F a0 y)) (fAdd F (fNeg F x) x) (fZero F) (fAddInvL F x))
+                  (fAddZeroL F (fMul F a0 y))))))
+          (pcomp (fCar F)
+            (fAdd F (fAdd F (fNeg F x) (fAdd F x (fMul F a0 y))) (fNeg F y))
+            (fAdd F (fAdd F (fNeg F x) (fAdd F y (fMul F a x))) (fNeg F y))
+            (fAdd F (fMul F a x) (fNeg F x))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (fAdd F (fNeg F x) u) (fNeg F y))
+              (fAdd F x (fMul F a0 y)) (fAdd F y (fMul F a x)) comm)
+            (pcomp (fCar F)
+              (fAdd F (fAdd F (fNeg F x) (fAdd F y (fMul F a x))) (fNeg F y))
+              (fAdd F (fNeg F x) (fAdd F (fAdd F y (fMul F a x)) (fNeg F y)))
+              (fAdd F (fMul F a x) (fNeg F x))
+              (sym (fCar F)
+                (fAdd F (fNeg F x) (fAdd F (fAdd F y (fMul F a x)) (fNeg F y)))
+                (fAdd F (fAdd F (fNeg F x) (fAdd F y (fMul F a x))) (fNeg F y))
+                (fAddAssoc F (fNeg F x) (fAdd F y (fMul F a x)) (fNeg F y)))
+              (pcomp (fCar F)
+                (fAdd F (fNeg F x) (fAdd F (fAdd F y (fMul F a x)) (fNeg F y)))
+                (fAdd F (fNeg F x) (fMul F a x))
+                (fAdd F (fMul F a x) (fNeg F x))
+                (cong (fCar F) (fCar F) (fAdd F (fNeg F x))
+                  (fAdd F (fAdd F y (fMul F a x)) (fNeg F y)) (fMul F a x)
+                  (pcomp (fCar F)
+                    (fAdd F (fAdd F y (fMul F a x)) (fNeg F y))
+                    (fAdd F (fAdd F (fMul F a x) y) (fNeg F y))
+                    (fMul F a x)
+                    (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F y))
+                      (fAdd F y (fMul F a x)) (fAdd F (fMul F a x) y) (fAddComm F y (fMul F a x)))
+                    (pcomp (fCar F)
+                      (fAdd F (fAdd F (fMul F a x) y) (fNeg F y))
+                      (fAdd F (fMul F a x) (fAdd F y (fNeg F y)))
+                      (fMul F a x)
+                      (sym (fCar F) (fAdd F (fMul F a x) (fAdd F y (fNeg F y))) (fAdd F (fAdd F (fMul F a x) y) (fNeg F y))
+                        (fAddAssoc F (fMul F a x) y (fNeg F y)))
+                      (pcomp (fCar F)
+                        (fAdd F (fMul F a x) (fAdd F y (fNeg F y)))
+                        (fAdd F (fMul F a x) (fZero F))
+                        (fMul F a x)
+                        (cong (fCar F) (fCar F) (fAdd F (fMul F a x)) (fAdd F y (fNeg F y)) (fZero F) (fAddInvR F y))
+                        (fAddZeroR F (fMul F a x))))))
+                (fAddComm F (fNeg F x) (fMul F a x))))))
+        (sym (fCar F)
+          (fMul F (fAdd F a (fNeg F (fOne F))) x)
+          (fAdd F (fMul F a x) (fNeg F x))
+          (pcomp (fCar F)
+            (fMul F (fAdd F a (fNeg F (fOne F))) x)
+            (fAdd F (fMul F a x) (fMul F (fNeg F (fOne F)) x))
+            (fAdd F (fMul F a x) (fNeg F x))
+            (fRDistr F x a (fNeg F (fOne F)))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F a x)) (fMul F (fNeg F (fOne F)) x) (fNeg F x)
+              (pcomp (fCar F) (fMul F (fNeg F (fOne F)) x) (fNeg F (fMul F (fOne F) x)) (fNeg F x)
+                (fNegMulL F (fOne F) x)
+                (cong (fCar F) (fCar F) (fNeg F) (fMul F (fOne F) x) x (fMulOneL F x)))))))
+
+-- 4. Section 3.3: Left Translation Action rho(g) p(u) = p(g^{-1} u) on Coordinates
+
+def affLeftAct (F : field) (s : ℕ) (g u : AffElem F s) : AffElem F s
+ := affMul F s (affInv F s g) u
+
+def affLeftAct-trans (F : field) (s : ℕ) (g u : AffElem F s) (i : Fin s)
+  : Path (fCar F) ((affLeftAct F s g u).2.2 i) (fMul F (fInv F g.1 g.2.1) (fSub F (u.2.2 i) (g.2.2 i)))
+ := pcomp (fCar F)
+      (fAdd F (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))) (fMul F (fInv F g.1 g.2.1) (u.2.2 i)))
+      (fAdd F (fMul F (fInv F g.1 g.2.1) (u.2.2 i)) (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))))
+      (fMul F (fInv F g.1 g.2.1) (fAdd F (u.2.2 i) (fNeg F (g.2.2 i))))
+      (fAddComm F (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))) (fMul F (fInv F g.1 g.2.1) (u.2.2 i)))
+      (pcomp (fCar F)
+        (fAdd F (fMul F (fInv F g.1 g.2.1) (u.2.2 i)) (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i))))
+        (fAdd F (fMul F (fInv F g.1 g.2.1) (u.2.2 i)) (fMul F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i))))
+        (fMul F (fInv F g.1 g.2.1) (fAdd F (u.2.2 i) (fNeg F (g.2.2 i))))
+        (cong (fCar F) (fCar F) (fAdd F (fMul F (fInv F g.1 g.2.1) (u.2.2 i)))
+          (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i)))
+          (fMul F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i)))
+          (sym (fCar F) (fMul F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i))) (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i)))
+            (pcomp (fCar F) (fMul F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i))) (fMul F (fNeg F (g.2.2 i)) (fInv F g.1 g.2.1))
+              (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i)))
+              (fMulComm F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i)))
+              (pcomp (fCar F) (fMul F (fNeg F (g.2.2 i)) (fInv F g.1 g.2.1)) (fNeg F (fMul F (g.2.2 i) (fInv F g.1 g.2.1)))
+                (fNeg F (fMul F (fInv F g.1 g.2.1) (g.2.2 i)))
+                (fNegMulL F (g.2.2 i) (fInv F g.1 g.2.1))
+                (cong (fCar F) (fCar F) (fNeg F) (fMul F (g.2.2 i) (fInv F g.1 g.2.1)) (fMul F (fInv F g.1 g.2.1) (g.2.2 i))
+                  (fMulComm F (g.2.2 i) (fInv F g.1 g.2.1)))))))
+        (sym (fCar F)
+          (fMul F (fInv F g.1 g.2.1) (fAdd F (u.2.2 i) (fNeg F (g.2.2 i))))
+          (fAdd F (fMul F (fInv F g.1 g.2.1) (u.2.2 i)) (fMul F (fInv F g.1 g.2.1) (fNeg F (g.2.2 i))))
+          (fLDistr F (fInv F g.1 g.2.1) (u.2.2 i) (fNeg F (g.2.2 i)))))

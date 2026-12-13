@@ -1,0 +1,450 @@
+{- Field Derivations and Kahler Differentials.
+
+   Pedagogical development of field derivations over a characteristic-0 field:
+   - Field algebra shorthands (inverse, cancellation, abelian interchange)
+   - FieldDeriv F: additive maps satisfying the Leibniz product rule
+   - Derived laws: d(0) = 0, d(1) = 0, d(-x) = -d(x), Z-linearity, d(zEmbed k) = 0,
+     and the power rule d(x^(k+1)) = (k+1) * x^k * d(x)
+   - KahlerDiff F: universal derivation d : F -> Omega^1_{F/Q}, with proof that
+     composing with any F-linear functional yields a FieldDeriv F (schanuel.pdf Sec. 1.1).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module deriv where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/int
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/poly
+
+-- 1. Field Algebra Shorthands
+
+def fInv (F : field) (x : fCar F) (nz : ¬ (Path (fCar F) x (fZero F))) : fCar F
+ := (F.2.2 x nz).1
+
+def fInvMulL (F : field) (x : fCar F) (nz : ¬ (Path (fCar F) x (fZero F)))
+  : Path (fCar F) (fMul F (fInv F x nz) x) (fOne F)
+ := (F.2.2 x nz).2
+
+def fAddZeroL (F : field) (x : fCar F) : Path (fCar F) (fAdd F (fZero F) x) x
+ := (hasIdCGroup (fAb F)).1 x
+
+def fAddComm (F : field) (x y : fCar F) : Path (fCar F) (fAdd F x y) (fAdd F y x)
+ := isCommCGroup (fAb F) x y
+
+def fAddAssoc (F : field) (x y z : fCar F)
+  : Path (fCar F) (fAdd F x (fAdd F y z)) (fAdd F (fAdd F x y) z)
+ := isAssocCGroup (fAb F) x y z
+
+def fMulAssoc (F : field) (x y z : fCar F)
+  : Path (fCar F) (fMul F x (fMul F y z)) (fMul F (fMul F x y) z)
+ := ringMulAssoc (fRing F) x y z
+
+def fLDistr (F : field) (x y z : fCar F)
+  : Path (fCar F) (fMul F x (fAdd F y z)) (fAdd F (fMul F x y) (fMul F x z))
+ := ringLDistr (fRing F) x y z
+
+def fRDistr (F : field) (x y z : fCar F)
+  : Path (fCar F) (fMul F (fAdd F y z) x) (fAdd F (fMul F y x) (fMul F z x))
+ := ringRDistr (fRing F) x y z
+
+def fAddInvL (F : field) (x : fCar F) : Path (fCar F) (fAdd F (fNeg F x) x) (fZero F)
+ := (hasInvCGroup (fAb F)).1 x
+
+def fAddInvR (F : field) (x : fCar F) : Path (fCar F) (fAdd F x (fNeg F x)) (fZero F)
+ := (hasInvCGroup (fAb F)).2 x
+
+def fCancelAdd (F : field) (a : fCar F) (h : Path (fCar F) a (fAdd F a a))
+  : Path (fCar F) a (fZero F)
+ := pcomp (fCar F) a (fAdd F a (fZero F)) (fZero F)
+      (sym (fCar F) (fAdd F a (fZero F)) a (fAddZeroR F a))
+      (pcomp (fCar F) (fAdd F a (fZero F)) (fAdd F a (fAdd F a (fNeg F a))) (fZero F)
+        (cong (fCar F) (fCar F) (fAdd F a) (fZero F) (fAdd F a (fNeg F a))
+          (sym (fCar F) (fAdd F a (fNeg F a)) (fZero F) (fAddInvR F a)))
+        (pcomp (fCar F) (fAdd F a (fAdd F a (fNeg F a))) (fAdd F (fAdd F a a) (fNeg F a)) (fZero F)
+          (fAddAssoc F a a (fNeg F a))
+          (pcomp (fCar F) (fAdd F (fAdd F a a) (fNeg F a)) (fAdd F a (fNeg F a)) (fZero F)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F a)) (fAdd F a a) a (sym (fCar F) a (fAdd F a a) h))
+            (fAddInvR F a))))
+
+def fInvUnique (F : field) (a b c : fCar F)
+    (hab : Path (fCar F) (fMul F a b) (fOne F))
+    (hcb : Path (fCar F) (fMul F c b) (fOne F))
+  : Path (fCar F) a c
+ := pcomp (fCar F) a (fMul F a (fOne F)) c
+      (sym (fCar F) (fMul F a (fOne F)) a (fMulOneR F a))
+      (pcomp (fCar F) (fMul F a (fOne F)) (fMul F a (fMul F c b)) c
+        (cong (fCar F) (fCar F) (fMul F a) (fOne F) (fMul F c b) (sym (fCar F) (fMul F c b) (fOne F) hcb))
+        (pcomp (fCar F) (fMul F a (fMul F c b)) (fMul F c (fMul F a b)) c
+          (pcomp (fCar F) (fMul F a (fMul F c b)) (fMul F (fMul F a c) b) (fMul F c (fMul F a b))
+            (fMulAssoc F a c b)
+            (pcomp (fCar F) (fMul F (fMul F a c) b) (fMul F (fMul F c a) b) (fMul F c (fMul F a b))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u b) (fMul F a c) (fMul F c a) (fMulComm F a c))
+              (sym (fCar F) (fMul F c (fMul F a b)) (fMul F (fMul F c a) b) (fMulAssoc F c a b))))
+          (pcomp (fCar F) (fMul F c (fMul F a b)) (fMul F c (fOne F)) c
+            (cong (fCar F) (fCar F) (fMul F c) (fMul F a b) (fOne F) hab)
+            (fMulOneR F c))))
+
+def fMulNz (F : field) (a b : fCar F)
+    (na : ¬ (Path (fCar F) a (fZero F)))
+    (nb : ¬ (Path (fCar F) b (fZero F)))
+  : ¬ (Path (fCar F) (fMul F a b) (fZero F))
+ := λ (eq : Path (fCar F) (fMul F a b) (fZero F)), nb (fieldCancelZero F a b na eq)
+
+def fNegAdd (F : field) (x y : fCar F)
+  : Path (fCar F) (fNeg F (fAdd F x y)) (fAdd F (fNeg F x) (fNeg F y))
+ := pcomp (fCar F) (fNeg F (fAdd F x y)) (fAdd F (fNeg F y) (fNeg F x)) (fAdd F (fNeg F x) (fNeg F y))
+      (groupInvOp (fGroup F) x y)
+      (fAddComm F (fNeg F y) (fNeg F x))
+
+def fAddSwapMid (F : field) (a b c d : fCar F)
+  : Path (fCar F) (fAdd F (fAdd F a b) (fAdd F c d)) (fAdd F (fAdd F a c) (fAdd F b d))
+ := pcomp (fCar F) (fAdd F (fAdd F a b) (fAdd F c d)) (fAdd F a (fAdd F b (fAdd F c d))) (fAdd F (fAdd F a c) (fAdd F b d))
+      (sym (fCar F) (fAdd F a (fAdd F b (fAdd F c d))) (fAdd F (fAdd F a b) (fAdd F c d)) (fAddAssoc F a b (fAdd F c d)))
+      (pcomp (fCar F) (fAdd F a (fAdd F b (fAdd F c d))) (fAdd F a (fAdd F c (fAdd F b d))) (fAdd F (fAdd F a c) (fAdd F b d))
+        (cong (fCar F) (fCar F) (fAdd F a) (fAdd F b (fAdd F c d)) (fAdd F c (fAdd F b d))
+          (pcomp (fCar F) (fAdd F b (fAdd F c d)) (fAdd F (fAdd F b c) d) (fAdd F c (fAdd F b d))
+            (fAddAssoc F b c d)
+            (pcomp (fCar F) (fAdd F (fAdd F b c) d) (fAdd F (fAdd F c b) d) (fAdd F c (fAdd F b d))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u d) (fAdd F b c) (fAdd F c b) (fAddComm F b c))
+              (sym (fCar F) (fAdd F c (fAdd F b d)) (fAdd F (fAdd F c b) d) (fAddAssoc F c b d)))))
+        (fAddAssoc F a c (fAdd F b d)))
+
+-- 2. Field Derivations
+
+def FieldDeriv (F : field) : U
+ := Σ (d : fCar F → fCar F),
+      prod (Π (x y : fCar F), Path (fCar F) (d (fAdd F x y)) (fAdd F (d x) (d y)))
+           (Π (x y : fCar F), Path (fCar F) (d (fMul F x y)) (fAdd F (fMul F x (d y)) (fMul F y (d x))))
+
+def fdMap  (F : field) (D : FieldDeriv F) : fCar F → fCar F := D.1
+def fdAdd  (F : field) (D : FieldDeriv F) : Π (x y : fCar F), Path (fCar F) (D.1 (fAdd F x y)) (fAdd F (D.1 x) (D.1 y)) := D.2.1
+def fdLeib (F : field) (D : FieldDeriv F) : Π (x y : fCar F), Path (fCar F) (D.1 (fMul F x y)) (fAdd F (fMul F x (D.1 y)) (fMul F y (D.1 x))) := D.2.2
+
+def fdZero (F : field) (D : FieldDeriv F) : Path (fCar F) (D.1 (fZero F)) (fZero F)
+ := fCancelAdd F (D.1 (fZero F))
+      (pcomp (fCar F) (D.1 (fZero F)) (D.1 (fAdd F (fZero F) (fZero F))) (fAdd F (D.1 (fZero F)) (D.1 (fZero F)))
+        (cong (fCar F) (fCar F) D.1 (fZero F) (fAdd F (fZero F) (fZero F))
+          (sym (fCar F) (fAdd F (fZero F) (fZero F)) (fZero F) (fAddZeroR F (fZero F))))
+        (D.2.1 (fZero F) (fZero F)))
+
+def fdOne (F : field) (D : FieldDeriv F) : Path (fCar F) (D.1 (fOne F)) (fZero F)
+ := fCancelAdd F (D.1 (fOne F))
+      (pcomp (fCar F) (D.1 (fOne F)) (D.1 (fMul F (fOne F) (fOne F))) (fAdd F (D.1 (fOne F)) (D.1 (fOne F)))
+        (cong (fCar F) (fCar F) D.1 (fOne F) (fMul F (fOne F) (fOne F))
+          (sym (fCar F) (fMul F (fOne F) (fOne F)) (fOne F) (fMulOneL F (fOne F))))
+        (pcomp (fCar F) (D.1 (fMul F (fOne F) (fOne F)))
+          (fAdd F (fMul F (fOne F) (D.1 (fOne F))) (fMul F (fOne F) (D.1 (fOne F))))
+          (fAdd F (D.1 (fOne F)) (D.1 (fOne F)))
+          (D.2.2 (fOne F) (fOne F))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (fOne F) (D.1 (fOne F))) (fMul F (fOne F) (D.1 (fOne F))))
+            (fAdd F (D.1 (fOne F)) (fMul F (fOne F) (D.1 (fOne F))))
+            (fAdd F (D.1 (fOne F)) (D.1 (fOne F)))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (fOne F) (D.1 (fOne F))))
+              (fMul F (fOne F) (D.1 (fOne F))) (D.1 (fOne F)) (fMulOneL F (D.1 (fOne F))))
+            (cong (fCar F) (fCar F) (fAdd F (D.1 (fOne F)))
+              (fMul F (fOne F) (D.1 (fOne F))) (D.1 (fOne F)) (fMulOneL F (D.1 (fOne F)))))))
+
+def fdNeg (F : field) (D : FieldDeriv F) (x : fCar F)
+  : Path (fCar F) (D.1 (fNeg F x)) (fNeg F (D.1 x))
+ := groupInvUnique (fGroup F) (D.1 x) (D.1 (fNeg F x))
+      (pcomp (fCar F) (fAdd F (D.1 x) (D.1 (fNeg F x))) (D.1 (fAdd F x (fNeg F x))) (fZero F)
+        (sym (fCar F) (D.1 (fAdd F x (fNeg F x))) (fAdd F (D.1 x) (D.1 (fNeg F x))) (D.2.1 x (fNeg F x)))
+        (pcomp (fCar F) (D.1 (fAdd F x (fNeg F x))) (D.1 (fZero F)) (fZero F)
+          (cong (fCar F) (fCar F) D.1 (fAdd F x (fNeg F x)) (fZero F) (fAddInvR F x))
+          (fdZero F D)))
+
+def fdNsmul (F : field) (D : FieldDeriv F) (n : ℕ) (x : fCar F)
+  : Path (fCar F) (D.1 (fNsmul F n x)) (fNsmul F n (D.1 x))
+ := ℕ-ind (λ (k : ℕ), Path (fCar F) (D.1 (fNsmul F k x)) (fNsmul F k (D.1 x)))
+      (fdZero F D)
+      (λ (k : ℕ) (ih : Path (fCar F) (D.1 (fNsmul F k x)) (fNsmul F k (D.1 x))),
+        pcomp (fCar F) (D.1 (fAdd F x (fNsmul F k x))) (fAdd F (D.1 x) (D.1 (fNsmul F k x))) (fAdd F (D.1 x) (fNsmul F k (D.1 x)))
+          (D.2.1 x (fNsmul F k x))
+          (cong (fCar F) (fCar F) (fAdd F (D.1 x)) (D.1 (fNsmul F k x)) (fNsmul F k (D.1 x)) ih))
+      n
+
+def fdNat (F : field) (D : FieldDeriv F) (n : ℕ) : Path (fCar F) (D.1 (fNat F n)) (fZero F)
+ := ℕ-ind (λ (k : ℕ), Path (fCar F) (D.1 (fNat F k)) (fZero F))
+      (fdZero F D)
+      (λ (k : ℕ) (ih : Path (fCar F) (D.1 (fNat F k)) (fZero F)),
+        pcomp (fCar F) (D.1 (fAdd F (fOne F) (fNat F k))) (fAdd F (fZero F) (fZero F)) (fZero F)
+          (pcomp (fCar F) (D.1 (fAdd F (fOne F) (fNat F k))) (fAdd F (D.1 (fOne F)) (D.1 (fNat F k))) (fAdd F (fZero F) (fZero F))
+            (D.2.1 (fOne F) (fNat F k))
+            (pcomp (fCar F) (fAdd F (D.1 (fOne F)) (D.1 (fNat F k))) (fAdd F (fZero F) (D.1 (fNat F k))) (fAdd F (fZero F) (fZero F))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (D.1 (fNat F k))) (D.1 (fOne F)) (fZero F) (fdOne F D))
+              (cong (fCar F) (fCar F) (fAdd F (fZero F)) (D.1 (fNat F k)) (fZero F) ih)))
+          (fAddZeroR F (fZero F)))
+      n
+
+-- Every field derivation kills the prime ring Z -> F
+def fdZEmbed (F : field) (D : FieldDeriv F) (k : ℤ) : Path (fCar F) (D.1 (zEmbed F k)) (fZero F)
+ := +-ind ℕ ℕ (λ (c : ℤ), Path (fCar F) (D.1 (zEmbed F c)) (fZero F))
+      (λ (n : ℕ),
+        pcomp (fCar F) (D.1 (fNeg F (fNat F (succ n)))) (fNeg F (fZero F)) (fZero F)
+          (pcomp (fCar F) (D.1 (fNeg F (fNat F (succ n)))) (fNeg F (D.1 (fNat F (succ n)))) (fNeg F (fZero F))
+            (fdNeg F D (fNat F (succ n)))
+            (cong (fCar F) (fCar F) (fNeg F) (D.1 (fNat F (succ n))) (fZero F) (fdNat F D (succ n))))
+          (fNegZero F))
+      (λ (n : ℕ), fdNat F D n)
+      k
+
+-- Power rule: D(x^(k+1)) = (k+1) * x^k * D(x)
+def fdPow (F : field) (D : FieldDeriv F) (x : fCar F) (k : ℕ)
+  : Path (fCar F) (D.1 (fPow F x (succ k))) (fMul F (fMul F (fNat F (succ k)) (fPow F x k)) (D.1 x))
+ := ℕ-ind (λ (m : ℕ), Path (fCar F) (D.1 (fPow F x (succ m))) (fMul F (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x)))
+      (pcomp (fCar F) (D.1 (fMul F x (fOne F))) (D.1 x) (fMul F (fMul F (fAdd F (fOne F) (fZero F)) (fOne F)) (D.1 x))
+        (cong (fCar F) (fCar F) D.1 (fMul F x (fOne F)) x (fMulOneR F x))
+        (sym (fCar F) (fMul F (fMul F (fAdd F (fOne F) (fZero F)) (fOne F)) (D.1 x)) (D.1 x)
+          (pcomp (fCar F) (fMul F (fMul F (fAdd F (fOne F) (fZero F)) (fOne F)) (D.1 x)) (fMul F (fOne F) (D.1 x)) (D.1 x)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (D.1 x))
+              (fMul F (fAdd F (fOne F) (fZero F)) (fOne F)) (fOne F)
+              (pcomp (fCar F) (fMul F (fAdd F (fOne F) (fZero F)) (fOne F)) (fAdd F (fOne F) (fZero F)) (fOne F)
+                (fMulOneR F (fAdd F (fOne F) (fZero F))) (fAddZeroR F (fOne F))))
+            (fMulOneL F (D.1 x)))))
+      (λ (m : ℕ) (ih : Path (fCar F) (D.1 (fPow F x (succ m))) (fMul F (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x))),
+        pcomp (fCar F)
+          (D.1 (fMul F x (fPow F x (succ m))))
+          (fAdd F (fMul F x (D.1 (fPow F x (succ m)))) (fMul F (fPow F x (succ m)) (D.1 x)))
+          (fMul F (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m))) (D.1 x))
+          (D.2.2 x (fPow F x (succ m)))
+          (pcomp (fCar F)
+            (fAdd F (fMul F x (D.1 (fPow F x (succ m)))) (fMul F (fPow F x (succ m)) (D.1 x)))
+            (fAdd F (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)) (fMul F (fPow F x (succ m)) (D.1 x)))
+            (fMul F (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m))) (D.1 x))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (fPow F x (succ m)) (D.1 x)))
+              (fMul F x (D.1 (fPow F x (succ m))))
+              (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x))
+              (pcomp (fCar F)
+                (fMul F x (D.1 (fPow F x (succ m))))
+                (fMul F x (fMul F (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x)))
+                (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x))
+                (cong (fCar F) (fCar F) (fMul F x) (D.1 (fPow F x (succ m)))
+                  (fMul F (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x)) ih)
+                (pcomp (fCar F)
+                  (fMul F x (fMul F (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x)))
+                  (fMul F (fMul F x (fMul F (fNat F (succ m)) (fPow F x m))) (D.1 x))
+                  (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x))
+                  (fMulAssoc F x (fMul F (fNat F (succ m)) (fPow F x m)) (D.1 x))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (D.1 x))
+                    (fMul F x (fMul F (fNat F (succ m)) (fPow F x m)))
+                    (fMul F (fNat F (succ m)) (fMul F x (fPow F x m)))
+                    (pcomp (fCar F)
+                      (fMul F x (fMul F (fNat F (succ m)) (fPow F x m)))
+                      (fMul F (fMul F x (fNat F (succ m))) (fPow F x m))
+                      (fMul F (fNat F (succ m)) (fMul F x (fPow F x m)))
+                      (fMulAssoc F x (fNat F (succ m)) (fPow F x m))
+                      (pcomp (fCar F)
+                        (fMul F (fMul F x (fNat F (succ m))) (fPow F x m))
+                        (fMul F (fMul F (fNat F (succ m)) x) (fPow F x m))
+                        (fMul F (fNat F (succ m)) (fMul F x (fPow F x m)))
+                        (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (fPow F x m))
+                          (fMul F x (fNat F (succ m))) (fMul F (fNat F (succ m)) x) (fMulComm F x (fNat F (succ m))))
+                        (sym (fCar F) (fMul F (fNat F (succ m)) (fMul F x (fPow F x m)))
+                          (fMul F (fMul F (fNat F (succ m)) x) (fPow F x m))
+                          (fMulAssoc F (fNat F (succ m)) x (fPow F x m)))))))))
+            (pcomp (fCar F)
+              (fAdd F (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)) (fMul F (fPow F x (succ m)) (D.1 x)))
+              (fAdd F (fMul F (fPow F x (succ m)) (D.1 x)) (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)))
+              (fMul F (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m))) (D.1 x))
+              (fAddComm F (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)) (fMul F (fPow F x (succ m)) (D.1 x)))
+              (pcomp (fCar F)
+                (fAdd F (fMul F (fPow F x (succ m)) (D.1 x)) (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)))
+                (fMul F (fAdd F (fPow F x (succ m)) (fMul F (fNat F (succ m)) (fPow F x (succ m)))) (D.1 x))
+                (fMul F (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m))) (D.1 x))
+                (sym (fCar F)
+                  (fMul F (fAdd F (fPow F x (succ m)) (fMul F (fNat F (succ m)) (fPow F x (succ m)))) (D.1 x))
+                  (fAdd F (fMul F (fPow F x (succ m)) (D.1 x)) (fMul F (fMul F (fNat F (succ m)) (fPow F x (succ m))) (D.1 x)))
+                  (fRDistr F (D.1 x) (fPow F x (succ m)) (fMul F (fNat F (succ m)) (fPow F x (succ m)))))
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (D.1 x))
+                  (fAdd F (fPow F x (succ m)) (fMul F (fNat F (succ m)) (fPow F x (succ m))))
+                  (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m)))
+                  (pcomp (fCar F)
+                    (fAdd F (fPow F x (succ m)) (fMul F (fNat F (succ m)) (fPow F x (succ m))))
+                    (fAdd F (fMul F (fOne F) (fPow F x (succ m))) (fMul F (fNat F (succ m)) (fPow F x (succ m))))
+                    (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m)))
+                    (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (fNat F (succ m)) (fPow F x (succ m))))
+                      (fPow F x (succ m)) (fMul F (fOne F) (fPow F x (succ m)))
+                      (sym (fCar F) (fMul F (fOne F) (fPow F x (succ m))) (fPow F x (succ m)) (fMulOneL F (fPow F x (succ m)))))
+                    (sym (fCar F)
+                      (fMul F (fAdd F (fOne F) (fNat F (succ m))) (fPow F x (succ m)))
+                      (fAdd F (fMul F (fOne F) (fPow F x (succ m))) (fMul F (fNat F (succ m)) (fPow F x (succ m))))
+                      (fRDistr F (fPow F x (succ m)) (fOne F) (fNat F (succ m))))))))))
+      k
+
+-- 3. Universal Kahler Differentials Omega^1_{F/Q} (schanuel.pdf Sec. 1.1)
+
+def KahlerDiff (F : field) : U₁
+ := Σ (Om : U),
+    Σ (omAdd : Om → Om → Om),
+    Σ (omScale : fCar F → Om → Om),
+    Σ (dUniv : fCar F → Om),
+      prod (Π (x y : fCar F), Path Om (dUniv (fAdd F x y)) (omAdd (dUniv x) (dUniv y)))
+           (Π (x y : fCar F), Path Om (dUniv (fMul F x y)) (omAdd (omScale x (dUniv y)) (omScale y (dUniv x))))
+
+def KahlerLinearFunctional (F : field) (K : KahlerDiff F) : U
+ := Σ (phi : K.1 → fCar F),
+      prod (Π (u v : K.1), Path (fCar F) (phi (K.2.1 u v)) (fAdd F (phi u) (phi v)))
+           (Π (c : fCar F) (u : K.1), Path (fCar F) (phi (K.2.2.1 c u)) (fMul F c (phi u)))
+
+-- Theorem (schanuel.pdf p. 4): Composing the universal derivation d with an F-linear
+-- functional on Omega^1_{F/Q} yields a FieldDeriv F.
+def kahler-functional-to-deriv (F : field) (K : KahlerDiff F) (phi : KahlerLinearFunctional F K)
+  : FieldDeriv F
+ := (λ (x : fCar F), phi.1 (K.2.2.2.1 x),
+     (λ (x y : fCar F),
+       pcomp (fCar F) (phi.1 (K.2.2.2.1 (fAdd F x y))) (phi.1 (K.2.1 (K.2.2.2.1 x) (K.2.2.2.1 y)))
+         (fAdd F (phi.1 (K.2.2.2.1 x)) (phi.1 (K.2.2.2.1 y)))
+         (cong K.1 (fCar F) phi.1 (K.2.2.2.1 (fAdd F x y)) (K.2.1 (K.2.2.2.1 x) (K.2.2.2.1 y)) (K.2.2.2.2.1 x y))
+         (phi.2.1 (K.2.2.2.1 x) (K.2.2.2.1 y)),
+      λ (x y : fCar F),
+       pcomp (fCar F) (phi.1 (K.2.2.2.1 (fMul F x y)))
+         (phi.1 (K.2.1 (K.2.2.1 x (K.2.2.2.1 y)) (K.2.2.1 y (K.2.2.2.1 x))))
+         (fAdd F (fMul F x (phi.1 (K.2.2.2.1 y))) (fMul F y (phi.1 (K.2.2.2.1 x))))
+         (cong K.1 (fCar F) phi.1 (K.2.2.2.1 (fMul F x y))
+           (K.2.1 (K.2.2.1 x (K.2.2.2.1 y)) (K.2.2.1 y (K.2.2.2.1 x))) (K.2.2.2.2.2 x y))
+         (pcomp (fCar F)
+           (phi.1 (K.2.1 (K.2.2.1 x (K.2.2.2.1 y)) (K.2.2.1 y (K.2.2.2.1 x))))
+           (fAdd F (phi.1 (K.2.2.1 x (K.2.2.2.1 y))) (phi.1 (K.2.2.1 y (K.2.2.2.1 x))))
+           (fAdd F (fMul F x (phi.1 (K.2.2.2.1 y))) (fMul F y (phi.1 (K.2.2.2.1 x))))
+           (phi.2.1 (K.2.2.1 x (K.2.2.2.1 y)) (K.2.2.1 y (K.2.2.2.1 x)))
+           (pcomp (fCar F)
+             (fAdd F (phi.1 (K.2.2.1 x (K.2.2.2.1 y))) (phi.1 (K.2.2.1 y (K.2.2.2.1 x))))
+             (fAdd F (fMul F x (phi.1 (K.2.2.2.1 y))) (phi.1 (K.2.2.1 y (K.2.2.2.1 x))))
+             (fAdd F (fMul F x (phi.1 (K.2.2.2.1 y))) (fMul F y (phi.1 (K.2.2.2.1 x))))
+             (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (phi.1 (K.2.2.1 y (K.2.2.2.1 x))))
+               (phi.1 (K.2.2.1 x (K.2.2.2.1 y))) (fMul F x (phi.1 (K.2.2.2.1 y))) (phi.2.2 x (K.2.2.2.1 y)))
+             (cong (fCar F) (fCar F) (fAdd F (fMul F x (phi.1 (K.2.2.2.1 y))))
+               (phi.1 (K.2.2.1 y (K.2.2.2.1 x))) (fMul F y (phi.1 (K.2.2.2.1 x))) (phi.2.2 y (K.2.2.2.1 x)))))))
+
+-- 4. Univariate Polynomial Chain Rule & Killing of Separable Algebraic Elements (schanuel.pdf p. 4)
+
+def termDiffEval1 (F : field) (t : Term one) (x : fCar F) : fCar F
+ := ℕ-rec (fCar F) (fZero F)
+      (λ (k : ℕ) (_ : fCar F), fMul F (zEmbed F t.2) (fMul F (fNat F (succ k)) (fPow F x k)))
+      t.1.1
+
+def polyDiffEval1 (F : field) (p : ZPolyN one) (x : fCar F) : fCar F
+ := List-iter (Term one) (fCar F) (fZero F)
+      (λ (t : Term one) (acc : fCar F), fAdd F (termDiffEval1 F t x) acc) p
+
+def fdZEmbedMul (F : field) (D : FieldDeriv F) (c : ℤ) (u : fCar F)
+  : Path (fCar F) (D.1 (fMul F (zEmbed F c) u)) (fMul F (zEmbed F c) (D.1 u))
+ := pcomp (fCar F)
+      (D.1 (fMul F (zEmbed F c) u))
+      (fAdd F (fMul F (zEmbed F c) (D.1 u)) (fMul F u (D.1 (zEmbed F c))))
+      (fMul F (zEmbed F c) (D.1 u))
+      (D.2.2 (zEmbed F c) u)
+      (pcomp (fCar F)
+        (fAdd F (fMul F (zEmbed F c) (D.1 u)) (fMul F u (D.1 (zEmbed F c))))
+        (fAdd F (fMul F (zEmbed F c) (D.1 u)) (fZero F))
+        (fMul F (zEmbed F c) (D.1 u))
+        (cong (fCar F) (fCar F) (fAdd F (fMul F (zEmbed F c) (D.1 u)))
+          (fMul F u (D.1 (zEmbed F c))) (fZero F)
+          (pcomp (fCar F) (fMul F u (D.1 (zEmbed F c))) (fMul F u (fZero F)) (fZero F)
+            (cong (fCar F) (fCar F) (fMul F u) (D.1 (zEmbed F c)) (fZero F) (fdZEmbed F D c))
+            (ringZeroMulR (fRing F) u)))
+        (fAddZeroR F (fMul F (zEmbed F c) (D.1 u))))
+
+def fdTermEval1-chain (F : field) (D : FieldDeriv F) (t : Term one) (x : fCar F)
+  : Path (fCar F)
+      (D.1 (termEval F one t (λ (_ : Fin one), x)))
+      (fMul F (termDiffEval1 F t x) (D.1 x))
+ := pcomp (fCar F)
+      (D.1 (zSMul F t.2 (fMul F (fPow F x t.1.1) (fOne F))))
+      (fMul F (zEmbed F t.2) (D.1 (fPow F x t.1.1)))
+      (fMul F (termDiffEval1 F t x) (D.1 x))
+      (pcomp (fCar F)
+        (D.1 (zSMul F t.2 (fMul F (fPow F x t.1.1) (fOne F))))
+        (D.1 (fMul F (zEmbed F t.2) (fPow F x t.1.1)))
+        (fMul F (zEmbed F t.2) (D.1 (fPow F x t.1.1)))
+        (cong (fCar F) (fCar F) D.1
+          (zSMul F t.2 (fMul F (fPow F x t.1.1) (fOne F)))
+          (fMul F (zEmbed F t.2) (fPow F x t.1.1))
+          (pcomp (fCar F)
+            (zSMul F t.2 (fMul F (fPow F x t.1.1) (fOne F)))
+            (fMul F (zEmbed F t.2) (fMul F (fPow F x t.1.1) (fOne F)))
+            (fMul F (zEmbed F t.2) (fPow F x t.1.1))
+            (zSMul-embed F t.2 (fMul F (fPow F x t.1.1) (fOne F)))
+            (cong (fCar F) (fCar F) (fMul F (zEmbed F t.2))
+              (fMul F (fPow F x t.1.1) (fOne F)) (fPow F x t.1.1) (fMulOneR F (fPow F x t.1.1)))))
+        (fdZEmbedMul F D t.2 (fPow F x t.1.1)))
+      (ℕ-ind
+        (λ (e : ℕ), Path (fCar F)
+          (fMul F (zEmbed F t.2) (D.1 (fPow F x e)))
+          (fMul F (ℕ-rec (fCar F) (fZero F) (λ (k : ℕ) (_ : fCar F), fMul F (zEmbed F t.2) (fMul F (fNat F (succ k)) (fPow F x k))) e) (D.1 x)))
+        (pcomp (fCar F) (fMul F (zEmbed F t.2) (D.1 (fOne F))) (fZero F) (fMul F (fZero F) (D.1 x))
+          (pcomp (fCar F) (fMul F (zEmbed F t.2) (D.1 (fOne F))) (fMul F (zEmbed F t.2) (fZero F)) (fZero F)
+            (cong (fCar F) (fCar F) (fMul F (zEmbed F t.2)) (D.1 (fOne F)) (fZero F) (fdOne F D))
+            (ringZeroMulR (fRing F) (zEmbed F t.2)))
+          (sym (fCar F) (fMul F (fZero F) (D.1 x)) (fZero F) (ringZeroMulL (fRing F) (D.1 x))))
+        (λ (k : ℕ) (_ : Path (fCar F)
+            (fMul F (zEmbed F t.2) (D.1 (fPow F x k)))
+            (fMul F (ℕ-rec (fCar F) (fZero F) (λ (m : ℕ) (_ : fCar F), fMul F (zEmbed F t.2) (fMul F (fNat F (succ m)) (fPow F x m))) k) (D.1 x))),
+          pcomp (fCar F)
+            (fMul F (zEmbed F t.2) (D.1 (fPow F x (succ k))))
+            (fMul F (zEmbed F t.2) (fMul F (fMul F (fNat F (succ k)) (fPow F x k)) (D.1 x)))
+            (fMul F (fMul F (zEmbed F t.2) (fMul F (fNat F (succ k)) (fPow F x k))) (D.1 x))
+            (cong (fCar F) (fCar F) (fMul F (zEmbed F t.2))
+              (D.1 (fPow F x (succ k))) (fMul F (fMul F (fNat F (succ k)) (fPow F x k)) (D.1 x))
+              (fdPow F D x k))
+            (fMulAssoc F (zEmbed F t.2) (fMul F (fNat F (succ k)) (fPow F x k)) (D.1 x)))
+        t.1.1)
+
+-- Theorem: Chain rule for univariate polynomials over Z: D(p(x)) = p'(x) * D(x).
+def fdEval1-chain (F : field) (D : FieldDeriv F) (p : ZPolyN one) (x : fCar F)
+  : Path (fCar F)
+      (D.1 (evalZN F one p (λ (_ : Fin one), x)))
+      (fMul F (polyDiffEval1 F p x) (D.1 x))
+ := List-ind (Term one)
+      (λ (q : ZPolyN one), Path (fCar F) (D.1 (evalZN F one q (λ (_ : Fin one), x))) (fMul F (polyDiffEval1 F q x) (D.1 x)))
+      (pcomp (fCar F) (D.1 (fZero F)) (fZero F) (fMul F (fZero F) (D.1 x))
+        (fdZero F D)
+        (sym (fCar F) (fMul F (fZero F) (D.1 x)) (fZero F) (ringZeroMulL (fRing F) (D.1 x))))
+      (λ (t : Term one) (q : ZPolyN one)
+         (ih : Path (fCar F) (D.1 (evalZN F one q (λ (_ : Fin one), x))) (fMul F (polyDiffEval1 F q x) (D.1 x))),
+        pcomp (fCar F)
+          (D.1 (fAdd F (termEval F one t (λ (_ : Fin one), x)) (evalZN F one q (λ (_ : Fin one), x))))
+          (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)) (fMul F (polyDiffEval1 F q x) (D.1 x)))
+          (fMul F (fAdd F (termDiffEval1 F t x) (polyDiffEval1 F q x)) (D.1 x))
+          (pcomp (fCar F)
+            (D.1 (fAdd F (termEval F one t (λ (_ : Fin one), x)) (evalZN F one q (λ (_ : Fin one), x))))
+            (fAdd F (D.1 (termEval F one t (λ (_ : Fin one), x))) (D.1 (evalZN F one q (λ (_ : Fin one), x))))
+            (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)) (fMul F (polyDiffEval1 F q x) (D.1 x)))
+            (D.2.1 (termEval F one t (λ (_ : Fin one), x)) (evalZN F one q (λ (_ : Fin one), x)))
+            (pcomp (fCar F)
+              (fAdd F (D.1 (termEval F one t (λ (_ : Fin one), x))) (D.1 (evalZN F one q (λ (_ : Fin one), x))))
+              (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)) (D.1 (evalZN F one q (λ (_ : Fin one), x))))
+              (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)) (fMul F (polyDiffEval1 F q x) (D.1 x)))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (D.1 (evalZN F one q (λ (_ : Fin one), x))))
+                (D.1 (termEval F one t (λ (_ : Fin one), x))) (fMul F (termDiffEval1 F t x) (D.1 x))
+                (fdTermEval1-chain F D t x))
+              (cong (fCar F) (fCar F) (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)))
+                (D.1 (evalZN F one q (λ (_ : Fin one), x))) (fMul F (polyDiffEval1 F q x) (D.1 x)) ih)))
+          (sym (fCar F)
+            (fMul F (fAdd F (termDiffEval1 F t x) (polyDiffEval1 F q x)) (D.1 x))
+            (fAdd F (fMul F (termDiffEval1 F t x) (D.1 x)) (fMul F (polyDiffEval1 F q x) (D.1 x)))
+            (fRDistr F (D.1 x) (termDiffEval1 F t x) (polyDiffEval1 F q x))))
+      p
+
+-- Theorem (schanuel.pdf p. 4): Every field derivation kills every separable algebraic element.
+def fdKills-separable-alg (F : field) (D : FieldDeriv F) (x : fCar F)
+    (p : ZPolyN one)
+    (root : Path (fCar F) (evalZN F one p (λ (_ : Fin one), x)) (fZero F))
+    (sep : ¬ (Path (fCar F) (polyDiffEval1 F p x) (fZero F)))
+  : Path (fCar F) (D.1 x) (fZero F)
+ := fieldCancelZero F (polyDiffEval1 F p x) (D.1 x) sep
+      (pcomp (fCar F) (fMul F (polyDiffEval1 F p x) (D.1 x)) (D.1 (evalZN F one p (λ (_ : Fin one), x))) (fZero F)
+        (sym (fCar F) (D.1 (evalZN F one p (λ (_ : Fin one), x))) (fMul F (polyDiffEval1 F p x) (D.1 x))
+          (fdEval1-chain F D p x))
+        (pcomp (fCar F) (D.1 (evalZN F one p (λ (_ : Fin one), x))) (D.1 (fZero F)) (fZero F)
+          (cong (fCar F) (fCar F) D.1 (evalZN F one p (λ (_ : Fin one), x)) (fZero F) root)
+          (fdZero F D)))

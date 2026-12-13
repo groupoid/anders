@@ -1,0 +1,130 @@
+{- Formal Laurent Series and Rosenlicht's Simple-Pole Residue Theorem.
+
+   Pedagogical formalization of the residue separation argument in schanuel.pdf (Sec. 2, p. 8)
+   following Rosenlicht [21, Proposition 4]:
+   - Formal Laurent series Laurent F = Z -> F with addition, scaling, and formal derivative
+   - Residue operator laurentRes F f = f (-1) (the coefficient of xi^{-1})
+   - rosenlicht-exact-zero-res: Res(df/dxi) = 0 for every Laurent series f
+     (only the constant term could contribute to xi^{-1}, and its derivative is 0)
+   - rosenlicht-log-pole-res: Res(m * xi^{-1} + h') = zEmbed m
+   - rosenlicht-schanuel-res: Res(m * xi^{-1} + h' - z' + theta * b') = zEmbed m
+   - rosenlicht-annihilator-kills-residue: any constant linear form annihilating
+     the Laurent differential vector -theta * dF annihilates its integral residue vector m.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module residue where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+import library/mathematics/algebra/int
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/poly
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+
+-- 1. Formal Laurent Series over a Field F
+
+def Laurent (F : field) : U := ℤ → fCar F
+
+def laurentAdd (F : field) (f g : Laurent F) : Laurent F
+ := λ (n : ℤ), fAdd F (f n) (g n)
+
+def laurentNeg (F : field) (f : Laurent F) : Laurent F
+ := λ (n : ℤ), fNeg F (f n)
+
+def laurentScale (F : field) (c : fCar F) (f : Laurent F) : Laurent F
+ := λ (n : ℤ), fMul F c (f n)
+
+-- Formal derivative: (d/dxi)(sum c_k xi^k) has xi^n coefficient (n + 1) * c_{n+1}
+def laurentDiff (F : field) (f : Laurent F) : Laurent F
+ := λ (n : ℤ), zSMul F (sucZ n) (f (sucZ n))
+
+-- Residue: coefficient of xi^{-1} (zNegOne = inl 0)
+def laurentRes (F : field) (f : Laurent F) : fCar F
+ := f zNegOne
+
+-- Simple-pole term m * xi^{-1}
+def zIsNegOne (n : ℤ) : 𝟐
+ := +-rec ℕ ℕ 𝟐 (λ (k : ℕ), natEqb k zero) (λ (_ : ℕ), 0₂) n
+
+def laurentSimplePole (F : field) (m : ℤ) : Laurent F
+ := λ (n : ℤ), ind₂ (λ (_ : 𝟐), fCar F) (fZero F) (zEmbed F m) (zIsNegOne n)
+
+-- 2. Rosenlicht's Simple-Pole Residue Separation (schanuel.pdf Sec. 2, p. 8)
+
+-- Theorem: Every exact formal Laurent differential f' has zero residue.
+-- Judgmentally: sucZ zNegOne = zeroZ, and zSMul F zeroZ _ = fZero F.
+def rosenlicht-exact-zero-res (F : field) (f : Laurent F)
+  : Path (fCar F) (laurentRes F (laurentDiff F f)) (fZero F)
+ := <_> fZero F
+
+-- Theorem: Simple pole m * xi^{-1} plus any exact differential h' has residue m.
+def rosenlicht-log-pole-res (F : field) (m : ℤ) (h : Laurent F)
+  : Path (fCar F) (laurentRes F (laurentAdd F (laurentSimplePole F m) (laurentDiff F h))) (zEmbed F m)
+ := fAddZeroR F (zEmbed F m)
+
+-- The i-th component of -theta * dF on a transverse disk (schanuel.pdf p. 8):
+-- -theta * dF_i = m_i * xi^{-1} + h_i' - z_i' + theta * b_i'
+def schanuelLaurentDiff (F : field) (theta : fCar F) (m : ℤ) (h z b : Laurent F) : Laurent F
+ := laurentAdd F
+      (laurentAdd F (laurentSimplePole F m) (laurentDiff F h))
+      (laurentAdd F (laurentNeg F (laurentDiff F z)) (laurentScale F theta (laurentDiff F b)))
+
+-- Theorem: The residue of -theta * dF_i is exactly m_i.
+def rosenlicht-schanuel-res (F : field) (theta : fCar F) (m : ℤ) (h z b : Laurent F)
+  : Path (fCar F) (laurentRes F (schanuelLaurentDiff F theta m h z b)) (zEmbed F m)
+ := pcomp (fCar F)
+      (fAdd F (fAdd F (zEmbed F m) (fZero F)) (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F))))
+      (fAdd F (zEmbed F m) (fZero F))
+      (zEmbed F m)
+      (pcomp (fCar F)
+        (fAdd F (fAdd F (zEmbed F m) (fZero F)) (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F))))
+        (fAdd F (zEmbed F m) (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F))))
+        (fAdd F (zEmbed F m) (fZero F))
+        (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F))))
+          (fAdd F (zEmbed F m) (fZero F)) (zEmbed F m) (fAddZeroR F (zEmbed F m)))
+        (cong (fCar F) (fCar F) (fAdd F (zEmbed F m))
+          (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F))) (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F)))
+            (fAdd F (fZero F) (fZero F))
+            (fZero F)
+            (pcomp (fCar F)
+              (fAdd F (fNeg F (fZero F)) (fMul F theta (fZero F)))
+              (fAdd F (fZero F) (fMul F theta (fZero F)))
+              (fAdd F (fZero F) (fZero F))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F theta (fZero F)))
+                (fNeg F (fZero F)) (fZero F) (fNegZero F))
+              (cong (fCar F) (fCar F) (fAdd F (fZero F))
+                (fMul F theta (fZero F)) (fZero F) (ringZeroMulR (fRing F) theta)))
+            (fAddZeroR F (fZero F)))))
+      (fAddZeroR F (zEmbed F m))
+
+-- Theorem (schanuel.pdf p. 8): Any constant linear form alpha annihilating -theta * dF
+-- as a Laurent differential annihilates the integral residue vector m = (m_i)_i.
+def rosenlicht-annihilator-kills-residue (F : field) (s : ℕ) (theta : fCar F)
+    (m : Fin s → ℤ) (h z b : Fin s → Laurent F)
+    (alpha : Fin s → fCar F)
+    (killsDiff : Π (n : ℤ),
+      Path (fCar F) (dotF F s alpha (λ (i : Fin s), schanuelLaurentDiff F theta (m i) (h i) (z i) (b i) n)) (fZero F))
+  : Path (fCar F) (dotF F s alpha (λ (i : Fin s), zEmbed F (m i))) (fZero F)
+ := pcomp (fCar F)
+      (dotF F s alpha (λ (i : Fin s), zEmbed F (m i)))
+      (dotF F s alpha (λ (i : Fin s), laurentRes F (schanuelLaurentDiff F theta (m i) (h i) (z i) (b i))))
+      (fZero F)
+      (cong (Fin s → fCar F) (fCar F) (dotF F s alpha)
+        (λ (i : Fin s), zEmbed F (m i))
+        (λ (i : Fin s), laurentRes F (schanuelLaurentDiff F theta (m i) (h i) (z i) (b i)))
+        (funext (Fin s) (fCar F)
+          (λ (i : Fin s), zEmbed F (m i))
+          (λ (i : Fin s), laurentRes F (schanuelLaurentDiff F theta (m i) (h i) (z i) (b i)))
+          (λ (i : Fin s),
+            sym (fCar F)
+              (laurentRes F (schanuelLaurentDiff F theta (m i) (h i) (z i) (b i)))
+              (zEmbed F (m i))
+              (rosenlicht-schanuel-res F theta (m i) (h i) (z i) (b i)))))
+      (killsDiff zNegOne)

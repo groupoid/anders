@@ -1,0 +1,208 @@
+{- Transverse Jet Filtrations and Tate-Type Mixed Hodge Splittings.
+
+   Pedagogical formalization of schanuel.pdf Sections 5.1 and 6.2:
+   - Connection & dual connection pairing (V, nabla, V^v, nabla^v, <.,.>) satisfying
+     Leibniz compatibility D(<lam, s>) = <nabla^v lam, s> + <lam, nabla s>
+   - Iterated jet filtration F^j = { s : forall k < j, <(nabla^v)^k lam0, s> = 0 }
+   - Proved theorems:
+     * jetFiltration-decreasing: F^{j+1} <= F^j
+     * jetFiltration-transverse: nabla(F^{j+1}) <= F^j (Griffiths transversality,
+       schanuel.pdf Sec. 5.1, p. 16)
+   - Tate-type Mixed Hodge Splitting (schanuel.pdf Sec. 6.2, p. 18):
+     * tate-mhs-splitting-unique: when G^j \cap W_{2j-1} = {0}, any decomposition
+       v = g + w with g in G^j \cap W_{2j} and w in W_{2j-1} is unique.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module filtration where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/jet
+
+-- 1. Section 5.1: Connection Pairing & Griffiths Transversality of Jet Filtrations
+
+def ConnPairing (F : field) (D : FieldDeriv F) : U₁
+ := Σ (Mod : U),
+    Σ (ModD : U),
+    Σ (nabla : Mod → Mod),
+    Σ (nablaD : ModD → ModD),
+    Σ (pair : ModD → Mod → fCar F),
+      Π (lam : ModD) (s : Mod),
+        Path (fCar F) (D.1 (pair lam s)) (fAdd F (pair (nablaD lam) s) (pair lam (nabla s)))
+
+def cpV      (F : field) (D : FieldDeriv F) (P : ConnPairing F D) : U := P.1
+def cpVd     (F : field) (D : FieldDeriv F) (P : ConnPairing F D) : U := P.2.1
+def cpNabla  (F : field) (D : FieldDeriv F) (P : ConnPairing F D) : cpV F D P → cpV F D P := P.2.2.1
+def cpNablaD (F : field) (D : FieldDeriv F) (P : ConnPairing F D) : cpVd F D P → cpVd F D P := P.2.2.2.1
+def cpPair   (F : field) (D : FieldDeriv F) (P : ConnPairing F D) : cpVd F D P → cpV F D P → fCar F := P.2.2.2.2.1
+def cpLeib   (F : field) (D : FieldDeriv F) (P : ConnPairing F D)
+  : Π (lam : cpVd F D P) (s : cpV F D P),
+      Path (fCar F) (D.1 (cpPair F D P lam s))
+        (fAdd F (cpPair F D P (cpNablaD F D P lam) s) (cpPair F D P lam (cpNabla F D P s)))
+ := P.2.2.2.2.2
+
+-- k-th dual covariant derivative (nabla^v)^k(lam0)
+def iterDualConn (F : field) (D : FieldDeriv F) (P : ConnPairing F D) (k : ℕ) (lam0 : cpVd F D P) : cpVd F D P
+ := ℕ-iter (cpVd F D P) lam0 (cpNablaD F D P) k
+
+-- j-th step F^j of the jet filtration: < (nabla^v)^k lam0, s > = 0 for all k < j
+def inJetStep (F : field) (D : FieldDeriv F) (P : ConnPairing F D) (lam0 : cpVd F D P) (j : ℕ) (s : cpV F D P) : U
+ := Π (k : ℕ), le (succ k) j → Path (fCar F) (cpPair F D P (iterDualConn F D P k lam0) s) (fZero F)
+
+-- Helper: k < j implies k < succ j
+def le-succ-r (a b : ℕ) (h : le a b) : le a (succ b)
+ := (succ h.1, pcomp ℕ (plus a (succ h.1)) (succ (plus a h.1)) (succ b) (plus-succ-r a h.1) (<i> succ (h.2 @ i)))
+
+-- Helper: succ k <= j implies succ (succ k) <= succ j
+def le-succ-both (a b : ℕ) (h : le a b) : le (succ a) (succ b)
+ := (h.1, <i> succ (h.2 @ i))
+
+-- Theorem: F^{j+1} <= F^j (decreasing filtration)
+def jetFiltration-decreasing (F : field) (D : FieldDeriv F) (P : ConnPairing F D)
+    (lam0 : cpVd F D P) (j : ℕ) (s : cpV F D P)
+    (hs : inJetStep F D P lam0 (succ j) s)
+  : inJetStep F D P lam0 j s
+ := λ (k : ℕ) (hk : le (succ k) j), hs k (le-succ-r (succ k) j hk)
+
+-- Theorem (Griffiths Transversality, schanuel.pdf Sec. 5.1, p. 16):
+-- If s lies in F^{j+1}, then nabla(s) lies in F^j.
+def jetFiltration-transverse (F : field) (D : FieldDeriv F) (P : ConnPairing F D)
+    (lam0 : cpVd F D P) (j : ℕ) (s : cpV F D P)
+    (hs : inJetStep F D P lam0 (succ j) s)
+  : inJetStep F D P lam0 j (cpNabla F D P s)
+ := λ (k : ℕ) (hk : le (succ k) j),
+      pcomp (fCar F)
+        (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s))
+        (fAdd F (fZero F) (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+        (fZero F)
+        (sym (fCar F)
+          (fAdd F (fZero F) (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+          (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s))
+          (fAddZeroL F (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s))))
+        (pcomp (fCar F)
+          (fAdd F (fZero F) (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+          (fAdd F (cpPair F D P (iterDualConn F D P (succ k) lam0) s)
+                  (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+          (fZero F)
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+            (fZero F) (cpPair F D P (iterDualConn F D P (succ k) lam0) s)
+            (sym (fCar F) (cpPair F D P (iterDualConn F D P (succ k) lam0) s) (fZero F)
+              (hs (succ k) (le-succ-both (succ k) j hk))))
+          (pcomp (fCar F)
+            (fAdd F (cpPair F D P (iterDualConn F D P (succ k) lam0) s)
+                    (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+            (D.1 (cpPair F D P (iterDualConn F D P k lam0) s))
+            (fZero F)
+            (sym (fCar F)
+              (D.1 (cpPair F D P (iterDualConn F D P k lam0) s))
+              (fAdd F (cpPair F D P (iterDualConn F D P (succ k) lam0) s)
+                      (cpPair F D P (iterDualConn F D P k lam0) (cpNabla F D P s)))
+              (cpLeib F D P (iterDualConn F D P k lam0) s))
+            (pcomp (fCar F)
+              (D.1 (cpPair F D P (iterDualConn F D P k lam0) s))
+              (D.1 (fZero F))
+              (fZero F)
+              (cong (fCar F) (fCar F) D.1 (cpPair F D P (iterDualConn F D P k lam0) s) (fZero F)
+                (hs k (le-succ-r (succ k) j hk)))
+              (fdZero F D))))
+
+-- 2. Section 6.2: Uniqueness of Tate-Type Mixed Hodge Splitting (schanuel.pdf p. 18)
+
+-- In an abelian group A with subgroups G (Hodge step G^j) and W (weight step W_{2j-1})
+-- meeting trivially (G \cap W = {0}), any decomposition v = g + w (g in G, w in W) is unique.
+def abSub-eq (A : abgroup) (x y : A.1.1)
+    (h : Path A.1.1 (opCGroup A x (invCGroup A y)) (idCGroup A))
+  : Path A.1.1 x y
+ := pcomp A.1.1 x (opCGroup A x (idCGroup A)) y
+      (sym A.1.1 (opCGroup A x (idCGroup A)) x ((hasIdCGroup A).2 x))
+      (pcomp A.1.1 (opCGroup A x (idCGroup A)) (opCGroup A x (opCGroup A (invCGroup A y) y)) y
+        (cong A.1.1 A.1.1 (opCGroup A x) (idCGroup A) (opCGroup A (invCGroup A y) y)
+          (sym A.1.1 (opCGroup A (invCGroup A y) y) (idCGroup A) ((hasInvCGroup A).1 y)))
+        (pcomp A.1.1 (opCGroup A x (opCGroup A (invCGroup A y) y)) (opCGroup A (opCGroup A x (invCGroup A y)) y) y
+          (isAssocCGroup A x (invCGroup A y) y)
+          (pcomp A.1.1 (opCGroup A (opCGroup A x (invCGroup A y)) y) (opCGroup A (idCGroup A) y) y
+            (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u y) (opCGroup A x (invCGroup A y)) (idCGroup A) h)
+            ((hasIdCGroup A).1 y))))
+
+def abAdd-diff-eq (A : abgroup) (g1 w1 g2 w2 : A.1.1)
+    (eq : Path A.1.1 (opCGroup A g1 w1) (opCGroup A g2 w2))
+  : Path A.1.1 (opCGroup A g1 (invCGroup A g2)) (opCGroup A w2 (invCGroup A w1))
+ := pcomp A.1.1
+      (opCGroup A g1 (invCGroup A g2))
+      (opCGroup A (opCGroup A (opCGroup A g1 w1) (invCGroup A w1)) (invCGroup A g2))
+      (opCGroup A w2 (invCGroup A w1))
+      (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A g2))
+        g1 (opCGroup A (opCGroup A g1 w1) (invCGroup A w1))
+        (sym A.1.1 (opCGroup A (opCGroup A g1 w1) (invCGroup A w1)) g1
+          (pcomp A.1.1 (opCGroup A (opCGroup A g1 w1) (invCGroup A w1)) (opCGroup A g1 (opCGroup A w1 (invCGroup A w1))) g1
+            (sym A.1.1 (opCGroup A g1 (opCGroup A w1 (invCGroup A w1))) (opCGroup A (opCGroup A g1 w1) (invCGroup A w1))
+              (isAssocCGroup A g1 w1 (invCGroup A w1)))
+            (pcomp A.1.1 (opCGroup A g1 (opCGroup A w1 (invCGroup A w1))) (opCGroup A g1 (idCGroup A)) g1
+              (cong A.1.1 A.1.1 (opCGroup A g1) (opCGroup A w1 (invCGroup A w1)) (idCGroup A) ((hasInvCGroup A).2 w1))
+              ((hasIdCGroup A).2 g1)))))
+      (pcomp A.1.1
+        (opCGroup A (opCGroup A (opCGroup A g1 w1) (invCGroup A w1)) (invCGroup A g2))
+        (opCGroup A (opCGroup A (opCGroup A g2 w2) (invCGroup A w1)) (invCGroup A g2))
+        (opCGroup A w2 (invCGroup A w1))
+        (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A (opCGroup A u (invCGroup A w1)) (invCGroup A g2))
+          (opCGroup A g1 w1) (opCGroup A g2 w2) eq)
+        (pcomp A.1.1
+          (opCGroup A (opCGroup A (opCGroup A g2 w2) (invCGroup A w1)) (invCGroup A g2))
+          (opCGroup A (opCGroup A g2 (opCGroup A w2 (invCGroup A w1))) (invCGroup A g2))
+          (opCGroup A w2 (invCGroup A w1))
+          (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A g2))
+            (opCGroup A (opCGroup A g2 w2) (invCGroup A w1))
+            (opCGroup A g2 (opCGroup A w2 (invCGroup A w1)))
+            (sym A.1.1 (opCGroup A g2 (opCGroup A w2 (invCGroup A w1))) (opCGroup A (opCGroup A g2 w2) (invCGroup A w1))
+              (isAssocCGroup A g2 w2 (invCGroup A w1))))
+          (pcomp A.1.1
+            (opCGroup A (opCGroup A g2 (opCGroup A w2 (invCGroup A w1))) (invCGroup A g2))
+            (opCGroup A (opCGroup A (opCGroup A w2 (invCGroup A w1)) g2) (invCGroup A g2))
+            (opCGroup A w2 (invCGroup A w1))
+            (cong A.1.1 A.1.1 (λ (u : A.1.1), opCGroup A u (invCGroup A g2))
+              (opCGroup A g2 (opCGroup A w2 (invCGroup A w1)))
+              (opCGroup A (opCGroup A w2 (invCGroup A w1)) g2)
+              (isCommCGroup A g2 (opCGroup A w2 (invCGroup A w1))))
+            (pcomp A.1.1
+              (opCGroup A (opCGroup A (opCGroup A w2 (invCGroup A w1)) g2) (invCGroup A g2))
+              (opCGroup A (opCGroup A w2 (invCGroup A w1)) (opCGroup A g2 (invCGroup A g2)))
+              (opCGroup A w2 (invCGroup A w1))
+              (sym A.1.1 (opCGroup A (opCGroup A w2 (invCGroup A w1)) (opCGroup A g2 (invCGroup A g2)))
+                (opCGroup A (opCGroup A (opCGroup A w2 (invCGroup A w1)) g2) (invCGroup A g2))
+                (isAssocCGroup A (opCGroup A w2 (invCGroup A w1)) g2 (invCGroup A g2)))
+              (pcomp A.1.1
+                (opCGroup A (opCGroup A w2 (invCGroup A w1)) (opCGroup A g2 (invCGroup A g2)))
+                (opCGroup A (opCGroup A w2 (invCGroup A w1)) (idCGroup A))
+                (opCGroup A w2 (invCGroup A w1))
+                (cong A.1.1 A.1.1 (opCGroup A (opCGroup A w2 (invCGroup A w1)))
+                  (opCGroup A g2 (invCGroup A g2)) (idCGroup A) ((hasInvCGroup A).2 g2))
+                ((hasIdCGroup A).2 (opCGroup A w2 (invCGroup A w1))))))))
+
+-- Theorem (Tate-Type MHS Splitting Uniqueness, schanuel.pdf Sec. 6.2, p. 18):
+-- If G^j \cap W_{2j-1} = {0} (both closed under subtraction), then g1 + w1 = g2 + w2
+-- with g1, g2 in G^j and w1, w2 in W_{2j-1} forces g1 = g2 and w1 = w2.
+def tate-mhs-splitting-unique (A : abgroup) (G Wt : A.1.1 → U)
+    (Gsub : Π (x y : A.1.1), G x → G y → G (opCGroup A x (invCGroup A y)))
+    (WtSub : Π (x y : A.1.1), Wt x → Wt y → Wt (opCGroup A x (invCGroup A y)))
+    (disj : Π (x : A.1.1), G x → Wt x → Path A.1.1 x (idCGroup A))
+    (g1 w1 g2 w2 : A.1.1)
+    (hg1 : G g1) (hw1 : Wt w1) (hg2 : G g2) (hw2 : Wt w2)
+    (eq : Path A.1.1 (opCGroup A g1 w1) (opCGroup A g2 w2))
+  : prod (Path A.1.1 g1 g2) (Path A.1.1 w1 w2)
+ := (abSub-eq A g1 g2
+       (disj (opCGroup A g1 (invCGroup A g2)) (Gsub g1 g2 hg1 hg2)
+         (subst A.1.1 Wt (opCGroup A w2 (invCGroup A w1)) (opCGroup A g1 (invCGroup A g2))
+           (sym A.1.1 (opCGroup A g1 (invCGroup A g2)) (opCGroup A w2 (invCGroup A w1)) (abAdd-diff-eq A g1 w1 g2 w2 eq))
+           (WtSub w2 w1 hw2 hw1))),
+     sym A.1.1 w2 w1
+       (abSub-eq A w2 w1
+         (disj (opCGroup A w2 (invCGroup A w1))
+           (subst A.1.1 G (opCGroup A g1 (invCGroup A g2)) (opCGroup A w2 (invCGroup A w1))
+             (abAdd-diff-eq A g1 w1 g2 w2 eq)
+             (Gsub g1 g2 hg1 hg2))
+           (WtSub w2 w1 hw2 hw1))))

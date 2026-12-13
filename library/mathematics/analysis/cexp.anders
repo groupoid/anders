@@ -1,0 +1,241 @@
+{- Formal Exponential Power Series and Complex Exponential Fields.
+
+   Pedagogical formalization of the analytic exponential core (Phase 1):
+   - Formal power series FPS F = N -> F over a characteristic-0 field F
+   - Factorial factF F n with non-vanishing proof factF-nz from isChar0 F
+   - Canonical exponential series fpsExp F ch n = (n!)^{-1}
+   - Proved theorems:
+     * fpsExp-zero:   (fpsExp F ch) 0 = 1
+     * fpsExp-diff:   (fpsExp F ch)' = fpsExp F ch
+     * fpsExp-unique: f' = f and f(0) = 1  ==>  f = fpsExp F ch
+   - ComplexEField: EField equipped with i (i^2 = -1), pi != 0, and Euler's
+     identity exp(i * pi) = -1, with proved theorems:
+     * cexp-i-nz:       i != 0
+     * cexp-ipi-nz:     i * pi != 0
+     * cexp-2pii-nz:    2 * i * pi != 0
+     * cexp-period-1:   exp(2 * i * pi) = 1.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cexp where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/expfield
+import library/mathematics/algebra/deriv
+
+-- 1. Formal Power Series and Exponential Series exp(z) = sum z^n / n!
+
+def FPS (F : field) : U := ℕ → fCar F
+
+def fpsDiff (F : field) (f : FPS F) : FPS F
+ := λ (n : ℕ), fMul F (fNat F (succ n)) (f (succ n))
+
+def factF (F : field) (n : ℕ) : fCar F
+ := ℕ-rec (fCar F) (fOne F) (λ (k : ℕ) (acc : fCar F), fMul F (fNat F (succ k)) acc) n
+
+def factF-nz (F : field) (ch : isChar0 F) (n : ℕ)
+  : ¬ (Path (fCar F) (factF F n) (fZero F))
+ := ℕ-ind (λ (k : ℕ), ¬ (Path (fCar F) (factF F k) (fZero F)))
+      (fOneNz F)
+      (λ (k : ℕ) (ih : ¬ (Path (fCar F) (factF F k) (fZero F))),
+        fMulNz F (fNat F (succ k)) (factF F k) (ch k) ih)
+      n
+
+def fpsExp (F : field) (ch : isChar0 F) : FPS F
+ := λ (n : ℕ), fInv F (factF F n) (factF-nz F ch n)
+
+-- Theorem: exp(0) = 1
+def fpsExp-zero (F : field) (ch : isChar0 F)
+  : Path (fCar F) (fpsExp F ch zero) (fOne F)
+ := fInvUnique F (fpsExp F ch zero) (fOne F) (fOne F)
+      (fInvMulL F (fOne F) (fOneNz F))
+      (fMulOneL F (fOne F))
+
+-- Theorem: (exp)' = exp, i.e., (n + 1) / (n + 1)! = 1 / n!
+def fpsExp-diff-at (F : field) (ch : isChar0 F) (n : ℕ)
+  : Path (fCar F) (fpsDiff F (fpsExp F ch) n) (fpsExp F ch n)
+ := fInvUnique F
+      (fMul F (fNat F (succ n)) (fInv F (factF F (succ n)) (factF-nz F ch (succ n))))
+      (factF F n)
+      (fInv F (factF F n) (factF-nz F ch n))
+      (pcomp (fCar F)
+        (fMul F (fMul F (fNat F (succ n)) (fInv F (factF F (succ n)) (factF-nz F ch (succ n)))) (factF F n))
+        (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fMul F (fNat F (succ n)) (factF F n)))
+        (fOne F)
+        (pcomp (fCar F)
+          (fMul F (fMul F (fNat F (succ n)) (fInv F (factF F (succ n)) (factF-nz F ch (succ n)))) (factF F n))
+          (fMul F (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fNat F (succ n))) (factF F n))
+          (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fMul F (fNat F (succ n)) (factF F n)))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (factF F n))
+            (fMul F (fNat F (succ n)) (fInv F (factF F (succ n)) (factF-nz F ch (succ n))))
+            (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fNat F (succ n)))
+            (fMulComm F (fNat F (succ n)) (fInv F (factF F (succ n)) (factF-nz F ch (succ n)))))
+          (sym (fCar F)
+            (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fMul F (fNat F (succ n)) (factF F n)))
+            (fMul F (fMul F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fNat F (succ n))) (factF F n))
+            (fMulAssoc F (fInv F (factF F (succ n)) (factF-nz F ch (succ n))) (fNat F (succ n)) (factF F n))))
+        (fInvMulL F (factF F (succ n)) (factF-nz F ch (succ n))))
+      (fInvMulL F (factF F n) (factF-nz F ch n))
+
+def fpsExp-diff (F : field) (ch : isChar0 F)
+  : Path (FPS F) (fpsDiff F (fpsExp F ch)) (fpsExp F ch)
+ := funext ℕ (fCar F) (fpsDiff F (fpsExp F ch)) (fpsExp F ch) (fpsExp-diff-at F ch)
+
+-- Theorem: Uniqueness of the formal exponential series (f' = f and f(0) = 1 => f = fpsExp).
+def fpsExp-unique (F : field) (ch : isChar0 F) (f : FPS F)
+    (h0 : Path (fCar F) (f zero) (fOne F))
+    (hd : Π (n : ℕ), Path (fCar F) (fpsDiff F f n) (f n))
+  : Path (FPS F) f (fpsExp F ch)
+ := funext ℕ (fCar F) f (fpsExp F ch)
+      (ℕ-ind (λ (n : ℕ), Path (fCar F) (f n) (fpsExp F ch n))
+        (pcomp (fCar F) (f zero) (fOne F) (fpsExp F ch zero)
+          h0 (sym (fCar F) (fpsExp F ch zero) (fOne F) (fpsExp-zero F ch)))
+        (λ (n : ℕ) (ih : Path (fCar F) (f n) (fpsExp F ch n)),
+          pcomp (fCar F) (f (succ n))
+            (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (f (succ n))))
+            (fpsExp F ch (succ n))
+            (sym (fCar F)
+              (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (f (succ n))))
+              (f (succ n))
+              (pcomp (fCar F)
+                (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (f (succ n))))
+                (fMul F (fOne F) (f (succ n)))
+                (f (succ n))
+                (pcomp (fCar F)
+                  (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (f (succ n))))
+                  (fMul F (fMul F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n))) (f (succ n)))
+                  (fMul F (fOne F) (f (succ n)))
+                  (fMulAssoc F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n)) (f (succ n)))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (f (succ n)))
+                    (fMul F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n))) (fOne F)
+                    (fInvMulL F (fNat F (succ n)) (ch n))))
+                (fMulOneL F (f (succ n)))))
+            (pcomp (fCar F)
+              (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (f (succ n))))
+              (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (fpsExp F ch (succ n))))
+              (fpsExp F ch (succ n))
+              (cong (fCar F) (fCar F) (fMul F (fInv F (fNat F (succ n)) (ch n)))
+                (fpsDiff F f n) (fpsDiff F (fpsExp F ch) n)
+                (pcomp (fCar F) (fpsDiff F f n) (f n) (fpsDiff F (fpsExp F ch) n)
+                  (hd n)
+                  (pcomp (fCar F) (f n) (fpsExp F ch n) (fpsDiff F (fpsExp F ch) n)
+                    ih (sym (fCar F) (fpsDiff F (fpsExp F ch) n) (fpsExp F ch n) (fpsExp-diff-at F ch n)))))
+              (pcomp (fCar F)
+                (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (fpsExp F ch (succ n))))
+                (fMul F (fOne F) (fpsExp F ch (succ n)))
+                (fpsExp F ch (succ n))
+                (pcomp (fCar F)
+                  (fMul F (fInv F (fNat F (succ n)) (ch n)) (fMul F (fNat F (succ n)) (fpsExp F ch (succ n))))
+                  (fMul F (fMul F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n))) (fpsExp F ch (succ n)))
+                  (fMul F (fOne F) (fpsExp F ch (succ n)))
+                  (fMulAssoc F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n)) (fpsExp F ch (succ n)))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (fpsExp F ch (succ n)))
+                    (fMul F (fInv F (fNat F (succ n)) (ch n)) (fNat F (succ n))) (fOne F)
+                    (fInvMulL F (fNat F (succ n)) (ch n))))
+                (fMulOneL F (fpsExp F ch (succ n)))))))
+
+-- 2. Complex Exponential Field with i^2 = -1, pi != 0, and Euler's Identity exp(i*pi) = -1
+
+def ComplexEField : U₁
+ := Σ (E : EField),
+    Σ (im : fCar (efField E)),
+    Σ (pi : fCar (efField E)),
+      prod (Path (fCar (efField E)) (fMul (efField E) im im) (fNeg (efField E) (fOne (efField E))))
+      (prod (¬ (Path (fCar (efField E)) pi (fZero (efField E))))
+            (Path (fCar (efField E)) (eExp E (fMul (efField E) im pi)) (fNeg (efField E) (fOne (efField E)))))
+
+def ceEField (CE : ComplexEField) : EField := CE.1
+def ceField  (CE : ComplexEField) : field  := efField CE.1
+def ceIm     (CE : ComplexEField) : fCar (ceField CE) := CE.2.1
+def cePi     (CE : ComplexEField) : fCar (ceField CE) := CE.2.2.1
+def ceImSq   (CE : ComplexEField) : Path (fCar (ceField CE)) (fMul (ceField CE) (ceIm CE) (ceIm CE)) (fNeg (ceField CE) (fOne (ceField CE))) := CE.2.2.2.1
+def cePiNz   (CE : ComplexEField) : ¬ (Path (fCar (ceField CE)) (cePi CE) (fZero (ceField CE))) := CE.2.2.2.2.1
+def ceEuler  (CE : ComplexEField) : Path (fCar (ceField CE)) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))) (fNeg (ceField CE) (fOne (ceField CE))) := CE.2.2.2.2.2
+
+def ceTheta (CE : ComplexEField) : fCar (ceField CE)
+ := fAdd (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fMul (ceField CE) (ceIm CE) (cePi CE))
+
+def cexp-i-nz (CE : ComplexEField) : ¬ (Path (fCar (ceField CE)) (ceIm CE) (fZero (ceField CE)))
+ := λ (iz : Path (fCar (ceField CE)) (ceIm CE) (fZero (ceField CE))),
+      fOneNz (ceField CE)
+        (pcomp (fCar (ceField CE)) (fOne (ceField CE)) (fNeg (ceField CE) (fNeg (ceField CE) (fOne (ceField CE)))) (fZero (ceField CE))
+          (sym (fCar (ceField CE)) (fNeg (ceField CE) (fNeg (ceField CE) (fOne (ceField CE)))) (fOne (ceField CE)) (fNegNeg (ceField CE) (fOne (ceField CE))))
+          (pcomp (fCar (ceField CE)) (fNeg (ceField CE) (fNeg (ceField CE) (fOne (ceField CE)))) (fNeg (ceField CE) (fZero (ceField CE))) (fZero (ceField CE))
+            (cong (fCar (ceField CE)) (fCar (ceField CE)) (fNeg (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE))) (fZero (ceField CE))
+              (pcomp (fCar (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE))) (fMul (ceField CE) (ceIm CE) (ceIm CE)) (fZero (ceField CE))
+                (sym (fCar (ceField CE)) (fMul (ceField CE) (ceIm CE) (ceIm CE)) (fNeg (ceField CE) (fOne (ceField CE))) (ceImSq CE))
+                (pcomp (fCar (ceField CE)) (fMul (ceField CE) (ceIm CE) (ceIm CE)) (fMul (ceField CE) (fZero (ceField CE)) (ceIm CE)) (fZero (ceField CE))
+                  (cong (fCar (ceField CE)) (fCar (ceField CE)) (λ (u : fCar (ceField CE)), fMul (ceField CE) u (ceIm CE)) (ceIm CE) (fZero (ceField CE)) iz)
+                  (ringZeroMulL (fRing (ceField CE)) (ceIm CE)))))
+            (fNegZero (ceField CE))))
+
+def cexp-ipi-nz (CE : ComplexEField)
+  : ¬ (Path (fCar (ceField CE)) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fZero (ceField CE)))
+ := fMulNz (ceField CE) (ceIm CE) (cePi CE) (cexp-i-nz CE) (cePiNz CE)
+
+def cexp-2pii-nz (CE : ComplexEField)
+  : ¬ (Path (fCar (ceField CE)) (ceTheta CE) (fZero (ceField CE)))
+ := λ (tz : Path (fCar (ceField CE)) (ceTheta CE) (fZero (ceField CE))),
+      eChar CE.1 one
+        (fieldCancelZero (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fNat (ceField CE) two) (cexp-ipi-nz CE)
+          (pcomp (fCar (ceField CE))
+            (fMul (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fNat (ceField CE) two))
+            (fMul (ceField CE) (fNat (ceField CE) two) (fMul (ceField CE) (ceIm CE) (cePi CE)))
+            (fZero (ceField CE))
+            (fMulComm (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fNat (ceField CE) two))
+            (pcomp (fCar (ceField CE))
+              (fMul (ceField CE) (fNat (ceField CE) two) (fMul (ceField CE) (ceIm CE) (cePi CE)))
+              (fNsmul (ceField CE) two (fMul (ceField CE) (ceIm CE) (cePi CE)))
+              (fZero (ceField CE))
+              (sym (fCar (ceField CE)) (fNsmul (ceField CE) two (fMul (ceField CE) (ceIm CE) (cePi CE)))
+                (fMul (ceField CE) (fNat (ceField CE) two) (fMul (ceField CE) (ceIm CE) (cePi CE)))
+                (fNsmul-rNat (ceField CE) two (fMul (ceField CE) (ceIm CE) (cePi CE))))
+              (pcomp (fCar (ceField CE))
+                (fAdd (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE))
+                  (fAdd (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fZero (ceField CE))))
+                (ceTheta CE)
+                (fZero (ceField CE))
+                (cong (fCar (ceField CE)) (fCar (ceField CE)) (fAdd (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)))
+                  (fAdd (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE)) (fZero (ceField CE)))
+                  (fMul (ceField CE) (ceIm CE) (cePi CE))
+                  (fAddZeroR (ceField CE) (fMul (ceField CE) (ceIm CE) (cePi CE))))
+                tz))))
+
+-- Theorem: Euler's period identity exp(2 * i * pi) = 1 from exp(i * pi) = -1.
+def cexp-period-1 (CE : ComplexEField)
+  : Path (fCar (ceField CE)) (eExp CE.1 (ceTheta CE)) (fOne (ceField CE))
+ := pcomp (fCar (ceField CE))
+      (eExp CE.1 (ceTheta CE))
+      (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))) (fNeg (ceField CE) (fOne (ceField CE))))
+      (fOne (ceField CE))
+      (pcomp (fCar (ceField CE))
+        (eExp CE.1 (ceTheta CE))
+        (fMul (ceField CE) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))))
+        (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))) (fNeg (ceField CE) (fOne (ceField CE))))
+        (eExpAdd CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE)) (fMul (ceField CE) (ceIm CE) (cePi CE)))
+        (pcomp (fCar (ceField CE))
+          (fMul (ceField CE) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))))
+          (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))) (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))))
+          (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))) (fNeg (ceField CE) (fOne (ceField CE))))
+          (cong (fCar (ceField CE)) (fCar (ceField CE)) (λ (u : fCar (ceField CE)), fMul (ceField CE) u (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))))
+            (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))) (fNeg (ceField CE) (fOne (ceField CE))) (ceEuler CE))
+          (cong (fCar (ceField CE)) (fCar (ceField CE)) (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))))
+            (eExp CE.1 (fMul (ceField CE) (ceIm CE) (cePi CE))) (fNeg (ceField CE) (fOne (ceField CE))) (ceEuler CE))))
+      (pcomp (fCar (ceField CE))
+        (fMul (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))) (fNeg (ceField CE) (fOne (ceField CE))))
+        (fNeg (ceField CE) (fMul (ceField CE) (fOne (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE)))))
+        (fOne (ceField CE))
+        (fNegMulL (ceField CE) (fOne (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE))))
+        (pcomp (fCar (ceField CE))
+          (fNeg (ceField CE) (fMul (ceField CE) (fOne (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE)))))
+          (fNeg (ceField CE) (fNeg (ceField CE) (fOne (ceField CE))))
+          (fOne (ceField CE))
+          (cong (fCar (ceField CE)) (fCar (ceField CE)) (fNeg (ceField CE))
+            (fMul (ceField CE) (fOne (ceField CE)) (fNeg (ceField CE) (fOne (ceField CE))))
+            (fNeg (ceField CE) (fOne (ceField CE)))
+            (fMulOneL (ceField CE) (fNeg (ceField CE) (fOne (ceField CE)))))
+          (fNegNeg (ceField CE) (fOne (ceField CE)))))

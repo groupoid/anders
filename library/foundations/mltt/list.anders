@@ -73,3 +73,69 @@ def z2 : List 𝟏 := cons 𝟏 ★ z1
 
 def append (A: U): List A -> List A -> List A
  := λ (x: List A), List-rec A (List A) x (λ (z: A) (_: List A)(zs: List A), cons A z zs)
+
+-- List-iter computation rules (judgmental on constant family)
+def listIter-nil (A C : U) (z : C) (s : A → C → C)
+  : Path C (List-iter A C z s (nil A)) z
+ := <_> z
+
+def listIter-cons (A C : U) (z : C) (s : A → C → C) (x : A) (xs : List A)
+  : Path C (List-iter A C z s (cons A x xs)) (s x (List-iter A C z s xs))
+ := <_> s x (List-iter A C z s xs)
+
+def listMap (A B : U) (f : A → B) : List A → List B
+ := List-iter A (List B) (nil B) (λ (x : A) (acc : List B), cons B (f x) acc)
+
+def listMap-nil (A B : U) (f : A → B)
+  : Path (List B) (listMap A B f (nil A)) (nil B)
+ := listIter-nil A (List B) (nil B) (λ (x : A) (acc : List B), cons B (f x) acc)
+
+def listMap-cons (A B : U) (f : A → B) (x : A) (xs : List A)
+  : Path (List B) (listMap A B f (cons A x xs)) (cons B (f x) (listMap A B f xs))
+ := listIter-cons A (List B) (nil B) (λ (y : A) (acc : List B), cons B (f y) acc) x xs
+
+-- Naturality of List-iter under listMap when step agrees on mapped elements
+def listIter-map (A B C : U) (f : A → B) (z : C) (sA : A → C → C) (sB : B → C → C)
+    (h : Π (x : A) (acc : C), Path C (sB (f x) acc) (sA x acc))
+    (xs : List A)
+  : Path C (List-iter B C z sB (listMap A B f xs)) (List-iter A C z sA xs)
+ := List-ind A
+      (λ (l : List A), Path C (List-iter B C z sB (listMap A B f l)) (List-iter A C z sA l))
+      (pcomp C
+        (List-iter B C z sB (listMap A B f (nil A)))
+        z
+        (List-iter A C z sA (nil A))
+        (pcomp C
+          (List-iter B C z sB (listMap A B f (nil A)))
+          (List-iter B C z sB (nil B))
+          z
+          (cong (List B) C (List-iter B C z sB) (listMap A B f (nil A)) (nil B) (listMap-nil A B f))
+          (listIter-nil B C z sB))
+        (sym C (List-iter A C z sA (nil A)) z (listIter-nil A C z sA)))
+      (λ (x : A) (l : List A)
+         (ih : Path C (List-iter B C z sB (listMap A B f l)) (List-iter A C z sA l)),
+        pcomp C
+          (List-iter B C z sB (listMap A B f (cons A x l)))
+          (sA x (List-iter A C z sA l))
+          (List-iter A C z sA (cons A x l))
+          (pcomp C
+            (List-iter B C z sB (listMap A B f (cons A x l)))
+            (sB (f x) (List-iter B C z sB (listMap A B f l)))
+            (sA x (List-iter A C z sA l))
+            (pcomp C
+              (List-iter B C z sB (listMap A B f (cons A x l)))
+              (List-iter B C z sB (cons B (f x) (listMap A B f l)))
+              (sB (f x) (List-iter B C z sB (listMap A B f l)))
+              (cong (List B) C (List-iter B C z sB)
+                (listMap A B f (cons A x l)) (cons B (f x) (listMap A B f l))
+                (listMap-cons A B f x l))
+              (listIter-cons B C z sB (f x) (listMap A B f l)))
+            (pcomp C
+              (sB (f x) (List-iter B C z sB (listMap A B f l)))
+              (sB (f x) (List-iter A C z sA l))
+              (sA x (List-iter A C z sA l))
+              (cong C C (sB (f x)) (List-iter B C z sB (listMap A B f l)) (List-iter A C z sA l) ih)
+              (h x (List-iter A C z sA l))))
+          (sym C (List-iter A C z sA (cons A x l)) (sA x (List-iter A C z sA l))
+            (listIter-cons A C z sA x l)))
+      xs

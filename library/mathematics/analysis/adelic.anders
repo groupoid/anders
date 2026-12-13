@@ -1,0 +1,339 @@
+{- Adelic Comparison for Tensors and Hodge Filtrations Core (Phase 8A: adelic.pdf Secs. A, G, H).
+
+   Pedagogical formalization of the algebraic and combinatorial core of
+   ./doc/adelic.pdf (OpenAI, Dec 9, 2026):
+   - Section A (Theorem A.1, Adelic product inequality & expected gap bound, pp. 1-2):
+     * adelicGap, adelicHeight
+     * adelic-weighted-gap-identity: sum_v n_v * gap_v = lam * h(T) - (sum_v n_v E[P_v(T)] - H(T))
+     * adelic-gap-bound-nat:         H <= sumEPv  ==>  sumGap <= lam * h(T)
+   - Section G10a (Filtration displacement metric, p. 2 & p. 177):
+     * flagNatSub, flagSqDisp p q = 2 * max(0, p - q)
+     * flagSqDisp-preserve: p <= q  ==>  flagSqDisp p q = 0
+     * flagSqDisp-cross:    q + d = p  ==>  flagSqDisp p q = 2 * d
+   - Sections H9-H10 (Theorem H.1, Simultaneous embedding selection via union bound, p. 2):
+     * sumN-const-le:             (forall i, fails i <= k)  ==>  sum_i fails i <= L * k
+     * union-bound-exists-passing: sum_i fails i < N  ==>  exists good >= 1 simultaneous choices
+     * union-bound-per-test:       (forall i, fails i <= k) and L * k < N  ==>  good >= 1.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module adelic where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/algebra/linind
+import library/mathematics/algebra/jet
+import library/mathematics/analysis/monodromy
+import library/mathematics/analysis/tensorarith
+
+-- 1. Section A: Adelic Product Inequality & Expected Gap Bound (adelic.pdf Thm A.1, pp. 1-2)
+
+-- Local gap at place v: G_v(T) = (H(T) + lam * log F_v(T)) - E[P_v(T)].
+def adelicGap (F : field) (H lam : fCar F) (logFv ePv : ℕ → fCar F) (v : ℕ) : fCar F
+ := fSub F (fAdd F H (fMul F lam (logFv v))) (ePv v)
+
+-- Weighted logarithmic height h(T) = sum_v n_v * log F_v(T).
+def adelicHeight (F : field) (m : ℕ) (n logFv : Fin m → fCar F) : fCar F
+ := dotF F m n logFv
+
+-- Helper: dotF F m n (const c) = c * dotF F m n (const 1)
+def dotF-const-r (F : field) (m : ℕ) (c : fCar F) (n : Fin m → fCar F)
+  : Path (fCar F) (dotF F m n (λ (_ : Fin m), c)) (fMul F c (dotF F m n (λ (_ : Fin m), fOne F)))
+ := pcomp (fCar F)
+      (dotF F m n (λ (_ : Fin m), c))
+      (dotF F m n (λ (_ : Fin m), fMul F c (fOne F)))
+      (fMul F c (dotF F m n (λ (_ : Fin m), fOne F)))
+      (cong (Fin m → fCar F) (fCar F) (dotF F m n)
+        (λ (_ : Fin m), c) (λ (_ : Fin m), fMul F c (fOne F))
+        (<i> λ (_ : Fin m), sym (fCar F) (fMul F c (fOne F)) c (fMulOneR F c) @ i))
+      (dotF-scale-r F m c n (λ (_ : Fin m), fOne F))
+
+-- Helper: (H + A) - B = A - (B - H) in any field F.
+def fSub-shift-H (F : field) (H A B : fCar F)
+  : Path (fCar F) (fSub F (fAdd F H A) B) (fSub F A (fSub F B H))
+ := pcomp (fCar F)
+      (fAdd F (fAdd F H A) (fNeg F B))
+      (fAdd F A (fAdd F (fNeg F B) H))
+      (fAdd F A (fNeg F (fAdd F B (fNeg F H))))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F H A) (fNeg F B))
+        (fAdd F (fAdd F A H) (fNeg F B))
+        (fAdd F A (fAdd F (fNeg F B) H))
+        (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F B))
+          (fAdd F H A) (fAdd F A H) (fAddComm F H A))
+        (pcomp (fCar F)
+          (fAdd F (fAdd F A H) (fNeg F B))
+          (fAdd F A (fAdd F H (fNeg F B)))
+          (fAdd F A (fAdd F (fNeg F B) H))
+          (sym (fCar F) (fAdd F A (fAdd F H (fNeg F B))) (fAdd F (fAdd F A H) (fNeg F B))
+            (fAddAssoc F A H (fNeg F B)))
+          (cong (fCar F) (fCar F) (fAdd F A) (fAdd F H (fNeg F B)) (fAdd F (fNeg F B) H)
+            (fAddComm F H (fNeg F B)))))
+      (cong (fCar F) (fCar F) (fAdd F A)
+        (fAdd F (fNeg F B) H) (fNeg F (fAdd F B (fNeg F H)))
+        (pcomp (fCar F)
+          (fAdd F (fNeg F B) H)
+          (fAdd F (fNeg F B) (fNeg F (fNeg F H)))
+          (fNeg F (fAdd F B (fNeg F H)))
+          (cong (fCar F) (fCar F) (fAdd F (fNeg F B)) H (fNeg F (fNeg F H))
+            (sym (fCar F) (fNeg F (fNeg F H)) H (fNegNeg F H)))
+          (sym (fCar F) (fNeg F (fAdd F B (fNeg F H))) (fAdd F (fNeg F B) (fNeg F (fNeg F H)))
+            (fNegAdd F B (fNeg F H)))))
+
+-- Theorem (adelic.pdf Theorem A.1, Weighted Expected Gap Identity, pp. 1-2):
+-- For place weights n_v summing to 1,
+--   sum_v n_v * (H + lam * log F_v - E[P_v]) = lam * h(T) - (sum_v n_v E[P_v] - H).
+def adelic-weighted-gap-identity (F : field) (m : ℕ)
+    (n logFv ePv : Fin m → fCar F) (H lam : fCar F)
+    (sumW : Path (fCar F) (dotF F m n (λ (_ : Fin m), fOne F)) (fOne F))
+  : Path (fCar F)
+      (dotF F m n (λ (v : Fin m), fSub F (fAdd F H (fMul F lam (logFv v))) (ePv v)))
+      (fSub F (fMul F lam (adelicHeight F m n logFv)) (fSub F (dotF F m n ePv) H))
+ := pcomp (fCar F)
+      (dotF F m n (λ (v : Fin m), fAdd F (fAdd F H (fMul F lam (logFv v))) (fNeg F (ePv v))))
+      (fSub F (fAdd F H (fMul F lam (adelicHeight F m n logFv))) (dotF F m n ePv))
+      (fSub F (fMul F lam (adelicHeight F m n logFv)) (fSub F (dotF F m n ePv) H))
+      (pcomp (fCar F)
+        (dotF F m n (λ (v : Fin m), fAdd F (fAdd F H (fMul F lam (logFv v))) (fNeg F (ePv v))))
+        (fAdd F (dotF F m n (λ (v : Fin m), fAdd F H (fMul F lam (logFv v))))
+                (dotF F m n (λ (v : Fin m), fNeg F (ePv v))))
+        (fAdd F (fAdd F H (fMul F lam (adelicHeight F m n logFv))) (fNeg F (dotF F m n ePv)))
+        (dotF-add-r F m n
+          (λ (v : Fin m), fAdd F H (fMul F lam (logFv v)))
+          (λ (v : Fin m), fNeg F (ePv v)))
+        (pcomp (fCar F)
+          (fAdd F (dotF F m n (λ (v : Fin m), fAdd F H (fMul F lam (logFv v))))
+                  (dotF F m n (λ (v : Fin m), fNeg F (ePv v))))
+          (fAdd F (fAdd F H (fMul F lam (adelicHeight F m n logFv)))
+                  (dotF F m n (λ (v : Fin m), fNeg F (ePv v))))
+          (fAdd F (fAdd F H (fMul F lam (adelicHeight F m n logFv))) (fNeg F (dotF F m n ePv)))
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (dotF F m n (λ (v : Fin m), fNeg F (ePv v))))
+            (dotF F m n (λ (v : Fin m), fAdd F H (fMul F lam (logFv v))))
+            (fAdd F H (fMul F lam (adelicHeight F m n logFv)))
+            (pcomp (fCar F)
+              (dotF F m n (λ (v : Fin m), fAdd F H (fMul F lam (logFv v))))
+              (fAdd F (dotF F m n (λ (_ : Fin m), H)) (dotF F m n (λ (v : Fin m), fMul F lam (logFv v))))
+              (fAdd F H (fMul F lam (adelicHeight F m n logFv)))
+              (dotF-add-r F m n (λ (_ : Fin m), H) (λ (v : Fin m), fMul F lam (logFv v)))
+              (pcomp (fCar F)
+                (fAdd F (dotF F m n (λ (_ : Fin m), H)) (dotF F m n (λ (v : Fin m), fMul F lam (logFv v))))
+                (fAdd F H (dotF F m n (λ (v : Fin m), fMul F lam (logFv v))))
+                (fAdd F H (fMul F lam (adelicHeight F m n logFv)))
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (dotF F m n (λ (v : Fin m), fMul F lam (logFv v))))
+                  (dotF F m n (λ (_ : Fin m), H)) H
+                  (pcomp (fCar F) (dotF F m n (λ (_ : Fin m), H))
+                    (fMul F H (dotF F m n (λ (_ : Fin m), fOne F))) H
+                    (dotF-const-r F m H n)
+                    (pcomp (fCar F) (fMul F H (dotF F m n (λ (_ : Fin m), fOne F))) (fMul F H (fOne F)) H
+                      (cong (fCar F) (fCar F) (fMul F H) (dotF F m n (λ (_ : Fin m), fOne F)) (fOne F) sumW)
+                      (fMulOneR F H))))
+                (cong (fCar F) (fCar F) (fAdd F H)
+                  (dotF F m n (λ (v : Fin m), fMul F lam (logFv v)))
+                  (fMul F lam (adelicHeight F m n logFv))
+                  (dotF-scale-r F m lam n logFv)))))
+          (cong (fCar F) (fCar F) (fAdd F (fAdd F H (fMul F lam (adelicHeight F m n logFv))))
+            (dotF F m n (λ (v : Fin m), fNeg F (ePv v)))
+            (fNeg F (dotF F m n ePv))
+            (dotF-neg-r F m n ePv))))
+      (fSub-shift-H F H (fMul F lam (adelicHeight F m n logFv)) (dotF F m n ePv))
+
+-- Corollary (adelic.pdf p. 2, nonnegativity form over N):
+-- From H + lam*h = sumGap + sumEPv and H <= sumEPv, deduce sumGap <= lam*h.
+def adelic-gap-bound-nat (H lam hT sumGap sumEPv : ℕ)
+    (hEq : Path ℕ (plus sumGap sumEPv) (plus H (mult lam hT)))
+    (hLower : le H sumEPv)
+  : le sumGap (mult lam hT)
+ := le-plus-cancel-l H sumGap (mult lam hT)
+      (subst ℕ (le (plus H sumGap)) (plus sumGap sumEPv) (plus H (mult lam hT)) hEq
+        (subst ℕ (λ (u : ℕ), le u (plus sumGap sumEPv))
+          (plus sumGap H) (plus H sumGap) (plus-comm sumGap H)
+          (le-plus-l sumGap H sumEPv hLower)))
+
+-- 2. Section G10a: Filtration Displacement Metric (adelic.pdf p. 2 & p. 177)
+
+-- Truncated subtraction max(0, p - q) on N.
+def flagNatSub (p q : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ → ℕ)
+      (λ (x : ℕ), x)
+      (λ (_ : ℕ) (ih : ℕ → ℕ) (x : ℕ),
+        ℕ-rec ℕ zero (λ (k : ℕ) (_ : ℕ), ih k) x)
+      q p
+
+def flagNatSub-zero-l (q : ℕ) : Path ℕ (flagNatSub zero q) zero
+ := ℕ-ind (λ (k : ℕ), Path ℕ (flagNatSub zero k) zero)
+      (<_> zero) (λ (k : ℕ) (_ : Path ℕ (flagNatSub zero k) zero), <_> zero) q
+
+def flagNatSub-plus-l (q d : ℕ) : Path ℕ (flagNatSub (plus q d) q) d
+ := ℕ-ind (λ (k : ℕ), Path ℕ (flagNatSub (plus k d) k) d)
+      (<_> d) (λ (k : ℕ) (ih : Path ℕ (flagNatSub (plus k d) k) d), ih) q
+
+def flagNatSub-le-zero (p q : ℕ) (h : le p q) : Path ℕ (flagNatSub p q) zero
+ := ℕ-ind (λ (k : ℕ), Π (r : ℕ), le k r → Path ℕ (flagNatSub k r) zero)
+      (λ (r : ℕ) (_ : le zero r), flagNatSub-zero-l r)
+      (λ (k : ℕ) (ih : Π (r : ℕ), le k r → Path ℕ (flagNatSub k r) zero),
+        ℕ-ind (λ (r : ℕ), le (succ k) r → Path ℕ (flagNatSub (succ k) r) zero)
+          (λ (h0 : le (succ k) zero), ind₀ (Path ℕ (flagNatSub (succ k) zero) zero) (snotz (plus k h0.1) h0.2))
+          (λ (r : ℕ) (_ : le (succ k) r → Path ℕ (flagNatSub (succ k) r) zero) (hr : le (succ k) (succ r)),
+            ih r (hr.1, prednat (plus k hr.1) r hr.2)))
+      p q h
+
+-- Squared displacement 2 * max(0, p - q) of substituting e |-> e + f (e in F^p, f in F^q).
+def flagSqDisp (p q : ℕ) : ℕ := mult two (flagNatSub p q)
+
+-- Theorem (adelic.pdf p. 2, Sec. G10a): If q >= p, e |-> e + f preserves the filtration (displacement 0).
+def flagSqDisp-preserve (p q : ℕ) (h : le p q) : Path ℕ (flagSqDisp p q) zero
+ := cong ℕ ℕ (mult two) (flagNatSub p q) zero (flagNatSub-le-zero p q h)
+
+-- Theorem (adelic.pdf p. 2, Sec. G10a): If p = q + d (crossing d steps), squared displacement is 2 * d.
+def flagSqDisp-cross (p q d : ℕ) (h : Path ℕ (plus q d) p) : Path ℕ (flagSqDisp p q) (mult two d)
+ := cong ℕ ℕ (mult two) (flagNatSub p q) d
+      (pcomp ℕ (flagNatSub p q) (flagNatSub (plus q d) q) d
+        (cong ℕ ℕ (λ (u : ℕ), flagNatSub u q) p (plus q d) (sym ℕ (plus q d) p h))
+        (flagNatSub-plus-l q d))
+
+-- 3. Sections H9-H10: Simultaneous Embedding Selection via Union Bound (adelic.pdf Thm H.1, p. 2)
+
+-- Helper: if fails i <= k for all i : Fin L, then sumN L fails <= L * k.
+def sumN-const-le (L k : ℕ)
+  : Π (fails : Fin L → ℕ), (Π (i : Fin L), le (fails i) k) → le (sumN L fails) (mult L k)
+ := ℕ-ind
+      (λ (m : ℕ), Π (fails : Fin m → ℕ), (Π (i : Fin m), le (fails i) k) → le (sumN m fails) (mult m k))
+      (λ (f0 : Fin zero → ℕ) (_ : Π (i : Fin zero), le (f0 i) k), le-refl zero)
+      (λ (m : ℕ)
+         (ih : Π (fails : Fin m → ℕ), (Π (i : Fin m), le (fails i) k) → le (sumN m fails) (mult m k))
+         (fails : Fin (succ m) → ℕ)
+         (hb : Π (i : Fin (succ m)), le (fails i) k),
+        le-add (fails (fzero m)) k
+          (sumN m (λ (i : Fin m), fails (fsucc m i))) (mult m k)
+          (hb (fzero m))
+          (ih (λ (i : Fin m), fails (fsucc m i)) (λ (i : Fin m), hb (fsucc m i))))
+      L
+
+-- Theorem (adelic.pdf Secs. H9-H10, Union Bound):
+-- If the sum of failure counts across L tests is strictly less than sample size N,
+-- then at least one choice passes all L tests simultaneously (good >= 1).
+def union-bound-exists-passing (L N : ℕ) (fails : Fin L → ℕ)
+    (hLt : le (succ (sumN L fails)) N)
+  : Σ (good : ℕ), prod (le one good) (Path ℕ (plus (sumN L fails) good) N)
+ := (succ hLt.1,
+     ((hLt.1, <_> succ hLt.1),
+      pcomp ℕ (plus (sumN L fails) (succ hLt.1)) (succ (plus (sumN L fails) hLt.1)) N
+        (plus-succ-r (sumN L fails) hLt.1)
+        hLt.2))
+
+-- Corollary (adelic.pdf Theorem H.1 simultaneous selection):
+-- If each of L tests fails on at most k choices and L * k < N,
+-- then there exists a common choice passing every test in the list.
+def union-bound-per-test (L k N : ℕ) (fails : Fin L → ℕ)
+    (hEach : Π (i : Fin L), le (fails i) k)
+    (hTotal : le (succ (mult L k)) N)
+  : Σ (good : ℕ), prod (le one good) (Path ℕ (plus (sumN L fails) good) N)
+ := union-bound-exists-passing L N fails
+      (le-trans (succ (sumN L fails)) (succ (mult L k)) N
+        ((sumN-const-le L k fails hEach).1, <i> succ ((sumN-const-le L k fails hEach).2 @ i))
+        hTotal)
+
+-- 4. Section B3: Presentation Metric & Tensor-Power Subadditivity (adelic.pdf Sec. B3)
+
+-- Metric on tensor presentations with unit tOne, tensor product tMul,
+-- zero self-distance, and tensor-product subadditivity:
+--   d(V1 (x) V2, W1 (x) W2) <= d(V1, W1) + d(V2, W2).
+def PresentationMetric : U₁
+ := Σ (Pres : U),
+    Σ (tOne : Pres),
+    Σ (tMul : Pres → Pres → Pres),
+    Σ (dist : Pres → Pres → ℕ),
+      prod (Path ℕ (dist tOne tOne) zero)
+           (Π (x1 x2 y1 y2 : Pres),
+             le (dist (tMul x1 x2) (tMul y1 y2)) (plus (dist x1 y1) (dist x2 y2)))
+
+def presPow (M : PresentationMetric) (n : ℕ) (x : M.1) : M.1
+ := ℕ-iter M.1 M.2.1 (M.2.2.1 x) n
+
+-- Theorem (adelic.pdf Sec. B3/B5, Tensor-Power Lipschitz Scaling):
+--   d(x^{otimes n}, y^{otimes n}) <= n * d(x, y).
+def presentation-tensor-pow-lipschitz (M : PresentationMetric) (n : ℕ) (x y : M.1)
+  : le (M.2.2.2.1 (presPow M n x) (presPow M n y)) (mult n (M.2.2.2.1 x y))
+ := ℕ-ind
+      (λ (k : ℕ), le (M.2.2.2.1 (presPow M k x) (presPow M k y)) (mult k (M.2.2.2.1 x y)))
+      (zero, pcomp ℕ (plus (M.2.2.2.1 M.2.1 M.2.1) zero) (M.2.2.2.1 M.2.1 M.2.1) zero
+        (plus-zero-r (M.2.2.2.1 M.2.1 M.2.1)) M.2.2.2.2.1)
+      (λ (k : ℕ) (ih : le (M.2.2.2.1 (presPow M k x) (presPow M k y)) (mult k (M.2.2.2.1 x y))),
+        le-trans
+          (M.2.2.2.1 (M.2.2.1 x (presPow M k x)) (M.2.2.1 y (presPow M k y)))
+          (plus (M.2.2.2.1 x y) (M.2.2.2.1 (presPow M k x) (presPow M k y)))
+          (plus (M.2.2.2.1 x y) (mult k (M.2.2.2.1 x y)))
+          (M.2.2.2.2.2 x (presPow M k x) y (presPow M k y))
+          (le-plus-l (M.2.2.2.1 x y) (M.2.2.2.1 (presPow M k x) (presPow M k y)) (mult k (M.2.2.2.1 x y)) ih))
+      n
+
+-- 5. Section A (Scalar Product Formula) & Section C (Theorem C.29 Transport Energy per Sheet)
+
+-- Corollary (adelic.pdf p. 2, Scalar Product Formula):
+-- For a nonzero scalar c with H(c) = 0, E[P_v(c)] = lam * log |c|_v, and sum_v n_v log |c|_v = 0,
+-- the weighted expected gap is identically 0.
+def adelic-scalar-gap-zero (F : field) (m : ℕ)
+    (n logAbs : Fin m → fCar F) (lam : fCar F)
+    (sumW : Path (fCar F) (dotF F m n (λ (_ : Fin m), fOne F)) (fOne F))
+    (prodFormula : Path (fCar F) (dotF F m n logAbs) (fZero F))
+  : Path (fCar F)
+      (dotF F m n (λ (v : Fin m), fSub F (fAdd F (fZero F) (fMul F lam (logAbs v))) (fMul F lam (logAbs v))))
+      (fZero F)
+ := pcomp (fCar F)
+      (dotF F m n (λ (v : Fin m), fSub F (fAdd F (fZero F) (fMul F lam (logAbs v))) (fMul F lam (logAbs v))))
+      (fSub F (fMul F lam (dotF F m n logAbs)) (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F)))
+      (fZero F)
+      (adelic-weighted-gap-identity F m n logAbs (λ (v : Fin m), fMul F lam (logAbs v)) (fZero F) lam sumW)
+      (pcomp (fCar F)
+        (fSub F (fMul F lam (dotF F m n logAbs)) (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F)))
+        (fAdd F (fZero F) (fNeg F (fZero F)))
+        (fZero F)
+        (pcomp (fCar F)
+          (fAdd F (fMul F lam (dotF F m n logAbs)) (fNeg F (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F))))
+          (fAdd F (fZero F) (fNeg F (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F))))
+          (fAdd F (fZero F) (fNeg F (fZero F)))
+          (cong (fCar F) (fCar F)
+            (λ (u : fCar F), fAdd F u (fNeg F (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F))))
+            (fMul F lam (dotF F m n logAbs)) (fZero F)
+            (pcomp (fCar F) (fMul F lam (dotF F m n logAbs)) (fMul F lam (fZero F)) (fZero F)
+              (cong (fCar F) (fCar F) (fMul F lam) (dotF F m n logAbs) (fZero F) prodFormula)
+              (ringZeroMulR (fRing F) lam)))
+          (cong (fCar F) (fCar F) (fAdd F (fZero F))
+            (fNeg F (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F)))
+            (fNeg F (fZero F))
+            (cong (fCar F) (fCar F) (fNeg F)
+              (fSub F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F)) (fZero F)
+              (pcomp (fCar F)
+                (fAdd F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fNeg F (fZero F)))
+                (fAdd F (fZero F) (fZero F))
+                (fZero F)
+                (pcomp (fCar F)
+                  (fAdd F (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fNeg F (fZero F)))
+                  (fAdd F (fZero F) (fNeg F (fZero F)))
+                  (fAdd F (fZero F) (fZero F))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fZero F)))
+                    (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v))) (fZero F)
+                    (pcomp (fCar F) (dotF F m n (λ (v : Fin m), fMul F lam (logAbs v)))
+                      (fMul F lam (dotF F m n logAbs)) (fZero F)
+                      (dotF-scale-r F m lam n logAbs)
+                      (pcomp (fCar F) (fMul F lam (dotF F m n logAbs)) (fMul F lam (fZero F)) (fZero F)
+                        (cong (fCar F) (fCar F) (fMul F lam) (dotF F m n logAbs) (fZero F) prodFormula)
+                        (ringZeroMulR (fRing F) lam))))
+                  (cong (fCar F) (fCar F) (fAdd F (fZero F)) (fNeg F (fZero F)) (fZero F) (fNegZero F)))
+                (fAddZeroR F (fZero F))))))
+        (fAddInvR F (fZero F)))
+
+-- Theorem (adelic.pdf Theorem C.29, p. 2, Transport Energy per Sheet):
+-- On a cover of degree d = succ d0 sheets, if d * volInc <= totalEnergy <= d * energyPerSheet,
+-- then volInc <= energyPerSheet.
+def transport-energy-per-sheet (d0 volInc totalEnergy energyPerSheet : ℕ)
+    (hVol : le (mult (succ d0) volInc) totalEnergy)
+    (hEn : le totalEnergy (mult (succ d0) energyPerSheet))
+  : le volInc energyPerSheet
+ := le-mult-cancel-l d0 volInc energyPerSheet
+      (le-trans (mult (succ d0) volInc) totalEnergy (mult (succ d0) energyPerSheet) hVol hEn)

@@ -8,12 +8,18 @@
 
 module transcendence where
 import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/list
+import library/foundations/mltt/vec
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/equiv
 import library/foundations/univalent/extensionality
+import library/mathematics/algebra/int
 import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
 import library/mathematics/algebra/poly
 
 def finInj (k : ℕ) (Idx : U) (ι : Fin k → Idx) : U
@@ -33,3 +39,126 @@ def algInd-cast (F : field) (n : ℕ) (a b : Fin n → fCar F)
         (pcomp (fCar F) (evalZN F n poly a) (evalZN F n poly b) (fZero F)
           (cong (Fin n → fCar F) (fCar F) (evalZN F n poly) a b p)
           ev)
+
+-- Phase 2B: Transcendence Degree Monotonicity, Reindexing & Extension Step
+
+def finInj-comp (k : ℕ) (Idx1 Idx2 : U) (ι : Fin k → Idx1) (f : Idx1 → Idx2)
+    (hι : finInj k Idx1 ι)
+    (hf : Π (x y : Idx1), Path Idx2 (f x) (f y) → Path Idx1 x y)
+  : finInj k Idx2 (λ (i : Fin k), f (ι i))
+ := λ (i j : Fin k) (eq : Path Idx2 (f (ι i)) (f (ι j))), hι i j (hf (ι i) (ι j) eq)
+
+def tdAtLeast-reindex (F : field) (k : ℕ) (Idx1 Idx2 : U)
+    (a : Idx1 → fCar F) (b : Idx2 → fCar F)
+    (f : Idx1 → Idx2)
+    (hf : Π (x y : Idx1), Path Idx2 (f x) (f y) → Path Idx1 x y)
+    (hb : Π (x : Idx1), Path (fCar F) (a x) (b (f x)))
+    (td : tdAtLeast F k Idx1 a)
+  : tdAtLeast F k Idx2 b
+ := (λ (i : Fin k), f (td.1 i),
+     (finInj-comp k Idx1 Idx2 td.1 f td.2.1 hf,
+      algInd-cast F k (λ (i : Fin k), a (td.1 i)) (λ (i : Fin k), b (f (td.1 i)))
+        (funext (Fin k) (fCar F) (λ (i : Fin k), a (td.1 i)) (λ (i : Fin k), b (f (td.1 i)))
+          (λ (i : Fin k), hb (td.1 i)))
+        td.2.2))
+
+-- Lift an n-variable polynomial to (n+1) variables with degree 0 in variable 0
+def liftTailTerm (n : ℕ) (t : Term n) : Term (succ n) := ((zero, t.1), t.2)
+
+def liftTailPoly (n : ℕ) (p : ZPolyN n) : ZPolyN (succ n)
+ := listMap (Term n) (Term (succ n)) (liftTailTerm n) p
+
+def liftTail-coeff (n : ℕ) (e : Vec ℕ n) (p : ZPolyN n)
+  : Path ℤ (coeffOf (succ n) (zero, e) (liftTailPoly n p)) (coeffOf n e p)
+ := listIter-map (Term n) (Term (succ n)) ℤ (liftTailTerm n) zeroZ
+      (λ (t : Term n) (acc : ℤ), coeffStep n e t.1 t.2 acc)
+      (λ (t : Term (succ n)) (acc : ℤ), coeffStep (succ n) (zero, e) t.1 t.2 acc)
+      (λ (t : Term n) (acc : ℤ), <_> coeffStep n e t.1 t.2 acc)
+      p
+
+def liftTail-eval (F : field) (n : ℕ) (p : ZPolyN n) (a : Fin (succ n) → fCar F)
+  : Path (fCar F) (evalZN F (succ n) (liftTailPoly n p) a) (evalZN F n p (λ (i : Fin n), a (fsucc n i)))
+ := listIter-map (Term n) (Term (succ n)) (fCar F) (liftTailTerm n) (fZero F)
+      (λ (t : Term n) (acc : fCar F), fAdd F (termEval F n t (λ (i : Fin n), a (fsucc n i))) acc)
+      (λ (t : Term (succ n)) (acc : fCar F), fAdd F (termEval F (succ n) t a) acc)
+      (λ (t : Term n) (acc : fCar F),
+        cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (zSMul F t.2 u) acc)
+          (fMul F (fOne F) (monEval F n t.1 (finToVec (fCar F) n (λ (i : Fin n), a (fsucc n i)))))
+          (monEval F n t.1 (finToVec (fCar F) n (λ (i : Fin n), a (fsucc n i))))
+          (fMulOneL F (monEval F n t.1 (finToVec (fCar F) n (λ (i : Fin n), a (fsucc n i))))))
+      p
+
+-- Theorem: Dropping the head element of an algebraically independent family preserves independence.
+def algInd-tail (F : field) (n : ℕ) (a : Fin (succ n) → fCar F)
+    (hi : algIndFam F (succ n) a)
+  : algIndFam F n (λ (i : Fin n), a (fsucc n i))
+ := λ (p : ZPolyN n) (ev : Path (fCar F) (evalZN F n p (λ (i : Fin n), a (fsucc n i))) (fZero F)) (e : Vec ℕ n),
+      pcomp ℤ (coeffOf n e p) (coeffOf (succ n) (zero, e) (liftTailPoly n p)) zeroZ
+        (sym ℤ (coeffOf (succ n) (zero, e) (liftTailPoly n p)) (coeffOf n e p) (liftTail-coeff n e p))
+        (hi (liftTailPoly n p)
+          (pcomp (fCar F) (evalZN F (succ n) (liftTailPoly n p) a)
+            (evalZN F n p (λ (i : Fin n), a (fsucc n i))) (fZero F)
+            (liftTail-eval F n p a) ev)
+          (zero, e))
+
+-- Theorem: Transcendence degree lower bound is downward-closed (tdAtLeast (k+1) => tdAtLeast k).
+def tdAtLeast-pred (F : field) (k : ℕ) (Idx : U) (a : Idx → fCar F)
+    (td : tdAtLeast F (succ k) Idx a)
+  : tdAtLeast F k Idx a
+ := (λ (i : Fin k), td.1 (fsucc k i),
+     (λ (i j : Fin k) (eq : Path Idx (td.1 (fsucc k i)) (td.1 (fsucc k j))),
+        inr-inj 𝟏 (Fin k) i j (td.2.1 (fsucc k i) (fsucc k j) eq),
+      algInd-tail F k (λ (i : Fin (succ k)), a (td.1 i)) td.2.2))
+
+-- Theorem (Monotonicity of Transcendence Degree): m <= n and tdAtLeast n implies tdAtLeast m.
+def tdAtLeast-mono (F : field) (m n : ℕ) (Idx : U) (a : Idx → fCar F)
+    (h : le m n) (td : tdAtLeast F n Idx a)
+  : tdAtLeast F m Idx a
+ := (ℕ-ind
+      (λ (d : ℕ), Π (r : ℕ), Path ℕ (plus m d) r → tdAtLeast F r Idx a → tdAtLeast F m Idx a)
+      (λ (r : ℕ) (eq : Path ℕ (plus m zero) r) (tdr : tdAtLeast F r Idx a),
+        subst ℕ (λ (k : ℕ), tdAtLeast F k Idx a) r m
+          (sym ℕ m r (pcomp ℕ m (plus m zero) r (sym ℕ (plus m zero) m (plus-zero-r m)) eq))
+          tdr)
+      (λ (d : ℕ)
+         (ih : Π (r : ℕ), Path ℕ (plus m d) r → tdAtLeast F r Idx a → tdAtLeast F m Idx a)
+         (r : ℕ) (eq : Path ℕ (plus m (succ d)) r) (tdr : tdAtLeast F r Idx a),
+        ih (plus m d) (<_> plus m d)
+          (tdAtLeast-pred F (plus m d) Idx a
+            (subst ℕ (λ (k : ℕ), tdAtLeast F k Idx a) r (succ (plus m d))
+              (pcomp ℕ r (plus m (succ d)) (succ (plus m d))
+                (sym ℕ (plus m (succ d)) r eq) (plus-succ-r m d))
+              tdr)))
+      h.1) n h.2 td
+
+-- Cons a new element x onto a finite family a : Fin n -> F
+def consFin (A : U) (n : ℕ) (x : A) (a : Fin n → A) : Fin (succ n) → A
+ := +-rec 𝟏 (Fin n) A (λ (_ : 𝟏), x) a
+
+-- Algebraic dependence of x over a_1, ..., a_n: existence of a nonzero (n+1)-var polynomial vanishing on (x, a).
+def isAlgOver (F : field) (n : ℕ) (a : Fin n → fCar F) (x : fCar F) : U
+ := Σ (p : ZPolyN (succ n)),
+      prod (¬ (formallyZero (succ n) p))
+           (Path (fCar F) (evalZN F (succ n) p (consFin (fCar F) n x a)) (fZero F))
+
+-- Theorem (Transcendence Basis Extension Step):
+-- If x is transcendental over a_1, ..., a_n (not isAlgOver), then (x, a_1, ..., a_n) is
+-- algebraically independent of size n + 1 (constructively via algIndFam-dne).
+def algInd-extend-by-trans (F : field) (n : ℕ) (a : Fin n → fCar F) (x : fCar F)
+    (htrans : ¬ (isAlgOver F n a x))
+  : algIndFam F (succ n) (consFin (fCar F) n x a)
+ := algIndFam-dne F (succ n) (consFin (fCar F) n x a)
+      (λ (notInd : ¬ (algIndFam F (succ n) (consFin (fCar F) n x a))),
+        notInd (λ (p : ZPolyN (succ n))
+                  (ev : Path (fCar F) (evalZN F (succ n) p (consFin (fCar F) n x a)) (fZero F))
+                  (e : Vec ℕ (succ n)),
+          z-dne (coeffOf (succ n) e p) zeroZ
+            (λ (nz : ¬ (Path ℤ (coeffOf (succ n) e p) zeroZ)),
+              htrans (p, (λ (fz : formallyZero (succ n) p), nz (fz e), ev)))))
+
+def tdAtLeast-extend-by-trans (F : field) (n : ℕ) (a : Fin n → fCar F) (x : fCar F)
+    (htrans : ¬ (isAlgOver F n a x))
+  : tdAtLeast F (succ n) (Fin (succ n)) (consFin (fCar F) n x a)
+ := (λ (i : Fin (succ n)), i,
+     (λ (i j : Fin (succ n)) (eq : Path (Fin (succ n)) i j), eq,
+      algInd-extend-by-trans F n a x htrans))

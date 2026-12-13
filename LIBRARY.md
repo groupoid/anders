@@ -104,6 +104,18 @@ Lie, and universal algebra to representations, operads, and higher rings.
 - `mathematics/algebra/linfty.anders` — ℕ-graded L∞-algebras: a differential, a binary bracket, and a ternary bracket with the degree-zero homotopy Jacobi identity.
 - `mathematics/algebra/einfinity.anders` — a monoid whose higher homotopies are further data.
 - `mathematics/algebra/pythagor.anders` — the irrationality of √p and the categories underlying the Pythagorean interpretations.
+- `mathematics/algebra/char0.anders` — characteristic-zero fields, integer embeddings, and ℤ-linear combinations.
+- `mathematics/algebra/poly.anders` — multivariate integer polynomials, algebraic independence, double-negation stability, and two-variable elimination lemmas.
+- `mathematics/algebra/transcendence.anders` — transcendence degree lower bounds via injective algebraic-independence witnesses.
+- `mathematics/algebra/expfield.anders` — exponential fields, exponential graphs, and the statement of Schanuel's conjecture.
+- `mathematics/algebra/deriv.anders` — derivations over a field, universal Kähler differentials Ω¹_{F/ℚ}, and the univariate polynomial chain rule.
+- `mathematics/algebra/rat.anders` — formal rationals over a characteristic-zero field, derivation vanishing on ℚ, and the equivalence of ℤ- and ℚ-linear independence.
+- `mathematics/algebra/affine.anders` — the affine group M_s = 𝔾_m ⋉ 𝔾_a^s, Kummer subgroups, and Sah's cocycle identity.
+- `mathematics/algebra/linind.anders` — linear independence over a field, dual functional prescribing, Steinitz exchange, and finite-dimensional rank bounds.
+- `mathematics/algebra/padic.anders` — 2-adic arithmetic, inverse limits, Kummer image algebra, and the concrete ℤ₂ = lim ℤ/2^j ℤ bit-tower.
+- `mathematics/algebra/jet.anders` — binomial jet-space counting, the constructive least number principle, and Section 5.1/7 asymptotic bounds.
+- `mathematics/algebra/filtration.anders` — connection pairings, Griffiths transversality of jet filtrations, and uniqueness of Tate mixed Hodge splittings.
+- `mathematics/algebra/valuation.anders` — discrete vanishing orders on formal power series and multiplicative injectivity modulo high order.
 - `mathematics/algebra/algebra.anders` — the aggregator of the basic algebraic modules.
 
 ## mathematics/analysis
@@ -137,6 +149,15 @@ space to quantum mechanics and field theory.
 - `mathematics/analysis/pathintegral.anders` — an amplitude of histories.
 - `mathematics/analysis/integrable.anders` — commuting flows.
 - `mathematics/analysis/thermo.anders` — an equilibrium state, with energy, entropy, and temperature.
+- `mathematics/analysis/cexp.anders` — formal exponential power series, the Cauchy product Leibniz rule and exponential homomorphism, complex exponential fields, and integer exponential laws.
+- `mathematics/analysis/residue.anders` — formal Laurent series, simple-pole residues, and Rosenlicht's residue vanishing argument.
+- `mathematics/analysis/period.anders` — 2×2 1-motive period matrices, the Gauss–Manin connection, and Hodge–Tate period relations.
+- `mathematics/analysis/monodromy.anders` — wire size calculus, flag-state size formulas with Hodge symmetry, the density test, Smith normal form codimension bounds, and Section 7 monodromy reductions.
+- `mathematics/analysis/tensorarith.anders` — arithmetic tensor geometry: shared-index cost calculus, equilateral triangle gap, two-error stability bounds, and field-trace dyadic regrouping.
+- `mathematics/analysis/adelic.anders` — adelic comparison for tensors and Hodge filtrations: weighted expected gap identity, filtration displacement metric, and simultaneous selection via union bound.
+- `mathematics/analysis/tensorspec.anders` — Euclidean geometry in the asymptotic spectrum of tensors: Strassen spectral points, wire triangle inequality, cut-rank non-additivity obstruction, shared-label copying, and CAT(0) four-point bounds.
+- `mathematics/analysis/schanuel.anders` — Schanuel's conjecture corollaries, Kähler differential independence and rank bounds, and the constructive double-negation reduction pipeline.
+- `mathematics/analysis/schanuel_stacks.anders` — Modal-HTS & Stacks bridge connecting Schanuel/Monodromy to Stacks Kähler differentials, ℓ-adic cohomology (via concrete ℤ₂), Hodge filtrations, algebraic de Rham complexes, and SDG Kock–Lawvere derivations.
 
 ## mathematics/categories
 

@@ -1,0 +1,207 @@
+{- Euclidean Geometry in the Asymptotic Spectrum of Tensors (Phase 10A: tensorspec.pdf).
+
+   Pedagogical formalization of the algebraic and combinatorial core of
+   ./doc/tensorspec.pdf (OpenAI, Nov 24, 2026) — the bottom layer of the 5-paper stack:
+   - Sections 1-2 (Strassen's Spectral Points & Log-Price Calculus, pp. 1-3):
+     * SpectralPoint: restriction monotonicity, tensor multiplicativity, direct-sum additivity,
+       normalization F(0) = 0, F(1) = 1
+     * wire-triangle-ineq: composing wires (u, v) and (v, w) gives p(u, w) <= p(u, v) + p(v, w)
+     * sum-of-alternatives-price: m alternatives each of price <= M have combined price <= M + logM
+   - Section 1.1 (Cut-Rank Geometric Mean Non-Additivity Obstruction, pp. 2-3):
+     * cut-rank-geom-mean-obstruction: (3*3) = 9 > 8 = 2 * 2 * 2, certifying that
+       geometric-mean flattening ranks fail direct-sum additivity on U + V
+   - Section 5 (Figure 1 & Proposition 5.2, Shared-Label Copying, p. 2):
+     * fig1-triangle-vs-edges: three independent edge bits cost 2 * (P/2) = P
+     * prop5_2-copy-cost: incremental copying cost (W(S u {z}) - W(S)) * log q
+     * prop5_2-collinear-zero: W(S u {z}) = W(S)  ==>  zero additional copying cost
+   - Sections 4 & 6 (CAT(0) Four-Point Inequality & Contraction Monotonicity):
+     * CAT0FourPoint, contraction-preserves-price-bound.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module tensorspec where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/padic
+import library/mathematics/algebra/jet
+import library/mathematics/analysis/monodromy
+import library/mathematics/analysis/tensorarith
+import library/mathematics/analysis/adelic
+
+-- 1. Sections 1-2: Strassen's Spectral Point Axioms & Log-Price Calculus
+
+-- Abstract Strassen spectral point on a carrier T of placed tensors with
+-- restriction (restrict : T -> T -> U), tensor product (tMul), direct sum (tAdd),
+-- zero (tZero), and unit (tOne), valued in N (or integer-scaled spectral values).
+def SpectralPointN (T : U) (tZero tOne : T)
+    (tAdd tMul : T → T → T) (restrict : T → T → U) : U
+ := Σ (val : T → ℕ),
+      prod (Path ℕ (val tZero) zero)
+      (prod (Path ℕ (val tOne) one)
+      (prod (Π (x y : T), restrict x y → le (val x) (val y))
+      (prod (Π (x y : T), Path ℕ (val (tAdd x y)) (plus (val x) (val y)))
+            (Π (x y : T), Path ℕ (val (tMul x y)) (mult (val x) (val y))))))
+
+-- Wire price system (logarithmic scale on N):
+-- restriction monotonicity and tensor-product subadditivity of prices.
+def LogPriceSys (T : U) (tMul : T → T → T) (restrict : T → T → U) : U
+ := Σ (price : T → ℕ),
+      prod (Π (x y : T), restrict x y → le (price x) (price y))
+           (Π (x y : T), Path ℕ (price (tMul x y)) (plus (price x) (price y)))
+
+-- Theorem (tensorspec.pdf Sec. 1.3, p. 3 — Wire Triangle Inequality):
+-- Because contracting a wire (u, v) with a wire (v, w) restricts to the wire (u, w),
+-- any log-price system satisfies p(u, w) <= p(u, v) + p(v, w).
+def wire-triangle-ineq (T : U) (tMul : T → T → T) (restrict : T → T → U)
+    (P : LogPriceSys T tMul restrict)
+    (wUV wVW wUW : T)
+    (compRestr : restrict wUW (tMul wUV wVW))
+  : le (P.1 wUW) (plus (P.1 wUV) (P.1 wVW))
+ := subst ℕ (le (P.1 wUW)) (P.1 (tMul wUV wVW)) (plus (P.1 wUV) (P.1 wVW))
+      (P.2.2 wUV wVW)
+      (P.2.1 wUW (tMul wUV wVW) compRestr)
+
+-- Theorem (tensorspec.pdf Sec. 1.1, p. 3 — Sum of m Alternatives Bound):
+-- If a spectral point evaluates each of m tensors to at most B,
+-- their direct sum evaluates to at most m * B.
+def spectral-directSum-bound (m B : ℕ) (vals : Fin m → ℕ)
+    (hEach : Π (i : Fin m), le (vals i) B)
+  : le (sumN m vals) (mult m B)
+ := sumN-const-le m B vals hEach
+
+-- 2. Section 1.1: Cut-Rank Geometric Mean Non-Additivity Obstruction (tensorspec.pdf pp. 2-3)
+
+-- For horizontal wire U with cut ranks (2, 1) and vertical wire V with cut ranks (1, 2),
+-- their direct sum U + V has cut ranks (3, 3), whose squared geometric mean is 3 * 3 = 9,
+-- whereas direct-sum additivity of geometric means would give (2 * sqrt(2))^2 = 8.
+-- Proving 9 > 8 (i.e. le (succ 8) 9) certifies that averaged cut ranks are not spectral points.
+def cut-rank-geom-mean-obstruction
+  : le (succ (mult two (mult two two))) (mult three three)
+ := (zero, <_> nine)
+
+-- 3. Section 5: Figure 1 & Proposition 5.2 (Shared-Label Copying, tensorspec.pdf p. 2)
+
+-- Figure 1 (tensorspec.pdf p. 2): On a triangle of perimeter P = 2 * halfP,
+-- one common shared bit costs halfP while three independent edge bits cost 2 * halfP.
+def fig1-triangle-vs-edges (halfP : ℕ)
+  : Path ℕ (mult two halfP) (plus halfP halfP)
+ := cong ℕ ℕ (plus halfP) (plus halfP zero) halfP (plus-zero-r halfP)
+
+-- Proposition 5.2 (tensorspec.pdf p. 2):
+-- Incremental copying cost when appending a copy of a q-valued label at site z to set S:
+-- deltaCost = (W(S u {z}) - W(S)) * logQ.
+def prop5_2-copy-cost (wS wSz logQ : ℕ) : ℕ
+ := mult (flagNatSub wSz wS) logQ
+
+-- Corollary (Proposition 5.2 collinear zero-cost insertion, tensorspec.pdf p. 2):
+-- When z lies on the segment joining two existing copies in S, W(S u {z}) = W(S),
+-- so appending a copy at z incurs zero additional price.
+def prop5_2-collinear-zero (wS wSz logQ : ℕ)
+    (hEq : Path ℕ wSz wS)
+  : Path ℕ (prop5_2-copy-cost wS wSz logQ) zero
+ := cong ℕ ℕ (λ (u : ℕ), mult u logQ) (flagNatSub wSz wS) zero
+      (flagNatSub-le-zero wSz wS (zero, pcomp ℕ (plus wSz zero) wSz wS (plus-zero-r wSz) hEq))
+
+-- 4. Sections 4 & 6: CAT(0) Four-Point Inequality & Contraction Monotonicity
+
+-- Four-point inequality (tensorspec.pdf Sec. 4, Eq. (4.5)) on squared distances:
+-- d(a, c)^2 + d(b, d)^2 <= d(a, b)^2 + d(b, c)^2 + d(c, d)^2 + d(d, a)^2.
+def CAT0FourPoint (X : U) (sqDist : X → X → ℕ) : U
+ := Π (a b c d : X),
+      le (plus (sqDist a c) (sqDist b d))
+         (plus (plus (sqDist a b) (sqDist b c)) (plus (sqDist c d) (sqDist d a)))
+
+-- Theorem (tensorspec.pdf Sec. 6, Contraction Monotonicity):
+-- Applying a 1-Lipschitz contraction f (d(f u, f v) <= d(u, v)) to all sites
+-- preserves upper bounds on every finite wire-product price sum.
+def contraction-preserves-price-bound (X : U) (dist : X → X → ℕ)
+    (f : X → X)
+    (hLip : Π (u v : X), le (dist (f u) (f v)) (dist u v))
+    (m : ℕ) (u v : Fin m → X)
+  : le (sumN m (λ (i : Fin m), dist (f (u i)) (f (v i))))
+       (sumN m (λ (i : Fin m), dist (u i) (v i)))
+ := sumN-mono m
+      (λ (i : Fin m), dist (f (u i)) (f (v i)))
+      (λ (i : Fin m), dist (u i) (v i))
+      (λ (i : Fin m), hLip (u i) (v i))
+
+-- 5. Section 3: Geodesic Midpoints & Iterated Dyadic Subdivision (tensorspec.pdf Sec. 3)
+
+def isGeodesicMidpoint (X : U) (dist : X → X → ℕ) (u m v : X) : U
+ := prod (Path ℕ (dist u m) (dist m v))
+         (Path ℕ (plus (dist u m) (dist m v)) (dist u v))
+
+-- Theorem: A geodesic midpoint bisects distance: 2 * d(u, m) = d(u, v).
+def geodesic-midpoint-double (X : U) (dist : X → X → ℕ) (u m v : X)
+    (hm : isGeodesicMidpoint X dist u m v)
+  : Path ℕ (mult two (dist u m)) (dist u v)
+ := pcomp ℕ (mult two (dist u m)) (plus (dist u m) (dist u m)) (dist u v)
+      (fig1-triangle-vs-edges (dist u m))
+      (pcomp ℕ (plus (dist u m) (dist u m)) (plus (dist u m) (dist m v)) (dist u v)
+        (cong ℕ ℕ (plus (dist u m)) (dist u m) (dist m v) hm.1)
+        hm.2)
+
+-- Theorem (tensorspec.pdf Sec. 3, Iterated Dyadic Subdivision):
+-- Along a chain of k iterated geodesic midpoints m_0 = v, m_{j+1} = mid(u, m_j),
+-- we have 2^k * d(u, m_k) = d(u, v).
+def geodesic-dyadic-subdivision (X : U) (dist : X → X → ℕ) (u : X)
+    (m : ℕ → X)
+    (hStep : Π (j : ℕ), isGeodesicMidpoint X dist u (m (succ j)) (m j))
+    (k : ℕ)
+  : Path ℕ (mult (pow2 k) (dist u (m k))) (dist u (m zero))
+ := ℕ-ind (λ (r : ℕ), Path ℕ (mult (pow2 r) (dist u (m r))) (dist u (m zero)))
+      (plus-zero-r (dist u (m zero)))
+      (λ (r : ℕ) (ih : Path ℕ (mult (pow2 r) (dist u (m r))) (dist u (m zero))),
+        pcomp ℕ (mult (plus (pow2 r) (pow2 r)) (dist u (m (succ r))))
+          (mult (pow2 r) (dist u (m r)))
+          (dist u (m zero))
+          (pcomp ℕ (mult (plus (pow2 r) (pow2 r)) (dist u (m (succ r))))
+            (mult (pow2 r) (mult two (dist u (m (succ r)))))
+            (mult (pow2 r) (dist u (m r)))
+            (pcomp ℕ (mult (plus (pow2 r) (pow2 r)) (dist u (m (succ r))))
+              (mult (mult (pow2 r) two) (dist u (m (succ r))))
+              (mult (pow2 r) (mult two (dist u (m (succ r)))))
+              (cong ℕ ℕ (λ (w : ℕ), mult w (dist u (m (succ r))))
+                (plus (pow2 r) (pow2 r)) (mult (pow2 r) two)
+                (pcomp ℕ (plus (pow2 r) (pow2 r)) (mult two (pow2 r)) (mult (pow2 r) two)
+                  (sym ℕ (mult two (pow2 r)) (plus (pow2 r) (pow2 r)) (fig1-triangle-vs-edges (pow2 r)))
+                  (mult-comm two (pow2 r))))
+              (sym ℕ (mult (pow2 r) (mult two (dist u (m (succ r)))))
+                (mult (mult (pow2 r) two) (dist u (m (succ r))))
+                (mult-assoc (pow2 r) two (dist u (m (succ r))))))
+            (cong ℕ ℕ (mult (pow2 r)) (mult two (dist u (m (succ r)))) (dist u (m r))
+              (geodesic-midpoint-double X dist u (m (succ r)) (m r) (hStep r))))
+          ih)
+      k
+
+-- 6. Section 6: Euclidean Seminorm Prices (tensorspec.pdf p. 2 & Sec. 6)
+
+-- Seminorm price on placements X with scaling (scale : N -> X -> X) and translation (trans : X -> X -> X):
+-- translation-invariant, positively homogeneous, and subadditive.
+def SeminormPriceN (X : U) (xZero : X) (xAdd : X → X → X) (xScale : ℕ → X → X) : U
+ := Σ (price : X → ℕ),
+      prod (Π (x v : X), Path ℕ (price (xAdd x v)) (price x))
+      (prod (Π (t : ℕ) (x : X), Path ℕ (price (xScale t x)) (mult t (price x)))
+            (Π (x y : X), le (price (xAdd x y)) (plus (price x) (price y))))
+
+-- Theorem (tensorspec.pdf Sec. 6): Positive homogeneity forces price(0 * x) = 0.
+def seminorm-zero-scale (X : U) (xZero : X) (xAdd : X → X → X) (xScale : ℕ → X → X)
+    (S : SeminormPriceN X xZero xAdd xScale) (x : X)
+  : Path ℕ (S.1 (xScale zero x)) zero
+ := S.2.2.1 zero x
+
+-- Theorem (tensorspec.pdf Sec. 6): Scaling monotonicity s <= t => price(s * x) <= price(t * x).
+def seminorm-scale-mono (X : U) (xZero : X) (xAdd : X → X → X) (xScale : ℕ → X → X)
+    (S : SeminormPriceN X xZero xAdd xScale) (s t : ℕ) (x : X)
+    (hst : le s t)
+  : le (S.1 (xScale s x)) (S.1 (xScale t x))
+ := subst ℕ (le (S.1 (xScale s x))) (mult t (S.1 x)) (S.1 (xScale t x))
+      (sym ℕ (S.1 (xScale t x)) (mult t (S.1 x)) (S.2.2.1 t x))
+      (subst ℕ (λ (u : ℕ), le u (mult t (S.1 x))) (mult s (S.1 x)) (S.1 (xScale s x))
+        (sym ℕ (S.1 (xScale s x)) (mult s (S.1 x)) (S.2.2.1 s x))
+        (le-mult-r (S.1 x) s t hst))

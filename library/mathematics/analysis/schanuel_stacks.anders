@@ -1,0 +1,293 @@
+{- Stacks & Modal-HTS Bridge for Schanuel's Conjecture and Monodromy.
+
+   Connects the verified Schanuel/Monodromy modules directly to Anders'
+   library/stacks/ (EGA/SGA/Hodge/l-adic/de Rham/Kaehler) and SDG primitives:
+   1. Stacks Kaehler Differentials (stacks/commutative/differentials.anders)
+      <-> deriv.anders (KahlerDiff) & schanuel.anders (kahler-prescribe-rank-bound)
+   2. Stacks l-adic Cohomology (stacks/cohomology/ladic.anders, LAdicCoeff)
+      <-> padic.anders concrete 2-adic tower (ZMod2Pow, Z2Int = lim Z/2^j Z)
+   3. Stacks Hodge Filtration (stacks/cohomology/hodge.anders, HodgeFiltration)
+      <-> filtration.anders jet filtration (ConnPairing, inJetStep, jetFiltration-decreasing)
+   4. Stacks Algebraic de Rham Complex (stacks/cohomology/derham.anders, DeRhamComplexDatum)
+      <-> exact 1-form vanishing d(df) = 0 and Hodge stupid filtration hodgeTruncObj
+   5. SDG Kock-Lawvere Derivative (mathematics/geometry/sdg.anders, SDGRing)
+      <-> deriv.anders (FieldDeriv) via sdgDerivAdd and sdgDerivMul.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module schanuel_stacks where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/expfield
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/algebra/linind
+import library/mathematics/algebra/padic
+import library/mathematics/algebra/filtration
+import library/mathematics/algebra/valuation
+import library/mathematics/geometry/sdg
+import library/mathematics/geometry/sag
+import library/mathematics/geometry/scheme
+import library/mathematics/analysis/cexp
+import library/mathematics/analysis/schanuel
+import library/stacks/commutative/differentials
+import library/stacks/varieties/resolution
+import library/stacks/cohomology/hodge
+import library/stacks/cohomology/derham
+import library/stacks/cohomology/ladic
+
+-- 1. Stacks Kaehler Differentials <-> Schanuel KahlerDiff & Rank Bound
+
+-- Convert a Stacks 00RO universal KaehlerDifferential Omega_{F/R} into KahlerDiff F.
+def stacksKaehler-to-KahlerDiff (R : abring) (F : field)
+    (phi : ringhom (abring' R) (abring' F.1))
+    (K : KaehlerDifferential R F.1 phi)
+  : KahlerDiff F
+ := (K.1.1.1.1,
+     (modAdd (abring' F.1) K.1,
+      (modAct (abring' F.1) K.1,
+       (K.2.1.1,
+        (K.2.1.2.1,
+         K.2.1.2.2.1)))))
+
+-- Theorem: Prescribing values via F-linear functionals on a Stacks 00RO KaehlerDifferential
+-- Omega_{F/R} spanned by m differentials forces n <= m (via Steinitz exchange).
+def stacksKaehler-prescribe-rank-bound (R : abring) (E : EField)
+    (decZ : DecZeroF (efField E))
+    (phi : ringhom (abring' R) (abring' (efField E).1))
+    (K : KaehlerDifferential R (efField E).1 phi)
+    (m n : ℕ) (w : Fin n → K.1.1.1.1)
+    (A : Fin n → Fin m → fCar (efField E))
+    (combEq : Π (c : Fin n → fCar (efField E)),
+      (Π (r : Fin m), Path (fCar (efField E)) (dotF (efField E) n c (λ (i : Fin n), A i r)) (fZero (efField E))) →
+      Path K.1.1.1.1
+        (vLinComb (efField E) (kahlerVecSpace (efField E) (stacksKaehler-to-KahlerDiff R (efField E) phi K)) n c w)
+        (K.2.1.1 (fZero (efField E))))
+    (prescribe : Π (y : Fin n → fCar (efField E)),
+      Σ (psi : KahlerLinearFunctional (efField E) (stacksKaehler-to-KahlerDiff R (efField E) phi K)),
+        Π (i : Fin n), Path (fCar (efField E)) (psi.1 (w i)) (y i))
+  : le n m
+ := kahler-prescribe-rank-bound E decZ (stacksKaehler-to-KahlerDiff R (efField E) phi K)
+      m n w A combEq prescribe
+
+-- Theorem (Stacks 00RO Base Vanishing on FieldDeriv):
+-- Composing any KahlerLinearFunctional on Omega_{F/R} with the universal derivation
+-- produces a FieldDeriv F that vanishes on the entire base ring R (phi(r) |-> 0).
+def stacks-kaehler-kills-base (R : abring) (F : field)
+    (phi : ringhom (abring' R) (abring' F.1))
+    (K : KaehlerDifferential R F.1 phi)
+    (psi : KahlerLinearFunctional F (stacksKaehler-to-KahlerDiff R F phi K))
+    (r : R.1.1)
+  : Path (fCar F)
+      ((kahler-functional-to-deriv F (stacksKaehler-to-KahlerDiff R F phi K) psi).1 (phi.1 r))
+      (fZero F)
+ := pcomp (fCar F) (psi.1 (K.2.1.1 (phi.1 r))) (psi.1 (modZero (abring' F.1) K.1)) (fZero F)
+      (cong K.1.1.1.1 (fCar F) psi.1 (K.2.1.1 (phi.1 r)) (modZero (abring' F.1) K.1) (K.2.1.2.2.2 r))
+      (fCancelAdd F (psi.1 (modZero (abring' F.1) K.1))
+        (pcomp (fCar F)
+          (psi.1 (modZero (abring' F.1) K.1))
+          (psi.1 (modAdd (abring' F.1) K.1 (modZero (abring' F.1) K.1) (modZero (abring' F.1) K.1)))
+          (fAdd F (psi.1 (modZero (abring' F.1) K.1)) (psi.1 (modZero (abring' F.1) K.1)))
+          (cong K.1.1.1.1 (fCar F) psi.1
+            (modZero (abring' F.1) K.1)
+            (modAdd (abring' F.1) K.1 (modZero (abring' F.1) K.1) (modZero (abring' F.1) K.1))
+            (sym K.1.1.1.1 (modAdd (abring' F.1) K.1 (modZero (abring' F.1) K.1) (modZero (abring' F.1) K.1))
+              (modZero (abring' F.1) K.1) ((hasIdCGroup K.1.1).1 (modZero (abring' F.1) K.1))))
+          (psi.2.1 (modZero (abring' F.1) K.1) (modZero (abring' F.1) K.1))))
+
+-- 2. Stacks l-adic Cohomology <-> Concrete 2-Adic Tower (ZMod2Pow, Z2Int)
+
+-- Concrete instantiation of stacks/cohomology/ladic.anders LAdicCoeff
+-- using the 2-adic modular tower Z/2^j Z (ZMod2Pow) and Z_2 = InvLimit (Z/2^j Z) (Z2Int).
+def z2LAdicCoeff (SchemeType : U) : LAdicCoeff
+ := (SchemeType,
+     (ZMod2Pow,
+      (λ (_ : ℕ) (_ : SchemeType), Z2Int,
+       λ (_ : ℕ) (i : ℕ) (_ : SchemeType) (z : Z2Int), z.1 i)))
+
+-- Compatibility of the concrete 2-adic LAdicCoeff projections across adjacent levels:
+-- reducing level (i + 1) via zmod2Pow-proj agrees with level i.
+def z2LAdicCoeff-compat (SchemeType : U) (n i : ℕ) (x : SchemeType) (z : Z2Int)
+  : Path (ZMod2Pow i)
+      (zmod2Pow-proj i ((z2LAdicCoeff SchemeType).2.2.2 n (succ i) x z))
+      ((z2LAdicCoeff SchemeType).2.2.2 n i x z)
+ := z.2 i
+
+-- 3. Stacks HodgeFiltration <-> Jet Filtration (filtration.anders)
+
+-- Instantiate stacks/cohomology/hodge.anders HodgeFiltration from any ConnPairing
+-- jet filtration inJetStep (proved decreasing by jetFiltration-decreasing).
+def jetFiltration-to-HodgeFiltration (F : field) (D : FieldDeriv F) (P : ConnPairing F D)
+    (lam : cpVd F D P) (conj : cpV F D P → cpV F D P)
+  : HodgeFiltration
+ := (cpV F D P,
+     (inJetStep F D P lam,
+      (conj,
+       λ (n : ℕ) (s : cpV F D P), jetFiltration-decreasing F D P lam n s)))
+
+-- Theorem (Griffiths Transversality on Stacks HodgeFiltration):
+-- The covariant derivative nabla maps step (n + 1) of jetFiltration-to-HodgeFiltration into step n.
+def stacks-hodge-griffiths-transverse (F : field) (D : FieldDeriv F) (P : ConnPairing F D)
+    (lam : cpVd F D P) (conj : cpV F D P → cpV F D P)
+    (n : ℕ) (s : cpV F D P)
+    (hs : (jetFiltration-to-HodgeFiltration F D P lam conj).2.1 (succ n) s)
+  : (jetFiltration-to-HodgeFiltration F D P lam conj).2.1 n (cpNabla F D P s)
+ := jetFiltration-transverse F D P lam n s hs
+
+-- 4. Stacks Algebraic de Rham Complex <-> Exactness & Hodge Stupid Filtration
+
+-- On any Stacks 0FKI DeRhamComplexDatum, the exterior derivative of a 0-form is closed: d^1(d^0(f)) = 0.
+def stacks-derham-exact-zero (A B : abring) (dr : DeRhamComplexDatum A B) (f : B.1.1)
+  : Path (dr.1 two).1.1
+      ((dr.2.2.1 one).1 ((dr.2.2.1 zero).1 (dr.2.1.1 f)))
+      (idCGroup (dr.1 two))
+ := dr.2.2.2 zero (dr.2.1.1 f)
+
+-- Degree-0 piece of the p-th Hodge truncation F^p Omega^bullet_{B/A} = Omega^{>= p}.
+def stacks-derham-hodge-step (A B : abring) (dr : DeRhamComplexDatum A B) (p : ℕ) : abgroup
+ := hodgeTruncObj (deRhamToCochain A B dr) p zero
+
+-- 5. SDG Kock-Lawvere Derivative (sdg.anders) <-> FieldDeriv (deriv.anders)
+
+-- Given a Kock-Lawvere structure kl : KLAxiom F.1 on a field F, a base point x : F,
+-- and a ring homomorphism germ : F -> (F -> F) realizing elements of F as smooth functions
+-- near x, the SDG derivative at x induces a FieldDeriv F.
+def sdg-to-fieldDeriv (F : field) (kl : KLAxiom F.1) (x : fCar F)
+    (germ : fCar F → (fCar F → fCar F))
+    (gAdd : Π (a b : fCar F),
+      Path (fCar F → fCar F) (germ (fAdd F a b)) (sdgSumMap F.1 (germ a) (germ b)))
+    (gMul : Π (a b : fCar F),
+      Path (fCar F → fCar F) (germ (fMul F a b)) (sdgMulMap F.1 (germ a) (germ b)))
+    (gEval : Π (a : fCar F), Path (fCar F) (germ a x) a)
+  : FieldDeriv F
+ := (λ (a : fCar F), sdgDeriv (F.1, kl) (germ a) x,
+     (λ (a b : fCar F),
+        pcomp (fCar F)
+          (sdgDeriv (F.1, kl) (germ (fAdd F a b)) x)
+          (sdgDeriv (F.1, kl) (sdgSumMap F.1 (germ a) (germ b)) x)
+          (fAdd F (sdgDeriv (F.1, kl) (germ a) x) (sdgDeriv (F.1, kl) (germ b) x))
+          (cong (fCar F → fCar F) (fCar F)
+            (λ (h : fCar F → fCar F), sdgDeriv (F.1, kl) h x)
+            (germ (fAdd F a b)) (sdgSumMap F.1 (germ a) (germ b)) (gAdd a b))
+          (sdgDerivAdd (F.1, kl) (germ a) (germ b) x),
+      λ (a b : fCar F),
+        pcomp (fCar F)
+          (sdgDeriv (F.1, kl) (germ (fMul F a b)) x)
+          (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                  (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+          (fAdd F (fMul F a (sdgDeriv (F.1, kl) (germ b) x))
+                  (fMul F b (sdgDeriv (F.1, kl) (germ a) x)))
+          (pcomp (fCar F)
+            (sdgDeriv (F.1, kl) (germ (fMul F a b)) x)
+            (sdgDeriv (F.1, kl) (sdgMulMap F.1 (germ a) (germ b)) x)
+            (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                    (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+            (cong (fCar F → fCar F) (fCar F)
+              (λ (h : fCar F → fCar F), sdgDeriv (F.1, kl) h x)
+              (germ (fMul F a b)) (sdgMulMap F.1 (germ a) (germ b)) (gMul a b))
+            (pcomp (fCar F)
+              (sdgDeriv (F.1, kl) (sdgMulMap F.1 (germ a) (germ b)) x)
+              (fAdd F (fMul F (sdgDeriv (F.1, kl) (germ a) x) (germ b x))
+                      (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x)))
+              (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                      (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+              (sdgDerivMul (F.1, kl) (germ a) (germ b) x)
+              (pcomp (fCar F)
+                (fAdd F (fMul F (sdgDeriv (F.1, kl) (germ a) x) (germ b x))
+                        (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x)))
+                (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                        (fMul F (sdgDeriv (F.1, kl) (germ a) x) (germ b x)))
+                (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                        (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+                (fAddComm F (fMul F (sdgDeriv (F.1, kl) (germ a) x) (germ b x))
+                            (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x)))
+                (cong (fCar F) (fCar F) (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x)))
+                  (fMul F (sdgDeriv (F.1, kl) (germ a) x) (germ b x))
+                  (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x))
+                  (fMulComm F (sdgDeriv (F.1, kl) (germ a) x) (germ b x))))))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+                    (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+            (fAdd F (fMul F a (sdgDeriv (F.1, kl) (germ b) x))
+                    (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+            (fAdd F (fMul F a (sdgDeriv (F.1, kl) (germ b) x))
+                    (fMul F b (sdgDeriv (F.1, kl) (germ a) x)))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x)))
+              (fMul F (germ a x) (sdgDeriv (F.1, kl) (germ b) x))
+              (fMul F a (sdgDeriv (F.1, kl) (germ b) x))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (sdgDeriv (F.1, kl) (germ b) x)) (germ a x) a (gEval a)))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F a (sdgDeriv (F.1, kl) (germ b) x)))
+              (fMul F (germ b x) (sdgDeriv (F.1, kl) (germ a) x))
+              (fMul F b (sdgDeriv (F.1, kl) (germ a) x))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (sdgDeriv (F.1, kl) (germ a) x)) (germ b x) b (gEval b))))))
+
+-- Exponential differential form w_D(z) induced by an SDG Kock-Lawvere derivative at x
+def sdg-expDiffForm (E : EField) (kl : KLAxiom (efField E).1) (x : fCar (efField E))
+    (germ : fCar (efField E) → (fCar (efField E) → fCar (efField E)))
+    (gAdd : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fAdd (efField E) a b)) (sdgSumMap (efField E).1 (germ a) (germ b)))
+    (gMul : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fMul (efField E) a b)) (sdgMulMap (efField E).1 (germ a) (germ b)))
+    (gEval : Π (a : fCar (efField E)), Path (fCar (efField E)) (germ a x) a)
+    (z : fCar (efField E))
+  : fCar (efField E)
+ := expDiffForm E (sdg-to-fieldDeriv (efField E) kl x germ gAdd gMul gEval) z
+
+-- Z-linearity of the SDG exponential differential form on any finite integer combination
+def sdg-expDiffForm-zDot (E : EField) (kl : KLAxiom (efField E).1) (x : fCar (efField E))
+    (germ : fCar (efField E) → (fCar (efField E) → fCar (efField E)))
+    (gAdd : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fAdd (efField E) a b)) (sdgSumMap (efField E).1 (germ a) (germ b)))
+    (gMul : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fMul (efField E) a b)) (sdgMulMap (efField E).1 (germ a) (germ b)))
+    (gEval : Π (a : fCar (efField E)), Path (fCar (efField E)) (germ a x) a)
+    (n : ℕ) (m : Fin n → ℤ) (z : Fin n → fCar (efField E))
+  : Path (fCar (efField E))
+      (sdg-expDiffForm E kl x germ gAdd gMul gEval (zDot (efField E) n m z))
+      (zDot (efField E) n m (λ (i : Fin n), sdg-expDiffForm E kl x germ gAdd gMul gEval (z i)))
+ := expDiffForm-zDot E (sdg-to-fieldDeriv (efField E) kl x germ gAdd gMul gEval) n m z
+
+-- Special value at z = 1: w_D(1) = -e^{-1} * D(e) for any SDG Kock-Lawvere derivation
+def sdg-expDiffForm-at-one (E : EField) (kl : KLAxiom (efField E).1) (x : fCar (efField E))
+    (germ : fCar (efField E) → (fCar (efField E) → fCar (efField E)))
+    (gAdd : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fAdd (efField E) a b)) (sdgSumMap (efField E).1 (germ a) (germ b)))
+    (gMul : Π (a b : fCar (efField E)),
+      Path (fCar (efField E) → fCar (efField E)) (germ (fMul (efField E) a b)) (sdgMulMap (efField E).1 (germ a) (germ b)))
+    (gEval : Π (a : fCar (efField E)), Path (fCar (efField E)) (germ a x) a)
+  : Path (fCar (efField E))
+      (sdg-expDiffForm E kl x germ gAdd gMul gEval (fOne (efField E)))
+      (fNeg (efField E) (fMul (efField E)
+        (fInv (efField E) (eExp E (fOne (efField E))) (eExpNz E (fOne (efField E))))
+        (sdgDeriv ((efField E).1, kl) (germ (eExp E (fOne (efField E)))) x)))
+ := expDiffForm-at-one E (sdg-to-fieldDeriv (efField E) kl x germ gAdd gMul gEval)
+
+-- 6. SAG Vanishing Loci (sag.anders) & Formal Arcs (resolution.anders) <-> Valuation (valuation.anders)
+
+-- Pullback of a SAG vanishing locus V(f) along an R-algebra homomorphism phi : A -> B:
+-- if phi(f) vanishes at x in Spec(B), then f vanishes at Spec(phi)(x) in Spec(A).
+def sag-vanishing-pullback (R : abring) (A B : sagAlgebra R)
+    (phi : sagAlgHom R A B) (f : sdgCar A.1) (x : sagSpec R B)
+    (hv : sagV R B (phi.1.1 f) x)
+  : sagV R A f (sagSpecPre R A B phi x)
+ := hv
+
+-- Formal arc vanishing-order injectivity (connecting stacks/varieties/resolution.anders
+-- FormalArcDatum with valuation.anders fps-mul-injective-mod for Lemma 5.1):
+-- Along any formal arc Spec(k[[t]]) -> X, multiplying by a series f of exact order u
+-- reflects vanishing to order u + m back to order m.
+def formalArc-order-injective (F : field) (X : Scheme) (arcRing : abring)
+    (toSeries : ringhom (abring' arcRing) (fieldToRing F))
+    (_ : FormalArcDatum F X arcRing toSeries)
+    (f g : FPS F) (u m : ℕ)
+    (hfOrd : vanishesToOrder F f u)
+    (hfNz : ¬ (Path (fCar F) (f u) (fZero F)))
+    (hfg : vanishesToOrder F (fpsMul F f g) (plus u m))
+  : vanishesToOrder F g m
+ := fps-mul-injective-mod F f g u m hfOrd hfNz hfg

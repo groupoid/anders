@@ -1,0 +1,295 @@
+{- Arithmetic Tensor Geometry Core (Phase 9A: tensorarith.pdf Sec. 1 & 16).
+
+   Pedagogical formalization of the algebraic and combinatorial core of
+   ./doc/tensorarith.pdf (OpenAI, Dec 9, 2026):
+   - Section 1.1 (Shared-index cost calculus):
+     * SharedIndex F, sharedCost F m Y = sum_i Delta(I_i) * log(d_i)
+     * sharedCost-dilate:    w(t * Y) = t * w(Y) (dilation homogeneity)
+     * tensorPowCost-add:    w(Y^{otimes (m+n)}) = w(Y^{otimes m}) + w(Y^{otimes n})
+     * equilateral-triangle-gap: 3*n = 2*n + n (triangle cost exceeds wire cost by n/2)
+   - Section 1.2 (Theorem 1.1 & Corollary 1.2, two-error stability):
+     * le-mult-cancel-l:     (q0 + 1)*a <= (q0 + 1)*b  ==>  a <= b
+     * twoError-exact-lower: zero error in Eq. (1.1) recovers w(Y) <= P(Z)
+     * cor1_2-wire-bound-contra: wire capacity below n*w - slack contradicts Eq. (1.1)
+   - Section 1.3 (Field-trace decomposition & dyadic rounding):
+     * fieldTrace-split:          G = Y + (A + R)  ==>  Y = (-A) + (G - R)
+     * fieldTrace-dyadic-regroup: (-A) + (G - R) = Z + (G + ((-A - Z) - R)).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module tensorarith where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/algebra/padic
+import library/mathematics/algebra/jet
+import library/mathematics/analysis/monodromy
+
+-- 1. Section 1.1: Shared-Index Cost Calculus (tensorarith.pdf pp. 1-2)
+
+-- A shared index DI(d) carries its convex-hull half-perimeter Delta(I) and log dimension log(d).
+def SharedIndex (F : field) : U := prod (fCar F) (fCar F)
+
+-- Total cost w(Y) = sum_{nu=1}^m Delta(I_nu) * log(d_nu).
+def sharedCost (F : field) (m : ℕ) (Y : Fin m → SharedIndex F) : fCar F
+ := dotF F m (λ (i : Fin m), (Y i).1) (λ (i : Fin m), (Y i).2)
+
+-- Dilation of a planar placement by t : F multiplies every half-perimeter by t.
+def dilateShared (F : field) (t : fCar F) (m : ℕ) (Y : Fin m → SharedIndex F)
+  : Fin m → SharedIndex F
+ := λ (i : Fin m), (fMul F t (Y i).1, (Y i).2)
+
+-- Theorem (tensorarith.pdf p. 2): Dilating any placement by t scales w(Y) to t * w(Y).
+def sharedCost-dilate (F : field) (t : fCar F) (m : ℕ)
+  : Π (Y : Fin m → SharedIndex F),
+      Path (fCar F) (sharedCost F m (dilateShared F t m Y)) (fMul F t (sharedCost F m Y))
+ := ℕ-ind
+      (λ (k : ℕ), Π (Y : Fin k → SharedIndex F),
+        Path (fCar F) (sharedCost F k (dilateShared F t k Y)) (fMul F t (sharedCost F k Y)))
+      (λ (_ : Fin zero → SharedIndex F),
+        sym (fCar F) (fMul F t (fZero F)) (fZero F) (ringZeroMulR (fRing F) t))
+      (λ (k : ℕ)
+         (ih : Π (Y : Fin k → SharedIndex F),
+           Path (fCar F) (sharedCost F k (dilateShared F t k Y)) (fMul F t (sharedCost F k Y)))
+         (Y : Fin (succ k) → SharedIndex F),
+        pcomp (fCar F)
+          (fAdd F (fMul F (fMul F t (Y (fzero k)).1) (Y (fzero k)).2)
+            (sharedCost F k (dilateShared F t k (λ (i : Fin k), Y (fsucc k i)))))
+          (fAdd F (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+            (fMul F t (sharedCost F k (λ (i : Fin k), Y (fsucc k i)))))
+          (fMul F t (fAdd F (fMul F (Y (fzero k)).1 (Y (fzero k)).2)
+            (sharedCost F k (λ (i : Fin k), Y (fsucc k i)))))
+          (pcomp (fCar F)
+            (fAdd F (fMul F (fMul F t (Y (fzero k)).1) (Y (fzero k)).2)
+              (sharedCost F k (dilateShared F t k (λ (i : Fin k), Y (fsucc k i)))))
+            (fAdd F (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+              (sharedCost F k (dilateShared F t k (λ (i : Fin k), Y (fsucc k i)))))
+            (fAdd F (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+              (fMul F t (sharedCost F k (λ (i : Fin k), Y (fsucc k i)))))
+            (cong (fCar F) (fCar F)
+              (λ (u : fCar F), fAdd F u (sharedCost F k (dilateShared F t k (λ (i : Fin k), Y (fsucc k i)))))
+              (fMul F (fMul F t (Y (fzero k)).1) (Y (fzero k)).2)
+              (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+              (sym (fCar F) (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+                (fMul F (fMul F t (Y (fzero k)).1) (Y (fzero k)).2)
+                (fMulAssoc F t (Y (fzero k)).1 (Y (fzero k)).2)))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2)))
+              (sharedCost F k (dilateShared F t k (λ (i : Fin k), Y (fsucc k i))))
+              (fMul F t (sharedCost F k (λ (i : Fin k), Y (fsucc k i))))
+              (ih (λ (i : Fin k), Y (fsucc k i)))))
+          (sym (fCar F)
+            (fMul F t (fAdd F (fMul F (Y (fzero k)).1 (Y (fzero k)).2)
+              (sharedCost F k (λ (i : Fin k), Y (fsucc k i)))))
+            (fAdd F (fMul F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2))
+              (fMul F t (sharedCost F k (λ (i : Fin k), Y (fsucc k i)))))
+            (fLDistr F t (fMul F (Y (fzero k)).1 (Y (fzero k)).2)
+              (sharedCost F k (λ (i : Fin k), Y (fsucc k i))))))
+      m
+
+-- Tensor-power cost w(Y^{otimes n}) = n * w(Y) and its additivity w(Y^{otimes (m+n)}) = w(Y^{otimes m}) + w(Y^{otimes n}).
+def tensorPowCost (F : field) (n : ℕ) (w : fCar F) : fCar F := fNsmul F n w
+
+def tensorPowCost-add (F : field) (m n : ℕ) (w : fCar F)
+  : Path (fCar F) (tensorPowCost F (plus m n) w) (fAdd F (tensorPowCost F m w) (tensorPowCost F n w))
+ := ℕ-ind
+      (λ (k : ℕ), Path (fCar F) (fNsmul F (plus k n) w) (fAdd F (fNsmul F k w) (fNsmul F n w)))
+      (sym (fCar F) (fAdd F (fZero F) (fNsmul F n w)) (fNsmul F n w) (fAddZeroL F (fNsmul F n w)))
+      (λ (k : ℕ) (ih : Path (fCar F) (fNsmul F (plus k n) w) (fAdd F (fNsmul F k w) (fNsmul F n w))),
+        pcomp (fCar F)
+          (fAdd F w (fNsmul F (plus k n) w))
+          (fAdd F w (fAdd F (fNsmul F k w) (fNsmul F n w)))
+          (fAdd F (fAdd F w (fNsmul F k w)) (fNsmul F n w))
+          (cong (fCar F) (fCar F) (fAdd F w) (fNsmul F (plus k n) w) (fAdd F (fNsmul F k w) (fNsmul F n w)) ih)
+          (fAddAssoc F w (fNsmul F k w) (fNsmul F n w)))
+      m
+
+-- Unit equilateral triangle vs. wire gap (tensorarith.pdf Sec. 1.1, p. 1):
+-- Scaled by 2 (so half-perimeters are exact integers: wire = 2, equilateral triangle = 3),
+-- sharing n bits among 3 unit-equilateral vertices costs 3n/2, exceeding wire cost n by n/2.
+def wire2Cost (n : ℕ) : ℕ := mult two n
+def tri2Cost  (n : ℕ) : ℕ := mult three n
+
+def equilateral-triangle-gap (n : ℕ)
+  : Path ℕ (tri2Cost n) (plus (wire2Cost n) n)
+ := pcomp ℕ (plus n (plus n (plus n zero))) (plus n (plus n n)) (plus (plus n (plus n zero)) n)
+      (cong ℕ ℕ (λ (u : ℕ), plus n (plus n u)) (plus n zero) n (plus-zero-r n))
+      (pcomp ℕ (plus n (plus n n)) (plus (plus n n) n) (plus (plus n (plus n zero)) n)
+        (plus-assoc n n n)
+        (cong ℕ ℕ (λ (u : ℕ), plus u n) (plus n n) (plus n (plus n zero))
+          (cong ℕ ℕ (plus n) n (plus n zero) (sym ℕ (plus n zero) n (plus-zero-r n)))))
+
+def equilateral-triangle-strict (n0 : ℕ)
+  : le (succ (wire2Cost (succ n0))) (tri2Cost (succ n0))
+ := (n0,
+     pcomp ℕ (plus (succ (wire2Cost (succ n0))) n0)
+       (plus (wire2Cost (succ n0)) (succ n0))
+       (tri2Cost (succ n0))
+       (sym ℕ (plus (wire2Cost (succ n0)) (succ n0)) (succ (plus (wire2Cost (succ n0)) n0))
+         (plus-succ-r (wire2Cost (succ n0)) n0))
+       (sym ℕ (tri2Cost (succ n0)) (plus (wire2Cost (succ n0)) (succ n0))
+         (equilateral-triangle-gap (succ n0))))
+
+-- 2. Section 1.2: Two-Error Stability Inequality (Theorem 1.1 Eq. (1.1) & Corollary 1.2)
+
+-- Helper: (q0 + 1) * a <= (q0 + 1) * b implies a <= b on N.
+def le-mult-cancel-l (q0 : ℕ)
+  : Π (a b : ℕ), le (mult (succ q0) a) (mult (succ q0) b) → le a b
+ := ℕ-ind
+      (λ (a : ℕ), Π (b : ℕ), le (mult (succ q0) a) (mult (succ q0) b) → le a b)
+      (λ (b : ℕ) (_ : le (mult (succ q0) zero) (mult (succ q0) b)), (b, <_> b))
+      (λ (a : ℕ) (ih : Π (b : ℕ), le (mult (succ q0) a) (mult (succ q0) b) → le a b),
+        ℕ-ind
+          (λ (b : ℕ), le (mult (succ q0) (succ a)) (mult (succ q0) b) → le (succ a) b)
+          (λ (h : le (mult (succ q0) (succ a)) (mult (succ q0) zero)),
+            ind₀ (le (succ a) zero)
+              (snotz (plus (plus q0 (mult (succ q0) a)) h.1)
+                (pcomp ℕ (succ (plus (plus q0 (mult (succ q0) a)) h.1))
+                  (plus (mult (succ q0) (succ a)) h.1) zero
+                  (cong ℕ ℕ (λ (u : ℕ), plus u h.1)
+                    (succ (plus q0 (mult (succ q0) a))) (mult (succ q0) (succ a))
+                    (sym ℕ (mult (succ q0) (succ a)) (succ (plus q0 (mult (succ q0) a))) (mult-succ-r (succ q0) a)))
+                  (pcomp ℕ (plus (mult (succ q0) (succ a)) h.1) (mult (succ q0) zero) zero
+                    h.2 (mult-zero-r (succ q0))))))
+          (λ (b : ℕ) (_ : le (mult (succ q0) (succ a)) (mult (succ q0) b) → le (succ a) b)
+             (h : le (mult (succ q0) (succ a)) (mult (succ q0) (succ b))),
+            ((ih b
+               (le-plus-cancel-l (succ q0) (mult (succ q0) a) (mult (succ q0) b)
+                 (subst ℕ (λ (u : ℕ), le (plus (succ q0) (mult (succ q0) a)) u)
+                   (mult (succ q0) (succ b)) (plus (succ q0) (mult (succ q0) b))
+                   (mult-succ-r (succ q0) b)
+                   (subst ℕ (λ (u : ℕ), le u (mult (succ q0) (succ b)))
+                     (mult (succ q0) (succ a)) (plus (succ q0) (mult (succ q0) a))
+                     (mult-succ-r (succ q0) a) h)))).1,
+             <i> succ ((ih b
+               (le-plus-cancel-l (succ q0) (mult (succ q0) a) (mult (succ q0) b)
+                 (subst ℕ (λ (u : ℕ), le (plus (succ q0) (mult (succ q0) a)) u)
+                   (mult (succ q0) (succ b)) (plus (succ q0) (mult (succ q0) b))
+                   (mult-succ-r (succ q0) b)
+                   (subst ℕ (λ (u : ℕ), le u (mult (succ q0) (succ b)))
+                     (mult (succ q0) (succ a)) (plus (succ q0) (mult (succ q0) a))
+                     (mult-succ-r (succ q0) a) h)))).2 @ i))))
+
+-- Theorem (tensorarith.pdf Theorem 1.1 & Theorem 8.1 zero-error specialization, p. 3):
+-- When alpha = beta = 0 and the error term vanishes, Eq. (1.1) scaled by Q = succ q0
+-- reduces directly to P(Y) <= P(Z) before taking the asymptotic limit.
+def twoError-exact-lower (q0 pY pZ : ℕ)
+    (h : le (mult (succ q0) pY) (plus (mult (succ q0) pZ) zero))
+  : le pY pZ
+ := le-mult-cancel-l q0 pY pZ
+      (subst ℕ (le (mult (succ q0) pY)) (plus (mult (succ q0) pZ) zero) (mult (succ q0) pZ)
+        (plus-zero-r (mult (succ q0) pZ)) h)
+
+-- Corollary (tensorarith.pdf Corollary 1.2 wire-capacity contradiction, p. 3):
+-- If the two-error bound yields n*w <= wireCap + slack, then wireCap + slack < n*w is absurd.
+def cor1_2-wire-bound-contra (n w wireCap slack : ℕ)
+    (hLower : le (mult n w) (plus wireCap slack))
+    (hSmall : le (succ (plus wireCap slack)) (mult n w))
+  : 𝟎
+ := le-succ-not (plus wireCap slack)
+      (le-trans (succ (plus wireCap slack)) (mult n w) (plus wireCap slack) hSmall hLower)
+
+-- 3. Section 1.3: Field-Trace Decomposition & Dyadic Rounding (tensorarith.pdf p. 4)
+
+-- Theorem (tensorarith.pdf p. 4): From G = Y + (A + R), deduce Y = (-A) + (G - R).
+def fieldTrace-split (F : field) (G Y A R : fCar F)
+    (hTrace : Path (fCar F) G (fAdd F Y (fAdd F A R)))
+  : Path (fCar F) Y (fAdd F (fNeg F A) (fSub F G R))
+ := pcomp (fCar F) Y (fAdd F (fNeg F A) (fSub F (fAdd F Y (fAdd F A R)) R)) (fAdd F (fNeg F A) (fSub F G R))
+      (pcomp (fCar F) Y (fAdd F Y (fZero F)) (fAdd F (fNeg F A) (fSub F (fAdd F Y (fAdd F A R)) R))
+        (sym (fCar F) (fAdd F Y (fZero F)) Y (fAddZeroR F Y))
+        (pcomp (fCar F) (fAdd F Y (fZero F))
+          (fAdd F (fNeg F A) (fAdd F Y A))
+          (fAdd F (fNeg F A) (fSub F (fAdd F Y (fAdd F A R)) R))
+          (pcomp (fCar F) (fAdd F Y (fZero F)) (fAdd F Y (fAdd F (fNeg F A) A)) (fAdd F (fNeg F A) (fAdd F Y A))
+            (cong (fCar F) (fCar F) (fAdd F Y) (fZero F) (fAdd F (fNeg F A) A)
+              (sym (fCar F) (fAdd F (fNeg F A) A) (fZero F) (fAddInvL F A)))
+            (pcomp (fCar F) (fAdd F Y (fAdd F (fNeg F A) A)) (fAdd F (fAdd F Y (fNeg F A)) A) (fAdd F (fNeg F A) (fAdd F Y A))
+              (fAddAssoc F Y (fNeg F A) A)
+              (pcomp (fCar F) (fAdd F (fAdd F Y (fNeg F A)) A) (fAdd F (fAdd F (fNeg F A) Y) A) (fAdd F (fNeg F A) (fAdd F Y A))
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u A) (fAdd F Y (fNeg F A)) (fAdd F (fNeg F A) Y) (fAddComm F Y (fNeg F A)))
+                (sym (fCar F) (fAdd F (fNeg F A) (fAdd F Y A)) (fAdd F (fAdd F (fNeg F A) Y) A) (fAddAssoc F (fNeg F A) Y A)))))
+          (cong (fCar F) (fCar F) (fAdd F (fNeg F A))
+            (fAdd F Y A)
+            (fSub F (fAdd F Y (fAdd F A R)) R)
+            (pcomp (fCar F) (fAdd F Y A) (fAdd F (fAdd F Y A) (fZero F)) (fAdd F (fAdd F Y (fAdd F A R)) (fNeg F R))
+              (sym (fCar F) (fAdd F (fAdd F Y A) (fZero F)) (fAdd F Y A) (fAddZeroR F (fAdd F Y A)))
+              (pcomp (fCar F) (fAdd F (fAdd F Y A) (fZero F)) (fAdd F (fAdd F Y A) (fAdd F R (fNeg F R)))
+                (fAdd F (fAdd F Y (fAdd F A R)) (fNeg F R))
+                (cong (fCar F) (fCar F) (fAdd F (fAdd F Y A)) (fZero F) (fAdd F R (fNeg F R))
+                  (sym (fCar F) (fAdd F R (fNeg F R)) (fZero F) (fAddInvR F R)))
+                (pcomp (fCar F) (fAdd F (fAdd F Y A) (fAdd F R (fNeg F R)))
+                  (fAdd F (fAdd F (fAdd F Y A) R) (fNeg F R))
+                  (fAdd F (fAdd F Y (fAdd F A R)) (fNeg F R))
+                  (fAddAssoc F (fAdd F Y A) R (fNeg F R))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F R))
+                    (fAdd F (fAdd F Y A) R) (fAdd F Y (fAdd F A R))
+                    (sym (fCar F) (fAdd F Y (fAdd F A R)) (fAdd F (fAdd F Y A) R) (fAddAssoc F Y A R)))))))))
+      (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (fNeg F A) (fSub F u R))
+        (fAdd F Y (fAdd F A R)) G (sym (fCar F) G (fAdd F Y (fAdd F A R)) hTrace))
+
+-- Theorem (tensorarith.pdf p. 4, dyadic rounding regrouping):
+-- Replacing -A by a dyadic tensor Z merges the rounding error (-A - Z) into the norm error -R:
+--   (-A) + (G - R) = Z + (G + ((-A - Z) - R)).
+def fieldTrace-dyadic-regroup (F : field) (G A R Z : fCar F)
+  : Path (fCar F)
+      (fAdd F (fNeg F A) (fSub F G R))
+      (fAdd F Z (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R))))
+ := pcomp (fCar F)
+      (fAdd F (fNeg F A) (fSub F G R))
+      (fAdd F (fAdd F Z (fSub F (fNeg F A) Z)) (fSub F G R))
+      (fAdd F Z (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R))))
+      (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fSub F G R))
+        (fNeg F A) (fAdd F Z (fSub F (fNeg F A) Z))
+        (sym (fCar F) (fAdd F Z (fSub F (fNeg F A) Z)) (fNeg F A) (fAdd-sub-cancel F Z (fNeg F A))))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F Z (fSub F (fNeg F A) Z)) (fAdd F G (fNeg F R)))
+        (fAdd F Z (fAdd F (fSub F (fNeg F A) Z) (fAdd F G (fNeg F R))))
+        (fAdd F Z (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R))))
+        (sym (fCar F)
+          (fAdd F Z (fAdd F (fSub F (fNeg F A) Z) (fAdd F G (fNeg F R))))
+          (fAdd F (fAdd F Z (fSub F (fNeg F A) Z)) (fAdd F G (fNeg F R)))
+          (fAddAssoc F Z (fSub F (fNeg F A) Z) (fAdd F G (fNeg F R))))
+        (cong (fCar F) (fCar F) (fAdd F Z)
+          (fAdd F (fSub F (fNeg F A) Z) (fAdd F G (fNeg F R)))
+          (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R)))
+          (pcomp (fCar F)
+            (fAdd F (fSub F (fNeg F A) Z) (fAdd F G (fNeg F R)))
+            (fAdd F (fAdd F (fSub F (fNeg F A) Z) G) (fNeg F R))
+            (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R)))
+            (fAddAssoc F (fSub F (fNeg F A) Z) G (fNeg F R))
+            (pcomp (fCar F)
+              (fAdd F (fAdd F (fSub F (fNeg F A) Z) G) (fNeg F R))
+              (fAdd F (fAdd F G (fSub F (fNeg F A) Z)) (fNeg F R))
+              (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R)))
+              (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F R))
+                (fAdd F (fSub F (fNeg F A) Z) G) (fAdd F G (fSub F (fNeg F A) Z))
+                (fAddComm F (fSub F (fNeg F A) Z) G))
+              (sym (fCar F)
+                (fAdd F G (fAdd F (fSub F (fNeg F A) Z) (fNeg F R)))
+                (fAdd F (fAdd F G (fSub F (fNeg F A) Z)) (fNeg F R))
+                (fAddAssoc F G (fSub F (fNeg F A) Z) (fNeg F R)))))))
+
+-- 4. Section 2 (Flattening Minor Bound) & Section 16 (Theorem 16.4 Gap Amplification)
+
+-- Theorem (tensorarith.pdf Sec. 2, p. 6):
+-- A nonzero integer minor M divisible by 2^q (hence 2^q <= M) cannot have singular-value
+-- upper bound U strictly below 2^q.
+def flattening-minor-contra (q M B : ℕ)
+    (hDiv : le (pow2 q) M)
+    (hUpper : le M B)
+    (hSmall : le (succ B) (pow2 q))
+  : 𝟎
+ := le-succ-not B (le-trans (succ B) (pow2 q) B hSmall (le-trans (pow2 q) M B hDiv hUpper))
+
+-- Theorem (tensorarith.pdf Theorem 16.4, p. 4, cleared-denominator gap contradiction):
+-- A certificate upper bound rho * Q * g^4 <= H is refuted by accuracy rho * Q * g^4 > H.
+def thm16_4-gap-contradiction (rho Q g4 H : ℕ)
+    (hCert : le (mult (mult rho Q) g4) H)
+    (hAcc : le (succ H) (mult (mult rho Q) g4))
+  : 𝟎
+ := le-succ-not H (le-trans (succ H) (mult (mult rho Q) g4) H hAcc hCert)

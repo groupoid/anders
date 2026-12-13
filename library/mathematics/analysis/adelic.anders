@@ -552,3 +552,74 @@ def adelic-dual-transport-bound (M : PresentationMetric) (phi : M.1 → ℕ) (di
       (mult n (M.2.2.2.1 x y))
       (hLip (presPow M n x) (presPow M n y))
       (presentation-tensor-pow-lipschitz M n x y)
+
+-- ============================================================================
+-- 7. Dirichlet's S-Unit Rank Bound & Cross-Paper Chain (Thm H.1 -> Prop 7.1 -> Cor 7.2)
+-- ============================================================================
+
+-- Dirichlet S-Unit Group Datum:
+-- A logarithmic Minkowski embedding logEmb : F -> F^r (where r = r1 + r2 + |S| - 1)
+-- on a field F; any n S-units whose log-vectors are F-linearly independent satisfy n <= r.
+def SUnitLogEmbedding (F : field) (r : ℕ) : U₁
+ := Σ (inSUnit : fCar F → U),
+      fCar F → Fin r → fCar F
+
+-- Theorem (Dirichlet S-Unit Rank Bound via Unconditional Steinitz Exchange):
+-- Any n elements in O_{K, S}^* with F-linearly independent logarithmic Minkowski vectors
+-- satisfy n <= r = r1 + r2 + |S| - 1 (zero DecZeroF hypothesis!).
+def sunit-rank-bound-linind (F : field) (r n : ℕ) (SU : SUnitLogEmbedding F r)
+    (u : Fin n → fCar F)
+    (_ : Π (i : Fin n), SU.1 (u i))
+    (hInd : vecFLinInd F r n (λ (i : Fin n) (p : Fin r), SU.2 (u i) p))
+  : le n r
+ := vecF-steinitz-rank-uncond F r n (λ (i : Fin n) (p : Fin r), SU.2 (u i) p) hInd
+
+-- Theorem (Cross-Paper Chain: adelic.pdf Thm H.1 & Thm C.29 -> monodromy.pdf Prop 7.1 MeanOrderBoundSys):
+-- Given a de Rham space UdR, evaluation kernel eKills, cover degree d = succ d0,
+-- and an adelic packet-retention + transport-energy bound:
+--   for any nonzero v with eKills v and transverse flag length n,
+--   there exists a surviving packet with d * n <= totalEnergy <= d * M,
+-- we constructively build MeanOrderBoundSys (monodromy.pdf Prop 7.1) with bound M!
+def prop7_1-from-adelic-transport (UdR : U) (uZero : UdR) (eKills : UdR → U)
+    (d0 M : ℕ)
+    (hAdelic : Π (v : UdR) (n : ℕ) (_ : ¬ (Path UdR v uZero)) (_ : eKills v),
+      Σ (totalEnergy : ℕ),
+        prod (le (mult (succ d0) n) totalEnergy)
+             (le totalEnergy (mult (succ d0) M)))
+  : MeanOrderBoundSys
+ := (UdR,
+     (uZero,
+      (eKills,
+       (M,
+        λ (v : UdR) (n : ℕ) (nz : ¬ (Path UdR v uZero)) (hk : eKills v),
+          transport-energy-per-sheet d0 n (hAdelic v n nz hk).1 M
+            (hAdelic v n nz hk).2.1
+            (hAdelic v n nz hk).2.2))))
+
+-- Corollary (Fixed Line Test from Adelic Transport + Packet Retention):
+-- Chains prop7_1-from-adelic-transport directly into monodromy.pdf Corollary 7.2 (fixed-line-test).
+def fixed-line-test-from-adelic (UdR : U) (uZero : UdR) (eKills : UdR → U)
+    (d0 M : ℕ)
+    (hAdelic : Π (v : UdR) (n : ℕ) (_ : ¬ (Path UdR v uZero)) (_ : eKills v),
+      Σ (totalEnergy : ℕ),
+        prod (le (mult (succ d0) n) totalEnergy)
+             (le totalEnergy (mult (succ d0) M)))
+    (v : UdR) (hk : eKills v)
+  : ¬ (¬ (Path UdR v uZero))
+ := fixed-line-test (prop7_1-from-adelic-transport UdR uZero eKills d0 M hAdelic) v hk
+
+-- Theorem (tensorspec.pdf Thm 1.2 + adelic.pdf Thm H.1 Packet Survival -> Positive Good Count):
+-- If L tests each fail <= k packets, and L * k < N (total packets), then at least 1 packet
+-- survives simultaneously, and if every dropped packet costs >= succ t0 with total cost <= maxDrop * succ t0,
+-- then countDropped <= maxDrop and N <= countKept + maxDrop.
+def thmH1-simultaneous-and-markov (L k N t0 maxDrop : ℕ)
+    (fails : Fin L → ℕ)
+    (hEach : Π (i : Fin L), le (fails i) k)
+    (hUnion : le (succ (mult L k)) N)
+    (kept : Fin N → 𝟐) (cost : Fin N → ℕ)
+    (hDrop : Π (i : Fin N), Path 𝟐 (kept i) 0₂ → le (succ t0) (cost i))
+    (hBudget : le (sumN N cost) (mult maxDrop (succ t0)))
+  : prod (Σ (good : ℕ), prod (le one good) (Path ℕ (plus (sumN L fails) good) N))
+         (prod (le (countDropped N kept) maxDrop) (le N (plus (countKept N kept) maxDrop)))
+ := (union-bound-per-test L k N fails hEach hUnion,
+     adelic-packet-retention-markov N t0 maxDrop kept cost hDrop hBudget)

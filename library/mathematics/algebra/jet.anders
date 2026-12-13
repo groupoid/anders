@@ -13,6 +13,7 @@
 
 module jet where
 import library/foundations/mltt/nat
+import library/foundations/mltt/either
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 
@@ -428,3 +429,173 @@ def sec7-exact-contradiction (C C1 h0 : ℕ)
                     (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0)))))
               hUpper
               (sec7-loss-bound C1 (succ C) (succ (mult C1 (mult (factN (succ h0)) (natPow (succ C) (succ h0))))) h0)))))
+
+-- 5. Constructive Least Number Principle on N (Phase 0B: minimal counterexample arity)
+
+def le-succ-cases (a b : ℕ) (h : le a (succ b)) : + (le a b) (Path ℕ a (succ b))
+ := ℕ-ind (λ (d : ℕ), Path ℕ (plus a d) (succ b) → + (le a b) (Path ℕ a (succ b)))
+      (λ (p : Path ℕ (plus a zero) (succ b)),
+        inr (le a b) (Path ℕ a (succ b))
+          (pcomp ℕ a (plus a zero) (succ b) (sym ℕ (plus a zero) a (plus-zero-r a)) p))
+      (λ (d : ℕ) (_ : Path ℕ (plus a d) (succ b) → + (le a b) (Path ℕ a (succ b)))
+         (p : Path ℕ (plus a (succ d)) (succ b)),
+        inl (le a b) (Path ℕ a (succ b))
+          (d, prednat (plus a d) b
+                (pcomp ℕ (succ (plus a d)) (plus a (succ d)) (succ b)
+                  (sym ℕ (plus a (succ d)) (succ (plus a d)) (plus-succ-r a d)) p)))
+      h.1 h.2
+
+def le-succ-inv (a b : ℕ) (h : le (succ a) (succ b)) : le a b
+ := (h.1, prednat (plus a h.1) b h.2)
+
+-- Bounded search up to n for a decidable predicate P : N -> U
+def findLe (P : ℕ → U) (decP : Π (k : ℕ), + (P k) (¬ (P k))) (n : ℕ)
+  : + (Σ (j : ℕ), prod (le j n) (P j)) (Π (j : ℕ), le j n → ¬ (P j))
+ := ℕ-ind
+      (λ (m : ℕ), + (Σ (j : ℕ), prod (le j m) (P j)) (Π (j : ℕ), le j m → ¬ (P j)))
+      (+-rec (P zero) (¬ (P zero))
+        (+ (Σ (j : ℕ), prod (le j zero) (P j)) (Π (j : ℕ), le j zero → ¬ (P j)))
+        (λ (p0 : P zero), inl (Σ (j : ℕ), prod (le j zero) (P j)) (Π (j : ℕ), le j zero → ¬ (P j)) (zero, (le-refl zero, p0)))
+        (λ (np0 : ¬ (P zero)),
+          inr (Σ (j : ℕ), prod (le j zero) (P j)) (Π (j : ℕ), le j zero → ¬ (P j))
+            (λ (j : ℕ) (hj : le j zero) (pj : P j), np0 (subst ℕ P j zero (le-zero j hj) pj)))
+        (decP zero))
+      (λ (m : ℕ) (ih : + (Σ (j : ℕ), prod (le j m) (P j)) (Π (j : ℕ), le j m → ¬ (P j))),
+        +-rec (Σ (j : ℕ), prod (le j m) (P j)) (Π (j : ℕ), le j m → ¬ (P j))
+          (+ (Σ (j : ℕ), prod (le j (succ m)) (P j)) (Π (j : ℕ), le j (succ m) → ¬ (P j)))
+          (λ (found : Σ (j : ℕ), prod (le j m) (P j)),
+            inl (Σ (j : ℕ), prod (le j (succ m)) (P j)) (Π (j : ℕ), le j (succ m) → ¬ (P j))
+              (found.1, ((succ found.2.1.1, pcomp ℕ (plus found.1 (succ found.2.1.1)) (succ (plus found.1 found.2.1.1)) (succ m)
+                          (plus-succ-r found.1 found.2.1.1) (<i> succ (found.2.1.2 @ i))), found.2.2)))
+          (λ (none : Π (j : ℕ), le j m → ¬ (P j)),
+            +-rec (P (succ m)) (¬ (P (succ m)))
+              (+ (Σ (j : ℕ), prod (le j (succ m)) (P j)) (Π (j : ℕ), le j (succ m) → ¬ (P j)))
+              (λ (pm : P (succ m)),
+                inl (Σ (j : ℕ), prod (le j (succ m)) (P j)) (Π (j : ℕ), le j (succ m) → ¬ (P j))
+                  (succ m, (le-refl (succ m), pm)))
+              (λ (npm : ¬ (P (succ m))),
+                inr (Σ (j : ℕ), prod (le j (succ m)) (P j)) (Π (j : ℕ), le j (succ m) → ¬ (P j))
+                  (λ (j : ℕ) (hj : le j (succ m)) (pj : P j),
+                    +-rec (le j m) (Path ℕ j (succ m)) 𝟎
+                      (λ (hjm : le j m), none j hjm pj)
+                      (λ (eq : Path ℕ j (succ m)), npm (subst ℕ P j (succ m) eq pj))
+                      (le-succ-cases j m hj)))
+              (decP (succ m)))
+          ih)
+      n
+
+-- Theorem (Constructive Least Number Principle on N):
+-- Any decidable predicate P on N inhabited at some n has a least inhabitant k.
+def lnp-dec (P : ℕ → U) (decP : Π (k : ℕ), + (P k) (¬ (P k))) (n : ℕ) (pn : P n)
+  : Σ (k : ℕ), prod (P k) (Π (j : ℕ), le (succ j) k → ¬ (P j))
+ := ℕ-ind
+      (λ (bound : ℕ), Π (m : ℕ) (_ : le m bound) (_ : P m), Σ (k : ℕ), prod (P k) (Π (j : ℕ), le (succ j) k → ¬ (P j)))
+      (λ (m : ℕ) (hm : le m zero) (pm : P m),
+        (zero, (subst ℕ P m zero (le-zero m hm) pm,
+                λ (j : ℕ) (hj : le (succ j) zero) (_ : P j), snotz (plus j hj.1) hj.2)))
+      (λ (bound : ℕ)
+         (ih : Π (m : ℕ) (_ : le m bound) (_ : P m), Σ (k : ℕ), prod (P k) (Π (j : ℕ), le (succ j) k → ¬ (P j)))
+         (m : ℕ) (hm : le m (succ bound)) (pm : P m),
+        +-rec (Σ (j : ℕ), prod (le j bound) (P j)) (Π (j : ℕ), le j bound → ¬ (P j))
+          (Σ (k : ℕ), prod (P k) (Π (j : ℕ), le (succ j) k → ¬ (P j)))
+          (λ (found : Σ (j : ℕ), prod (le j bound) (P j)), ih found.1 found.2.1 found.2.2)
+          (λ (none : Π (j : ℕ), le j bound → ¬ (P j)),
+            (m, (pm, λ (j : ℕ) (hj : le (succ j) m),
+                       none j (le-succ-inv j bound (le-trans (succ j) m (succ bound) hj hm)))))
+          (findLe P decP bound))
+      n n (le-refl n) pn
+
+-- 6. Lemma 5.1 Exact Binomial Telescoping Bound (schanuel.pdf p. 15):
+--    binom(a + u + h0, h0 + 1) <= binom(a + h0, h0 + 1) + C * binom(a + u + h0, h0)  for u <= C.
+
+def binom-mono-n (n k : ℕ) : le (binom n k) (binom (succ n) k)
+ := ℕ-ind (λ (j : ℕ), le (binom n j) (binom (succ n) j))
+      (subst ℕ (λ (u : ℕ), le u one) one (binom n zero) (sym ℕ (binom n zero) one (binom-n-0 n)) (le-refl one))
+      (λ (j : ℕ) (_ : le (binom n j) (binom (succ n) j)),
+        subst ℕ (le (binom n (succ j)))
+          (plus (binom n (succ j)) (binom n j))
+          (plus (binom n j) (binom n (succ j)))
+          (plus-comm (binom n (succ j)) (binom n j))
+          (le-add-r (binom n (succ j)) (binom n j)))
+      k
+
+def binom-telescope (a u h0 : ℕ)
+  : le (binom (plus (plus a u) h0) (succ h0))
+       (plus (binom (plus a h0) (succ h0)) (mult u (binom (plus (plus a u) h0) h0)))
+ := ℕ-ind
+      (λ (k : ℕ), le (binom (plus (plus a k) h0) (succ h0))
+                     (plus (binom (plus a h0) (succ h0)) (mult k (binom (plus (plus a k) h0) h0))))
+      (subst ℕ
+        (λ (w : ℕ), le (binom (plus w h0) (succ h0)) (plus (binom (plus a h0) (succ h0)) zero))
+        a (plus a zero) (sym ℕ (plus a zero) a (plus-zero-r a))
+        (le-add-r (binom (plus a h0) (succ h0)) zero))
+      (λ (k : ℕ)
+         (ih : le (binom (plus (plus a k) h0) (succ h0))
+                  (plus (binom (plus a h0) (succ h0)) (mult k (binom (plus (plus a k) h0) h0)))),
+        subst ℕ
+          (λ (w : ℕ), le (binom w (succ h0))
+                         (plus (binom (plus a h0) (succ h0)) (mult (succ k) (binom w h0))))
+          (succ (plus (plus a k) h0)) (plus (plus a (succ k)) h0)
+          (pcomp ℕ (succ (plus (plus a k) h0)) (plus (succ (plus a k)) h0) (plus (plus a (succ k)) h0)
+            (<_> succ (plus (plus a k) h0))
+            (cong ℕ ℕ (λ (w : ℕ), plus w h0) (succ (plus a k)) (plus a (succ k))
+              (sym ℕ (plus a (succ k)) (succ (plus a k)) (plus-succ-r a k))))
+          (le-trans
+            (plus (binom (plus (plus a k) h0) h0) (binom (plus (plus a k) h0) (succ h0)))
+            (plus (binom (plus a h0) (succ h0)) (mult (succ k) (binom (plus (plus a k) h0) h0)))
+            (plus (binom (plus a h0) (succ h0)) (mult (succ k) (binom (succ (plus (plus a k) h0)) h0)))
+            (subst ℕ (le (plus (binom (plus (plus a k) h0) h0) (binom (plus (plus a k) h0) (succ h0))))
+              (plus (binom (plus (plus a k) h0) h0)
+                    (plus (binom (plus a h0) (succ h0)) (mult k (binom (plus (plus a k) h0) h0))))
+              (plus (binom (plus a h0) (succ h0))
+                    (plus (binom (plus (plus a k) h0) h0) (mult k (binom (plus (plus a k) h0) h0))))
+              (pcomp ℕ
+                (plus (binom (plus (plus a k) h0) h0)
+                      (plus (binom (plus a h0) (succ h0)) (mult k (binom (plus (plus a k) h0) h0))))
+                (plus (plus (binom (plus (plus a k) h0) h0) (binom (plus a h0) (succ h0)))
+                      (mult k (binom (plus (plus a k) h0) h0)))
+                (plus (binom (plus a h0) (succ h0))
+                      (plus (binom (plus (plus a k) h0) h0) (mult k (binom (plus (plus a k) h0) h0))))
+                (plus-assoc (binom (plus (plus a k) h0) h0) (binom (plus a h0) (succ h0))
+                  (mult k (binom (plus (plus a k) h0) h0)))
+                (pcomp ℕ
+                  (plus (plus (binom (plus (plus a k) h0) h0) (binom (plus a h0) (succ h0)))
+                        (mult k (binom (plus (plus a k) h0) h0)))
+                  (plus (plus (binom (plus a h0) (succ h0)) (binom (plus (plus a k) h0) h0))
+                        (mult k (binom (plus (plus a k) h0) h0)))
+                  (plus (binom (plus a h0) (succ h0))
+                        (plus (binom (plus (plus a k) h0) h0) (mult k (binom (plus (plus a k) h0) h0))))
+                  (cong ℕ ℕ (λ (w : ℕ), plus w (mult k (binom (plus (plus a k) h0) h0)))
+                    (plus (binom (plus (plus a k) h0) h0) (binom (plus a h0) (succ h0)))
+                    (plus (binom (plus a h0) (succ h0)) (binom (plus (plus a k) h0) h0))
+                    (plus-comm (binom (plus (plus a k) h0) h0) (binom (plus a h0) (succ h0))))
+                  (sym ℕ
+                    (plus (binom (plus a h0) (succ h0))
+                          (plus (binom (plus (plus a k) h0) h0) (mult k (binom (plus (plus a k) h0) h0))))
+                    (plus (plus (binom (plus a h0) (succ h0)) (binom (plus (plus a k) h0) h0))
+                          (mult k (binom (plus (plus a k) h0) h0)))
+                    (plus-assoc (binom (plus a h0) (succ h0)) (binom (plus (plus a k) h0) h0)
+                      (mult k (binom (plus (plus a k) h0) h0))))))
+              (le-plus-l (binom (plus (plus a k) h0) h0)
+                (binom (plus (plus a k) h0) (succ h0))
+                (plus (binom (plus a h0) (succ h0)) (mult k (binom (plus (plus a k) h0) h0))) ih))
+            (le-plus-l (binom (plus a h0) (succ h0))
+              (mult (succ k) (binom (plus (plus a k) h0) h0))
+              (mult (succ k) (binom (succ (plus (plus a k) h0)) h0))
+              (le-mult-l (succ k) (binom (plus (plus a k) h0) h0) (binom (succ (plus (plus a k) h0)) h0)
+                (binom-mono-n (plus (plus a k) h0) h0)))))
+      u
+
+-- Theorem (Lemma 5.1 Binomial Contact Bound, schanuel.pdf p. 15):
+def lemma5_1-binom-bound (a u C h0 : ℕ) (huC : le u C)
+  : le (binom (plus (plus a u) h0) (succ h0))
+       (plus (binom (plus a h0) (succ h0)) (mult C (binom (plus (plus a u) h0) h0)))
+ := le-trans
+      (binom (plus (plus a u) h0) (succ h0))
+      (plus (binom (plus a h0) (succ h0)) (mult u (binom (plus (plus a u) h0) h0)))
+      (plus (binom (plus a h0) (succ h0)) (mult C (binom (plus (plus a u) h0) h0)))
+      (binom-telescope a u h0)
+      (le-plus-l (binom (plus a h0) (succ h0))
+        (mult u (binom (plus (plus a u) h0) h0))
+        (mult C (binom (plus (plus a u) h0) h0))
+        (le-mult-r (binom (plus (plus a u) h0) h0) u C huC))

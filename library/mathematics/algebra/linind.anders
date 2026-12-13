@@ -1,0 +1,239 @@
+{- Linear Independence over a Field and Dual Functional Prescribing.
+
+   Pedagogical linear-algebra core for Phase 0 & Phase 2 (schanuel.pdf Sec. 1.1, p. 4):
+   - F-linear combinations over an abstract F-module (vLinComb) and over F itself (dotF)
+   - fCoeffsZero, fLinDep, fLinInd (over F) and vLinDep, vLinInd (over an F-module)
+   - Proved theorems:
+     * fLinInd-implies-zLinInd: F-linear independence implies Z-linear independence in char 0
+     * vLinInd-map-reflect:     a linear map reflecting a relation reflects linear independence
+     * vDual-prescribe-linInd:  if for every target y : Fin n -> F there is an F-linear
+                                functional phi : Mod -> F with phi(v_i) = y_i, then
+                                v_1, ..., v_n are F-linearly independent (schanuel.pdf p. 4).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module linind where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/extensionality
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+
+-- 1. Linear Independence over a Field F
+
+def fCoeffsZero (F : field) (n : ℕ) (c : Fin n → fCar F) : U
+ := Π (i : Fin n), Path (fCar F) (c i) (fZero F)
+
+def fLinDep (F : field) (n : ℕ) (v : Fin n → fCar F) : U
+ := Σ (c : Fin n → fCar F), prod (¬ (fCoeffsZero F n c)) (Path (fCar F) (dotF F n c v) (fZero F))
+
+def fLinInd (F : field) (n : ℕ) (v : Fin n → fCar F) : U
+ := ¬ (fLinDep F n v)
+
+-- Helper: zDot F n m v = dotF F n (zEmbed o m) v
+def zDot-eq-dotF (F : field) (n : ℕ)
+  : Π (m : Fin n → ℤ) (v : Fin n → fCar F),
+      Path (fCar F) (zDot F n m v) (dotF F n (λ (i : Fin n), zEmbed F (m i)) v)
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : Fin k → ℤ) (v : Fin k → fCar F),
+        Path (fCar F) (zDot F k m v) (dotF F k (λ (i : Fin k), zEmbed F (m i)) v))
+      (λ (_ : Fin zero → ℤ) (_ : Fin zero → fCar F), <_> fZero F)
+      (λ (k : ℕ)
+         (ih : Π (m : Fin k → ℤ) (v : Fin k → fCar F),
+           Path (fCar F) (zDot F k m v) (dotF F k (λ (i : Fin k), zEmbed F (m i)) v))
+         (m : Fin (succ k) → ℤ) (v : Fin (succ k) → fCar F),
+        pcomp (fCar F)
+          (fAdd F (zSMul F (m (fzero k)) (v (fzero k)))
+            (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+          (fAdd F (fMul F (zEmbed F (m (fzero k))) (v (fzero k)))
+            (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+          (fAdd F (fMul F (zEmbed F (m (fzero k))) (v (fzero k)))
+            (dotF F k (λ (i : Fin k), zEmbed F (m (fsucc k i))) (λ (i : Fin k), v (fsucc k i))))
+          (cong (fCar F) (fCar F)
+            (λ (u : fCar F), fAdd F u (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+            (zSMul F (m (fzero k)) (v (fzero k)))
+            (fMul F (zEmbed F (m (fzero k))) (v (fzero k)))
+            (zSMul-embed F (m (fzero k)) (v (fzero k))))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F (zEmbed F (m (fzero k))) (v (fzero k))))
+            (zDot F k (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))
+            (dotF F k (λ (i : Fin k), zEmbed F (m (fsucc k i))) (λ (i : Fin k), v (fsucc k i)))
+            (ih (λ (i : Fin k), m (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+      n
+
+-- Theorem: In characteristic 0, F-linear independence implies Z-linear independence.
+def fLinInd-implies-zLinInd (F : field) (ch : isChar0 F) (n : ℕ) (v : Fin n → fCar F)
+    (hi : fLinInd F n v)
+  : ¬ (zLinDep F n v)
+ := λ (zd : zLinDep F n v),
+      hi
+        (λ (i : Fin n), zEmbed F (zd.1 i),
+         (λ (cz : fCoeffsZero F n (λ (i : Fin n), zEmbed F (zd.1 i))),
+            zd.2.1 (λ (i : Fin n), zEmbed-zero-inv F ch (zd.1 i) (cz i)),
+          pcomp (fCar F) (dotF F n (λ (i : Fin n), zEmbed F (zd.1 i)) v) (zDot F n zd.1 v) (fZero F)
+            (sym (fCar F) (zDot F n zd.1 v) (dotF F n (λ (i : Fin n), zEmbed F (zd.1 i)) v)
+              (zDot-eq-dotF F n zd.1 v))
+            zd.2.2))
+
+-- 2. F-Vector Spaces, Linear Functionals, and Dual Prescribing (schanuel.pdf Sec. 1.1, p. 4)
+
+def FVecSpace (F : field) : U₁
+ := Σ (Mod : U),
+    Σ (vZero : Mod),
+    Σ (vAdd : Mod → Mod → Mod),
+      (fCar F → Mod → Mod)
+
+def vLinComb (F : field) (VS : FVecSpace F) (n : ℕ)
+  : (Fin n → fCar F) → (Fin n → VS.1) → VS.1
+ := ℕ-ind (λ (k : ℕ), (Fin k → fCar F) → (Fin k → VS.1) → VS.1)
+      (λ (_ : Fin zero → fCar F) (_ : Fin zero → VS.1), VS.2.1)
+      (λ (k : ℕ) (ih : (Fin k → fCar F) → (Fin k → VS.1) → VS.1)
+         (c : Fin (succ k) → fCar F) (v : Fin (succ k) → VS.1),
+        VS.2.2.1 (VS.2.2.2 (c (fzero k)) (v (fzero k)))
+          (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+      n
+
+def vLinDep (F : field) (VS : FVecSpace F) (n : ℕ) (v : Fin n → VS.1) : U
+ := Σ (c : Fin n → fCar F), prod (¬ (fCoeffsZero F n c)) (Path VS.1 (vLinComb F VS n c v) VS.2.1)
+
+def vLinInd (F : field) (VS : FVecSpace F) (n : ℕ) (v : Fin n → VS.1) : U
+ := ¬ (vLinDep F VS n v)
+
+def FLinearFunc (F : field) (VS : FVecSpace F) : U
+ := Σ (phi : VS.1 → fCar F),
+      prod (Path (fCar F) (phi VS.2.1) (fZero F))
+      (prod (Π (x y : VS.1), Path (fCar F) (phi (VS.2.2.1 x y)) (fAdd F (phi x) (phi y)))
+            (Π (c : fCar F) (x : VS.1), Path (fCar F) (phi (VS.2.2.2 c x)) (fMul F c (phi x))))
+
+def phi-vLinComb (F : field) (VS : FVecSpace F) (L : FLinearFunc F VS) (n : ℕ)
+  : Π (c : Fin n → fCar F) (v : Fin n → VS.1),
+      Path (fCar F) (L.1 (vLinComb F VS n c v)) (dotF F n c (λ (i : Fin n), L.1 (v i)))
+ := ℕ-ind
+      (λ (k : ℕ), Π (c : Fin k → fCar F) (v : Fin k → VS.1),
+        Path (fCar F) (L.1 (vLinComb F VS k c v)) (dotF F k c (λ (i : Fin k), L.1 (v i))))
+      (λ (_ : Fin zero → fCar F) (_ : Fin zero → VS.1), L.2.1)
+      (λ (k : ℕ)
+         (ih : Π (c : Fin k → fCar F) (v : Fin k → VS.1),
+           Path (fCar F) (L.1 (vLinComb F VS k c v)) (dotF F k c (λ (i : Fin k), L.1 (v i))))
+         (c : Fin (succ k) → fCar F) (v : Fin (succ k) → VS.1),
+        pcomp (fCar F)
+          (L.1 (VS.2.2.1 (VS.2.2.2 (c (fzero k)) (v (fzero k)))
+            (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+          (fAdd F (L.1 (VS.2.2.2 (c (fzero k)) (v (fzero k))))
+            (L.1 (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+          (fAdd F (fMul F (c (fzero k)) (L.1 (v (fzero k))))
+            (dotF F k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), L.1 (v (fsucc k i)))))
+          (L.2.2.1 (VS.2.2.2 (c (fzero k)) (v (fzero k)))
+            (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+          (pcomp (fCar F)
+            (fAdd F (L.1 (VS.2.2.2 (c (fzero k)) (v (fzero k))))
+              (L.1 (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+            (fAdd F (fMul F (c (fzero k)) (L.1 (v (fzero k))))
+              (L.1 (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+            (fAdd F (fMul F (c (fzero k)) (L.1 (v (fzero k))))
+              (dotF F k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), L.1 (v (fsucc k i)))))
+            (cong (fCar F) (fCar F)
+              (λ (u : fCar F), fAdd F u (L.1 (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i)))))
+              (L.1 (VS.2.2.2 (c (fzero k)) (v (fzero k))))
+              (fMul F (c (fzero k)) (L.1 (v (fzero k))))
+              (L.2.2.2 (c (fzero k)) (v (fzero k))))
+            (cong (fCar F) (fCar F) (fAdd F (fMul F (c (fzero k)) (L.1 (v (fzero k)))))
+              (L.1 (vLinComb F VS k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))
+              (dotF F k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), L.1 (v (fsucc k i))))
+              (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), v (fsucc k i))))))
+      n
+
+-- Kronecker delta dot product over F: dotF F n c (delta_i) = c i
+def fKronecker (F : field) (n : ℕ) : Fin n → Fin n → fCar F
+ := ℕ-ind (λ (k : ℕ), Fin k → Fin k → fCar F)
+      (λ (i : Fin zero) (_ : Fin zero), ind₀ (fCar F) i)
+      (λ (k : ℕ) (ih : Fin k → Fin k → fCar F),
+        +-rec 𝟏 (Fin k) (Fin (succ k) → fCar F)
+          (λ (_ : 𝟏), +-rec 𝟏 (Fin k) (fCar F) (λ (_ : 𝟏), fOne F) (λ (_ : Fin k), fZero F))
+          (λ (i : Fin k), +-rec 𝟏 (Fin k) (fCar F) (λ (_ : 𝟏), fZero F) (λ (j : Fin k), ih i j)))
+      n
+
+def dotF-fKronecker (F : field) (n : ℕ)
+  : Π (c : Fin n → fCar F) (i : Fin n), Path (fCar F) (dotF F n c (fKronecker F n i)) (c i)
+ := ℕ-ind
+      (λ (k : ℕ), Π (c : Fin k → fCar F) (i : Fin k), Path (fCar F) (dotF F k c (fKronecker F k i)) (c i))
+      (λ (c0 : Fin zero → fCar F) (i : Fin zero), ind₀ (Path (fCar F) (fZero F) (c0 i)) i)
+      (λ (k : ℕ)
+         (ih : Π (c : Fin k → fCar F) (i : Fin k), Path (fCar F) (dotF F k c (fKronecker F k i)) (c i))
+         (c : Fin (succ k) → fCar F),
+        +-ind 𝟏 (Fin k) (λ (i : Fin (succ k)), Path (fCar F) (dotF F (succ k) c (fKronecker F (succ k) i)) (c i))
+          (ind₁ (λ (u : 𝟏), Path (fCar F) (dotF F (succ k) c (fKronecker F (succ k) (0₂, u))) (c (0₂, u)))
+            (pcomp (fCar F)
+              (fAdd F (fMul F (c (fzero k)) (fOne F)) (dotF F k (λ (j : Fin k), c (fsucc k j)) (λ (_ : Fin k), fZero F)))
+              (fAdd F (c (fzero k)) (fZero F))
+              (c (fzero k))
+              (pcomp (fCar F)
+                (fAdd F (fMul F (c (fzero k)) (fOne F)) (dotF F k (λ (j : Fin k), c (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                (fAdd F (c (fzero k)) (dotF F k (λ (j : Fin k), c (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                (fAdd F (c (fzero k)) (fZero F))
+                (cong (fCar F) (fCar F)
+                  (λ (w : fCar F), fAdd F w (dotF F k (λ (j : Fin k), c (fsucc k j)) (λ (_ : Fin k), fZero F)))
+                  (fMul F (c (fzero k)) (fOne F)) (c (fzero k)) (fMulOneR F (c (fzero k))))
+                (cong (fCar F) (fCar F) (fAdd F (c (fzero k)))
+                  (dotF F k (λ (j : Fin k), c (fsucc k j)) (λ (_ : Fin k), fZero F)) (fZero F)
+                  (dotF-zero-r F k (λ (j : Fin k), c (fsucc k j)))))
+              (fAddZeroR F (c (fzero k)))))
+          (λ (i : Fin k),
+            pcomp (fCar F)
+              (fAdd F (fMul F (c (fzero k)) (fZero F)) (dotF F k (λ (j : Fin k), c (fsucc k j)) (fKronecker F k i)))
+              (fAdd F (fZero F) (c (fsucc k i)))
+              (c (fsucc k i))
+              (pcomp (fCar F)
+                (fAdd F (fMul F (c (fzero k)) (fZero F)) (dotF F k (λ (j : Fin k), c (fsucc k j)) (fKronecker F k i)))
+                (fAdd F (fZero F) (dotF F k (λ (j : Fin k), c (fsucc k j)) (fKronecker F k i)))
+                (fAdd F (fZero F) (c (fsucc k i)))
+                (cong (fCar F) (fCar F)
+                  (λ (w : fCar F), fAdd F w (dotF F k (λ (j : Fin k), c (fsucc k j)) (fKronecker F k i)))
+                  (fMul F (c (fzero k)) (fZero F)) (fZero F) (ringZeroMulR (fRing F) (c (fzero k))))
+                (cong (fCar F) (fCar F) (fAdd F (fZero F))
+                  (dotF F k (λ (j : Fin k), c (fsucc k j)) (fKronecker F k i)) (c (fsucc k i))
+                  (ih (λ (j : Fin k), c (fsucc k j)) i)))
+              (fAddZeroL F (c (fsucc k i)))))
+      n
+
+-- Theorem (schanuel.pdf Sec. 1.1, p. 4):
+-- If arbitrary values on v_1, ..., v_n can be prescribed by F-linear functionals on VS,
+-- then v_1, ..., v_n are F-linearly independent in VS.
+def vDual-prescribe-linInd (F : field) (VS : FVecSpace F) (n : ℕ) (v : Fin n → VS.1)
+    (prescribe : Π (y : Fin n → fCar F),
+      Σ (L : FLinearFunc F VS), Π (i : Fin n), Path (fCar F) (L.1 (v i)) (y i))
+  : vLinInd F VS n v
+ := λ (dep : vLinDep F VS n v),
+      dep.2.1 (λ (i : Fin n),
+        pcomp (fCar F) (dep.1 i) (dotF F n dep.1 (fKronecker F n i)) (fZero F)
+          (sym (fCar F) (dotF F n dep.1 (fKronecker F n i)) (dep.1 i) (dotF-fKronecker F n dep.1 i))
+          (pcomp (fCar F)
+            (dotF F n dep.1 (fKronecker F n i))
+            (dotF F n dep.1 (λ (j : Fin n), (prescribe (fKronecker F n i)).1.1 (v j)))
+            (fZero F)
+            (cong (Fin n → fCar F) (fCar F) (dotF F n dep.1)
+              (fKronecker F n i)
+              (λ (j : Fin n), (prescribe (fKronecker F n i)).1.1 (v j))
+              (funext (Fin n) (fCar F)
+                (fKronecker F n i)
+                (λ (j : Fin n), (prescribe (fKronecker F n i)).1.1 (v j))
+                (λ (j : Fin n),
+                  sym (fCar F) ((prescribe (fKronecker F n i)).1.1 (v j)) (fKronecker F n i j)
+                    ((prescribe (fKronecker F n i)).2 j))))
+            (pcomp (fCar F)
+              (dotF F n dep.1 (λ (j : Fin n), (prescribe (fKronecker F n i)).1.1 (v j)))
+              ((prescribe (fKronecker F n i)).1.1 (vLinComb F VS n dep.1 v))
+              (fZero F)
+              (sym (fCar F)
+                ((prescribe (fKronecker F n i)).1.1 (vLinComb F VS n dep.1 v))
+                (dotF F n dep.1 (λ (j : Fin n), (prescribe (fKronecker F n i)).1.1 (v j)))
+                (phi-vLinComb F VS (prescribe (fKronecker F n i)).1 n dep.1 v))
+              (pcomp (fCar F)
+                ((prescribe (fKronecker F n i)).1.1 (vLinComb F VS n dep.1 v))
+                ((prescribe (fKronecker F n i)).1.1 VS.2.1)
+                (fZero F)
+                (cong VS.1 (fCar F) (prescribe (fKronecker F n i)).1.1 (vLinComb F VS n dep.1 v) VS.2.1 dep.2.2)
+                (prescribe (fKronecker F n i)).1.2.1))))

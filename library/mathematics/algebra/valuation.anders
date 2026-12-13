@@ -1,0 +1,332 @@
+{- Formal Power Series Valuation and Order-of-Vanishing Injectivity (schanuel.pdf Lemma 5.1).
+
+   Pedagogical formalization of discrete order of vanishing on formal power series FPS F:
+   - Cauchy product fpsMul F f g (via cauchySum F f g a b = sum_{i=0}^{a} f_i * g_{a+b-i})
+   - vanishesToOrder F f k: f_i = 0 for all i < k
+   - Proved theorems:
+     * cauchySum-zero-f:     f_i = 0 for i <= a  ==>  cauchySum F f g a b = 0
+     * cauchySum-leading:    f vanishes to u, g vanishes to v  ==>  (f * g)_{u+v} = f_u * g_v
+     * fps-order-add:        f vanishes to u, g vanishes to v  ==>  f * g vanishes to u + v
+     * fps-mul-injective-mod (schanuel.pdf Lemma 5.1, p. 15):
+                             if f has exact order u (f_i = 0 for i < u and f_u != 0)
+                             and f * g vanishes to order u + m, then g vanishes to order m.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module valuation where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/jet
+import library/mathematics/analysis/cexp
+
+-- 1. Cauchy Product on Formal Power Series
+
+def cauchySum (F : field) (f g : FPS F) : ℕ → ℕ → fCar F
+ := ℕ-ind (λ (_ : ℕ), ℕ → fCar F)
+      (λ (b : ℕ), fMul F (f zero) (g b))
+      (λ (a : ℕ) (ih : ℕ → fCar F) (b : ℕ),
+        fAdd F (ih (succ b)) (fMul F (f (succ a)) (g b)))
+
+def fpsMul (F : field) (f g : FPS F) (n : ℕ) : fCar F
+ := cauchySum F f g n zero
+
+-- 2. Vanishing Order Predicate
+
+def vanishesToOrder (F : field) (f : FPS F) (k : ℕ) : U
+ := Π (i : ℕ), le (succ i) k → Path (fCar F) (f i) (fZero F)
+
+-- Helper: if f vanishes on all i <= a, then cauchySum F f g a b = 0
+def cauchySum-zero-f (F : field) (f g : FPS F) (a : ℕ)
+  : Π (b : ℕ), (Π (i : ℕ), le i a → Path (fCar F) (f i) (fZero F)) →
+      Path (fCar F) (cauchySum F f g a b) (fZero F)
+ := ℕ-ind
+      (λ (m : ℕ), Π (b : ℕ), (Π (i : ℕ), le i m → Path (fCar F) (f i) (fZero F)) →
+        Path (fCar F) (cauchySum F f g m b) (fZero F))
+      (λ (b : ℕ) (hf : Π (i : ℕ), le i zero → Path (fCar F) (f i) (fZero F)),
+        pcomp (fCar F) (fMul F (f zero) (g b)) (fMul F (fZero F) (g b)) (fZero F)
+          (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (g b)) (f zero) (fZero F) (hf zero (le-refl zero)))
+          (ringZeroMulL (fRing F) (g b)))
+      (λ (m : ℕ)
+         (ih : Π (b : ℕ), (Π (i : ℕ), le i m → Path (fCar F) (f i) (fZero F)) →
+           Path (fCar F) (cauchySum F f g m b) (fZero F))
+         (b : ℕ) (hf : Π (i : ℕ), le i (succ m) → Path (fCar F) (f i) (fZero F)),
+        pcomp (fCar F)
+          (fAdd F (cauchySum F f g m (succ b)) (fMul F (f (succ m)) (g b)))
+          (fAdd F (fZero F) (fZero F))
+          (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (cauchySum F f g m (succ b)) (fMul F (f (succ m)) (g b)))
+            (fAdd F (fZero F) (fMul F (f (succ m)) (g b)))
+            (fAdd F (fZero F) (fZero F))
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F (f (succ m)) (g b)))
+              (cauchySum F f g m (succ b)) (fZero F)
+              (ih (succ b) (λ (i : ℕ) (hi : le i m), hf i (le-trans i m (succ m) hi (one, pcomp ℕ (plus m one) (succ (plus m zero)) (succ m) (plus-succ-r m zero) (<i> succ (plus-zero-r m @ i)))))))
+            (cong (fCar F) (fCar F) (fAdd F (fZero F))
+              (fMul F (f (succ m)) (g b)) (fZero F)
+              (pcomp (fCar F) (fMul F (f (succ m)) (g b)) (fMul F (fZero F) (g b)) (fZero F)
+                (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (g b)) (f (succ m)) (fZero F) (hf (succ m) (le-refl (succ m))))
+                (ringZeroMulL (fRing F) (g b)))))
+          (fAddZeroR F (fZero F)))
+      a
+
+-- Helper: cauchySum F f g u b = f u * g b whenever f vanishes to order u
+def cauchySum-at-u (F : field) (f g : FPS F) (u b : ℕ)
+    (hf : vanishesToOrder F f u)
+  : Path (fCar F) (cauchySum F f g u b) (fMul F (f u) (g b))
+ := ℕ-ind
+      (λ (k : ℕ), vanishesToOrder F f k → Path (fCar F) (cauchySum F f g k b) (fMul F (f k) (g b)))
+      (λ (_ : vanishesToOrder F f zero), <_> fMul F (f zero) (g b))
+      (λ (k : ℕ) (_ : vanishesToOrder F f k → Path (fCar F) (cauchySum F f g k b) (fMul F (f k) (g b)))
+         (hfk : vanishesToOrder F f (succ k)),
+        pcomp (fCar F)
+          (fAdd F (cauchySum F f g k (succ b)) (fMul F (f (succ k)) (g b)))
+          (fAdd F (fZero F) (fMul F (f (succ k)) (g b)))
+          (fMul F (f (succ k)) (g b))
+          (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (fMul F (f (succ k)) (g b)))
+            (cauchySum F f g k (succ b)) (fZero F)
+            (cauchySum-zero-f F f g k (succ b) (λ (i : ℕ) (hi : le i k), hfk i (hi.1, <i> succ (hi.2 @ i)))))
+          (fAddZeroL F (fMul F (f (succ k)) (g b))))
+      u hf
+
+-- Helper: shifting cauchySum past zeros of g:
+-- if g_m = 0 for all b <= m < b + k, then cauchySum F f g (u + k) b = cauchySum F f g u (b + k).
+def cauchySum-shift-g (F : field) (f g : FPS F) (u : ℕ)
+  : Π (k b : ℕ),
+      (Π (m : ℕ), le b m → le (succ m) (plus b k) → Path (fCar F) (g m) (fZero F)) →
+      Path (fCar F) (cauchySum F f g (plus u k) b) (cauchySum F f g u (plus b k))
+ := ℕ-ind
+      (λ (k : ℕ), Π (b : ℕ),
+        (Π (m : ℕ), le b m → le (succ m) (plus b k) → Path (fCar F) (g m) (fZero F)) →
+        Path (fCar F) (cauchySum F f g (plus u k) b) (cauchySum F f g u (plus b k)))
+      (λ (b : ℕ) (_ : Π (m : ℕ), le b m → le (succ m) (plus b zero) → Path (fCar F) (g m) (fZero F)),
+        pcomp (fCar F) (cauchySum F f g (plus u zero) b) (cauchySum F f g u b) (cauchySum F f g u (plus b zero))
+          (cong ℕ (fCar F) (λ (w : ℕ), cauchySum F f g w b) (plus u zero) u (plus-zero-r u))
+          (cong ℕ (fCar F) (cauchySum F f g u) b (plus b zero) (sym ℕ (plus b zero) b (plus-zero-r b))))
+      (λ (k : ℕ)
+         (ih : Π (b : ℕ),
+           (Π (m : ℕ), le b m → le (succ m) (plus b k) → Path (fCar F) (g m) (fZero F)) →
+           Path (fCar F) (cauchySum F f g (plus u k) b) (cauchySum F f g u (plus b k)))
+         (b : ℕ)
+         (hg : Π (m : ℕ), le b m → le (succ m) (plus b (succ k)) → Path (fCar F) (g m) (fZero F)),
+        pcomp (fCar F)
+          (cauchySum F f g (plus u (succ k)) b)
+          (cauchySum F f g (plus u k) (succ b))
+          (cauchySum F f g u (plus b (succ k)))
+          (pcomp (fCar F)
+            (cauchySum F f g (plus u (succ k)) b)
+            (cauchySum F f g (succ (plus u k)) b)
+            (cauchySum F f g (plus u k) (succ b))
+            (cong ℕ (fCar F) (λ (w : ℕ), cauchySum F f g w b) (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k))
+            (pcomp (fCar F)
+              (fAdd F (cauchySum F f g (plus u k) (succ b)) (fMul F (f (succ (plus u k))) (g b)))
+              (fAdd F (cauchySum F f g (plus u k) (succ b)) (fZero F))
+              (cauchySum F f g (plus u k) (succ b))
+              (cong (fCar F) (fCar F) (fAdd F (cauchySum F f g (plus u k) (succ b)))
+                (fMul F (f (succ (plus u k))) (g b)) (fZero F)
+                (pcomp (fCar F) (fMul F (f (succ (plus u k))) (g b)) (fMul F (f (succ (plus u k))) (fZero F)) (fZero F)
+                  (cong (fCar F) (fCar F) (fMul F (f (succ (plus u k)))) (g b) (fZero F)
+                    (hg b (le-refl b) (k, pcomp ℕ (succ (plus b k)) (plus b (succ k)) (plus b (succ k))
+                      (sym ℕ (plus b (succ k)) (succ (plus b k)) (plus-succ-r b k)) (<_> plus b (succ k)))))
+                  (ringZeroMulR (fRing F) (f (succ (plus u k))))))
+              (fAddZeroR F (cauchySum F f g (plus u k) (succ b)))))
+          (pcomp (fCar F)
+            (cauchySum F f g (plus u k) (succ b))
+            (cauchySum F f g u (plus (succ b) k))
+            (cauchySum F f g u (plus b (succ k)))
+            (ih (succ b) (λ (m : ℕ) (hbm : le (succ b) m) (hm : le (succ m) (plus (succ b) k)),
+              hg m (le-trans b (succ b) m (one, pcomp ℕ (plus b one) (succ (plus b zero)) (succ b) (plus-succ-r b zero) (<i> succ (plus-zero-r b @ i))) hbm)
+                (subst ℕ (le (succ m)) (succ (plus b k)) (plus b (succ k)) (sym ℕ (plus b (succ k)) (succ (plus b k)) (plus-succ-r b k)) hm)))
+            (cong ℕ (fCar F) (cauchySum F f g u) (succ (plus b k)) (plus b (succ k))
+              (sym ℕ (plus b (succ k)) (succ (plus b k)) (plus-succ-r b k)))))
+
+-- Theorem (Leading Coefficient of Cauchy Product):
+-- If f vanishes to order u and g vanishes to order v, then (f * g)_{u + v} = f_u * g_v.
+def cauchySum-leading (F : field) (f g : FPS F) (u v : ℕ)
+    (hf : vanishesToOrder F f u)
+    (hg : vanishesToOrder F g v)
+  : Path (fCar F) (fpsMul F f g (plus u v)) (fMul F (f u) (g v))
+ := pcomp (fCar F)
+      (cauchySum F f g (plus u v) zero)
+      (cauchySum F f g u v)
+      (fMul F (f u) (g v))
+      (cauchySum-shift-g F f g u v zero (λ (m : ℕ) (_ : le zero m) (hm : le (succ m) v), hg m hm))
+      (cauchySum-at-u F f g u v hf)
+
+-- Helper: a + b < u + v implies either a < u or b < v
+def nat-lt-split (a b u v : ℕ) (h : le (succ (plus a b)) (plus u v))
+  : + (le (succ a) u) (le (succ b) v)
+ := ℕ-ind
+      (λ (k : ℕ), Π (m : ℕ), le (succ (plus k b)) (plus m v) → + (le (succ k) m) (le (succ b) v))
+      (ℕ-ind
+        (λ (m : ℕ), le (succ b) (plus m v) → + (le one m) (le (succ b) v))
+        (λ (hb : le (succ b) v), inr (le one zero) (le (succ b) v) hb)
+        (λ (m : ℕ) (_ : le (succ b) (plus m v) → + (le one m) (le (succ b) v)) (_ : le (succ b) (succ (plus m v))),
+          inl (le one (succ m)) (le (succ b) v) (m, <_> succ m)))
+      (λ (k : ℕ)
+         (ih : Π (m : ℕ), le (succ (plus k b)) (plus m v) → + (le (succ k) m) (le (succ b) v)),
+        ℕ-ind
+          (λ (m : ℕ), le (succ (succ (plus k b))) (plus m v) → + (le (succ (succ k)) m) (le (succ b) v))
+          (λ (h0 : le (succ (succ (plus k b))) v),
+            inr (le (succ (succ k)) zero) (le (succ b) v)
+              (le-trans (succ b) (succ (succ (plus k b))) v
+                (succ k, pcomp ℕ (plus (succ b) (succ k)) (succ (plus b (succ k))) (succ (succ (plus k b)))
+                  (<_> succ (plus b (succ k)))
+                  (<i> succ (pcomp ℕ (plus b (succ k)) (succ (plus b k)) (succ (plus k b))
+                    (plus-succ-r b k) (<i> succ (plus-comm b k @ i)) @ i)))
+                h0))
+          (λ (m : ℕ) (_ : le (succ (succ (plus k b))) (plus m v) → + (le (succ (succ k)) m) (le (succ b) v))
+             (hm : le (succ (succ (plus k b))) (succ (plus m v))),
+            +-rec (le (succ k) m) (le (succ b) v) (+ (le (succ (succ k)) (succ m)) (le (succ b) v))
+              (λ (hk : le (succ k) m), inl (le (succ (succ k)) (succ m)) (le (succ b) v) (hk.1, <i> succ (hk.2 @ i)))
+              (λ (hb : le (succ b) v), inr (le (succ (succ k)) (succ m)) (le (succ b) v) hb)
+              (ih m (le-succ-inv (succ (plus k b)) (plus m v) hm))))
+      a u h
+
+-- Helper: cauchySum F f g a b = 0 whenever a + b < u + v
+def cauchySum-vanish (F : field) (f g : FPS F) (u v : ℕ)
+    (hf : vanishesToOrder F f u)
+    (hg : vanishesToOrder F g v)
+  : Π (a b : ℕ), le (succ (plus a b)) (plus u v) → Path (fCar F) (cauchySum F f g a b) (fZero F)
+ := ℕ-ind
+      (λ (a : ℕ), Π (b : ℕ), le (succ (plus a b)) (plus u v) → Path (fCar F) (cauchySum F f g a b) (fZero F))
+      (λ (b : ℕ) (h : le (succ b) (plus u v)),
+        +-rec (le one u) (le (succ b) v) (Path (fCar F) (fMul F (f zero) (g b)) (fZero F))
+          (λ (hu : le one u),
+            pcomp (fCar F) (fMul F (f zero) (g b)) (fMul F (fZero F) (g b)) (fZero F)
+              (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (g b)) (f zero) (fZero F) (hf zero hu))
+              (ringZeroMulL (fRing F) (g b)))
+          (λ (hv : le (succ b) v),
+            pcomp (fCar F) (fMul F (f zero) (g b)) (fMul F (f zero) (fZero F)) (fZero F)
+              (cong (fCar F) (fCar F) (fMul F (f zero)) (g b) (fZero F) (hg b hv))
+              (ringZeroMulR (fRing F) (f zero)))
+          (nat-lt-split zero b u v h))
+      (λ (a : ℕ)
+         (ih : Π (b : ℕ), le (succ (plus a b)) (plus u v) → Path (fCar F) (cauchySum F f g a b) (fZero F))
+         (b : ℕ) (h : le (succ (succ (plus a b))) (plus u v)),
+        pcomp (fCar F)
+          (fAdd F (cauchySum F f g a (succ b)) (fMul F (f (succ a)) (g b)))
+          (fAdd F (fZero F) (fZero F))
+          (fZero F)
+          (pcomp (fCar F)
+            (fAdd F (cauchySum F f g a (succ b)) (fMul F (f (succ a)) (g b)))
+            (fAdd F (fZero F) (fMul F (f (succ a)) (g b)))
+            (fAdd F (fZero F) (fZero F))
+            (cong (fCar F) (fCar F) (λ (w : fCar F), fAdd F w (fMul F (f (succ a)) (g b)))
+              (cauchySum F f g a (succ b)) (fZero F)
+              (ih (succ b) (subst ℕ (λ (w : ℕ), le (succ w) (plus u v)) (succ (plus a b)) (plus a (succ b))
+                (sym ℕ (plus a (succ b)) (succ (plus a b)) (plus-succ-r a b)) h)))
+            (cong (fCar F) (fCar F) (fAdd F (fZero F))
+              (fMul F (f (succ a)) (g b)) (fZero F)
+              (+-rec (le (succ (succ a)) u) (le (succ b) v) (Path (fCar F) (fMul F (f (succ a)) (g b)) (fZero F))
+                (λ (hu : le (succ (succ a)) u),
+                  pcomp (fCar F) (fMul F (f (succ a)) (g b)) (fMul F (fZero F) (g b)) (fZero F)
+                    (cong (fCar F) (fCar F) (λ (w : fCar F), fMul F w (g b)) (f (succ a)) (fZero F) (hf (succ a) hu))
+                    (ringZeroMulL (fRing F) (g b)))
+                (λ (hv : le (succ b) v),
+                  pcomp (fCar F) (fMul F (f (succ a)) (g b)) (fMul F (f (succ a)) (fZero F)) (fZero F)
+                    (cong (fCar F) (fCar F) (fMul F (f (succ a))) (g b) (fZero F) (hg b hv))
+                    (ringZeroMulR (fRing F) (f (succ a))))
+                (nat-lt-split (succ a) b u v h))))
+          (fAddZeroR F (fZero F)))
+
+-- Theorem (Additivity of Order of Vanishing):
+-- If f vanishes to order u and g vanishes to order v, then f * g vanishes to order u + v.
+def fps-order-add (F : field) (f g : FPS F) (u v : ℕ)
+    (hf : vanishesToOrder F f u)
+    (hg : vanishesToOrder F g v)
+  : vanishesToOrder F (fpsMul F f g) (plus u v)
+ := λ (i : ℕ) (hi : le (succ i) (plus u v)),
+      cauchySum-vanish F f g u v hf hg i zero
+        (subst ℕ (λ (w : ℕ), le (succ w) (plus u v)) i (plus i zero)
+          (sym ℕ (plus i zero) i (plus-zero-r i)) hi)
+
+-- Theorem (Exact Valuation Additivity: ord(f * g) = ord(f) + ord(g)):
+-- If f has exact order u (f_u != 0) and g has exact order v (g_v != 0),
+-- then (f * g)_{u + v} != 0.
+def fps-exact-order-add (F : field) (f g : FPS F) (u v : ℕ)
+    (hf : vanishesToOrder F f u) (hfu : ¬ (Path (fCar F) (f u) (fZero F)))
+    (hg : vanishesToOrder F g v) (hgv : ¬ (Path (fCar F) (g v) (fZero F)))
+  : ¬ (Path (fCar F) (fpsMul F f g (plus u v)) (fZero F))
+ := λ (eq : Path (fCar F) (fpsMul F f g (plus u v)) (fZero F)),
+      fMulNz F (f u) (g v) hfu hgv
+        (pcomp (fCar F) (fMul F (f u) (g v)) (fpsMul F f g (plus u v)) (fZero F)
+          (sym (fCar F) (fpsMul F f g (plus u v)) (fMul F (f u) (g v)) (cauchySum-leading F f g u v hf hg))
+          eq)
+
+-- Theorem (Order-of-Vanishing Injectivity, schanuel.pdf Lemma 5.1, p. 15):
+-- If f has exact leading order u (f_i = 0 for i < u and f_u != 0)
+-- and f * g vanishes to order u + m, then g vanishes to order m.
+def fps-mul-injective-mod (F : field) (f g : FPS F) (u m : ℕ)
+    (hf : vanishesToOrder F f u)
+    (hfu : ¬ (Path (fCar F) (f u) (fZero F)))
+    (hfg : vanishesToOrder F (fpsMul F f g) (plus u m))
+  : vanishesToOrder F g m
+ := ℕ-ind
+      (λ (k : ℕ), vanishesToOrder F (fpsMul F f g) (plus u k) → vanishesToOrder F g k)
+      (λ (_ : vanishesToOrder F (fpsMul F f g) (plus u zero)) (i : ℕ) (hi : le (succ i) zero),
+        ind₀ (Path (fCar F) (g i) (fZero F)) (snotz (plus i hi.1) hi.2))
+      (λ (k : ℕ)
+         (ih : vanishesToOrder F (fpsMul F f g) (plus u k) → vanishesToOrder F g k)
+         (hfgk : vanishesToOrder F (fpsMul F f g) (plus u (succ k)))
+         (i : ℕ) (hi : le (succ i) (succ k)),
+        +-rec (le i k) (Path ℕ i k) (Path (fCar F) (g i) (fZero F))
+          (λ (hik : le i k),
+            +-rec (le (succ i) k) (Path ℕ i k) (Path (fCar F) (g i) (fZero F))
+              (λ (hsik : le (succ i) k),
+                ih (λ (r : ℕ) (hr : le (succ r) (plus u k)),
+                  hfgk r (le-trans (succ r) (plus u k) (plus u (succ k)) hr
+                    (one, pcomp ℕ (plus (plus u k) one) (succ (plus (plus u k) zero)) (plus u (succ k))
+                      (plus-succ-r (plus u k) zero)
+                      (pcomp ℕ (succ (plus (plus u k) zero)) (succ (plus u k)) (plus u (succ k))
+                        (<i> succ (plus-zero-r (plus u k) @ i))
+                        (sym ℕ (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k))))))
+                  i hsik)
+              (λ (eq : Path ℕ i k),
+                subst ℕ (λ (w : ℕ), Path (fCar F) (g w) (fZero F)) k i (sym ℕ i k eq)
+                  (fieldCancelZero F (f u) (g k) hfu
+                    (pcomp (fCar F) (fMul F (f u) (g k)) (fpsMul F f g (plus u k)) (fZero F)
+                      (sym (fCar F) (fpsMul F f g (plus u k)) (fMul F (f u) (g k))
+                        (cauchySum-leading F f g u k hf
+                          (ih (λ (r : ℕ) (hr : le (succ r) (plus u k)),
+                            hfgk r (le-trans (succ r) (plus u k) (plus u (succ k)) hr
+                              (one, pcomp ℕ (plus (plus u k) one) (succ (plus (plus u k) zero)) (plus u (succ k))
+                                (plus-succ-r (plus u k) zero)
+                                (pcomp ℕ (succ (plus (plus u k) zero)) (succ (plus u k)) (plus u (succ k))
+                                  (<i> succ (plus-zero-r (plus u k) @ i))
+                                  (sym ℕ (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k)))))))))
+                      (hfgk (plus u k) (zero, pcomp ℕ (plus (succ (plus u k)) zero) (succ (plus u k)) (plus u (succ k))
+                        (plus-zero-r (succ (plus u k)))
+                        (sym ℕ (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k)))))))
+              (ℕ-ind (λ (d : ℕ), Path ℕ (plus i d) k → + (le (succ i) k) (Path ℕ i k))
+                (λ (p : Path ℕ (plus i zero) k),
+                  inr (le (succ i) k) (Path ℕ i k)
+                    (pcomp ℕ i (plus i zero) k (sym ℕ (plus i zero) i (plus-zero-r i)) p))
+                (λ (d : ℕ) (_ : Path ℕ (plus i d) k → + (le (succ i) k) (Path ℕ i k))
+                   (p : Path ℕ (plus i (succ d)) k),
+                  inl (le (succ i) k) (Path ℕ i k)
+                    (d, pcomp ℕ (succ (plus i d)) (plus i (succ d)) k
+                          (sym ℕ (plus i (succ d)) (succ (plus i d)) (plus-succ-r i d)) p))
+                hik.1 hik.2))
+          (λ (eq : Path ℕ i k),
+            subst ℕ (λ (w : ℕ), Path (fCar F) (g w) (fZero F)) k i (sym ℕ i k eq)
+              (fieldCancelZero F (f u) (g k) hfu
+                (pcomp (fCar F) (fMul F (f u) (g k)) (fpsMul F f g (plus u k)) (fZero F)
+                  (sym (fCar F) (fpsMul F f g (plus u k)) (fMul F (f u) (g k))
+                    (cauchySum-leading F f g u k hf
+                      (ih (λ (r : ℕ) (hr : le (succ r) (plus u k)),
+                        hfgk r (le-trans (succ r) (plus u k) (plus u (succ k)) hr
+                          (one, pcomp ℕ (plus (plus u k) one) (succ (plus (plus u k) zero)) (plus u (succ k))
+                            (plus-succ-r (plus u k) zero)
+                            (pcomp ℕ (succ (plus (plus u k) zero)) (succ (plus u k)) (plus u (succ k))
+                              (<i> succ (plus-zero-r (plus u k) @ i))
+                              (sym ℕ (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k)))))))))
+                  (hfgk (plus u k) (zero, pcomp ℕ (plus (succ (plus u k)) zero) (succ (plus u k)) (plus u (succ k))
+                    (plus-zero-r (succ (plus u k)))
+                    (sym ℕ (plus u (succ k)) (succ (plus u k)) (plus-succ-r u k)))))))
+          (inl (le i k) (Path ℕ i k) (le-succ-inv i k hi)))
+      m hfg

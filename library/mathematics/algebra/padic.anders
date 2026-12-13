@@ -21,11 +21,13 @@ import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/extensionality
+import library/mathematics/homotopy/setquot
 import library/mathematics/algebra/group
 import library/mathematics/algebra/field
 import library/mathematics/algebra/char0
 import library/mathematics/algebra/deriv
 import library/mathematics/algebra/affine
+import library/mathematics/algebra/jet
 
 -- 1. Powers of Two and 2-Adic Separability
 
@@ -1080,3 +1082,2347 @@ def z2AbGroup : abgroup
         (λ (x : Z2Int), z2Path (z2Add (z2Neg x) x) z2Zero (z2Add-inv-l x),
          λ (x : Z2Int), z2Path (z2Add x (z2Neg x)) z2Zero (z2Add-inv-r x)))),
       λ (x y : Z2Int), z2Path (z2Add x y) (z2Add y x) (z2Add-comm x y)))
+
+-- ============================================================================
+-- 8. Concrete 2-Adic Commutative Ring Structure (Z_2, +, *, 0, 1) : abring
+-- ============================================================================
+
+-- Helper: natural addition right-cancellation and strict-order contradiction
+def padic-plus-cancel-l (k : ℕ) : Π (a b : ℕ), Path ℕ (plus k a) (plus k b) → Path ℕ a b
+ := ℕ-ind (λ (m : ℕ), Π (a b : ℕ), Path ℕ (plus m a) (plus m b) → Path ℕ a b)
+      (λ (a b : ℕ) (h : Path ℕ a b), h)
+      (λ (m : ℕ) (ih : Π (a b : ℕ), Path ℕ (plus m a) (plus m b) → Path ℕ a b)
+         (a b : ℕ) (h : Path ℕ (succ (plus m a)) (succ (plus m b))),
+        ih a b (cong ℕ ℕ (ℕ-rec ℕ zero (λ (u : ℕ) (_ : ℕ), u)) (succ (plus m a)) (succ (plus m b)) h))
+      k
+
+def padic-plus-cancel-r (k a b : ℕ) (h : Path ℕ (plus a k) (plus b k)) : Path ℕ a b
+ := padic-plus-cancel-l k a b
+      (pcomp ℕ (plus k a) (plus a k) (plus k b) (plus-comm k a)
+        (pcomp ℕ (plus a k) (plus b k) (plus k b) h (plus-comm b k)))
+
+def padic-le-succ-absurd (n : ℕ) : ¬ (le (succ n) n)
+ := λ (h : le (succ n) n),
+      snotz h.1
+        (padic-plus-cancel-l n (succ h.1) zero
+          (pcomp ℕ (plus n (succ h.1)) (succ (plus n h.1)) (plus n zero)
+            (plus-succ-r n h.1)
+            (pcomp ℕ (succ (plus n h.1)) n (plus n zero) h.2
+              (sym ℕ (plus n zero) n (plus-zero-r n)))))
+
+-- Helper: level-j additive laws extracted from addC
+def zmod2Pow-add-zero-l (j : ℕ) (x : ZMod2Pow j) : Path (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-zero j) x) x
+ := cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+      (zmod2Pow-addC j (zmod2Pow-zero j) x) (x, 0₂) (zmod2Pow-addC-zero-l j x)
+
+def zmod2Pow-add-zero-r (j : ℕ) (x : ZMod2Pow j) : Path (ZMod2Pow j) (zmod2Pow-add j x (zmod2Pow-zero j)) x
+ := cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+      (zmod2Pow-addC j x (zmod2Pow-zero j)) (x, 0₂) (zmod2Pow-addC-zero-r j x)
+
+def zmod2Pow-add-assoc (j : ℕ) (x y z : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-add j x y) z) (zmod2Pow-add j x (zmod2Pow-add j y z))
+ := (zmod2Pow-addC-assoc j x y z).1
+
+-- Repeated addition n * x in Z/2^j Z
+def zmod2Pow-scale (j : ℕ) (n : ℕ) (x : ZMod2Pow j) : ZMod2Pow j
+ := ℕ-rec (ZMod2Pow j) (zmod2Pow-zero j) (λ (_ : ℕ) (acc : ZMod2Pow j), zmod2Pow-add j x acc) n
+
+def zmod2Pow-scale-plus (j : ℕ) (m n : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-scale j (plus m n) x) (zmod2Pow-add j (zmod2Pow-scale j m x) (zmod2Pow-scale j n x))
+ := ℕ-ind (λ (k : ℕ), Path (ZMod2Pow j) (zmod2Pow-scale j (plus k n) x) (zmod2Pow-add j (zmod2Pow-scale j k x) (zmod2Pow-scale j n x)))
+      (sym (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-zero j) (zmod2Pow-scale j n x)) (zmod2Pow-scale j n x)
+        (zmod2Pow-add-zero-l j (zmod2Pow-scale j n x)))
+      (λ (k : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-scale j (plus k n) x) (zmod2Pow-add j (zmod2Pow-scale j k x) (zmod2Pow-scale j n x))),
+        pcomp (ZMod2Pow j)
+          (zmod2Pow-add j x (zmod2Pow-scale j (plus k n) x))
+          (zmod2Pow-add j x (zmod2Pow-add j (zmod2Pow-scale j k x) (zmod2Pow-scale j n x)))
+          (zmod2Pow-add j (zmod2Pow-add j x (zmod2Pow-scale j k x)) (zmod2Pow-scale j n x))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j x)
+            (zmod2Pow-scale j (plus k n) x) (zmod2Pow-add j (zmod2Pow-scale j k x) (zmod2Pow-scale j n x)) ih)
+          (sym (ZMod2Pow j)
+            (zmod2Pow-add j (zmod2Pow-add j x (zmod2Pow-scale j k x)) (zmod2Pow-scale j n x))
+            (zmod2Pow-add j x (zmod2Pow-add j (zmod2Pow-scale j k x) (zmod2Pow-scale j n x)))
+            (zmod2Pow-add-assoc j x (zmod2Pow-scale j k x) (zmod2Pow-scale j n x))))
+      m
+
+def zmod2Pow-scale-proj (j n : ℕ) (x : ZMod2Pow (succ j))
+  : Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-scale (succ j) n x)) (zmod2Pow-scale j n (zmod2Pow-proj j x))
+ := ℕ-ind (λ (k : ℕ), Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-scale (succ j) k x)) (zmod2Pow-scale j k (zmod2Pow-proj j x)))
+      (<_> zmod2Pow-zero j)
+      (λ (k : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-scale (succ j) k x)) (zmod2Pow-scale j k (zmod2Pow-proj j x))),
+        cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-proj j x))
+          (zmod2Pow-proj j (zmod2Pow-scale (succ j) k x)) (zmod2Pow-scale j k (zmod2Pow-proj j x)) ih)
+      n
+
+-- Diagonal addition equals left-shift by 1 bit: x + x = mul2 x in Z/2^j Z
+def fa-diag (b c : 𝟐) : Path (prod 𝟐 𝟐) (FA b b c) (c, b)
+ := ind₂ (λ (u : 𝟐), Π (v : 𝟐), Path (prod 𝟐 𝟐) (FA u u v) (v, u))
+      (ind₂ (λ (v : 𝟐), Path (prod 𝟐 𝟐) (FA 0₂ 0₂ v) (v, 0₂)) (<_> (0₂, 0₂)) (<_> (1₂, 0₂)))
+      (ind₂ (λ (v : 𝟐), Path (prod 𝟐 𝟐) (FA 1₂ 1₂ v) (v, 1₂)) (<_> (0₂, 1₂)) (<_> (1₂, 1₂)))
+      b c
+
+def zmod2Pow-addC-diag (j : ℕ)
+  : Π (x : ZMod2Pow j), Path (prod (ZMod2Pow j) 𝟐) (zmod2Pow-addC j x x) (zmod2Pow-shl j x 0₂)
+ := ℕ-ind (λ (k : ℕ), Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addC k x x) (zmod2Pow-shl k x 0₂))
+      (λ (x : ZMod2Pow zero),
+        cong (ZMod2Pow zero) (prod (ZMod2Pow zero) 𝟐) (λ (u : ZMod2Pow zero), (u, 0₂))
+          (zmod2Pow-zero zero) x
+          (funext (Fin zero) 𝟐 (zmod2Pow-zero zero) x (λ (i : Fin zero), ind₀ (Path 𝟐 0₂ (x i)) i)))
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow k), Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-addC k x x) (zmod2Pow-shl k x 0₂))
+         (x : ZMod2Pow (succ k)),
+        pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+          (zmod2Pow-addC (succ k) x x)
+          (zmod2Pow-cons k (FA (x (fzero k)) (x (fzero k)) (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).2).1
+             (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).1,
+           (FA (x (fzero k)) (x (fzero k)) (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).2).2)
+          (zmod2Pow-shl (succ k) x 0₂)
+          (cong (prod (ZMod2Pow k) 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (p : prod (ZMod2Pow k) 𝟐),
+              (zmod2Pow-cons k (FA (x (fzero k)) (x (fzero k)) p.2).1 p.1,
+               (FA (x (fzero k)) (x (fzero k)) p.2).2))
+            (zmod2Pow-addC k (zmod2Pow-proj k x) (zmod2Pow-proj k x))
+            (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂)
+            (ih (zmod2Pow-proj k x)))
+          (cong (prod 𝟐 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (q : prod 𝟐 𝟐), (zmod2Pow-cons k q.1 (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).1, q.2))
+            (FA (x (fzero k)) (x (fzero k)) (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).2)
+            ((zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).2, x (fzero k))
+            (fa-diag (x (fzero k)) (zmod2Pow-shl k (zmod2Pow-proj k x) 0₂).2)))
+      j
+
+def zmod2Pow-add-diag (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-add j x x) (zmod2Pow-mul2 j x)
+ := cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+      (zmod2Pow-addC j x x) (zmod2Pow-shl j x 0₂) (zmod2Pow-addC-diag j x)
+
+-- Theorem: Scaling by 2^k equals k-fold mul2; hence 2^j * x = 0 in Z/2^j Z!
+def zmod2Pow-scale-pow2 (j k : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-scale j (pow2 k) x) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) k)
+ := ℕ-ind (λ (r : ℕ), Path (ZMod2Pow j) (zmod2Pow-scale j (pow2 r) x) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+      (zmod2Pow-add-zero-r j x)
+      (λ (r : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-scale j (pow2 r) x) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r)),
+        pcomp (ZMod2Pow j)
+          (zmod2Pow-scale j (plus (pow2 r) (pow2 r)) x)
+          (zmod2Pow-add j (zmod2Pow-scale j (pow2 r) x) (zmod2Pow-scale j (pow2 r) x))
+          (zmod2Pow-mul2 j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+          (zmod2Pow-scale-plus j (pow2 r) (pow2 r) x)
+          (pcomp (ZMod2Pow j)
+            (zmod2Pow-add j (zmod2Pow-scale j (pow2 r) x) (zmod2Pow-scale j (pow2 r) x))
+            (zmod2Pow-add j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+            (zmod2Pow-mul2 j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+            (pcomp (ZMod2Pow j)
+              (zmod2Pow-add j (zmod2Pow-scale j (pow2 r) x) (zmod2Pow-scale j (pow2 r) x))
+              (zmod2Pow-add j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r) (zmod2Pow-scale j (pow2 r) x))
+              (zmod2Pow-add j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+              (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-add j u (zmod2Pow-scale j (pow2 r) x))
+                (zmod2Pow-scale j (pow2 r) x) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r) ih)
+              (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))
+                (zmod2Pow-scale j (pow2 r) x) (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r) ih))
+            (zmod2Pow-add-diag j (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) r))))
+      k
+
+def zmod2Pow-scale-pow2-zero (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-scale j (pow2 j) x) (zmod2Pow-zero j)
+ := pcomp (ZMod2Pow j) (zmod2Pow-scale j (pow2 j) x)
+      (ℕ-iter (ZMod2Pow j) x (zmod2Pow-mul2 j) j) (zmod2Pow-zero j)
+      (zmod2Pow-scale-pow2 j j x)
+      (zmod2Pow-mul2-iter-zero j x)
+
+-- Adding 1 = zmod2Pow-ofNat j one equals zmod2Pow-inc j
+def fa-zero-l-ha (b c : 𝟐) : Path (prod 𝟐 𝟐) (FA 0₂ b c) (HA c b)
+ := ind₂ (λ (u : 𝟐), Π (v : 𝟐), Path (prod 𝟐 𝟐) (FA 0₂ u v) (HA v u))
+      (ind₂ (λ (v : 𝟐), Path (prod 𝟐 𝟐) (FA 0₂ 0₂ v) (HA v 0₂)) (<_> (0₂, 0₂)) (<_> (1₂, 0₂)))
+      (ind₂ (λ (v : 𝟐), Path (prod 𝟐 𝟐) (FA 0₂ 1₂ v) (HA v 1₂)) (<_> (1₂, 0₂)) (<_> (0₂, 1₂)))
+      b c
+
+def zmod2Pow-succ-zero-carry (k : ℕ) : Path 𝟐 (zmod2Pow-succ (succ k) (zmod2Pow-zero (succ k))).2 0₂
+ := ℕ-ind (λ (r : ℕ), Path 𝟐 (zmod2Pow-succ (succ r) (zmod2Pow-zero (succ r))).2 0₂)
+      (<_> 0₂)
+      (λ (r : ℕ) (ih : Path 𝟐 (zmod2Pow-succ (succ r) (zmod2Pow-zero (succ r))).2 0₂),
+        cong 𝟐 𝟐 (λ (c : 𝟐), (HA c 0₂).2) (zmod2Pow-succ (succ r) (zmod2Pow-zero (succ r))).2 0₂ ih)
+      k
+
+def zmod2Pow-addC-one-succ (k : ℕ)
+  : Π (y : ZMod2Pow (succ k)),
+      Path (prod (ZMod2Pow (succ k)) 𝟐) (zmod2Pow-addC (succ k) (zmod2Pow-ofNat (succ k) one) y) (zmod2Pow-succ (succ k) y)
+ := ℕ-ind
+      (λ (r : ℕ), Π (y : ZMod2Pow (succ r)),
+        Path (prod (ZMod2Pow (succ r)) 𝟐) (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) y) (zmod2Pow-succ (succ r) y))
+      (λ (y : ZMod2Pow one),
+        cong (prod 𝟐 𝟐) (prod (ZMod2Pow one) 𝟐)
+          (λ (q : prod 𝟐 𝟐), (zmod2Pow-cons zero q.1 (zmod2Pow-zero zero), q.2))
+          (FA 1₂ (y (fzero zero)) 0₂) (HA 1₂ (y (fzero zero)))
+          (ind₂ (λ (b : 𝟐), Path (prod 𝟐 𝟐) (FA 1₂ b 0₂) (HA 1₂ b)) (<_> (1₂, 0₂)) (<_> (0₂, 1₂)) (y (fzero zero))))
+      (λ (r : ℕ)
+         (ih : Π (y : ZMod2Pow (succ r)),
+           Path (prod (ZMod2Pow (succ r)) 𝟐) (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) y) (zmod2Pow-succ (succ r) y))
+         (y : ZMod2Pow (succ (succ r))),
+        pcomp (prod (ZMod2Pow (succ (succ r))) 𝟐)
+          (zmod2Pow-addC (succ (succ r)) (zmod2Pow-ofNat (succ (succ r)) one) y)
+          (zmod2Pow-cons (succ r)
+             (FA 0₂ (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2).1
+             (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).1,
+           (FA 0₂ (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2).2)
+          (zmod2Pow-succ (succ (succ r)) y)
+          (pcomp (prod (ZMod2Pow (succ (succ r))) 𝟐)
+            (zmod2Pow-addC (succ (succ r)) (zmod2Pow-ofNat (succ (succ r)) one) y)
+            (zmod2Pow-cons (succ r)
+               (FA 0₂ (y (fzero (succ r)))
+                 (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).2).1
+               (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).1,
+             (FA 0₂ (y (fzero (succ r)))
+               (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).2).2)
+            (zmod2Pow-cons (succ r)
+               (FA 0₂ (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2).1
+               (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).1,
+             (FA 0₂ (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2).2)
+            (cong 𝟐 (prod (ZMod2Pow (succ (succ r))) 𝟐)
+              (λ (c : 𝟐),
+                (zmod2Pow-cons (succ r)
+                   (FA (HA c 0₂).1 (y (fzero (succ r)))
+                     (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).2).1
+                   (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).1,
+                 (FA (HA c 0₂).1 (y (fzero (succ r)))
+                   (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y)).2).2))
+              (zmod2Pow-succ (succ r) (zmod2Pow-zero (succ r))).2 0₂ (zmod2Pow-succ-zero-carry r))
+            (cong (prod (ZMod2Pow (succ r)) 𝟐) (prod (ZMod2Pow (succ (succ r))) 𝟐)
+              (λ (p : prod (ZMod2Pow (succ r)) 𝟐),
+                (zmod2Pow-cons (succ r) (FA 0₂ (y (fzero (succ r))) p.2).1 p.1,
+                 (FA 0₂ (y (fzero (succ r))) p.2).2))
+              (zmod2Pow-addC (succ r) (zmod2Pow-ofNat (succ r) one) (zmod2Pow-proj (succ r) y))
+              (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y))
+              (ih (zmod2Pow-proj (succ r) y))))
+          (cong (prod 𝟐 𝟐) (prod (ZMod2Pow (succ (succ r))) 𝟐)
+            (λ (q : prod 𝟐 𝟐), (zmod2Pow-cons (succ r) q.1 (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).1, q.2))
+            (FA 0₂ (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2)
+            (HA (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2 (y (fzero (succ r))))
+            (fa-zero-l-ha (y (fzero (succ r))) (zmod2Pow-succ (succ r) (zmod2Pow-proj (succ r) y)).2)))
+      k
+
+def zmod2Pow-add-one-l (j : ℕ)
+  : Π (y : ZMod2Pow j), Path (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j one) y) (zmod2Pow-inc j y)
+ := ℕ-ind (λ (r : ℕ), Π (y : ZMod2Pow r), Path (ZMod2Pow r) (zmod2Pow-add r (zmod2Pow-ofNat r one) y) (zmod2Pow-inc r y))
+      (λ (y : ZMod2Pow zero),
+        funext (Fin zero) 𝟐 (zmod2Pow-zero zero) y (λ (i : Fin zero), ind₀ (Path 𝟐 0₂ (y i)) i))
+      (λ (k : ℕ) (_ : Π (y : ZMod2Pow k), Path (ZMod2Pow k) (zmod2Pow-add k (zmod2Pow-ofNat k one) y) (zmod2Pow-inc k y))
+         (y : ZMod2Pow (succ k)),
+        cong (prod (ZMod2Pow (succ k)) 𝟐) (ZMod2Pow (succ k)) (λ (p : prod (ZMod2Pow (succ k)) 𝟐), p.1)
+          (zmod2Pow-addC (succ k) (zmod2Pow-ofNat (succ k) one) y) (zmod2Pow-succ (succ k) y)
+          (zmod2Pow-addC-one-succ k y))
+      j
+
+-- Canonical N -> Z/2^j Z is additive and compatible with scaling
+def zmod2Pow-ofNat-eq-scale (j n : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-ofNat j n) (zmod2Pow-scale j n (zmod2Pow-ofNat j one))
+ := ℕ-ind (λ (k : ℕ), Path (ZMod2Pow j) (zmod2Pow-ofNat j k) (zmod2Pow-scale j k (zmod2Pow-ofNat j one)))
+      (<_> zmod2Pow-zero j)
+      (λ (k : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-ofNat j k) (zmod2Pow-scale j k (zmod2Pow-ofNat j one))),
+        pcomp (ZMod2Pow j)
+          (zmod2Pow-inc j (zmod2Pow-ofNat j k))
+          (zmod2Pow-add j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j k))
+          (zmod2Pow-add j (zmod2Pow-ofNat j one) (zmod2Pow-scale j k (zmod2Pow-ofNat j one)))
+          (sym (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j k))
+            (zmod2Pow-inc j (zmod2Pow-ofNat j k)) (zmod2Pow-add-one-l j (zmod2Pow-ofNat j k)))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j one))
+            (zmod2Pow-ofNat j k) (zmod2Pow-scale j k (zmod2Pow-ofNat j one)) ih))
+      n
+
+def zmod2Pow-ofNat-add (j a b : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-ofNat j (plus a b)) (zmod2Pow-add j (zmod2Pow-ofNat j a) (zmod2Pow-ofNat j b))
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-ofNat j (plus a b))
+      (zmod2Pow-scale j (plus a b) (zmod2Pow-ofNat j one))
+      (zmod2Pow-add j (zmod2Pow-ofNat j a) (zmod2Pow-ofNat j b))
+      (zmod2Pow-ofNat-eq-scale j (plus a b))
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-scale j (plus a b) (zmod2Pow-ofNat j one))
+        (zmod2Pow-add j (zmod2Pow-scale j a (zmod2Pow-ofNat j one)) (zmod2Pow-scale j b (zmod2Pow-ofNat j one)))
+        (zmod2Pow-add j (zmod2Pow-ofNat j a) (zmod2Pow-ofNat j b))
+        (zmod2Pow-scale-plus j a b (zmod2Pow-ofNat j one))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-add j (zmod2Pow-scale j a (zmod2Pow-ofNat j one)) (zmod2Pow-scale j b (zmod2Pow-ofNat j one)))
+          (zmod2Pow-add j (zmod2Pow-ofNat j a) (zmod2Pow-scale j b (zmod2Pow-ofNat j one)))
+          (zmod2Pow-add j (zmod2Pow-ofNat j a) (zmod2Pow-ofNat j b))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-add j u (zmod2Pow-scale j b (zmod2Pow-ofNat j one)))
+            (zmod2Pow-scale j a (zmod2Pow-ofNat j one)) (zmod2Pow-ofNat j a)
+            (sym (ZMod2Pow j) (zmod2Pow-ofNat j a) (zmod2Pow-scale j a (zmod2Pow-ofNat j one)) (zmod2Pow-ofNat-eq-scale j a)))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j a))
+            (zmod2Pow-scale j b (zmod2Pow-ofNat j one)) (zmod2Pow-ofNat j b)
+            (sym (ZMod2Pow j) (zmod2Pow-ofNat j b) (zmod2Pow-scale j b (zmod2Pow-ofNat j one)) (zmod2Pow-ofNat-eq-scale j b)))))
+
+def zmod2Pow-scale-ofNat (j m n : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-scale j m (zmod2Pow-ofNat j n)) (zmod2Pow-ofNat j (mult m n))
+ := ℕ-ind (λ (k : ℕ), Path (ZMod2Pow j) (zmod2Pow-scale j k (zmod2Pow-ofNat j n)) (zmod2Pow-ofNat j (mult k n)))
+      (<_> zmod2Pow-zero j)
+      (λ (k : ℕ) (ih : Path (ZMod2Pow j) (zmod2Pow-scale j k (zmod2Pow-ofNat j n)) (zmod2Pow-ofNat j (mult k n))),
+        pcomp (ZMod2Pow j)
+          (zmod2Pow-add j (zmod2Pow-ofNat j n) (zmod2Pow-scale j k (zmod2Pow-ofNat j n)))
+          (zmod2Pow-add j (zmod2Pow-ofNat j n) (zmod2Pow-ofNat j (mult k n)))
+          (zmod2Pow-ofNat j (plus n (mult k n)))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j n))
+            (zmod2Pow-scale j k (zmod2Pow-ofNat j n)) (zmod2Pow-ofNat j (mult k n)) ih)
+          (sym (ZMod2Pow j) (zmod2Pow-ofNat j (plus n (mult k n)))
+            (zmod2Pow-add j (zmod2Pow-ofNat j n) (zmod2Pow-ofNat j (mult k n)))
+            (zmod2Pow-ofNat-add j n (mult k n))))
+      m
+
+-- Natural representation zmod2Pow-toNat : ZMod2Pow j -> N and surjectivity of zmod2Pow-ofNat
+def bitToNat (b : 𝟐) : ℕ := ind₂ (λ (_ : 𝟐), ℕ) zero one b
+
+def bitScale (w : ℕ) (b : 𝟐) : ℕ := ind₂ (λ (_ : 𝟐), ℕ) zero w b
+
+def zmod2Pow-toNat (j : ℕ) : ZMod2Pow j → ℕ
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k → ℕ)
+      (λ (_ : ZMod2Pow zero), zero)
+      (λ (k : ℕ) (ih : ZMod2Pow k → ℕ) (x : ZMod2Pow (succ k)),
+        plus (ih (zmod2Pow-proj k x)) (bitScale (pow2 k) (x (fzero k))))
+      j
+
+def zmod2Pow-toNat-lt (j : ℕ) : Π (x : ZMod2Pow j), le (succ (zmod2Pow-toNat j x)) (pow2 j)
+ := ℕ-ind (λ (k : ℕ), Π (x : ZMod2Pow k), le (succ (zmod2Pow-toNat k x)) (pow2 k))
+      (λ (_ : ZMod2Pow zero), le-refl one)
+      (λ (k : ℕ) (ih : Π (x : ZMod2Pow k), le (succ (zmod2Pow-toNat k x)) (pow2 k)) (x : ZMod2Pow (succ k)),
+        ind₂ (λ (b : 𝟐), le (succ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (bitScale (pow2 k) b))) (plus (pow2 k) (pow2 k)))
+          (subst ℕ (λ (u : ℕ), le (succ u) (plus (pow2 k) (pow2 k)))
+            (zmod2Pow-toNat k (zmod2Pow-proj k x)) (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+            (sym ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero) (zmod2Pow-toNat k (zmod2Pow-proj k x))
+              (plus-zero-r (zmod2Pow-toNat k (zmod2Pow-proj k x))))
+            (le-trans (succ (zmod2Pow-toNat k (zmod2Pow-proj k x))) (pow2 k) (plus (pow2 k) (pow2 k))
+              (ih (zmod2Pow-proj k x)) (le-add-r (pow2 k) (pow2 k))))
+          (le-plus-r (succ (zmod2Pow-toNat k (zmod2Pow-proj k x))) (pow2 k) (pow2 k) (ih (zmod2Pow-proj k x)))
+          (x (fzero k)))
+      j
+
+-- Half-adder arithmetic identity: bitScale w (HA c b).1 + bitScale (w + w) (HA c b).2 = bitScale w c + bitScale w b
+def ha-bitScale-id (w : ℕ) (c b : 𝟐)
+  : Path ℕ (plus (bitScale w (HA c b).1) (bitScale (plus w w) (HA c b).2))
+           (plus (bitScale w c) (bitScale w b))
+ := ind₂ (λ (u : 𝟐), Π (v : 𝟐),
+           Path ℕ (plus (bitScale w (HA u v).1) (bitScale (plus w w) (HA u v).2)) (plus (bitScale w u) (bitScale w v)))
+      (ind₂ (λ (v : 𝟐), Path ℕ (plus (bitScale w (HA 0₂ v).1) (bitScale (plus w w) (HA 0₂ v).2)) (plus zero (bitScale w v)))
+        (<_> zero)
+        (plus-zero-r w))
+      (ind₂ (λ (v : 𝟐), Path ℕ (plus (bitScale w (HA 1₂ v).1) (bitScale (plus w w) (HA 1₂ v).2)) (plus w (bitScale w v)))
+        (<_> plus w zero)
+        (<_> plus w w))
+      c b
+
+-- Exact successor identity: toNat(inc x) + carry(x) * 2^j = succ(toNat x)
+def zmod2Pow-succ-toNat (j : ℕ)
+  : Π (x : ZMod2Pow j),
+      Path ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j x)) (bitScale (pow2 j) (zmod2Pow-succ j x).2))
+             (succ (zmod2Pow-toNat j x))
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : ZMod2Pow k),
+        Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-inc k x)) (bitScale (pow2 k) (zmod2Pow-succ k x).2))
+               (succ (zmod2Pow-toNat k x)))
+      (λ (_ : ZMod2Pow zero), <_> one)
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow k),
+           Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-inc k x)) (bitScale (pow2 k) (zmod2Pow-succ k x).2))
+                  (succ (zmod2Pow-toNat k x)))
+         (x : ZMod2Pow (succ k)),
+        pcomp ℕ
+          (plus (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                  (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1))
+                (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2))
+          (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                (plus (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2)
+                      (bitScale (pow2 k) (x (fzero k)))))
+          (succ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (bitScale (pow2 k) (x (fzero k)))))
+          (pcomp ℕ
+            (plus (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                    (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1))
+                  (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2))
+            (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                  (plus (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1)
+                        (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2)))
+            (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                  (plus (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2)
+                        (bitScale (pow2 k) (x (fzero k)))))
+            (sym ℕ
+              (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                (plus (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1)
+                      (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2)))
+              (plus (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                      (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1))
+                    (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2))
+              (plus-assoc (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1)
+                (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2)))
+            (cong ℕ ℕ (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x))))
+              (plus (bitScale (pow2 k) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).1)
+                    (bitScale (plus (pow2 k) (pow2 k)) (HA (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k))).2))
+              (plus (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2)
+                    (bitScale (pow2 k) (x (fzero k))))
+              (ha-bitScale-id (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2 (x (fzero k)))))
+          (pcomp ℕ
+            (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                  (plus (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2)
+                        (bitScale (pow2 k) (x (fzero k)))))
+            (plus (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                        (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2))
+                  (bitScale (pow2 k) (x (fzero k))))
+            (succ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (bitScale (pow2 k) (x (fzero k)))))
+            (plus-assoc (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+              (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2)
+              (bitScale (pow2 k) (x (fzero k))))
+            (cong ℕ ℕ (λ (u : ℕ), plus u (bitScale (pow2 k) (x (fzero k))))
+              (plus (zmod2Pow-toNat k (zmod2Pow-inc k (zmod2Pow-proj k x)))
+                    (bitScale (pow2 k) (zmod2Pow-succ k (zmod2Pow-proj k x)).2))
+              (succ (zmod2Pow-toNat k (zmod2Pow-proj k x)))
+              (ih (zmod2Pow-proj k x)))))
+      j
+
+-- Roundtrip toNat (ofNat n) = n for all n < 2^j
+def zmod2Pow-toNat-ofNat (j n : ℕ) : le (succ n) (pow2 j) → Path ℕ (zmod2Pow-toNat j (zmod2Pow-ofNat j n)) n
+ := ℕ-ind (λ (k : ℕ), le (succ k) (pow2 j) → Path ℕ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)) k)
+      (λ (_ : le one (pow2 j)),
+        ℕ-ind (λ (r : ℕ), Path ℕ (zmod2Pow-toNat r (zmod2Pow-zero r)) zero)
+          (<_> zero)
+          (λ (r : ℕ) (ih : Path ℕ (zmod2Pow-toNat r (zmod2Pow-zero r)) zero),
+            pcomp ℕ (plus (zmod2Pow-toNat r (zmod2Pow-zero r)) zero) (zmod2Pow-toNat r (zmod2Pow-zero r)) zero
+              (plus-zero-r (zmod2Pow-toNat r (zmod2Pow-zero r))) ih)
+          j)
+      (λ (k : ℕ) (ih : le (succ k) (pow2 j) → Path ℕ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)) k)
+         (hLt : le (succ (succ k)) (pow2 j)),
+        ind₂
+          (λ (c : 𝟐),
+            Path ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (bitScale (pow2 j) c))
+                   (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k))) →
+            Path ℕ (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (succ k))
+          (λ (hEq : Path ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) zero)
+                           (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)))),
+            pcomp ℕ (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k)))
+              (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k))) (succ k)
+              (pcomp ℕ (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k)))
+                (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) zero)
+                (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)))
+                (sym ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) zero)
+                  (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k)))
+                  (plus-zero-r (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k)))))
+                hEq)
+              (cong ℕ ℕ succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)) k
+                (ih (le-trans (succ k) (succ (succ k)) (pow2 j) (one, plus-comm (succ k) one) hLt))))
+          (λ (hEq : Path ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (pow2 j))
+                           (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)))),
+            ind₀ (Path ℕ (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (succ k))
+              (padic-le-succ-absurd (succ k)
+                (le-trans (succ (succ k)) (pow2 j) (succ k) hLt
+                  (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k)),
+                   pcomp ℕ (plus (pow2 j) (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))))
+                     (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (pow2 j))
+                     (succ k)
+                     (plus-comm (pow2 j) (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))))
+                     (pcomp ℕ (plus (zmod2Pow-toNat j (zmod2Pow-inc j (zmod2Pow-ofNat j k))) (pow2 j))
+                       (succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k))) (succ k)
+                       hEq
+                       (cong ℕ ℕ succ (zmod2Pow-toNat j (zmod2Pow-ofNat j k)) k
+                         (ih (le-trans (succ k) (succ (succ k)) (pow2 j) (one, plus-comm (succ k) one) hLt))))))))
+          (zmod2Pow-succ j (zmod2Pow-ofNat j k)).2
+          (zmod2Pow-succ-toNat j (zmod2Pow-ofNat j k)))
+      n
+
+-- Injectivity of zmod2Pow-toNat on Z/2^j Z
+def zmod2Pow-toNat-inj (j : ℕ)
+  : Π (x y : ZMod2Pow j), Path ℕ (zmod2Pow-toNat j x) (zmod2Pow-toNat j y) → Path (ZMod2Pow j) x y
+ := ℕ-ind (λ (k : ℕ), Π (x y : ZMod2Pow k), Path ℕ (zmod2Pow-toNat k x) (zmod2Pow-toNat k y) → Path (ZMod2Pow k) x y)
+      (λ (x y : ZMod2Pow zero) (_ : Path ℕ zero zero),
+        funext (Fin zero) 𝟐 x y (λ (i : Fin zero), ind₀ (Path 𝟐 (x i) (y i)) i))
+      (λ (k : ℕ)
+         (ih : Π (x y : ZMod2Pow k), Path ℕ (zmod2Pow-toNat k x) (zmod2Pow-toNat k y) → Path (ZMod2Pow k) x y)
+         (x y : ZMod2Pow (succ k))
+         (hEq : Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (bitScale (pow2 k) (x (fzero k))))
+                       (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (bitScale (pow2 k) (y (fzero k))))),
+        pcomp (ZMod2Pow (succ k)) x (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x)) y
+          (sym (ZMod2Pow (succ k)) (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x)) x (zmod2Pow-eta k x))
+          (pcomp (ZMod2Pow (succ k))
+            (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x))
+            (zmod2Pow-cons k (y (fzero k)) (zmod2Pow-proj k y))
+            y
+            (ind₂
+              (λ (b1 : 𝟐), Π (b2 : 𝟐),
+                Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (bitScale (pow2 k) b1))
+                       (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (bitScale (pow2 k) b2)) →
+                Path (ZMod2Pow (succ k)) (zmod2Pow-cons k b1 (zmod2Pow-proj k x)) (zmod2Pow-cons k b2 (zmod2Pow-proj k y)))
+              (ind₂
+                (λ (b2 : 𝟐),
+                  Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+                         (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (bitScale (pow2 k) b2)) →
+                  Path (ZMod2Pow (succ k)) (zmod2Pow-cons k 0₂ (zmod2Pow-proj k x)) (zmod2Pow-cons k b2 (zmod2Pow-proj k y)))
+                (λ (h00 : Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+                                 (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) zero)),
+                  cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k 0₂)
+                    (zmod2Pow-proj k x) (zmod2Pow-proj k y)
+                    (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)
+                      (padic-plus-cancel-r zero (zmod2Pow-toNat k (zmod2Pow-proj k x)) (zmod2Pow-toNat k (zmod2Pow-proj k y)) h00)))
+                (λ (h01 : Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+                                 (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (pow2 k))),
+                  ind₀ (Path (ZMod2Pow (succ k)) (zmod2Pow-cons k 0₂ (zmod2Pow-proj k x)) (zmod2Pow-cons k 1₂ (zmod2Pow-proj k y)))
+                    (padic-le-succ-absurd (zmod2Pow-toNat k (zmod2Pow-proj k x))
+                      (le-trans (succ (zmod2Pow-toNat k (zmod2Pow-proj k x))) (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k x))
+                        (zmod2Pow-toNat-lt k (zmod2Pow-proj k x))
+                        (zmod2Pow-toNat k (zmod2Pow-proj k y),
+                         pcomp ℕ (plus (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k y)))
+                           (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (pow2 k))
+                           (zmod2Pow-toNat k (zmod2Pow-proj k x))
+                           (plus-comm (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k y)))
+                           (pcomp ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (pow2 k))
+                             (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+                             (zmod2Pow-toNat k (zmod2Pow-proj k x))
+                             (sym ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) zero)
+                               (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (pow2 k)) h01)
+                             (plus-zero-r (zmod2Pow-toNat k (zmod2Pow-proj k x)))))))))
+              (ind₂
+                (λ (b2 : 𝟐),
+                  Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (pow2 k))
+                         (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (bitScale (pow2 k) b2)) →
+                  Path (ZMod2Pow (succ k)) (zmod2Pow-cons k 1₂ (zmod2Pow-proj k x)) (zmod2Pow-cons k b2 (zmod2Pow-proj k y)))
+                (λ (h10 : Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (pow2 k))
+                                 (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) zero)),
+                  ind₀ (Path (ZMod2Pow (succ k)) (zmod2Pow-cons k 1₂ (zmod2Pow-proj k x)) (zmod2Pow-cons k 0₂ (zmod2Pow-proj k y)))
+                    (padic-le-succ-absurd (zmod2Pow-toNat k (zmod2Pow-proj k y))
+                      (le-trans (succ (zmod2Pow-toNat k (zmod2Pow-proj k y))) (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k y))
+                        (zmod2Pow-toNat-lt k (zmod2Pow-proj k y))
+                        (zmod2Pow-toNat k (zmod2Pow-proj k x),
+                         pcomp ℕ (plus (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k x)))
+                           (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (pow2 k))
+                           (zmod2Pow-toNat k (zmod2Pow-proj k y))
+                           (plus-comm (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k x)))
+                           (pcomp ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (pow2 k))
+                             (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) zero)
+                             (zmod2Pow-toNat k (zmod2Pow-proj k y))
+                             h10 (plus-zero-r (zmod2Pow-toNat k (zmod2Pow-proj k y))))))))
+                (λ (h11 : Path ℕ (plus (zmod2Pow-toNat k (zmod2Pow-proj k x)) (pow2 k))
+                                 (plus (zmod2Pow-toNat k (zmod2Pow-proj k y)) (pow2 k))),
+                  cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k 1₂)
+                    (zmod2Pow-proj k x) (zmod2Pow-proj k y)
+                    (ih (zmod2Pow-proj k x) (zmod2Pow-proj k y)
+                      (padic-plus-cancel-r (pow2 k) (zmod2Pow-toNat k (zmod2Pow-proj k x)) (zmod2Pow-toNat k (zmod2Pow-proj k y)) h11))))
+              (x (fzero k)) (y (fzero k)) hEq)
+            (zmod2Pow-eta k y)))
+      j
+
+-- Theorem (Surjectivity of Canonical Reduction N -> Z/2^j Z): ofNat j (toNat j x) = x!
+def zmod2Pow-ofNat-toNat (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j x)) x
+ := zmod2Pow-toNat-inj j (zmod2Pow-ofNat j (zmod2Pow-toNat j x)) x
+      (zmod2Pow-toNat-ofNat j (zmod2Pow-toNat j x) (zmod2Pow-toNat-lt j x))
+
+-- Concrete multiplication mod 2^j: x * y = scale (toNat x) y
+def zmod2Pow-mul (j : ℕ) (x y : ZMod2Pow j) : ZMod2Pow j
+ := zmod2Pow-scale j (zmod2Pow-toNat j x) y
+
+-- Key Homomorphism Identity: ofNat j a * ofNat j b = ofNat j (a * b)
+def zmod2Pow-mul-ofNat (j a b : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-ofNat j a) (zmod2Pow-ofNat j b)) (zmod2Pow-ofNat j (mult a b))
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) (zmod2Pow-ofNat j b))
+      (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) b))
+      (zmod2Pow-ofNat j (mult a b))
+      (zmod2Pow-scale-ofNat j (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) b)
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) b))
+        (zmod2Pow-ofNat j (mult b (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+        (zmod2Pow-ofNat j (mult a b))
+        (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j)
+          (mult (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) b)
+          (mult b (zmod2Pow-toNat j (zmod2Pow-ofNat j a)))
+          (mult-comm (zmod2Pow-toNat j (zmod2Pow-ofNat j a)) b))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-ofNat j (mult b (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+          (zmod2Pow-scale j b (zmod2Pow-ofNat j (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+          (zmod2Pow-ofNat j (mult a b))
+          (sym (ZMod2Pow j)
+            (zmod2Pow-scale j b (zmod2Pow-ofNat j (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+            (zmod2Pow-ofNat j (mult b (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+            (zmod2Pow-scale-ofNat j b (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+          (pcomp (ZMod2Pow j)
+            (zmod2Pow-scale j b (zmod2Pow-ofNat j (zmod2Pow-toNat j (zmod2Pow-ofNat j a))))
+            (zmod2Pow-scale j b (zmod2Pow-ofNat j a))
+            (zmod2Pow-ofNat j (mult a b))
+            (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-scale j b)
+              (zmod2Pow-ofNat j (zmod2Pow-toNat j (zmod2Pow-ofNat j a)))
+              (zmod2Pow-ofNat j a)
+              (zmod2Pow-ofNat-toNat j (zmod2Pow-ofNat j a)))
+            (pcomp (ZMod2Pow j)
+              (zmod2Pow-scale j b (zmod2Pow-ofNat j a))
+              (zmod2Pow-ofNat j (mult b a))
+              (zmod2Pow-ofNat j (mult a b))
+              (zmod2Pow-scale-ofNat j b a)
+              (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j) (mult b a) (mult a b) (mult-comm b a))))))
+
+-- Helper: x * y = ofNat j (toNat j x * toNat j y)
+def zmod2Pow-mul-eq-ofNat (j : ℕ) (x y : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j x y) (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-scale j (zmod2Pow-toNat j x) y)
+      (zmod2Pow-scale j (zmod2Pow-toNat j x) (zmod2Pow-ofNat j (zmod2Pow-toNat j y)))
+      (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+      (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-scale j (zmod2Pow-toNat j x))
+        y (zmod2Pow-ofNat j (zmod2Pow-toNat j y))
+        (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j y)) y (zmod2Pow-ofNat-toNat j y)))
+      (zmod2Pow-scale-ofNat j (zmod2Pow-toNat j x) (zmod2Pow-toNat j y))
+
+-- Compatibility: projection commutes with multiplication mod 2^(j+1)
+def zmod2Pow-mul-proj (j : ℕ) (x y : ZMod2Pow (succ j))
+  : Path (ZMod2Pow j) (zmod2Pow-proj j (zmod2Pow-mul (succ j) x y))
+                      (zmod2Pow-mul j (zmod2Pow-proj j x) (zmod2Pow-proj j y))
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-proj j (zmod2Pow-scale (succ j) (zmod2Pow-toNat (succ j) x) y))
+      (zmod2Pow-scale j (zmod2Pow-toNat (succ j) x) (zmod2Pow-proj j y))
+      (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+      (zmod2Pow-scale-proj j (zmod2Pow-toNat (succ j) x) y)
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-scale j (plus (zmod2Pow-toNat j (zmod2Pow-proj j x)) (bitScale (pow2 j) (x (fzero j)))) (zmod2Pow-proj j y))
+        (zmod2Pow-add j
+          (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+          (zmod2Pow-scale j (bitScale (pow2 j) (x (fzero j))) (zmod2Pow-proj j y)))
+        (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+        (zmod2Pow-scale-plus j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (bitScale (pow2 j) (x (fzero j))) (zmod2Pow-proj j y))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-add j
+            (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+            (zmod2Pow-scale j (bitScale (pow2 j) (x (fzero j))) (zmod2Pow-proj j y)))
+          (zmod2Pow-add j
+            (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+            (zmod2Pow-zero j))
+          (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y))
+          (cong (ZMod2Pow j) (ZMod2Pow j)
+            (zmod2Pow-add j (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y)))
+            (zmod2Pow-scale j (bitScale (pow2 j) (x (fzero j))) (zmod2Pow-proj j y))
+            (zmod2Pow-zero j)
+            (ind₂ (λ (b : 𝟐), Path (ZMod2Pow j) (zmod2Pow-scale j (bitScale (pow2 j) b) (zmod2Pow-proj j y)) (zmod2Pow-zero j))
+              (<_> zmod2Pow-zero j)
+              (zmod2Pow-scale-pow2-zero j (zmod2Pow-proj j y))
+              (x (fzero j))))
+          (zmod2Pow-add-zero-r j (zmod2Pow-scale j (zmod2Pow-toNat j (zmod2Pow-proj j x)) (zmod2Pow-proj j y)))))
+
+-- Concrete 2-adic multiplication & multiplicative unit on Z_2 = InvLimit (Z/2^j Z)
+def z2One : Z2Int := natToZ2 one
+
+def z2Mul (x y : Z2Int) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-mul j (x.1 j) (y.1 j),
+     λ (j : ℕ),
+       pcomp (ZMod2Pow j)
+         (zmod2Pow-proj j (zmod2Pow-mul (succ j) (x.1 (succ j)) (y.1 (succ j))))
+         (zmod2Pow-mul j (zmod2Pow-proj j (x.1 (succ j))) (zmod2Pow-proj j (y.1 (succ j))))
+         (zmod2Pow-mul j (x.1 j) (y.1 j))
+         (zmod2Pow-mul-proj j (x.1 (succ j)) (y.1 (succ j)))
+         (pcomp (ZMod2Pow j)
+           (zmod2Pow-mul j (zmod2Pow-proj j (x.1 (succ j))) (zmod2Pow-proj j (y.1 (succ j))))
+           (zmod2Pow-mul j (x.1 j) (zmod2Pow-proj j (y.1 (succ j))))
+           (zmod2Pow-mul j (x.1 j) (y.1 j))
+           (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-mul j u (zmod2Pow-proj j (y.1 (succ j))))
+             (zmod2Pow-proj j (x.1 (succ j))) (x.1 j) (x.2 j))
+           (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul j (x.1 j))
+             (zmod2Pow-proj j (y.1 (succ j))) (y.1 j) (y.2 j))))
+
+-- Ring laws on Z/2^j Z (transported from N via zmod2Pow-ofNat-toNat)
+def zmod2Pow-mul-comm (j : ℕ) (x y : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j x y) (zmod2Pow-mul j y x)
+ := pcomp (ZMod2Pow j) (zmod2Pow-mul j x y)
+      (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+      (zmod2Pow-mul j y x)
+      (zmod2Pow-mul-eq-ofNat j x y)
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j x)))
+        (zmod2Pow-mul j y x)
+        (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j)
+          (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y))
+          (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j x))
+          (mult-comm (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+        (sym (ZMod2Pow j) (zmod2Pow-mul j y x)
+          (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j x)))
+          (zmod2Pow-mul-eq-ofNat j y x)))
+
+def zmod2Pow-mul-assoc (j : ℕ) (x y z : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j x (zmod2Pow-mul j y z)) (zmod2Pow-mul j (zmod2Pow-mul j x y) z)
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-mul j x (zmod2Pow-mul j y z))
+      (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+      (zmod2Pow-mul j (zmod2Pow-mul j x y) z)
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-mul j x (zmod2Pow-mul j y z))
+        (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j x))
+          (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-mul j x (zmod2Pow-mul j y z))
+          (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j x)) (zmod2Pow-mul j y z))
+          (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j x))
+            (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-mul j u (zmod2Pow-mul j y z))
+            x (zmod2Pow-ofNat j (zmod2Pow-toNat j x))
+            (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j x)) x (zmod2Pow-ofNat-toNat j x)))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j x)))
+            (zmod2Pow-mul j y z) (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z)))
+            (zmod2Pow-mul-eq-ofNat j y z)))
+        (zmod2Pow-mul-ofNat j (zmod2Pow-toNat j x) (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z))))
+        (zmod2Pow-ofNat j (mult (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)) (zmod2Pow-toNat j z)))
+        (zmod2Pow-mul j (zmod2Pow-mul j x y) z)
+        (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j)
+          (mult (zmod2Pow-toNat j x) (mult (zmod2Pow-toNat j y) (zmod2Pow-toNat j z)))
+          (mult (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)) (zmod2Pow-toNat j z))
+          (mult-assoc (zmod2Pow-toNat j x) (zmod2Pow-toNat j y) (zmod2Pow-toNat j z)))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-ofNat j (mult (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)) (zmod2Pow-toNat j z)))
+          (zmod2Pow-mul j (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+            (zmod2Pow-ofNat j (zmod2Pow-toNat j z)))
+          (zmod2Pow-mul j (zmod2Pow-mul j x y) z)
+          (sym (ZMod2Pow j)
+            (zmod2Pow-mul j (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+              (zmod2Pow-ofNat j (zmod2Pow-toNat j z)))
+            (zmod2Pow-ofNat j (mult (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)) (zmod2Pow-toNat j z)))
+            (zmod2Pow-mul-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)) (zmod2Pow-toNat j z)))
+          (pcomp (ZMod2Pow j)
+            (zmod2Pow-mul j (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+              (zmod2Pow-ofNat j (zmod2Pow-toNat j z)))
+            (zmod2Pow-mul j (zmod2Pow-mul j x y) (zmod2Pow-ofNat j (zmod2Pow-toNat j z)))
+            (zmod2Pow-mul j (zmod2Pow-mul j x y) z)
+            (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-mul j u (zmod2Pow-ofNat j (zmod2Pow-toNat j z)))
+              (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y))) (zmod2Pow-mul j x y)
+              (sym (ZMod2Pow j) (zmod2Pow-mul j x y)
+                (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j x) (zmod2Pow-toNat j y)))
+                (zmod2Pow-mul-eq-ofNat j x y)))
+            (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-mul j x y))
+              (zmod2Pow-ofNat j (zmod2Pow-toNat j z)) z (zmod2Pow-ofNat-toNat j z)))))
+
+def zmod2Pow-mul-one-l (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-ofNat j one) x) x
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-mul j (zmod2Pow-ofNat j one) x)
+      (zmod2Pow-mul j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j (zmod2Pow-toNat j x)))
+      x
+      (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-ofNat j one))
+        x (zmod2Pow-ofNat j (zmod2Pow-toNat j x))
+        (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j x)) x (zmod2Pow-ofNat-toNat j x)))
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-mul j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j (zmod2Pow-toNat j x)))
+        (zmod2Pow-ofNat j (mult one (zmod2Pow-toNat j x)))
+        x
+        (zmod2Pow-mul-ofNat j one (zmod2Pow-toNat j x))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j x) zero))
+          (zmod2Pow-ofNat j (zmod2Pow-toNat j x))
+          x
+          (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j) (plus (zmod2Pow-toNat j x) zero) (zmod2Pow-toNat j x)
+            (plus-zero-r (zmod2Pow-toNat j x)))
+          (zmod2Pow-ofNat-toNat j x)))
+
+def zmod2Pow-mul-one-r (j : ℕ) (x : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j x (zmod2Pow-ofNat j one)) x
+ := pcomp (ZMod2Pow j) (zmod2Pow-mul j x (zmod2Pow-ofNat j one))
+      (zmod2Pow-mul j (zmod2Pow-ofNat j one) x) x
+      (zmod2Pow-mul-comm j x (zmod2Pow-ofNat j one))
+      (zmod2Pow-mul-one-l j x)
+
+def zmod2Pow-mul-ldistr (j : ℕ) (a b c : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j a (zmod2Pow-add j b c))
+                      (zmod2Pow-add j (zmod2Pow-mul j a b) (zmod2Pow-mul j a c))
+ := pcomp (ZMod2Pow j)
+      (zmod2Pow-mul j a (zmod2Pow-add j b c))
+      (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+      (zmod2Pow-add j (zmod2Pow-mul j a b) (zmod2Pow-mul j a c))
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-mul j a (zmod2Pow-add j b c))
+        (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j a))
+          (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-mul j a (zmod2Pow-add j b c))
+          (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j a)) (zmod2Pow-add j b c))
+          (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j a))
+            (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-mul j u (zmod2Pow-add j b c))
+            a (zmod2Pow-ofNat j (zmod2Pow-toNat j a))
+            (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j a)) a (zmod2Pow-ofNat-toNat j a)))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-ofNat j (zmod2Pow-toNat j a)))
+            (zmod2Pow-add j b c) (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c)))
+            (pcomp (ZMod2Pow j)
+              (zmod2Pow-add j b c)
+              (zmod2Pow-add j (zmod2Pow-ofNat j (zmod2Pow-toNat j b)) (zmod2Pow-ofNat j (zmod2Pow-toNat j c)))
+              (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c)))
+              (pcomp (ZMod2Pow j)
+                (zmod2Pow-add j b c)
+                (zmod2Pow-add j (zmod2Pow-ofNat j (zmod2Pow-toNat j b)) c)
+                (zmod2Pow-add j (zmod2Pow-ofNat j (zmod2Pow-toNat j b)) (zmod2Pow-ofNat j (zmod2Pow-toNat j c)))
+                (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-add j u c)
+                  b (zmod2Pow-ofNat j (zmod2Pow-toNat j b))
+                  (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j b)) b (zmod2Pow-ofNat-toNat j b)))
+                (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j (zmod2Pow-toNat j b)))
+                  c (zmod2Pow-ofNat j (zmod2Pow-toNat j c))
+                  (sym (ZMod2Pow j) (zmod2Pow-ofNat j (zmod2Pow-toNat j c)) c (zmod2Pow-ofNat-toNat j c))))
+              (sym (ZMod2Pow j) (zmod2Pow-ofNat j (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c)))
+                (zmod2Pow-add j (zmod2Pow-ofNat j (zmod2Pow-toNat j b)) (zmod2Pow-ofNat j (zmod2Pow-toNat j c)))
+                (zmod2Pow-ofNat-add j (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))))
+        (zmod2Pow-mul-ofNat j (zmod2Pow-toNat j a) (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+      (pcomp (ZMod2Pow j)
+        (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c))))
+        (zmod2Pow-ofNat j (plus (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b))
+                                (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+        (zmod2Pow-add j (zmod2Pow-mul j a b) (zmod2Pow-mul j a c))
+        (cong ℕ (ZMod2Pow j) (zmod2Pow-ofNat j)
+          (mult (zmod2Pow-toNat j a) (plus (zmod2Pow-toNat j b) (zmod2Pow-toNat j c)))
+          (plus (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b))
+                (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c)))
+          (mult-distr-l (zmod2Pow-toNat j a) (zmod2Pow-toNat j b) (zmod2Pow-toNat j c)))
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-ofNat j (plus (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b))
+                                  (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+          (zmod2Pow-add j (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b)))
+                          (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+          (zmod2Pow-add j (zmod2Pow-mul j a b) (zmod2Pow-mul j a c))
+          (zmod2Pow-ofNat-add j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b))
+                                (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c)))
+          (pcomp (ZMod2Pow j)
+            (zmod2Pow-add j (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b)))
+                            (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+            (zmod2Pow-add j (zmod2Pow-mul j a b)
+                            (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+            (zmod2Pow-add j (zmod2Pow-mul j a b) (zmod2Pow-mul j a c))
+            (cong (ZMod2Pow j) (ZMod2Pow j)
+              (λ (u : ZMod2Pow j), zmod2Pow-add j u (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))))
+              (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b))) (zmod2Pow-mul j a b)
+              (sym (ZMod2Pow j) (zmod2Pow-mul j a b)
+                (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j b)))
+                (zmod2Pow-mul-eq-ofNat j a b)))
+            (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-mul j a b))
+              (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c))) (zmod2Pow-mul j a c)
+              (sym (ZMod2Pow j) (zmod2Pow-mul j a c)
+                (zmod2Pow-ofNat j (mult (zmod2Pow-toNat j a) (zmod2Pow-toNat j c)))
+                (zmod2Pow-mul-eq-ofNat j a c))))))
+
+def zmod2Pow-mul-rdistr (j : ℕ) (c a b : ZMod2Pow j)
+  : Path (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-add j a b) c)
+                      (zmod2Pow-add j (zmod2Pow-mul j a c) (zmod2Pow-mul j b c))
+ := pcomp (ZMod2Pow j) (zmod2Pow-mul j (zmod2Pow-add j a b) c)
+      (zmod2Pow-mul j c (zmod2Pow-add j a b))
+      (zmod2Pow-add j (zmod2Pow-mul j a c) (zmod2Pow-mul j b c))
+      (zmod2Pow-mul-comm j (zmod2Pow-add j a b) c)
+      (pcomp (ZMod2Pow j) (zmod2Pow-mul j c (zmod2Pow-add j a b))
+        (zmod2Pow-add j (zmod2Pow-mul j c a) (zmod2Pow-mul j c b))
+        (zmod2Pow-add j (zmod2Pow-mul j a c) (zmod2Pow-mul j b c))
+        (zmod2Pow-mul-ldistr j c a b)
+        (pcomp (ZMod2Pow j)
+          (zmod2Pow-add j (zmod2Pow-mul j c a) (zmod2Pow-mul j c b))
+          (zmod2Pow-add j (zmod2Pow-mul j a c) (zmod2Pow-mul j c b))
+          (zmod2Pow-add j (zmod2Pow-mul j a c) (zmod2Pow-mul j b c))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (λ (u : ZMod2Pow j), zmod2Pow-add j u (zmod2Pow-mul j c b))
+            (zmod2Pow-mul j c a) (zmod2Pow-mul j a c) (zmod2Pow-mul-comm j c a))
+          (cong (ZMod2Pow j) (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-mul j a c))
+            (zmod2Pow-mul j c b) (zmod2Pow-mul j b c) (zmod2Pow-mul-comm j c b))))
+
+-- Theorem (Phase C1): The concrete 2-adic projective limit Z_2 = lim Z/2^j Z is a verified commutative ring!
+def z2AbRing : abring
+ := ((Z2Int, isSet-Z2Int),
+     (((z2Mul,
+        (λ (a b c : Z2Int),
+           z2Path (z2Mul a (z2Mul b c)) (z2Mul (z2Mul a b) c)
+             (<i> λ (j : ℕ), zmod2Pow-mul-assoc j (a.1 j) (b.1 j) (c.1 j) @ i),
+         (z2One,
+          (λ (x : Z2Int), z2Path (z2Mul z2One x) x (<i> λ (j : ℕ), zmod2Pow-mul-one-l j (x.1 j) @ i),
+           λ (x : Z2Int), z2Path (z2Mul x z2One) x (<i> λ (j : ℕ), zmod2Pow-mul-one-r j (x.1 j) @ i))))),
+       λ (x y : Z2Int), z2Path (z2Mul x y) (z2Mul y x) (<i> λ (j : ℕ), zmod2Pow-mul-comm j (x.1 j) (y.1 j) @ i)),
+      (z2AbGroup.2,
+       (λ (a b c : Z2Int),
+          z2Path (z2Mul a (z2Add b c)) (z2Add (z2Mul a b) (z2Mul a c))
+            (<i> λ (j : ℕ), zmod2Pow-mul-ldistr j (a.1 j) (b.1 j) (c.1 j) @ i),
+        λ (c a b : Z2Int),
+          z2Path (z2Mul (z2Add a b) c) (z2Add (z2Mul a c) (z2Mul b c))
+            (<i> λ (j : ℕ), zmod2Pow-mul-rdistr j (c.1 j) (a.1 j) (b.1 j) @ i)))))
+
+-- ============================================================================
+-- 9. Phase C1 Arithmetic: char(Z_2) = 0, Injectivity of 2*, and Hensel Units Z_2^*
+-- ============================================================================
+
+-- Theorem: 1 != 0 in Z_2 (checked at level j = 1).
+def z2-one-not-zero : ¬ (Path Z2Int z2One z2Zero)
+ := λ (h : Path Z2Int z2One z2Zero),
+      subst 𝟐 (ind₂ (λ (_ : 𝟐), U) 𝟎 𝟏) 1₂ 0₂
+        (cong Z2Int 𝟐 (λ (u : Z2Int), u.1 one (fzero zero)) z2One z2Zero h) ★
+
+-- Helper: succ n <= pow2 n (hence succ n < pow2 (succ n)).
+def le-succ-pow2 : Π (n : ℕ), le (succ n) (pow2 n)
+ := ℕ-ind (λ (k : ℕ), le (succ k) (pow2 k))
+      (le-refl one)
+      (λ (k : ℕ) (ih : le (succ k) (pow2 k)),
+        le-trans (succ (succ k)) (plus (succ k) one) (plus (pow2 k) (pow2 k))
+          (zero, pcomp ℕ (plus (succ (succ k)) zero) (succ (succ k)) (plus (succ k) one)
+                   (plus-zero-r (succ (succ k)))
+                   (sym ℕ (plus (succ k) one) (succ (succ k)) (plus-comm (succ k) one)))
+          (le-add (succ k) (pow2 k) one (pow2 k) ih
+            (le-trans one (succ k) (pow2 k) (k, <_> succ k) ih)))
+
+-- Theorem: Z_2 has characteristic zero (natToZ2 (succ n) != z2Zero for every n : N).
+def z2-isChar0 (n : ℕ) : ¬ (Path Z2Int (natToZ2 (succ n)) z2Zero)
+ := λ (h : Path Z2Int (natToZ2 (succ n)) z2Zero),
+      snotz n
+        (pcomp ℕ (succ n) (zmod2Pow-toNat (succ n) (zmod2Pow-ofNat (succ n) (succ n))) zero
+          (sym ℕ (zmod2Pow-toNat (succ n) (zmod2Pow-ofNat (succ n) (succ n))) (succ n)
+            (zmod2Pow-toNat-ofNat (succ n) (succ n) (le-succ-pow2 (succ n))))
+          (pcomp ℕ (zmod2Pow-toNat (succ n) (zmod2Pow-ofNat (succ n) (succ n)))
+            (zmod2Pow-toNat (succ n) (zmod2Pow-zero (succ n))) zero
+            (cong Z2Int ℕ (λ (u : Z2Int), zmod2Pow-toNat (succ n) (u.1 (succ n)))
+              (natToZ2 (succ n)) z2Zero h)
+            (zmod2Pow-toNat-ofNat (succ n) zero (le-trans one (succ (succ n)) (pow2 (succ n)) (succ n, <_> succ (succ n)) (le-succ-pow2 (succ n))))))
+
+-- Helper: zmod2Pow-shl j x 0 = (zero, 0) implies x = zero.
+def zmod2Pow-shl-zero-inv (j : ℕ)
+  : Π (x : ZMod2Pow j),
+      Path (ZMod2Pow j) (zmod2Pow-shl j x 0₂).1 (zmod2Pow-zero j) →
+      Path 𝟐 (zmod2Pow-shl j x 0₂).2 0₂ →
+      Path (ZMod2Pow j) x (zmod2Pow-zero j)
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : ZMod2Pow k),
+        Path (ZMod2Pow k) (zmod2Pow-shl k x 0₂).1 (zmod2Pow-zero k) →
+        Path 𝟐 (zmod2Pow-shl k x 0₂).2 0₂ →
+        Path (ZMod2Pow k) x (zmod2Pow-zero k))
+      (λ (x : ZMod2Pow zero) (_ : Path (ZMod2Pow zero) x (zmod2Pow-zero zero)) (_ : Path 𝟐 0₂ 0₂),
+        funext (Fin zero) 𝟐 x (zmod2Pow-zero zero) (λ (i : Fin zero), ind₀ (Path 𝟐 (x i) 0₂) i))
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow k),
+           Path (ZMod2Pow k) (zmod2Pow-shl k x 0₂).1 (zmod2Pow-zero k) →
+           Path 𝟐 (zmod2Pow-shl k x 0₂).2 0₂ →
+           Path (ZMod2Pow k) x (zmod2Pow-zero k))
+         (x : ZMod2Pow (succ k))
+         (h1 : Path (ZMod2Pow (succ k)) (zmod2Pow-shl (succ k) x 0₂).1 (zmod2Pow-zero (succ k)))
+         (h2 : Path 𝟐 (x (fzero k)) 0₂),
+        pcomp (ZMod2Pow (succ k)) x (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x)) (zmod2Pow-zero (succ k))
+          (sym (ZMod2Pow (succ k)) (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x)) x (zmod2Pow-eta k x))
+          (pcomp (ZMod2Pow (succ k))
+            (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x))
+            (zmod2Pow-cons k 0₂ (zmod2Pow-zero k))
+            (zmod2Pow-zero (succ k))
+            (pcomp (ZMod2Pow (succ k))
+              (zmod2Pow-cons k (x (fzero k)) (zmod2Pow-proj k x))
+              (zmod2Pow-cons k 0₂ (zmod2Pow-proj k x))
+              (zmod2Pow-cons k 0₂ (zmod2Pow-zero k))
+              (cong 𝟐 (ZMod2Pow (succ k)) (λ (b : 𝟐), zmod2Pow-cons k b (zmod2Pow-proj k x)) (x (fzero k)) 0₂ h2)
+              (cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k 0₂) (zmod2Pow-proj k x) (zmod2Pow-zero k)
+                (ih (zmod2Pow-proj k x)
+                  (cong (ZMod2Pow (succ k)) (ZMod2Pow k) (zmod2Pow-proj k)
+                    (zmod2Pow-shl (succ k) x 0₂).1 (zmod2Pow-zero (succ k)) h1)
+                  (cong (ZMod2Pow (succ k)) 𝟐 (λ (f : ZMod2Pow (succ k)), f (fzero k))
+                    (zmod2Pow-shl (succ k) x 0₂).1 (zmod2Pow-zero (succ k)) h1))))
+            (zmod2Pow-cons-zero k)))
+      j
+
+-- Theorem (Kernel of Multiplication by 2 on Z_2 is Zero): 2 * x = 0 ==> x = 0 in Z_2.
+def z2-mul2-zero-inv (x : Z2Int) (h : Path Z2Int (z2Mul2 x) z2Zero) : Path Z2Int x z2Zero
+ := z2Path x z2Zero
+      (z2-zero-criterion x
+        (λ (j : ℕ),
+          pcomp (ZMod2Pow j) (x.1 j) (zmod2Pow-proj j (x.1 (succ j))) (zmod2Pow-zero j)
+            (sym (ZMod2Pow j) (zmod2Pow-proj j (x.1 (succ j))) (x.1 j) (x.2 j))
+            (zmod2Pow-shl-zero-inv j (zmod2Pow-proj j (x.1 (succ j)))
+              (cong (ZMod2Pow (succ j)) (ZMod2Pow j) (zmod2Pow-proj j)
+                ((z2Mul2 x).1 (succ j)) (zmod2Pow-zero (succ j))
+                (cong Z2Int (ZMod2Pow (succ j)) (λ (u : Z2Int), u.1 (succ j)) (z2Mul2 x) z2Zero h))
+              (cong (ZMod2Pow (succ j)) 𝟐 (λ (f : ZMod2Pow (succ j)), f (fzero j))
+                ((z2Mul2 x).1 (succ j)) (zmod2Pow-zero (succ j))
+                (cong Z2Int (ZMod2Pow (succ j)) (λ (u : Z2Int), u.1 (succ j)) (z2Mul2 x) z2Zero h)))))
+
+-- Theorem (Concrete 2-Adic Hensel Inversion on Z_2^*):
+-- Every odd 2-adic integer u (i.e. u mod 2 = 1) has an explicit multiplicative inverse in Z_2!
+def zmod2Pow-mul2-odd-top (k : ℕ)
+  : Π (u : ZMod2Pow (succ k)),
+      Path 𝟐 (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k))
+             (u (ℕ-ind (λ (r : ℕ), Fin (succ r)) (fzero zero) (λ (r : ℕ) (idx : Fin (succ r)), fsucc (succ r) idx) k))
+ := ℕ-ind
+      (λ (r : ℕ), Π (u : ZMod2Pow (succ r)),
+        Path 𝟐 (ℕ-iter (ZMod2Pow (succ r)) u (zmod2Pow-mul2 (succ r)) r (fzero r))
+               (u (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) r)))
+      (λ (u : ZMod2Pow one), <_> u (fzero zero))
+      (λ (r : ℕ)
+         (ih : Π (u : ZMod2Pow (succ r)),
+           Path 𝟐 (ℕ-iter (ZMod2Pow (succ r)) u (zmod2Pow-mul2 (succ r)) r (fzero r))
+                  (u (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) r)))
+         (u : ZMod2Pow (succ (succ r))),
+        pcomp 𝟐
+          (zmod2Pow-shl (succ r) (zmod2Pow-proj (succ r) (ℕ-iter (ZMod2Pow (succ (succ r))) u (zmod2Pow-mul2 (succ (succ r))) r)) 0₂).2
+          (zmod2Pow-shl (succ r) (ℕ-iter (ZMod2Pow (succ r)) (zmod2Pow-proj (succ r) u) (zmod2Pow-mul2 (succ r)) r) 0₂).2
+          (zmod2Pow-proj (succ r) u (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) r))
+          (cong (ZMod2Pow (succ r)) 𝟐 (λ (w : ZMod2Pow (succ r)), (zmod2Pow-shl (succ r) w 0₂).2)
+            (zmod2Pow-proj (succ r) (ℕ-iter (ZMod2Pow (succ (succ r))) u (zmod2Pow-mul2 (succ (succ r))) r))
+            (ℕ-iter (ZMod2Pow (succ r)) (zmod2Pow-proj (succ r) u) (zmod2Pow-mul2 (succ r)) r)
+            (zmod2Pow-mul2-iter-proj (succ r) r u))
+          (ih (zmod2Pow-proj (succ r) u)))
+      k
+
+-- Helper: 2^k * u in Z/2^(k+1) Z equals cons k (lsb u) (zero k).
+def zmod2Pow-scale-pow2-odd (k : ℕ) (u : ZMod2Pow (succ k))
+    (hOdd : Path 𝟐 (u (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k)) 1₂)
+  : Path (ZMod2Pow (succ k)) (zmod2Pow-scale (succ k) (pow2 k) u) (zmod2Pow-cons k 1₂ (zmod2Pow-zero k))
+ := pcomp (ZMod2Pow (succ k))
+      (zmod2Pow-scale (succ k) (pow2 k) u)
+      (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)
+      (zmod2Pow-cons k 1₂ (zmod2Pow-zero k))
+      (zmod2Pow-scale-pow2 (succ k) k u)
+      (pcomp (ZMod2Pow (succ k))
+        (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)
+        (zmod2Pow-cons k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k))
+                         (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+        (zmod2Pow-cons k 1₂ (zmod2Pow-zero k))
+        (sym (ZMod2Pow (succ k))
+          (zmod2Pow-cons k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k))
+                           (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+          (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)
+          (zmod2Pow-eta k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+        (pcomp (ZMod2Pow (succ k))
+          (zmod2Pow-cons k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k))
+                           (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+          (zmod2Pow-cons k 1₂ (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+          (zmod2Pow-cons k 1₂ (zmod2Pow-zero k))
+          (cong 𝟐 (ZMod2Pow (succ k))
+            (λ (b : 𝟐), zmod2Pow-cons k b (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)))
+            (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k)) 1₂
+            (pcomp 𝟐 (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k (fzero k))
+              (u (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k)) 1₂
+              (zmod2Pow-mul2-odd-top k u) hOdd))
+          (cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k 1₂)
+            (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k)) (zmod2Pow-zero k)
+            (pcomp (ZMod2Pow k)
+              (zmod2Pow-proj k (ℕ-iter (ZMod2Pow (succ k)) u (zmod2Pow-mul2 (succ k)) k))
+              (ℕ-iter (ZMod2Pow k) (zmod2Pow-proj k u) (zmod2Pow-mul2 k) k)
+              (zmod2Pow-zero k)
+              (zmod2Pow-mul2-iter-proj k k u)
+              (zmod2Pow-mul2-iter-zero k (zmod2Pow-proj k u))))))
+
+-- Helper: level-(k+1) representation of 1 is cons k 0 (ofNat k 1) for k >= 1.
+def zmod2Pow-ofNat-one-succ (k : ℕ)
+  : Path (ZMod2Pow (succ (succ k)))
+      (zmod2Pow-ofNat (succ (succ k)) one)
+      (zmod2Pow-cons (succ k) 0₂ (zmod2Pow-ofNat (succ k) one))
+ := cong 𝟐 (ZMod2Pow (succ (succ k)))
+      (λ (c : 𝟐), zmod2Pow-cons (succ k) (HA c 0₂).1 (zmod2Pow-ofNat (succ k) one))
+      (zmod2Pow-succ (succ k) (zmod2Pow-zero (succ k))).2 0₂
+      (zmod2Pow-succ-zero-carry k)
+
+-- Helper: for any x in Z/2^(k+1) Z with proj x = ofNat k 1, adding cons k (x 0) (zero k) flips top bit to 0!
+def zmod2Pow-add-top-bit (k : ℕ) (b : 𝟐) (w : ZMod2Pow (succ k))
+  : Path (ZMod2Pow (succ k))
+      (zmod2Pow-add (succ k) w (zmod2Pow-cons k b (zmod2Pow-zero k)))
+      (zmod2Pow-cons k (FA (w (fzero k)) b 0₂).1 (zmod2Pow-proj k w))
+ := cong (prod (ZMod2Pow k) 𝟐) (ZMod2Pow (succ k))
+      (λ (p : prod (ZMod2Pow k) 𝟐), zmod2Pow-cons k (FA (w (fzero k)) b p.2).1 p.1)
+      (zmod2Pow-addC k (zmod2Pow-proj k w) (zmod2Pow-zero k))
+      (zmod2Pow-proj k w, 0₂)
+      (zmod2Pow-addC-zero-r k (zmod2Pow-proj k w))
+
+-- Hensel step at level succ k: lifts inverse v_k mod 2^k to v_{k+1} mod 2^(k+1) with proj v_{k+1} = v_k!
+def zmod2Pow-hensel-step (k : ℕ) : ZMod2Pow (succ k) → ZMod2Pow k → ZMod2Pow (succ k)
+ := ℕ-ind (λ (m : ℕ), ZMod2Pow (succ m) → ZMod2Pow m → ZMod2Pow (succ m))
+      (λ (_ : ZMod2Pow one) (_ : ZMod2Pow zero), zmod2Pow-cons zero 1₂ (zmod2Pow-zero zero))
+      (λ (r : ℕ) (_ : ZMod2Pow (succ r) → ZMod2Pow r → ZMod2Pow (succ r))
+         (u : ZMod2Pow (succ (succ r))) (vk : ZMod2Pow (succ r)),
+        zmod2Pow-cons (succ r)
+          (zmod2Pow-mul (succ (succ r)) u (zmod2Pow-cons (succ r) 0₂ vk) (fzero (succ r)))
+          vk)
+      k
+
+-- Exact Hensel inverse tower on Z_2 for any odd u : Z2Int:
+def z2InvOdd-level (u : Z2Int) : Π (j : ℕ), ZMod2Pow j
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow k)
+      (zmod2Pow-zero zero)
+      (λ (k : ℕ) (vk : ZMod2Pow k), zmod2Pow-hensel-step k (u.1 (succ k)) vk)
+
+def z2InvOdd-proj (u : Z2Int) (j : ℕ)
+  : Path (ZMod2Pow j) (zmod2Pow-proj j (z2InvOdd-level u (succ j))) (z2InvOdd-level u j)
+ := ℕ-ind (λ (k : ℕ), Path (ZMod2Pow k) (zmod2Pow-proj k (zmod2Pow-hensel-step k (u.1 (succ k)) (z2InvOdd-level u k))) (z2InvOdd-level u k))
+      (<_> zmod2Pow-zero zero)
+      (λ (r : ℕ) (_ : Path (ZMod2Pow r) (zmod2Pow-proj r (zmod2Pow-hensel-step r (u.1 (succ r)) (z2InvOdd-level u r))) (z2InvOdd-level u r)),
+        <_> z2InvOdd-level u (succ r))
+      j
+
+def z2InvOdd (u : Z2Int) : Z2Int := (z2InvOdd-level u, z2InvOdd-proj u)
+
+-- Helper: LSB of u.1 (succ k) equals u.1 one (fzero zero) for any compatible u : Z2Int.
+def z2-lsb-compat (u : Z2Int) : Π (k : ℕ),
+    Path 𝟐 (u.1 (succ k) (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+           (u.1 one (fzero zero))
+ := ℕ-ind
+      (λ (k : ℕ), Path 𝟐 (u.1 (succ k) (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+                         (u.1 one (fzero zero)))
+      (<_> u.1 one (fzero zero))
+      (λ (k : ℕ)
+         (ih : Path 𝟐 (u.1 (succ k) (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+                      (u.1 one (fzero zero))),
+        pcomp 𝟐
+          (zmod2Pow-proj (succ k) (u.1 (succ (succ k)))
+            (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+          (u.1 (succ k) (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+          (u.1 one (fzero zero))
+          (cong (ZMod2Pow (succ k)) 𝟐
+            (λ (f : ZMod2Pow (succ k)), f (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k))
+            (zmod2Pow-proj (succ k) (u.1 (succ (succ k)))) (u.1 (succ k)) (u.2 (succ k)))
+          ih)
+
+-- Theorem (Hensel's Lemma for Z_2^*): u * z2InvOdd(u) = 1 in Z_2 for every odd u : Z2Int!
+def z2-odd-unit-level (u : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+  : Π (j : ℕ), Path (ZMod2Pow j) (zmod2Pow-mul j (u.1 j) (z2InvOdd-level u j)) (zmod2Pow-ofNat j one)
+ := ℕ-ind (λ (j : ℕ), Path (ZMod2Pow j) (zmod2Pow-mul j (u.1 j) (z2InvOdd-level u j)) (zmod2Pow-ofNat j one))
+      (<_> zmod2Pow-zero zero)
+      (ℕ-ind
+        (λ (k : ℕ),
+          Path (ZMod2Pow k) (zmod2Pow-mul k (u.1 k) (z2InvOdd-level u k)) (zmod2Pow-ofNat k one) →
+          Path (ZMod2Pow (succ k)) (zmod2Pow-mul (succ k) (u.1 (succ k)) (z2InvOdd-level u (succ k))) (zmod2Pow-ofNat (succ k) one))
+        (λ (_ : Path (ZMod2Pow zero) (zmod2Pow-zero zero) (zmod2Pow-zero zero)),
+          pcomp (ZMod2Pow one)
+            (zmod2Pow-mul one (u.1 one) (zmod2Pow-ofNat one one))
+            (u.1 one)
+            (zmod2Pow-ofNat one one)
+            (zmod2Pow-mul-one-r one (u.1 one))
+            (pcomp (ZMod2Pow one) (u.1 one) (zmod2Pow-cons zero (u.1 one (fzero zero)) (zmod2Pow-proj zero (u.1 one)))
+              (zmod2Pow-cons zero 1₂ (zmod2Pow-zero zero))
+              (sym (ZMod2Pow one) (zmod2Pow-cons zero (u.1 one (fzero zero)) (zmod2Pow-proj zero (u.1 one))) (u.1 one)
+                (zmod2Pow-eta zero (u.1 one)))
+              (pcomp (ZMod2Pow one)
+                (zmod2Pow-cons zero (u.1 one (fzero zero)) (zmod2Pow-proj zero (u.1 one)))
+                (zmod2Pow-cons zero 1₂ (zmod2Pow-proj zero (u.1 one)))
+                (zmod2Pow-cons zero 1₂ (zmod2Pow-zero zero))
+                (cong 𝟐 (ZMod2Pow one) (λ (b : 𝟐), zmod2Pow-cons zero b (zmod2Pow-proj zero (u.1 one))) (u.1 one (fzero zero)) 1₂ hOdd)
+                (cong (ZMod2Pow zero) (ZMod2Pow one) (zmod2Pow-cons zero 1₂) (zmod2Pow-proj zero (u.1 one)) (zmod2Pow-zero zero)
+                  (funext (Fin zero) 𝟐 (zmod2Pow-proj zero (u.1 one)) (zmod2Pow-zero zero)
+                    (λ (i : Fin zero), ind₀ (Path 𝟐 (zmod2Pow-proj zero (u.1 one) i) 0₂) i))))))
+        (λ (r : ℕ)
+           (_ : Path (ZMod2Pow r) (zmod2Pow-mul r (u.1 r) (z2InvOdd-level u r)) (zmod2Pow-ofNat r one) →
+                Path (ZMod2Pow (succ r)) (zmod2Pow-mul (succ r) (u.1 (succ r)) (z2InvOdd-level u (succ r))) (zmod2Pow-ofNat (succ r) one))
+           (ih : Path (ZMod2Pow (succ r)) (zmod2Pow-mul (succ r) (u.1 (succ r)) (z2InvOdd-level u (succ r))) (zmod2Pow-ofNat (succ r) one)),
+          pcomp (ZMod2Pow (succ (succ r)))
+            (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r)))
+              (zmod2Pow-cons (succ r)
+                (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                (z2InvOdd-level u (succ r))))
+            (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-ofNat (succ r) one))
+            (zmod2Pow-ofNat (succ (succ r)) one)
+            (pcomp (ZMod2Pow (succ (succ r)))
+              (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r)))
+                (zmod2Pow-cons (succ r)
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                  (z2InvOdd-level u (succ r))))
+              (zmod2Pow-add (succ (succ r))
+                (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                (zmod2Pow-cons (succ r)
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                  (zmod2Pow-zero (succ r))))
+              (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-ofNat (succ r) one))
+              (pcomp (ZMod2Pow (succ (succ r)))
+                (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r)))
+                  (zmod2Pow-cons (succ r)
+                    (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                    (z2InvOdd-level u (succ r))))
+                (zmod2Pow-scale (succ (succ r))
+                  (plus (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r)))
+                        (bitScale (pow2 (succ r))
+                          (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))))
+                  (u.1 (succ (succ r))))
+                (zmod2Pow-add (succ (succ r))
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                  (zmod2Pow-cons (succ r)
+                    (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                    (zmod2Pow-zero (succ r))))
+                (zmod2Pow-mul-comm (succ (succ r)) (u.1 (succ (succ r)))
+                  (zmod2Pow-cons (succ r)
+                    (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                    (z2InvOdd-level u (succ r))))
+                (pcomp (ZMod2Pow (succ (succ r)))
+                  (zmod2Pow-scale (succ (succ r))
+                    (plus (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r)))
+                          (bitScale (pow2 (succ r))
+                            (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))))
+                    (u.1 (succ (succ r))))
+                  (zmod2Pow-add (succ (succ r))
+                    (zmod2Pow-scale (succ (succ r)) (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) (u.1 (succ (succ r))))
+                    (zmod2Pow-scale (succ (succ r))
+                      (bitScale (pow2 (succ r))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                      (u.1 (succ (succ r)))))
+                  (zmod2Pow-add (succ (succ r))
+                    (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                    (zmod2Pow-cons (succ r)
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                      (zmod2Pow-zero (succ r))))
+                  (zmod2Pow-scale-plus (succ (succ r))
+                    (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r)))
+                    (bitScale (pow2 (succ r))
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                    (u.1 (succ (succ r))))
+                  (pcomp (ZMod2Pow (succ (succ r)))
+                    (zmod2Pow-add (succ (succ r))
+                      (zmod2Pow-scale (succ (succ r)) (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) (u.1 (succ (succ r))))
+                      (zmod2Pow-scale (succ (succ r))
+                        (bitScale (pow2 (succ r))
+                          (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                        (u.1 (succ (succ r)))))
+                    (zmod2Pow-add (succ (succ r))
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                      (zmod2Pow-scale (succ (succ r))
+                        (bitScale (pow2 (succ r))
+                          (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                        (u.1 (succ (succ r)))))
+                    (zmod2Pow-add (succ (succ r))
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                      (zmod2Pow-cons (succ r)
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        (zmod2Pow-zero (succ r))))
+                    (cong (ZMod2Pow (succ (succ r))) (ZMod2Pow (succ (succ r)))
+                      (λ (a : ZMod2Pow (succ (succ r))),
+                        zmod2Pow-add (succ (succ r)) a
+                          (zmod2Pow-scale (succ (succ r))
+                            (bitScale (pow2 (succ r))
+                              (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                            (u.1 (succ (succ r)))))
+                      (zmod2Pow-scale (succ (succ r)) (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) (u.1 (succ (succ r))))
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                      (pcomp (ZMod2Pow (succ (succ r)))
+                        (zmod2Pow-scale (succ (succ r)) (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) (u.1 (succ (succ r))))
+                        (zmod2Pow-scale (succ (succ r)) (plus (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) zero) (u.1 (succ (succ r))))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                        (cong ℕ (ZMod2Pow (succ (succ r)))
+                          (λ (n : ℕ), zmod2Pow-scale (succ (succ r)) n (u.1 (succ (succ r))))
+                          (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r)))
+                          (plus (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) zero)
+                          (sym ℕ (plus (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))) zero)
+                            (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r)))
+                            (plus-zero-r (zmod2Pow-toNat (succ r) (z2InvOdd-level u (succ r))))))
+                        (zmod2Pow-mul-comm (succ (succ r)) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (u.1 (succ (succ r))))))
+                    (cong (ZMod2Pow (succ (succ r))) (ZMod2Pow (succ (succ r)))
+                      (zmod2Pow-add (succ (succ r))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r)))))
+                      (zmod2Pow-scale (succ (succ r))
+                        (bitScale (pow2 (succ r))
+                          (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))
+                        (u.1 (succ (succ r))))
+                      (zmod2Pow-cons (succ r)
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        (zmod2Pow-zero (succ r)))
+                      (ind₂
+                        (λ (b : 𝟐),
+                          Path (ZMod2Pow (succ (succ r)))
+                            (zmod2Pow-scale (succ (succ r)) (bitScale (pow2 (succ r)) b) (u.1 (succ (succ r))))
+                            (zmod2Pow-cons (succ r) b (zmod2Pow-zero (succ r))))
+                        (sym (ZMod2Pow (succ (succ r)))
+                          (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-zero (succ r))) (zmod2Pow-zero (succ (succ r)))
+                          (zmod2Pow-cons-zero (succ r)))
+                        (zmod2Pow-scale-pow2-odd (succ r) (u.1 (succ (succ r)))
+                          (pcomp 𝟐
+                            (u.1 (succ (succ r)) (ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) (succ r)))
+                            (u.1 one (fzero zero)) 1₂ (z2-lsb-compat u (succ r)) hOdd))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))))))))
+              (pcomp (ZMod2Pow (succ (succ r)))
+                (zmod2Pow-add (succ (succ r))
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                  (zmod2Pow-cons (succ r)
+                    (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                    (zmod2Pow-zero (succ r))))
+                (zmod2Pow-cons (succ r)
+                  (FA (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                      (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                      0₂).1
+                  (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))))
+                (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-ofNat (succ r) one))
+                (zmod2Pow-add-top-bit (succ r)
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                  (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r)))))
+                (pcomp (ZMod2Pow (succ (succ r)))
+                  (zmod2Pow-cons (succ r)
+                    (FA (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        0₂).1
+                    (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))))
+                  (zmod2Pow-cons (succ r) 0₂
+                    (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))))
+                  (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-ofNat (succ r) one))
+                  (cong 𝟐 (ZMod2Pow (succ (succ r)))
+                    (λ (b : 𝟐), zmod2Pow-cons (succ r) b
+                      (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))))
+                    (FA (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                        0₂).1 0₂
+                    (cong (prod 𝟐 𝟐) 𝟐 (λ (p : prod 𝟐 𝟐), p.1)
+                      (FA (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                          (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                          0₂)
+                      (0₂, zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r)))
+                      (fa-diag (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))) (fzero (succ r))) 0₂)))
+                  (cong (ZMod2Pow (succ r)) (ZMod2Pow (succ (succ r))) (zmod2Pow-cons (succ r) 0₂)
+                    (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r)))))
+                    (zmod2Pow-ofNat (succ r) one)
+                    (pcomp (ZMod2Pow (succ r))
+                      (zmod2Pow-proj (succ r) (zmod2Pow-mul (succ (succ r)) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r)))))
+                      (zmod2Pow-mul (succ r) (zmod2Pow-proj (succ r) (u.1 (succ (succ r)))) (z2InvOdd-level u (succ r)))
+                      (zmod2Pow-ofNat (succ r) one)
+                      (zmod2Pow-mul-proj (succ r) (u.1 (succ (succ r))) (zmod2Pow-cons (succ r) 0₂ (z2InvOdd-level u (succ r))))
+                      (pcomp (ZMod2Pow (succ r))
+                        (zmod2Pow-mul (succ r) (zmod2Pow-proj (succ r) (u.1 (succ (succ r)))) (z2InvOdd-level u (succ r)))
+                        (zmod2Pow-mul (succ r) (u.1 (succ r)) (z2InvOdd-level u (succ r)))
+                        (zmod2Pow-ofNat (succ r) one)
+                        (cong (ZMod2Pow (succ r)) (ZMod2Pow (succ r))
+                          (λ (a : ZMod2Pow (succ r)), zmod2Pow-mul (succ r) a (z2InvOdd-level u (succ r)))
+                          (zmod2Pow-proj (succ r) (u.1 (succ (succ r)))) (u.1 (succ r)) (u.2 (succ r)))
+                        ih))))))
+            (sym (ZMod2Pow (succ (succ r)))
+              (zmod2Pow-ofNat (succ (succ r)) one)
+              (zmod2Pow-cons (succ r) 0₂ (zmod2Pow-ofNat (succ r) one))
+              (zmod2Pow-ofNat-one-succ r))))
+
+def z2-odd-unit (u : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+  : Path Z2Int (z2Mul u (z2InvOdd u)) z2One
+ := z2Path (z2Mul u (z2InvOdd u)) z2One (<i> λ (j : ℕ), z2-odd-unit-level u hOdd j @ i)
+
+-- ============================================================================
+-- 10. Phase C1 Completion: Exact 2-Adic Division, Integral Cancellation & Q_2 = Z_2[2^{-1}]
+-- ============================================================================
+
+-- Right-shift by 1 bit (= exact division by 2 on even 2-adic integers), dropping the LSB.
+def zmod2Pow-shr (j : ℕ) : ZMod2Pow (succ j) → ZMod2Pow j
+ := ℕ-ind (λ (k : ℕ), ZMod2Pow (succ k) → ZMod2Pow k)
+      (λ (_ : ZMod2Pow one), zmod2Pow-zero zero)
+      (λ (k : ℕ) (ih : ZMod2Pow (succ k) → ZMod2Pow k) (x : ZMod2Pow (succ (succ k))),
+        zmod2Pow-cons k (x (fzero (succ k))) (ih (zmod2Pow-proj (succ k) x)))
+      j
+
+-- Exact division-by-2 operator on Z_2 = InvLimit (Z/2^j Z):
+def z2Div2 (x : Z2Int) : Z2Int
+ := (λ (j : ℕ), zmod2Pow-shr j (x.1 (succ j)),
+     λ (j : ℕ),
+       cong (ZMod2Pow (succ j)) (ZMod2Pow j) (zmod2Pow-shr j)
+         (zmod2Pow-proj (succ j) (x.1 (succ (succ j)))) (x.1 (succ j)) (x.2 (succ j)))
+
+-- Helper: shr j (mul2 (succ j) x) = proj j x (right-shift cancels left-shift).
+def zmod2Pow-shr-mul2 (j : ℕ)
+  : Π (x : ZMod2Pow (succ j)), Path (ZMod2Pow j) (zmod2Pow-shr j (zmod2Pow-mul2 (succ j) x)) (zmod2Pow-proj j x)
+ := ℕ-ind (λ (k : ℕ), Π (x : ZMod2Pow (succ k)), Path (ZMod2Pow k) (zmod2Pow-shr k (zmod2Pow-mul2 (succ k) x)) (zmod2Pow-proj k x))
+      (λ (x : ZMod2Pow one),
+        funext (Fin zero) 𝟐 (zmod2Pow-zero zero) (zmod2Pow-proj zero x)
+          (λ (i : Fin zero), ind₀ (Path 𝟐 0₂ (zmod2Pow-proj zero x i)) i))
+      (λ (k : ℕ)
+         (ih : Π (x : ZMod2Pow (succ k)), Path (ZMod2Pow k) (zmod2Pow-shr k (zmod2Pow-mul2 (succ k) x)) (zmod2Pow-proj k x))
+         (x : ZMod2Pow (succ (succ k))),
+        pcomp (ZMod2Pow (succ k))
+          (zmod2Pow-cons k (zmod2Pow-shl (succ k) (zmod2Pow-proj (succ k) x) 0₂).2
+             (zmod2Pow-shr k (zmod2Pow-mul2 (succ k) (zmod2Pow-proj (succ k) x))))
+          (zmod2Pow-cons k ((zmod2Pow-proj (succ k) x) (fzero k)) (zmod2Pow-proj k (zmod2Pow-proj (succ k) x)))
+          (zmod2Pow-proj (succ k) x)
+          (cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k ((zmod2Pow-proj (succ k) x) (fzero k)))
+            (zmod2Pow-shr k (zmod2Pow-mul2 (succ k) (zmod2Pow-proj (succ k) x)))
+            (zmod2Pow-proj k (zmod2Pow-proj (succ k) x))
+            (ih (zmod2Pow-proj (succ k) x)))
+          (zmod2Pow-eta k (zmod2Pow-proj (succ k) x)))
+      j
+
+-- Theorem: z2Div2 (z2Mul2 x) = x in Z_2!
+def z2Div2-z2Mul2 (x : Z2Int) : Path Z2Int (z2Div2 (z2Mul2 x)) x
+ := z2Path (z2Div2 (z2Mul2 x)) x
+      (<i> λ (j : ℕ),
+        pcomp (ZMod2Pow j) (zmod2Pow-shr j (zmod2Pow-mul2 (succ j) (x.1 (succ j))))
+          (zmod2Pow-proj j (x.1 (succ j))) (x.1 j)
+          (zmod2Pow-shr-mul2 j (x.1 (succ j))) (x.2 j) @ i)
+
+-- Helper: z2Pow2Mul n x = 2^n * x in Z_2, and its compatibility with z2Mul.
+def z2Pow2Mul (n : ℕ) (x : Z2Int) : Z2Int := ℕ-iter Z2Int x z2Mul2 n
+
+def z2Mul2-eq-add (x : Z2Int) : Path Z2Int (z2Mul2 x) (z2Add x x)
+ := z2Path (z2Mul2 x) (z2Add x x)
+      (<i> λ (j : ℕ), sym (ZMod2Pow j) (zmod2Pow-add j (x.1 j) (x.1 j)) (zmod2Pow-mul2 j (x.1 j)) (zmod2Pow-add-diag j (x.1 j)) @ i)
+
+def z2Mul-mul2-l (x y : Z2Int) : Path Z2Int (z2Mul (z2Mul2 x) y) (z2Mul2 (z2Mul x y))
+ := pcomp Z2Int (z2Mul (z2Mul2 x) y) (z2Mul (z2Add x x) y) (z2Mul2 (z2Mul x y))
+      (cong Z2Int Z2Int (λ (u : Z2Int), z2Mul u y) (z2Mul2 x) (z2Add x x) (z2Mul2-eq-add x))
+      (pcomp Z2Int (z2Mul (z2Add x x) y) (z2Add (z2Mul x y) (z2Mul x y)) (z2Mul2 (z2Mul x y))
+        (ringRDistr (abring' z2AbRing) y x x)
+        (sym Z2Int (z2Mul2 (z2Mul x y)) (z2Add (z2Mul x y) (z2Mul x y)) (z2Mul2-eq-add (z2Mul x y))))
+
+def z2Mul-pow2-l (n : ℕ) (x y : Z2Int) : Path Z2Int (z2Mul (z2Pow2Mul n x) y) (z2Pow2Mul n (z2Mul x y))
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2Mul (z2Pow2Mul k x) y) (z2Pow2Mul k (z2Mul x y)))
+      (<_> z2Mul x y)
+      (λ (k : ℕ) (ih : Path Z2Int (z2Mul (z2Pow2Mul k x) y) (z2Pow2Mul k (z2Mul x y))),
+        pcomp Z2Int (z2Mul (z2Mul2 (z2Pow2Mul k x)) y) (z2Mul2 (z2Mul (z2Pow2Mul k x) y)) (z2Mul2 (z2Pow2Mul k (z2Mul x y)))
+          (z2Mul-mul2-l (z2Pow2Mul k x) y)
+          (cong Z2Int Z2Int z2Mul2 (z2Mul (z2Pow2Mul k x) y) (z2Pow2Mul k (z2Mul x y)) ih))
+      n
+
+def z2Mul-pow2-r (n : ℕ) (x y : Z2Int) : Path Z2Int (z2Mul x (z2Pow2Mul n y)) (z2Pow2Mul n (z2Mul x y))
+ := pcomp Z2Int (z2Mul x (z2Pow2Mul n y)) (z2Mul (z2Pow2Mul n y) x) (z2Pow2Mul n (z2Mul x y))
+      (abringMulComm z2AbRing x (z2Pow2Mul n y))
+      (pcomp Z2Int (z2Mul (z2Pow2Mul n y) x) (z2Pow2Mul n (z2Mul y x)) (z2Pow2Mul n (z2Mul x y))
+        (z2Mul-pow2-l n y x)
+        (cong Z2Int Z2Int (z2Pow2Mul n) (z2Mul y x) (z2Mul x y) (abringMulComm z2AbRing y x)))
+
+def z2Pow2Mul-plus (m n : ℕ) (x : Z2Int) : Path Z2Int (z2Pow2Mul (plus m n) x) (z2Pow2Mul m (z2Pow2Mul n x))
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2Pow2Mul (plus k n) x) (z2Pow2Mul k (z2Pow2Mul n x)))
+      (<_> z2Pow2Mul n x)
+      (λ (k : ℕ) (ih : Path Z2Int (z2Pow2Mul (plus k n) x) (z2Pow2Mul k (z2Pow2Mul n x))),
+        cong Z2Int Z2Int z2Mul2 (z2Pow2Mul (plus k n) x) (z2Pow2Mul k (z2Pow2Mul n x)) ih)
+      m
+
+-- Theorem (Integral Cancellation in Z_2 for Elements with 2-Adic Valuation):
+-- If x = 2^v * u with u odd and x * y = 0 in Z_2, then y = 0!
+def z2-odd-zero-cancel (u y : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+    (hZero : Path Z2Int (z2Mul u y) z2Zero)
+  : Path Z2Int y z2Zero
+ := pcomp Z2Int y (z2Mul z2One y) z2Zero
+      (sym Z2Int (z2Mul z2One y) y ((ringMulId (abring' z2AbRing)).1 y))
+      (pcomp Z2Int (z2Mul z2One y) (z2Mul (z2Mul (z2InvOdd u) u) y) z2Zero
+        (cong Z2Int Z2Int (λ (a : Z2Int), z2Mul a y) z2One (z2Mul (z2InvOdd u) u)
+          (pcomp Z2Int z2One (z2Mul u (z2InvOdd u)) (z2Mul (z2InvOdd u) u)
+            (sym Z2Int (z2Mul u (z2InvOdd u)) z2One (z2-odd-unit u hOdd))
+            (abringMulComm z2AbRing u (z2InvOdd u))))
+        (pcomp Z2Int (z2Mul (z2Mul (z2InvOdd u) u) y) (z2Mul (z2InvOdd u) (z2Mul u y)) z2Zero
+          (sym Z2Int (z2Mul (z2InvOdd u) (z2Mul u y)) (z2Mul (z2Mul (z2InvOdd u) u) y)
+            (ringMulAssoc (abring' z2AbRing) (z2InvOdd u) u y))
+          (pcomp Z2Int (z2Mul (z2InvOdd u) (z2Mul u y)) (z2Mul (z2InvOdd u) z2Zero) z2Zero
+            (cong Z2Int Z2Int (z2Mul (z2InvOdd u)) (z2Mul u y) z2Zero hZero)
+            (ringZeroMulR (abring' z2AbRing) (z2InvOdd u)))))
+
+def z2-pow2-zero-cancel (v : ℕ) : Π (y : Z2Int), Path Z2Int (z2Pow2Mul v y) z2Zero → Path Z2Int y z2Zero
+ := ℕ-ind (λ (k : ℕ), Π (y : Z2Int), Path Z2Int (z2Pow2Mul k y) z2Zero → Path Z2Int y z2Zero)
+      (λ (y : Z2Int) (h : Path Z2Int y z2Zero), h)
+      (λ (k : ℕ) (ih : Π (y : Z2Int), Path Z2Int (z2Pow2Mul k y) z2Zero → Path Z2Int y z2Zero)
+         (y : Z2Int) (h : Path Z2Int (z2Mul2 (z2Pow2Mul k y)) z2Zero),
+        ih y (z2-mul2-zero-inv (z2Pow2Mul k y) h))
+      v
+
+def z2-val-integral-cancel (v : ℕ) (u y : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+    (hZero : Path Z2Int (z2Mul (z2Pow2Mul v u) y) z2Zero)
+  : Path Z2Int y z2Zero
+ := z2-odd-zero-cancel u y hOdd
+      (z2-pow2-zero-cancel v (z2Mul u y)
+        (pcomp Z2Int (z2Pow2Mul v (z2Mul u y)) (z2Mul (z2Pow2Mul v u) y) z2Zero
+          (sym Z2Int (z2Mul (z2Pow2Mul v u) y) (z2Pow2Mul v (z2Mul u y)) (z2Mul-pow2-l v u y))
+          hZero))
+
+-- Concrete Localization Q_2 = Z_2[2^{-1}] (pairs (x, e) representing x / 2^e):
+def Q2Frac : U := prod Z2Int ℕ
+
+def q2Equiv (a b : Q2Frac) : U
+ := Path Z2Int (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1)
+
+def q2Zero : Q2Frac := (z2Zero, zero)
+def q2One  : Q2Frac := (z2One, zero)
+
+def q2Add (a b : Q2Frac) : Q2Frac
+ := (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1), plus a.2 b.2)
+
+def q2Mul (a b : Q2Frac) : Q2Frac
+ := (z2Mul a.1 b.1, plus a.2 b.2)
+
+-- Explicit 2-adic inverse in Q_2 = Z_2[2^{-1}] for any element x / 2^e with x = 2^v * u (u odd):
+def q2InvOfVal (a : Q2Frac) (v : ℕ) (u : Z2Int) : Q2Frac
+ := (z2Pow2Mul a.2 (z2InvOdd u), v)
+
+-- Theorem (Exact Multiplicative Inversion in Q_2 = Z_2[2^{-1}]):
+-- (2^v * u / 2^e) * (2^e * u^{-1} / 2^v) ~ 1 in Q_2!
+def q2Mul-inv-r (e v : ℕ) (u : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+  : q2Equiv (q2Mul (z2Pow2Mul v u, e) (q2InvOfVal (z2Pow2Mul v u, e) v u)) q2One
+ := pcomp Z2Int
+      (z2Mul (z2Pow2Mul v u) (z2Pow2Mul e (z2InvOdd u)))
+      (z2Pow2Mul (plus e v) (z2Mul u (z2InvOdd u)))
+      (z2Pow2Mul (plus e v) z2One)
+      (pcomp Z2Int
+        (z2Mul (z2Pow2Mul v u) (z2Pow2Mul e (z2InvOdd u)))
+        (z2Pow2Mul e (z2Mul (z2Pow2Mul v u) (z2InvOdd u)))
+        (z2Pow2Mul (plus e v) (z2Mul u (z2InvOdd u)))
+        (z2Mul-pow2-r e (z2Pow2Mul v u) (z2InvOdd u))
+        (pcomp Z2Int
+          (z2Pow2Mul e (z2Mul (z2Pow2Mul v u) (z2InvOdd u)))
+          (z2Pow2Mul e (z2Pow2Mul v (z2Mul u (z2InvOdd u))))
+          (z2Pow2Mul (plus e v) (z2Mul u (z2InvOdd u)))
+          (cong Z2Int Z2Int (z2Pow2Mul e) (z2Mul (z2Pow2Mul v u) (z2InvOdd u)) (z2Pow2Mul v (z2Mul u (z2InvOdd u)))
+            (z2Mul-pow2-l v u (z2InvOdd u)))
+          (sym Z2Int (z2Pow2Mul (plus e v) (z2Mul u (z2InvOdd u))) (z2Pow2Mul e (z2Pow2Mul v (z2Mul u (z2InvOdd u))))
+            (z2Pow2Mul-plus e v (z2Mul u (z2InvOdd u))))))
+      (cong Z2Int Z2Int (z2Pow2Mul (plus e v)) (z2Mul u (z2InvOdd u)) z2One (z2-odd-unit u hOdd))
+
+-- ============================================================================
+-- 11. Set-Quotient Commutative Ring Q_2 = Z_2[2^{-1}] : abring
+-- ============================================================================
+
+def z2Pow2Mul-comm (m n : ℕ) (x : Z2Int)
+  : Path Z2Int (z2Pow2Mul m (z2Pow2Mul n x)) (z2Pow2Mul n (z2Pow2Mul m x))
+ := pcomp Z2Int (z2Pow2Mul m (z2Pow2Mul n x)) (z2Pow2Mul (plus m n) x) (z2Pow2Mul n (z2Pow2Mul m x))
+      (sym Z2Int (z2Pow2Mul (plus m n) x) (z2Pow2Mul m (z2Pow2Mul n x)) (z2Pow2Mul-plus m n x))
+      (pcomp Z2Int (z2Pow2Mul (plus m n) x) (z2Pow2Mul (plus n m) x) (z2Pow2Mul n (z2Pow2Mul m x))
+        (cong ℕ Z2Int (λ (k : ℕ), z2Pow2Mul k x) (plus m n) (plus n m) (plus-comm m n))
+        (z2Pow2Mul-plus n m x))
+
+def z2Mul2-add (x y : Z2Int) : Path Z2Int (z2Mul2 (z2Add x y)) (z2Add (z2Mul2 x) (z2Mul2 y))
+ := pcomp Z2Int (z2Mul2 (z2Add x y)) (z2Add (z2Add x y) (z2Add x y)) (z2Add (z2Mul2 x) (z2Mul2 y))
+      (z2Mul2-eq-add (z2Add x y))
+      (pcomp Z2Int (z2Add (z2Add x y) (z2Add x y)) (z2Add (z2Add x x) (z2Add y y)) (z2Add (z2Mul2 x) (z2Mul2 y))
+        (pcomp Z2Int (z2Add (z2Add x y) (z2Add x y)) (z2Add x (z2Add y (z2Add x y))) (z2Add (z2Add x x) (z2Add y y))
+          (sym Z2Int (z2Add x (z2Add y (z2Add x y))) (z2Add (z2Add x y) (z2Add x y)) (isAssocCGroup z2AbGroup x y (z2Add x y)))
+          (pcomp Z2Int (z2Add x (z2Add y (z2Add x y))) (z2Add x (z2Add x (z2Add y y))) (z2Add (z2Add x x) (z2Add y y))
+            (cong Z2Int Z2Int (z2Add x) (z2Add y (z2Add x y)) (z2Add x (z2Add y y))
+              (pcomp Z2Int (z2Add y (z2Add x y)) (z2Add (z2Add y x) y) (z2Add x (z2Add y y))
+                (isAssocCGroup z2AbGroup y x y)
+                (pcomp Z2Int (z2Add (z2Add y x) y) (z2Add (z2Add x y) y) (z2Add x (z2Add y y))
+                  (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u y) (z2Add y x) (z2Add x y) (isCommCGroup z2AbGroup y x))
+                  (sym Z2Int (z2Add x (z2Add y y)) (z2Add (z2Add x y) y) (isAssocCGroup z2AbGroup x y y)))))
+            (isAssocCGroup z2AbGroup x x (z2Add y y))))
+        (pcomp Z2Int (z2Add (z2Add x x) (z2Add y y)) (z2Add (z2Mul2 x) (z2Add y y)) (z2Add (z2Mul2 x) (z2Mul2 y))
+          (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Add y y)) (z2Add x x) (z2Mul2 x)
+            (sym Z2Int (z2Mul2 x) (z2Add x x) (z2Mul2-eq-add x)))
+          (cong Z2Int Z2Int (z2Add (z2Mul2 x)) (z2Add y y) (z2Mul2 y)
+            (sym Z2Int (z2Mul2 y) (z2Add y y) (z2Mul2-eq-add y)))))
+
+def z2Pow2Mul-add (n : ℕ) (x y : Z2Int) : Path Z2Int (z2Pow2Mul n (z2Add x y)) (z2Add (z2Pow2Mul n x) (z2Pow2Mul n y))
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2Pow2Mul k (z2Add x y)) (z2Add (z2Pow2Mul k x) (z2Pow2Mul k y)))
+      (<_> z2Add x y)
+      (λ (k : ℕ) (ih : Path Z2Int (z2Pow2Mul k (z2Add x y)) (z2Add (z2Pow2Mul k x) (z2Pow2Mul k y))),
+        pcomp Z2Int (z2Mul2 (z2Pow2Mul k (z2Add x y))) (z2Mul2 (z2Add (z2Pow2Mul k x) (z2Pow2Mul k y)))
+          (z2Add (z2Mul2 (z2Pow2Mul k x)) (z2Mul2 (z2Pow2Mul k y)))
+          (cong Z2Int Z2Int z2Mul2 (z2Pow2Mul k (z2Add x y)) (z2Add (z2Pow2Mul k x) (z2Pow2Mul k y)) ih)
+          (z2Mul2-add (z2Pow2Mul k x) (z2Pow2Mul k y)))
+      n
+
+def z2Pow2Mul-zero (n : ℕ) : Path Z2Int (z2Pow2Mul n z2Zero) z2Zero
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2Pow2Mul k z2Zero) z2Zero)
+      (<_> z2Zero)
+      (λ (k : ℕ) (ih : Path Z2Int (z2Pow2Mul k z2Zero) z2Zero),
+        pcomp Z2Int (z2Mul2 (z2Pow2Mul k z2Zero)) (z2Mul2 z2Zero) z2Zero
+          (cong Z2Int Z2Int z2Mul2 (z2Pow2Mul k z2Zero) z2Zero ih)
+          (pcomp Z2Int (z2Mul2 z2Zero) (z2Add z2Zero z2Zero) z2Zero
+            (z2Mul2-eq-add z2Zero) ((hasIdCGroup z2AbGroup).1 z2Zero)))
+      n
+
+def z2Pow2Mul-neg (n : ℕ) (x : Z2Int) : Path Z2Int (z2Pow2Mul n (z2Neg x)) (z2Neg (z2Pow2Mul n x))
+ := groupInvUnique (abgroup' z2AbGroup) (z2Pow2Mul n x) (z2Pow2Mul n (z2Neg x))
+      (pcomp Z2Int (z2Add (z2Pow2Mul n x) (z2Pow2Mul n (z2Neg x))) (z2Pow2Mul n (z2Add x (z2Neg x))) z2Zero
+        (sym Z2Int (z2Pow2Mul n (z2Add x (z2Neg x))) (z2Add (z2Pow2Mul n x) (z2Pow2Mul n (z2Neg x)))
+          (z2Pow2Mul-add n x (z2Neg x)))
+        (pcomp Z2Int (z2Pow2Mul n (z2Add x (z2Neg x))) (z2Pow2Mul n z2Zero) z2Zero
+          (cong Z2Int Z2Int (z2Pow2Mul n) (z2Add x (z2Neg x)) z2Zero ((hasInvCGroup z2AbGroup).2 x))
+          (z2Pow2Mul-zero n)))
+
+def q2Neg (a : Q2Frac) : Q2Frac := (z2Neg a.1, a.2)
+
+def q2Equiv-refl (a : Q2Frac) : q2Equiv a a := <_> z2Pow2Mul a.2 a.1
+
+def q2Neg-wellDef (a b : Q2Frac) (h : q2Equiv a b) : q2Equiv (q2Neg a) (q2Neg b)
+ := pcomp Z2Int (z2Pow2Mul b.2 (z2Neg a.1)) (z2Neg (z2Pow2Mul b.2 a.1)) (z2Pow2Mul a.2 (z2Neg b.1))
+      (z2Pow2Mul-neg b.2 a.1)
+      (pcomp Z2Int (z2Neg (z2Pow2Mul b.2 a.1)) (z2Neg (z2Pow2Mul a.2 b.1)) (z2Pow2Mul a.2 (z2Neg b.1))
+        (cong Z2Int Z2Int z2Neg (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1) h)
+        (sym Z2Int (z2Pow2Mul a.2 (z2Neg b.1)) (z2Neg (z2Pow2Mul a.2 b.1)) (z2Pow2Mul-neg a.2 b.1)))
+
+def q2Add-wellDef (a1 b1 a2 b2 : Q2Frac) (h1 : q2Equiv a1 b1) (h2 : q2Equiv a2 b2)
+  : q2Equiv (q2Add a1 a2) (q2Add b1 b2)
+ := pcomp Z2Int
+      (z2Pow2Mul (plus b1.2 b2.2) (z2Add (z2Pow2Mul a2.2 a1.1) (z2Pow2Mul a1.2 a2.1)))
+      (z2Add (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+             (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1)))
+      (z2Pow2Mul (plus a1.2 a2.2) (z2Add (z2Pow2Mul b2.2 b1.1) (z2Pow2Mul b1.2 b2.1)))
+      (z2Pow2Mul-add (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1) (z2Pow2Mul a1.2 a2.1))
+      (pcomp Z2Int
+        (z2Add (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+               (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1)))
+        (z2Add (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+               (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1)))
+        (z2Pow2Mul (plus a1.2 a2.2) (z2Add (z2Pow2Mul b2.2 b1.1) (z2Pow2Mul b1.2 b2.1)))
+        (pcomp Z2Int
+          (z2Add (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+                 (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1)))
+          (z2Add (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                 (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1)))
+          (z2Add (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                 (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1)))
+          (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1)))
+            (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+            (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+            (pcomp Z2Int
+              (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+              (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 (z2Pow2Mul b1.2 a1.1)))
+              (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+              (pcomp Z2Int (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a2.2 a1.1))
+                (z2Pow2Mul a2.2 (z2Pow2Mul (plus b1.2 b2.2) a1.1))
+                (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 (z2Pow2Mul b1.2 a1.1)))
+                (z2Pow2Mul-comm (plus b1.2 b2.2) a2.2 a1.1)
+                (cong Z2Int Z2Int (z2Pow2Mul a2.2) (z2Pow2Mul (plus b1.2 b2.2) a1.1) (z2Pow2Mul b2.2 (z2Pow2Mul b1.2 a1.1))
+                  (pcomp Z2Int (z2Pow2Mul (plus b1.2 b2.2) a1.1) (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 a1.1))
+                    (z2Pow2Mul b2.2 (z2Pow2Mul b1.2 a1.1))
+                    (z2Pow2Mul-plus b1.2 b2.2 a1.1) (z2Pow2Mul-comm b1.2 b2.2 a1.1))))
+              (pcomp Z2Int (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 (z2Pow2Mul b1.2 a1.1)))
+                (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 (z2Pow2Mul a1.2 b1.1)))
+                (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                (cong Z2Int Z2Int (λ (u : Z2Int), z2Pow2Mul a2.2 (z2Pow2Mul b2.2 u))
+                  (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul a1.2 b1.1) h1)
+                (pcomp Z2Int (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 (z2Pow2Mul a1.2 b1.1)))
+                  (z2Pow2Mul a2.2 (z2Pow2Mul a1.2 (z2Pow2Mul b2.2 b1.1)))
+                  (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                  (cong Z2Int Z2Int (z2Pow2Mul a2.2) (z2Pow2Mul b2.2 (z2Pow2Mul a1.2 b1.1))
+                    (z2Pow2Mul a1.2 (z2Pow2Mul b2.2 b1.1)) (z2Pow2Mul-comm b2.2 a1.2 b1.1))
+                  (pcomp Z2Int (z2Pow2Mul a2.2 (z2Pow2Mul a1.2 (z2Pow2Mul b2.2 b1.1)))
+                    (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 b1.1)))
+                    (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                    (z2Pow2Mul-comm a2.2 a1.2 (z2Pow2Mul b2.2 b1.1))
+                    (sym Z2Int (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                      (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Pow2Mul b2.2 b1.1)))
+                      (z2Pow2Mul-plus a1.2 a2.2 (z2Pow2Mul b2.2 b1.1))))))))
+          (cong Z2Int Z2Int (z2Add (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1)))
+            (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1))
+            (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1))
+            (pcomp Z2Int (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1))
+              (z2Pow2Mul a1.2 (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 a2.1)))
+              (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1))
+              (pcomp Z2Int (z2Pow2Mul (plus b1.2 b2.2) (z2Pow2Mul a1.2 a2.1))
+                (z2Pow2Mul a1.2 (z2Pow2Mul (plus b1.2 b2.2) a2.1))
+                (z2Pow2Mul a1.2 (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 a2.1)))
+                (z2Pow2Mul-comm (plus b1.2 b2.2) a1.2 a2.1)
+                (cong Z2Int Z2Int (z2Pow2Mul a1.2) (z2Pow2Mul (plus b1.2 b2.2) a2.1) (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 a2.1))
+                  (z2Pow2Mul-plus b1.2 b2.2 a2.1)))
+              (pcomp Z2Int (z2Pow2Mul a1.2 (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 a2.1)))
+                (z2Pow2Mul a1.2 (z2Pow2Mul b1.2 (z2Pow2Mul a2.2 b2.1)))
+                (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1))
+                (cong Z2Int Z2Int (λ (u : Z2Int), z2Pow2Mul a1.2 (z2Pow2Mul b1.2 u))
+                  (z2Pow2Mul b2.2 a2.1) (z2Pow2Mul a2.2 b2.1) h2)
+                (pcomp Z2Int (z2Pow2Mul a1.2 (z2Pow2Mul b1.2 (z2Pow2Mul a2.2 b2.1)))
+                  (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Pow2Mul b1.2 b2.1)))
+                  (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1))
+                  (cong Z2Int Z2Int (z2Pow2Mul a1.2) (z2Pow2Mul b1.2 (z2Pow2Mul a2.2 b2.1))
+                    (z2Pow2Mul a2.2 (z2Pow2Mul b1.2 b2.1)) (z2Pow2Mul-comm b1.2 a2.2 b2.1))
+                  (sym Z2Int (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1))
+                    (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Pow2Mul b1.2 b2.1)))
+                    (z2Pow2Mul-plus a1.2 a2.2 (z2Pow2Mul b1.2 b2.1))))))))
+        (sym Z2Int (z2Pow2Mul (plus a1.2 a2.2) (z2Add (z2Pow2Mul b2.2 b1.1) (z2Pow2Mul b1.2 b2.1)))
+          (z2Add (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1))
+                 (z2Pow2Mul (plus a1.2 a2.2) (z2Pow2Mul b1.2 b2.1)))
+          (z2Pow2Mul-add (plus a1.2 a2.2) (z2Pow2Mul b2.2 b1.1) (z2Pow2Mul b1.2 b2.1))))
+
+def q2Mul-wellDef (a1 b1 a2 b2 : Q2Frac) (h1 : q2Equiv a1 b1) (h2 : q2Equiv a2 b2)
+  : q2Equiv (q2Mul a1 a2) (q2Mul b1 b2)
+ := pcomp Z2Int
+      (z2Pow2Mul (plus b1.2 b2.2) (z2Mul a1.1 a2.1))
+      (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+      (z2Pow2Mul (plus a1.2 a2.2) (z2Mul b1.1 b2.1))
+      (pcomp Z2Int (z2Pow2Mul (plus b1.2 b2.2) (z2Mul a1.1 a2.1))
+        (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 (z2Mul a1.1 a2.1)))
+        (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+        (z2Pow2Mul-plus b1.2 b2.2 (z2Mul a1.1 a2.1))
+        (pcomp Z2Int (z2Pow2Mul b1.2 (z2Pow2Mul b2.2 (z2Mul a1.1 a2.1)))
+          (z2Pow2Mul b1.2 (z2Mul a1.1 (z2Pow2Mul b2.2 a2.1)))
+          (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+          (cong Z2Int Z2Int (z2Pow2Mul b1.2) (z2Pow2Mul b2.2 (z2Mul a1.1 a2.1)) (z2Mul a1.1 (z2Pow2Mul b2.2 a2.1))
+            (sym Z2Int (z2Mul a1.1 (z2Pow2Mul b2.2 a2.1)) (z2Pow2Mul b2.2 (z2Mul a1.1 a2.1)) (z2Mul-pow2-r b2.2 a1.1 a2.1)))
+          (sym Z2Int (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+            (z2Pow2Mul b1.2 (z2Mul a1.1 (z2Pow2Mul b2.2 a2.1)))
+            (z2Mul-pow2-l b1.2 a1.1 (z2Pow2Mul b2.2 a2.1)))))
+      (pcomp Z2Int
+        (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+        (z2Mul (z2Pow2Mul a1.2 b1.1) (z2Pow2Mul a2.2 b2.1))
+        (z2Pow2Mul (plus a1.2 a2.2) (z2Mul b1.1 b2.1))
+        (pcomp Z2Int (z2Mul (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul b2.2 a2.1))
+          (z2Mul (z2Pow2Mul a1.2 b1.1) (z2Pow2Mul b2.2 a2.1))
+          (z2Mul (z2Pow2Mul a1.2 b1.1) (z2Pow2Mul a2.2 b2.1))
+          (cong Z2Int Z2Int (λ (u : Z2Int), z2Mul u (z2Pow2Mul b2.2 a2.1)) (z2Pow2Mul b1.2 a1.1) (z2Pow2Mul a1.2 b1.1) h1)
+          (cong Z2Int Z2Int (z2Mul (z2Pow2Mul a1.2 b1.1)) (z2Pow2Mul b2.2 a2.1) (z2Pow2Mul a2.2 b2.1) h2))
+        (pcomp Z2Int (z2Mul (z2Pow2Mul a1.2 b1.1) (z2Pow2Mul a2.2 b2.1))
+          (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Mul b1.1 b2.1)))
+          (z2Pow2Mul (plus a1.2 a2.2) (z2Mul b1.1 b2.1))
+          (pcomp Z2Int (z2Mul (z2Pow2Mul a1.2 b1.1) (z2Pow2Mul a2.2 b2.1))
+            (z2Pow2Mul a1.2 (z2Mul b1.1 (z2Pow2Mul a2.2 b2.1)))
+            (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Mul b1.1 b2.1)))
+            (z2Mul-pow2-l a1.2 b1.1 (z2Pow2Mul a2.2 b2.1))
+            (cong Z2Int Z2Int (z2Pow2Mul a1.2) (z2Mul b1.1 (z2Pow2Mul a2.2 b2.1)) (z2Pow2Mul a2.2 (z2Mul b1.1 b2.1))
+              (z2Mul-pow2-r a2.2 b1.1 b2.1)))
+          (sym Z2Int (z2Pow2Mul (plus a1.2 a2.2) (z2Mul b1.1 b2.1))
+            (z2Pow2Mul a1.2 (z2Pow2Mul a2.2 (z2Mul b1.1 b2.1)))
+            (z2Pow2Mul-plus a1.2 a2.2 (z2Mul b1.1 b2.1)))))
+
+-- Quotient carrier Q_2 = setQuot Q2Frac q2Equiv and lifted ring operations:
+def Q2 : U := setQuot Q2Frac q2Equiv
+def q2Mk (a : Q2Frac) : Q2 := quotient Q2Frac q2Equiv a
+def q2IsSet : isSet Q2 := setQuotIsSet Q2Frac q2Equiv
+
+def q2ZeroQ : Q2 := q2Mk q2Zero
+def q2OneQ  : Q2 := q2Mk q2One
+
+def q2NegQ : Q2 → Q2
+ := setQuotLift Q2Frac Q2 q2Equiv q2IsSet (λ (a : Q2Frac), q2Mk (q2Neg a))
+      (λ (a b : Q2Frac) (h : q2Equiv a b), setQuotId Q2Frac q2Equiv (q2Neg a) (q2Neg b) (q2Neg-wellDef a b h))
+
+def q2AddQ : Q2 → Q2 → Q2
+ := setQuotLift2' Q2Frac Q2Frac Q2 q2Equiv q2Equiv q2IsSet
+      (λ (a b : Q2Frac), q2Mk (q2Add a b))
+      (λ (a1 b1 a2 b2 : Q2Frac) (h1 : q2Equiv a1 b1) (h2 : q2Equiv a2 b2),
+        setQuotId Q2Frac q2Equiv (q2Add a1 a2) (q2Add b1 b2) (q2Add-wellDef a1 b1 a2 b2 h1 h2))
+      q2Equiv-refl q2Equiv-refl
+
+def q2MulQ : Q2 → Q2 → Q2
+ := setQuotLift2' Q2Frac Q2Frac Q2 q2Equiv q2Equiv q2IsSet
+      (λ (a b : Q2Frac), q2Mk (q2Mul a b))
+      (λ (a1 b1 a2 b2 : Q2Frac) (h1 : q2Equiv a1 b1) (h2 : q2Equiv a2 b2),
+        setQuotId Q2Frac q2Equiv (q2Mul a1 a2) (q2Mul b1 b2) (q2Mul-wellDef a1 b1 a2 b2 h1 h2))
+      q2Equiv-refl q2Equiv-refl
+
+-- Theorem (Exact Multiplicative Inversion on the Quotient Q_2 = Z_2[2^{-1}]):
+def q2MulQ-inv-r (e v : ℕ) (u : Z2Int) (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+  : Path Q2 (q2MulQ (q2Mk (z2Pow2Mul v u, e)) (q2Mk (q2InvOfVal (z2Pow2Mul v u, e) v u))) q2OneQ
+ := setQuotId Q2Frac q2Equiv
+      (q2Mul (z2Pow2Mul v u, e) (q2InvOfVal (z2Pow2Mul v u, e) v u))
+      q2One
+      (q2Mul-inv-r e v u hOdd)
+
+-- Helper: equal numerators and equal exponents imply q2Equiv.
+def q2Equiv-of-eq (x y : Z2Int) (e f : ℕ) (hx : Path Z2Int x y) (he : Path ℕ e f) : q2Equiv (x, e) (y, f)
+ := pcomp Z2Int (z2Pow2Mul f x) (z2Pow2Mul e x) (z2Pow2Mul e y)
+      (cong ℕ Z2Int (λ (k : ℕ), z2Pow2Mul k x) f e (sym ℕ e f he))
+      (cong Z2Int Z2Int (z2Pow2Mul e) x y hx)
+
+-- Additive group laws on Q2
+def q2AddQ-zero-l : Π (a : Q2), Path Q2 (q2AddQ q2ZeroQ a) a
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Path Q2 (q2AddQ q2ZeroQ a) a)
+      (λ (a : Q2Frac),
+        setQuotId Q2Frac q2Equiv (q2Add q2Zero a) a
+          (q2Equiv-of-eq (z2Add (z2Pow2Mul a.2 z2Zero) a.1) a.1 a.2 a.2
+            (pcomp Z2Int (z2Add (z2Pow2Mul a.2 z2Zero) a.1) (z2Add z2Zero a.1) a.1
+              (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u a.1) (z2Pow2Mul a.2 z2Zero) z2Zero (z2Pow2Mul-zero a.2))
+              ((hasIdCGroup z2AbGroup).1 a.1))
+            (<_> a.2)))
+      (λ (a : Q2), q2IsSet (q2AddQ q2ZeroQ a) a)
+
+def q2AddQ-comm : Π (a b : Q2), Path Q2 (q2AddQ a b) (q2AddQ b a)
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Π (b : Q2), Path Q2 (q2AddQ a b) (q2AddQ b a))
+      (λ (a : Q2Frac),
+        setQuotIndProp Q2Frac q2Equiv (λ (b : Q2), Path Q2 (q2AddQ (q2Mk a) b) (q2AddQ b (q2Mk a)))
+          (λ (b : Q2Frac),
+            setQuotId Q2Frac q2Equiv (q2Add a b) (q2Add b a)
+              (q2Equiv-of-eq (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1))
+                (z2Add (z2Pow2Mul a.2 b.1) (z2Pow2Mul b.2 a.1))
+                (plus a.2 b.2) (plus b.2 a.2)
+                (isCommCGroup z2AbGroup (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1))
+                (plus-comm a.2 b.2)))
+          (λ (b : Q2), q2IsSet (q2AddQ (q2Mk a) b) (q2AddQ b (q2Mk a))))
+      (λ (a : Q2), propPi' Q2 (λ (b : Q2), Path Q2 (q2AddQ a b) (q2AddQ b a))
+        (λ (b : Q2), q2IsSet (q2AddQ a b) (q2AddQ b a)))
+
+def q2AddQ-zero-r (a : Q2) : Path Q2 (q2AddQ a q2ZeroQ) a
+ := pcomp Q2 (q2AddQ a q2ZeroQ) (q2AddQ q2ZeroQ a) a (q2AddQ-comm a q2ZeroQ) (q2AddQ-zero-l a)
+
+def q2AddQ-inv-l : Π (a : Q2), Path Q2 (q2AddQ (q2NegQ a) a) q2ZeroQ
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Path Q2 (q2AddQ (q2NegQ a) a) q2ZeroQ)
+      (λ (a : Q2Frac),
+        setQuotId Q2Frac q2Equiv (q2Add (q2Neg a) a) q2Zero
+          (pcomp Z2Int (z2Add (z2Pow2Mul a.2 (z2Neg a.1)) (z2Pow2Mul a.2 a.1)) z2Zero (z2Pow2Mul (plus a.2 a.2) z2Zero)
+            (pcomp Z2Int (z2Add (z2Pow2Mul a.2 (z2Neg a.1)) (z2Pow2Mul a.2 a.1))
+              (z2Pow2Mul a.2 (z2Add (z2Neg a.1) a.1)) z2Zero
+              (sym Z2Int (z2Pow2Mul a.2 (z2Add (z2Neg a.1) a.1))
+                (z2Add (z2Pow2Mul a.2 (z2Neg a.1)) (z2Pow2Mul a.2 a.1))
+                (z2Pow2Mul-add a.2 (z2Neg a.1) a.1))
+              (pcomp Z2Int (z2Pow2Mul a.2 (z2Add (z2Neg a.1) a.1)) (z2Pow2Mul a.2 z2Zero) z2Zero
+                (cong Z2Int Z2Int (z2Pow2Mul a.2) (z2Add (z2Neg a.1) a.1) z2Zero ((hasInvCGroup z2AbGroup).1 a.1))
+                (z2Pow2Mul-zero a.2)))
+            (sym Z2Int (z2Pow2Mul (plus a.2 a.2) z2Zero) z2Zero (z2Pow2Mul-zero (plus a.2 a.2)))))
+      (λ (a : Q2), q2IsSet (q2AddQ (q2NegQ a) a) q2ZeroQ)
+
+def q2AddQ-inv-r (a : Q2) : Path Q2 (q2AddQ a (q2NegQ a)) q2ZeroQ
+ := pcomp Q2 (q2AddQ a (q2NegQ a)) (q2AddQ (q2NegQ a) a) q2ZeroQ (q2AddQ-comm a (q2NegQ a)) (q2AddQ-inv-l a)
+
+def q2AddQ-assoc : Π (a b c : Q2), Path Q2 (q2AddQ a (q2AddQ b c)) (q2AddQ (q2AddQ a b) c)
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Π (b c : Q2), Path Q2 (q2AddQ a (q2AddQ b c)) (q2AddQ (q2AddQ a b) c))
+      (λ (a : Q2Frac),
+        setQuotIndProp Q2Frac q2Equiv (λ (b : Q2), Π (c : Q2), Path Q2 (q2AddQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2AddQ (q2Mk a) b) c))
+          (λ (b : Q2Frac),
+            setQuotIndProp Q2Frac q2Equiv (λ (c : Q2), Path Q2 (q2AddQ (q2Mk a) (q2AddQ (q2Mk b) c)) (q2AddQ (q2AddQ (q2Mk a) (q2Mk b)) c))
+              (λ (c : Q2Frac),
+                setQuotId Q2Frac q2Equiv (q2Add a (q2Add b c)) (q2Add (q2Add a b) c)
+                  (q2Equiv-of-eq
+                    (z2Add (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                    (z2Add (z2Pow2Mul c.2 (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1))) (z2Pow2Mul (plus a.2 b.2) c.1))
+                    (plus a.2 (plus b.2 c.2)) (plus (plus a.2 b.2) c.2)
+                    (pcomp Z2Int
+                      (z2Add (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                      (z2Add (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1))) (z2Pow2Mul (plus a.2 b.2) c.1))
+                      (z2Add (z2Pow2Mul c.2 (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1))) (z2Pow2Mul (plus a.2 b.2) c.1))
+                      (pcomp Z2Int
+                        (z2Add (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                        (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1))
+                          (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1)))
+                        (z2Add (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1))) (z2Pow2Mul (plus a.2 b.2) c.1))
+                        (pcomp Z2Int
+                          (z2Add (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                          (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                          (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1))
+                            (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1)))
+                          (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+                            (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1))
+                            (pcomp Z2Int (z2Pow2Mul (plus b.2 c.2) a.1) (z2Pow2Mul b.2 (z2Pow2Mul c.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1))
+                              (z2Pow2Mul-plus b.2 c.2 a.1) (z2Pow2Mul-comm b.2 c.2 a.1)))
+                          (cong Z2Int Z2Int (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)))
+                            (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1)))
+                            (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1))
+                            (pcomp Z2Int
+                              (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1)))
+                              (z2Add (z2Pow2Mul a.2 (z2Pow2Mul c.2 b.1)) (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)))
+                              (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1))
+                              (z2Pow2Mul-add a.2 (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))
+                              (pcomp Z2Int
+                                (z2Add (z2Pow2Mul a.2 (z2Pow2Mul c.2 b.1)) (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)))
+                                (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)))
+                                (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1))
+                                (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)))
+                                  (z2Pow2Mul a.2 (z2Pow2Mul c.2 b.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul-comm a.2 c.2 b.1))
+                                (cong Z2Int Z2Int (z2Add (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)))
+                                  (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)) (z2Pow2Mul (plus a.2 b.2) c.1)
+                                  (sym Z2Int (z2Pow2Mul (plus a.2 b.2) c.1) (z2Pow2Mul a.2 (z2Pow2Mul b.2 c.1)) (z2Pow2Mul-plus a.2 b.2 c.1)))))))
+                        (isAssocCGroup z2AbGroup (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)) (z2Pow2Mul (plus a.2 b.2) c.1)))
+                      (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Pow2Mul (plus a.2 b.2) c.1))
+                        (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)))
+                        (z2Pow2Mul c.2 (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1)))
+                        (sym Z2Int (z2Pow2Mul c.2 (z2Add (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1)))
+                          (z2Add (z2Pow2Mul c.2 (z2Pow2Mul b.2 a.1)) (z2Pow2Mul c.2 (z2Pow2Mul a.2 b.1)))
+                          (z2Pow2Mul-add c.2 (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1)))))
+                    (plus-assoc a.2 b.2 c.2)))
+              (λ (c : Q2), q2IsSet (q2AddQ (q2Mk a) (q2AddQ (q2Mk b) c)) (q2AddQ (q2AddQ (q2Mk a) (q2Mk b)) c)))
+          (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2AddQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2AddQ (q2Mk a) b) c))
+            (λ (c : Q2), q2IsSet (q2AddQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2AddQ (q2Mk a) b) c))))
+      (λ (a : Q2), propPi' Q2 (λ (b : Q2), Π (c : Q2), Path Q2 (q2AddQ a (q2AddQ b c)) (q2AddQ (q2AddQ a b) c))
+        (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2AddQ a (q2AddQ b c)) (q2AddQ (q2AddQ a b) c))
+          (λ (c : Q2), q2IsSet (q2AddQ a (q2AddQ b c)) (q2AddQ (q2AddQ a b) c))))
+
+-- Multiplicative laws on Q2
+def q2MulQ-comm : Π (a b : Q2), Path Q2 (q2MulQ a b) (q2MulQ b a)
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Π (b : Q2), Path Q2 (q2MulQ a b) (q2MulQ b a))
+      (λ (a : Q2Frac),
+        setQuotIndProp Q2Frac q2Equiv (λ (b : Q2), Path Q2 (q2MulQ (q2Mk a) b) (q2MulQ b (q2Mk a)))
+          (λ (b : Q2Frac),
+            setQuotId Q2Frac q2Equiv (q2Mul a b) (q2Mul b a)
+              (q2Equiv-of-eq (z2Mul a.1 b.1) (z2Mul b.1 a.1) (plus a.2 b.2) (plus b.2 a.2)
+                (abringMulComm z2AbRing a.1 b.1) (plus-comm a.2 b.2)))
+          (λ (b : Q2), q2IsSet (q2MulQ (q2Mk a) b) (q2MulQ b (q2Mk a))))
+      (λ (a : Q2), propPi' Q2 (λ (b : Q2), Path Q2 (q2MulQ a b) (q2MulQ b a))
+        (λ (b : Q2), q2IsSet (q2MulQ a b) (q2MulQ b a)))
+
+def q2MulQ-assoc : Π (a b c : Q2), Path Q2 (q2MulQ a (q2MulQ b c)) (q2MulQ (q2MulQ a b) c)
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Π (b c : Q2), Path Q2 (q2MulQ a (q2MulQ b c)) (q2MulQ (q2MulQ a b) c))
+      (λ (a : Q2Frac),
+        setQuotIndProp Q2Frac q2Equiv (λ (b : Q2), Π (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2MulQ b c)) (q2MulQ (q2MulQ (q2Mk a) b) c))
+          (λ (b : Q2Frac),
+            setQuotIndProp Q2Frac q2Equiv (λ (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2MulQ (q2Mk b) c)) (q2MulQ (q2MulQ (q2Mk a) (q2Mk b)) c))
+              (λ (c : Q2Frac),
+                setQuotId Q2Frac q2Equiv (q2Mul a (q2Mul b c)) (q2Mul (q2Mul a b) c)
+                  (q2Equiv-of-eq (z2Mul a.1 (z2Mul b.1 c.1)) (z2Mul (z2Mul a.1 b.1) c.1)
+                    (plus a.2 (plus b.2 c.2)) (plus (plus a.2 b.2) c.2)
+                    (ringMulAssoc (abring' z2AbRing) a.1 b.1 c.1) (plus-assoc a.2 b.2 c.2)))
+              (λ (c : Q2), q2IsSet (q2MulQ (q2Mk a) (q2MulQ (q2Mk b) c)) (q2MulQ (q2MulQ (q2Mk a) (q2Mk b)) c)))
+          (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2MulQ b c)) (q2MulQ (q2MulQ (q2Mk a) b) c))
+            (λ (c : Q2), q2IsSet (q2MulQ (q2Mk a) (q2MulQ b c)) (q2MulQ (q2MulQ (q2Mk a) b) c))))
+      (λ (a : Q2), propPi' Q2 (λ (b : Q2), Π (c : Q2), Path Q2 (q2MulQ a (q2MulQ b c)) (q2MulQ (q2MulQ a b) c))
+        (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2MulQ a (q2MulQ b c)) (q2MulQ (q2MulQ a b) c))
+          (λ (c : Q2), q2IsSet (q2MulQ a (q2MulQ b c)) (q2MulQ (q2MulQ a b) c))))
+
+def q2MulQ-one-l : Π (a : Q2), Path Q2 (q2MulQ q2OneQ a) a
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Path Q2 (q2MulQ q2OneQ a) a)
+      (λ (a : Q2Frac),
+        setQuotId Q2Frac q2Equiv (q2Mul q2One a) a
+          (q2Equiv-of-eq (z2Mul z2One a.1) a.1 a.2 a.2 ((ringMulId (abring' z2AbRing)).1 a.1) (<_> a.2)))
+      (λ (a : Q2), q2IsSet (q2MulQ q2OneQ a) a)
+
+def q2MulQ-one-r (a : Q2) : Path Q2 (q2MulQ a q2OneQ) a
+ := pcomp Q2 (q2MulQ a q2OneQ) (q2MulQ q2OneQ a) a (q2MulQ-comm a q2OneQ) (q2MulQ-one-l a)
+
+-- Distributivity on Q2Frac (factored out for fast setQuotIndProp)
+def q2Mul-ldistr-frac (a b c : Q2Frac)
+  : q2Equiv (q2Mul a (q2Add b c)) (q2Add (q2Mul a b) (q2Mul a c))
+ := pcomp Z2Int
+      (z2Pow2Mul (plus (plus a.2 b.2) (plus a.2 c.2)) (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+      (z2Pow2Mul (plus a.2 (plus b.2 c.2)) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))))
+      (z2Pow2Mul (plus a.2 (plus b.2 c.2))
+        (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1))))
+      (pcomp Z2Int
+        (z2Pow2Mul (plus (plus a.2 b.2) (plus a.2 c.2)) (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+        (z2Pow2Mul (plus (plus a.2 (plus b.2 c.2)) a.2) (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+        (z2Pow2Mul (plus a.2 (plus b.2 c.2)) (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))))
+        (pcomp Z2Int
+          (z2Pow2Mul (plus (plus a.2 b.2) (plus a.2 c.2)) (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+          (z2Pow2Mul (plus (plus a.2 (plus b.2 c.2)) a.2) (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+          (z2Pow2Mul (plus (plus a.2 (plus b.2 c.2)) a.2) (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+          (cong ℕ Z2Int (λ (k : ℕ), z2Pow2Mul k (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))))
+            (plus (plus a.2 b.2) (plus a.2 c.2)) (plus (plus a.2 (plus b.2 c.2)) a.2)
+            (pcomp ℕ (plus (plus a.2 b.2) (plus a.2 c.2)) (plus a.2 (plus b.2 (plus c.2 a.2))) (plus (plus a.2 (plus b.2 c.2)) a.2)
+              (pcomp ℕ (plus (plus a.2 b.2) (plus a.2 c.2)) (plus a.2 (plus b.2 (plus a.2 c.2))) (plus a.2 (plus b.2 (plus c.2 a.2)))
+                (sym ℕ (plus a.2 (plus b.2 (plus a.2 c.2))) (plus (plus a.2 b.2) (plus a.2 c.2)) (plus-assoc a.2 b.2 (plus a.2 c.2)))
+                (cong ℕ ℕ (λ (u : ℕ), plus a.2 (plus b.2 u)) (plus a.2 c.2) (plus c.2 a.2) (plus-comm a.2 c.2)))
+              (pcomp ℕ (plus a.2 (plus b.2 (plus c.2 a.2))) (plus a.2 (plus (plus b.2 c.2) a.2)) (plus (plus a.2 (plus b.2 c.2)) a.2)
+                (cong ℕ ℕ (plus a.2) (plus b.2 (plus c.2 a.2)) (plus (plus b.2 c.2) a.2) (plus-assoc b.2 c.2 a.2))
+                (plus-assoc a.2 (plus b.2 c.2) a.2))))
+          (cong Z2Int Z2Int (z2Pow2Mul (plus (plus a.2 (plus b.2 c.2)) a.2))
+            (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1)))
+            (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))
+            (pcomp Z2Int (z2Mul a.1 (z2Add (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1)))
+              (z2Add (z2Mul a.1 (z2Pow2Mul c.2 b.1)) (z2Mul a.1 (z2Pow2Mul b.2 c.1)))
+              (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))
+              (ringLDistr (abring' z2AbRing) a.1 (z2Pow2Mul c.2 b.1) (z2Pow2Mul b.2 c.1))
+              (pcomp Z2Int
+                (z2Add (z2Mul a.1 (z2Pow2Mul c.2 b.1)) (z2Mul a.1 (z2Pow2Mul b.2 c.1)))
+                (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Mul a.1 (z2Pow2Mul b.2 c.1)))
+                (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))
+                (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Mul a.1 (z2Pow2Mul b.2 c.1)))
+                  (z2Mul a.1 (z2Pow2Mul c.2 b.1)) (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Mul-pow2-r c.2 a.1 b.1))
+                (cong Z2Int Z2Int (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)))
+                  (z2Mul a.1 (z2Pow2Mul b.2 c.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)) (z2Mul-pow2-r b.2 a.1 c.1))))))
+        (z2Pow2Mul-plus (plus a.2 (plus b.2 c.2)) a.2 (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))))
+      (cong Z2Int Z2Int (z2Pow2Mul (plus a.2 (plus b.2 c.2)))
+        (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+        (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1)))
+        (pcomp Z2Int
+          (z2Pow2Mul a.2 (z2Add (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+          (z2Add (z2Pow2Mul a.2 (z2Pow2Mul c.2 (z2Mul a.1 b.1))) (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+          (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1)))
+          (z2Pow2Mul-add a.2 (z2Pow2Mul c.2 (z2Mul a.1 b.1)) (z2Pow2Mul b.2 (z2Mul a.1 c.1)))
+          (pcomp Z2Int
+            (z2Add (z2Pow2Mul a.2 (z2Pow2Mul c.2 (z2Mul a.1 b.1))) (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+            (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+            (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1)))
+            (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1))))
+              (z2Pow2Mul a.2 (z2Pow2Mul c.2 (z2Mul a.1 b.1))) (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1))
+              (sym Z2Int (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)) (z2Pow2Mul a.2 (z2Pow2Mul c.2 (z2Mul a.1 b.1)))
+                (z2Pow2Mul-plus a.2 c.2 (z2Mul a.1 b.1))))
+            (cong Z2Int Z2Int (z2Add (z2Pow2Mul (plus a.2 c.2) (z2Mul a.1 b.1)))
+              (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1))) (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1))
+              (sym Z2Int (z2Pow2Mul (plus a.2 b.2) (z2Mul a.1 c.1)) (z2Pow2Mul a.2 (z2Pow2Mul b.2 (z2Mul a.1 c.1)))
+                (z2Pow2Mul-plus a.2 b.2 (z2Mul a.1 c.1)))))))
+
+-- Distributivity on Q2
+def q2MulQ-ldistr : Π (a b c : Q2), Path Q2 (q2MulQ a (q2AddQ b c)) (q2AddQ (q2MulQ a b) (q2MulQ a c))
+ := setQuotIndProp Q2Frac q2Equiv (λ (a : Q2), Π (b c : Q2), Path Q2 (q2MulQ a (q2AddQ b c)) (q2AddQ (q2MulQ a b) (q2MulQ a c)))
+      (λ (a : Q2Frac),
+        setQuotIndProp Q2Frac q2Equiv (λ (b : Q2), Π (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2MulQ (q2Mk a) b) (q2MulQ (q2Mk a) c)))
+          (λ (b : Q2Frac),
+            setQuotIndProp Q2Frac q2Equiv (λ (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2AddQ (q2Mk b) c)) (q2AddQ (q2MulQ (q2Mk a) (q2Mk b)) (q2MulQ (q2Mk a) c)))
+              (λ (c : Q2Frac),
+                setQuotId Q2Frac q2Equiv (q2Mul a (q2Add b c)) (q2Add (q2Mul a b) (q2Mul a c))
+                  (q2Mul-ldistr-frac a b c))
+              (λ (c : Q2), q2IsSet (q2MulQ (q2Mk a) (q2AddQ (q2Mk b) c)) (q2AddQ (q2MulQ (q2Mk a) (q2Mk b)) (q2MulQ (q2Mk a) c))))
+          (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2MulQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2MulQ (q2Mk a) b) (q2MulQ (q2Mk a) c)))
+            (λ (c : Q2), q2IsSet (q2MulQ (q2Mk a) (q2AddQ b c)) (q2AddQ (q2MulQ (q2Mk a) b) (q2MulQ (q2Mk a) c)))))
+      (λ (a : Q2), propPi' Q2 (λ (b : Q2), Π (c : Q2), Path Q2 (q2MulQ a (q2AddQ b c)) (q2AddQ (q2MulQ a b) (q2MulQ a c)))
+        (λ (b : Q2), propPi' Q2 (λ (c : Q2), Path Q2 (q2MulQ a (q2AddQ b c)) (q2AddQ (q2MulQ a b) (q2MulQ a c)))
+          (λ (c : Q2), q2IsSet (q2MulQ a (q2AddQ b c)) (q2AddQ (q2MulQ a b) (q2MulQ a c)))))
+
+def q2MulQ-rdistr (c a b : Q2) : Path Q2 (q2MulQ (q2AddQ a b) c) (q2AddQ (q2MulQ a c) (q2MulQ b c))
+ := pcomp Q2 (q2MulQ (q2AddQ a b) c) (q2MulQ c (q2AddQ a b)) (q2AddQ (q2MulQ a c) (q2MulQ b c))
+      (q2MulQ-comm (q2AddQ a b) c)
+      (pcomp Q2 (q2MulQ c (q2AddQ a b)) (q2AddQ (q2MulQ c a) (q2MulQ c b)) (q2AddQ (q2MulQ a c) (q2MulQ b c))
+        (q2MulQ-ldistr c a b)
+        (pcomp Q2 (q2AddQ (q2MulQ c a) (q2MulQ c b)) (q2AddQ (q2MulQ a c) (q2MulQ c b)) (q2AddQ (q2MulQ a c) (q2MulQ b c))
+          (cong Q2 Q2 (λ (u : Q2), q2AddQ u (q2MulQ c b)) (q2MulQ c a) (q2MulQ a c) (q2MulQ-comm c a))
+          (cong Q2 Q2 (q2AddQ (q2MulQ a c)) (q2MulQ c b) (q2MulQ b c) (q2MulQ-comm c b))))
+
+-- Theorem (Phase C1): Q_2 = Z_2[2^{-1}] is a verified commutative ring!
+def q2AbRing : abring
+ := ((Q2, q2IsSet),
+     (((q2MulQ, (q2MulQ-assoc, (q2OneQ, (q2MulQ-one-l, q2MulQ-one-r)))), q2MulQ-comm),
+      ((((q2AddQ, (q2AddQ-assoc, (q2ZeroQ, (q2AddQ-zero-l, q2AddQ-zero-r)))),
+         (q2NegQ, (q2AddQ-inv-l, q2AddQ-inv-r))),
+        q2AddQ-comm),
+       (q2MulQ-ldistr, q2MulQ-rdistr))))
+
+-- Canonical ring homomorphism Z_2 -> Q_2 = Z_2[2^{-1}]
+def z2ToQ2 : ringhom (abring' z2AbRing) (abring' q2AbRing)
+ := (λ (x : Z2Int), q2Mk (x, zero),
+     (λ (x y : Z2Int), <_> q2Mk (z2Add x y, zero),
+      (λ (x y : Z2Int), <_> q2Mk (z2Mul x y, zero),
+       <_> q2OneQ)))
+
+-- ============================================================================
+-- 12. Phase C2: 2-Adic Laurent Expansion q2Bit, z2ToQ2 Injectivity & Full Field q2Field
+-- ============================================================================
+
+-- 12a. Explicit-Valuation Inversion on Q_2 (unconditional, zero Markov's Principle)
+def q2Inv-of-val-Q (a : Q2Frac) (v : ℕ) (u : Z2Int)
+    (hOdd : Path 𝟐 (u.1 one (fzero zero)) 1₂)
+    (hEq : Path Z2Int a.1 (z2Pow2Mul v u))
+  : Σ (invx : Q2), Path Q2 (q2MulQ invx (q2Mk a)) q2OneQ
+ := (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u),
+     pcomp Q2
+       (q2MulQ (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)) (q2Mk a))
+       (q2MulQ (q2Mk (z2Pow2Mul v u, a.2)) (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)))
+       q2OneQ
+       (pcomp Q2
+         (q2MulQ (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)) (q2Mk a))
+         (q2MulQ (q2Mk a) (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)))
+         (q2MulQ (q2Mk (z2Pow2Mul v u, a.2)) (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)))
+         (q2MulQ-comm (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)) (q2Mk a))
+         (cong Z2Int Q2 (λ (w : Z2Int), q2MulQ (q2Mk (w, a.2)) (q2Mk (q2InvOfVal (z2Pow2Mul v u, a.2) v u)))
+           a.1 (z2Pow2Mul v u) hEq))
+       (setQuotId Q2Frac q2Equiv (q2Mul (z2Pow2Mul v u, a.2) (q2InvOfVal (z2Pow2Mul v u, a.2) v u)) q2One
+         (q2Mul-inv-r a.2 v u hOdd)))
+
+-- Uniqueness of multiplicative inverses in Q_2 (making invertibility a proposition!)
+def q2Inv-isProp (x : Q2) : isProp (Σ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ)
+ := λ (u v : Σ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ),
+      lemSig' Q2 (λ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ)
+        (λ (invx : Q2), q2IsSet (q2MulQ invx x) q2OneQ) u v
+        (pcomp Q2 u.1 (q2MulQ u.1 (q2MulQ x v.1)) v.1
+          (pcomp Q2 u.1 (q2MulQ u.1 q2OneQ) (q2MulQ u.1 (q2MulQ x v.1))
+            (sym Q2 (q2MulQ u.1 q2OneQ) u.1 (q2MulQ-one-r u.1))
+            (cong Q2 Q2 (q2MulQ u.1) q2OneQ (q2MulQ x v.1)
+              (pcomp Q2 q2OneQ (q2MulQ v.1 x) (q2MulQ x v.1)
+                (sym Q2 (q2MulQ v.1 x) q2OneQ v.2) (q2MulQ-comm v.1 x))))
+          (pcomp Q2 (q2MulQ u.1 (q2MulQ x v.1)) (q2MulQ (q2MulQ u.1 x) v.1) v.1
+            (q2MulQ-assoc u.1 x v.1)
+            (pcomp Q2 (q2MulQ (q2MulQ u.1 x) v.1) (q2MulQ q2OneQ v.1) v.1
+              (cong Q2 Q2 (λ (w : Q2), q2MulQ w v.1) (q2MulQ u.1 x) q2OneQ u.2)
+              (q2MulQ-one-l v.1))))
+
+-- 12b. 2-Adic Valuation & Iterated Div2 on Z_2
+def MarkovNat : U
+ := Π (P : ℕ → 𝟐) (_ : ¬ (Π (n : ℕ), Path 𝟐 (P n) 0₂)), Σ (n : ℕ), Path 𝟐 (P n) 1₂
+
+def z2LsbIdx (k : ℕ) : Fin (succ k)
+ := ℕ-ind (λ (m : ℕ), Fin (succ m)) (fzero zero) (λ (m : ℕ) (idx : Fin (succ m)), fsucc (succ m) idx) k
+
+-- Helper: shl j (shr j y) 0 = (proj j y, y (fzero j)) whenever y (lsb j) = 0.
+def zmod2Pow-shl-shr (j : ℕ)
+  : Π (y : ZMod2Pow (succ j)), Path 𝟐 (y (z2LsbIdx j)) 0₂ →
+      Path (prod (ZMod2Pow j) 𝟐) (zmod2Pow-shl j (zmod2Pow-shr j y) 0₂) (zmod2Pow-proj j y, y (fzero j))
+ := ℕ-ind
+      (λ (k : ℕ), Π (y : ZMod2Pow (succ k)), Path 𝟐 (y (z2LsbIdx k)) 0₂ →
+        Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-shl k (zmod2Pow-shr k y) 0₂) (zmod2Pow-proj k y, y (fzero k)))
+      (λ (y : ZMod2Pow one) (h0 : Path 𝟐 (y (fzero zero)) 0₂),
+        <i> (funext (Fin zero) 𝟐 (zmod2Pow-zero zero) (zmod2Pow-proj zero y)
+               (λ (idx : Fin zero), ind₀ (Path 𝟐 0₂ (zmod2Pow-proj zero y idx)) idx) @ i,
+             sym 𝟐 (y (fzero zero)) 0₂ h0 @ i))
+      (λ (k : ℕ)
+         (ih : Π (y : ZMod2Pow (succ k)), Path 𝟐 (y (z2LsbIdx k)) 0₂ →
+           Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-shl k (zmod2Pow-shr k y) 0₂) (zmod2Pow-proj k y, y (fzero k)))
+         (y : ZMod2Pow (succ (succ k)))
+         (h0 : Path 𝟐 (y (fsucc (succ k) (z2LsbIdx k))) 0₂),
+        pcomp (prod (ZMod2Pow (succ k)) 𝟐)
+          (zmod2Pow-cons k (zmod2Pow-shl k (zmod2Pow-shr k (zmod2Pow-proj (succ k) y)) 0₂).2
+             (zmod2Pow-shl k (zmod2Pow-shr k (zmod2Pow-proj (succ k) y)) 0₂).1,
+           y (fzero (succ k)))
+          (zmod2Pow-cons k ((zmod2Pow-proj (succ k) y) (fzero k)) (zmod2Pow-proj k (zmod2Pow-proj (succ k) y)),
+           y (fzero (succ k)))
+          (zmod2Pow-proj (succ k) y, y (fzero (succ k)))
+          (cong (prod (ZMod2Pow k) 𝟐) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (p : prod (ZMod2Pow k) 𝟐), (zmod2Pow-cons k p.2 p.1, y (fzero (succ k))))
+            (zmod2Pow-shl k (zmod2Pow-shr k (zmod2Pow-proj (succ k) y)) 0₂)
+            (zmod2Pow-proj k (zmod2Pow-proj (succ k) y), (zmod2Pow-proj (succ k) y) (fzero k))
+            (ih (zmod2Pow-proj (succ k) y) h0))
+          (cong (ZMod2Pow (succ k)) (prod (ZMod2Pow (succ k)) 𝟐)
+            (λ (w : ZMod2Pow (succ k)), (w, y (fzero (succ k))))
+            (zmod2Pow-cons k ((zmod2Pow-proj (succ k) y) (fzero k)) (zmod2Pow-proj k (zmod2Pow-proj (succ k) y)))
+            (zmod2Pow-proj (succ k) y)
+            (zmod2Pow-eta k (zmod2Pow-proj (succ k) y))))
+      j
+
+-- Theorem: For any even x : Z2Int, z2Mul2 (z2Div2 x) = x!
+def z2Mul2-z2Div2 (x : Z2Int) (hEven : Path 𝟐 (x.1 one (fzero zero)) 0₂)
+  : Path Z2Int (z2Mul2 (z2Div2 x)) x
+ := z2Path (z2Mul2 (z2Div2 x)) x
+      (<i> λ (j : ℕ),
+        pcomp (ZMod2Pow j)
+          (zmod2Pow-shl j (zmod2Pow-shr j (x.1 (succ j))) 0₂).1
+          (zmod2Pow-proj j (x.1 (succ j))) (x.1 j)
+          (cong (prod (ZMod2Pow j) 𝟐) (ZMod2Pow j) (λ (p : prod (ZMod2Pow j) 𝟐), p.1)
+            (zmod2Pow-shl j (zmod2Pow-shr j (x.1 (succ j))) 0₂) (zmod2Pow-proj j (x.1 (succ j)), x.1 (succ j) (fzero j))
+            (zmod2Pow-shl-shr j (x.1 (succ j))
+              (pcomp 𝟐 (x.1 (succ j) (z2LsbIdx j)) (x.1 one (fzero zero)) 0₂ (z2-lsb-compat x j) hEven)))
+          (x.2 j) @ i)
+
+def z2IterDiv2 (n : ℕ) (x : Z2Int) : Z2Int := ℕ-iter Z2Int x z2Div2 n
+
+def z2IterDiv2-succ (n : ℕ) (x : Z2Int) : Path Z2Int (z2IterDiv2 (succ n) x) (z2IterDiv2 n (z2Div2 x))
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2IterDiv2 (succ k) x) (z2IterDiv2 k (z2Div2 x)))
+      (<_> z2Div2 x)
+      (λ (k : ℕ) (ih : Path Z2Int (z2IterDiv2 (succ k) x) (z2IterDiv2 k (z2Div2 x))),
+        cong Z2Int Z2Int z2Div2 (z2IterDiv2 (succ k) x) (z2IterDiv2 k (z2Div2 x)) ih)
+      n
+
+-- Helper: shl k (zero k) 0 = (zero k, 0).
+def zmod2Pow-shl-zero-pair (k : ℕ)
+  : Path (prod (ZMod2Pow k) 𝟐) (zmod2Pow-shl k (zmod2Pow-zero k) 0₂) (zmod2Pow-zero k, 0₂)
+ := ℕ-ind (λ (m : ℕ), Path (prod (ZMod2Pow m) 𝟐) (zmod2Pow-shl m (zmod2Pow-zero m) 0₂) (zmod2Pow-zero m, 0₂))
+      (<_> (zmod2Pow-zero zero, 0₂))
+      (λ (m : ℕ) (ih : Path (prod (ZMod2Pow m) 𝟐) (zmod2Pow-shl m (zmod2Pow-zero m) 0₂) (zmod2Pow-zero m, 0₂)),
+        pcomp (prod (ZMod2Pow (succ m)) 𝟐)
+          (zmod2Pow-cons m (zmod2Pow-shl m (zmod2Pow-zero m) 0₂).2 (zmod2Pow-shl m (zmod2Pow-zero m) 0₂).1, 0₂)
+          (zmod2Pow-cons m 0₂ (zmod2Pow-zero m), 0₂)
+          (zmod2Pow-zero (succ m), 0₂)
+          (cong (prod (ZMod2Pow m) 𝟐) (prod (ZMod2Pow (succ m)) 𝟐)
+            (λ (p : prod (ZMod2Pow m) 𝟐), (zmod2Pow-cons m p.2 p.1, 0₂))
+            (zmod2Pow-shl m (zmod2Pow-zero m) 0₂) (zmod2Pow-zero m, 0₂) ih)
+          (cong (ZMod2Pow (succ m)) (prod (ZMod2Pow (succ m)) 𝟐) (λ (w : ZMod2Pow (succ m)), (w, 0₂))
+            (zmod2Pow-cons m 0₂ (zmod2Pow-zero m)) (zmod2Pow-zero (succ m)) (zmod2Pow-eta m (zmod2Pow-zero (succ m)))))
+      k
+
+-- Theorem: If every iterated div2 of x is even, then x = z2Zero!
+def z2-all-even-zero-level (j : ℕ)
+  : Π (x : Z2Int), (Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂) →
+      Path (ZMod2Pow j) (x.1 j) (zmod2Pow-zero j)
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : Z2Int), (Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂) →
+        Path (ZMod2Pow k) (x.1 k) (zmod2Pow-zero k))
+      (λ (x : Z2Int) (_ : Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂),
+        funext (Fin zero) 𝟐 (x.1 zero) (zmod2Pow-zero zero) (λ (idx : Fin zero), ind₀ (Path 𝟐 (x.1 zero idx) 0₂) idx))
+      (λ (k : ℕ)
+         (ih : Π (x : Z2Int), (Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂) →
+           Path (ZMod2Pow k) (x.1 k) (zmod2Pow-zero k))
+         (x : Z2Int)
+         (hAll : Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂),
+        pcomp (ZMod2Pow (succ k)) (x.1 (succ k))
+          (zmod2Pow-cons k (x.1 (succ k) (fzero k)) (zmod2Pow-proj k (x.1 (succ k))))
+          (zmod2Pow-zero (succ k))
+          (sym (ZMod2Pow (succ k)) (zmod2Pow-cons k (x.1 (succ k) (fzero k)) (zmod2Pow-proj k (x.1 (succ k)))) (x.1 (succ k))
+            (zmod2Pow-eta k (x.1 (succ k))))
+          (pcomp (ZMod2Pow (succ k))
+            (zmod2Pow-cons k (x.1 (succ k) (fzero k)) (zmod2Pow-proj k (x.1 (succ k))))
+            (zmod2Pow-cons k 0₂ (zmod2Pow-zero k))
+            (zmod2Pow-zero (succ k))
+            (cong (prod (ZMod2Pow k) 𝟐) (ZMod2Pow (succ k)) (λ (p : prod (ZMod2Pow k) 𝟐), zmod2Pow-cons k p.2 p.1)
+              (zmod2Pow-proj k (x.1 (succ k)), x.1 (succ k) (fzero k)) (zmod2Pow-zero k, 0₂)
+              (pcomp (prod (ZMod2Pow k) 𝟐)
+                (zmod2Pow-proj k (x.1 (succ k)), x.1 (succ k) (fzero k))
+                (zmod2Pow-shl k (zmod2Pow-shr k (x.1 (succ k))) 0₂)
+                (zmod2Pow-zero k, 0₂)
+                (sym (prod (ZMod2Pow k) 𝟐)
+                  (zmod2Pow-shl k (zmod2Pow-shr k (x.1 (succ k))) 0₂)
+                  (zmod2Pow-proj k (x.1 (succ k)), x.1 (succ k) (fzero k))
+                  (zmod2Pow-shl-shr k (x.1 (succ k))
+                    (pcomp 𝟐 (x.1 (succ k) (z2LsbIdx k)) (x.1 one (fzero zero)) 0₂ (z2-lsb-compat x k) (hAll zero))))
+                (pcomp (prod (ZMod2Pow k) 𝟐)
+                  (zmod2Pow-shl k (zmod2Pow-shr k (x.1 (succ k))) 0₂)
+                  (zmod2Pow-shl k (zmod2Pow-zero k) 0₂)
+                  (zmod2Pow-zero k, 0₂)
+                  (cong (ZMod2Pow k) (prod (ZMod2Pow k) 𝟐) (λ (w : ZMod2Pow k), zmod2Pow-shl k w 0₂)
+                    (zmod2Pow-shr k (x.1 (succ k))) (zmod2Pow-zero k)
+                    (ih (z2Div2 x)
+                      (λ (n : ℕ),
+                        pcomp 𝟐 ((z2IterDiv2 n (z2Div2 x)).1 one (fzero zero))
+                          ((z2IterDiv2 (succ n) x).1 one (fzero zero)) 0₂
+                          (cong Z2Int 𝟐 (λ (u : Z2Int), u.1 one (fzero zero))
+                            (z2IterDiv2 n (z2Div2 x)) (z2IterDiv2 (succ n) x)
+                            (sym Z2Int (z2IterDiv2 (succ n) x) (z2IterDiv2 n (z2Div2 x)) (z2IterDiv2-succ n x)))
+                          (hAll (succ n)))))
+                  (zmod2Pow-shl-zero-pair k))))
+            (zmod2Pow-eta k (zmod2Pow-zero (succ k)))))
+      j
+
+-- 12c. Explicit 2-Adic Laurent Series Bit Map q2Bit : Q2 -> (+ N N) -> 2 (ZERO univalence!)
+def q2Shift1 : (+ ℕ ℕ) → (+ ℕ ℕ)
+ := +-rec ℕ ℕ (+ ℕ ℕ)
+      (ℕ-rec (+ ℕ ℕ) (inr ℕ ℕ zero) (λ (m : ℕ) (_ : + ℕ ℕ), inl ℕ ℕ m))
+      (λ (n : ℕ), inr ℕ ℕ (succ n))
+
+def q2RawBit (x : Z2Int) : (+ ℕ ℕ) → 𝟐
+ := +-rec ℕ ℕ 𝟐
+      (λ (_ : ℕ), 0₂)
+      (λ (n : ℕ), (z2IterDiv2 n x).1 one (fzero zero))
+
+def q2LaurentBit (a : Q2Frac) (k : + ℕ ℕ) : 𝟐
+ := q2RawBit a.1 (ℕ-iter (+ ℕ ℕ) k q2Shift1 a.2)
+
+def q2RawBit-mul2-shift1 (x : Z2Int) : Π (k : + ℕ ℕ), Path 𝟐 (q2RawBit (z2Mul2 x) (q2Shift1 k)) (q2RawBit x k)
+ := +-ind ℕ ℕ (λ (k : + ℕ ℕ), Path 𝟐 (q2RawBit (z2Mul2 x) (q2Shift1 k)) (q2RawBit x k))
+      (ℕ-ind (λ (m : ℕ), Path 𝟐 (q2RawBit (z2Mul2 x) (q2Shift1 (inl ℕ ℕ m))) 0₂)
+        (<_> 0₂)
+        (λ (m : ℕ) (_ : Path 𝟐 (q2RawBit (z2Mul2 x) (q2Shift1 (inl ℕ ℕ m))) 0₂), <_> 0₂))
+      (λ (n : ℕ),
+        pcomp 𝟐 ((z2IterDiv2 (succ n) (z2Mul2 x)).1 one (fzero zero))
+          ((z2IterDiv2 n (z2Div2 (z2Mul2 x))).1 one (fzero zero))
+          ((z2IterDiv2 n x).1 one (fzero zero))
+          (cong Z2Int 𝟐 (λ (u : Z2Int), u.1 one (fzero zero))
+            (z2IterDiv2 (succ n) (z2Mul2 x)) (z2IterDiv2 n (z2Div2 (z2Mul2 x))) (z2IterDiv2-succ n (z2Mul2 x)))
+          (cong Z2Int 𝟐 (λ (u : Z2Int), (z2IterDiv2 n u).1 one (fzero zero))
+            (z2Div2 (z2Mul2 x)) x (z2Div2-z2Mul2 x)))
+
+def q2LaurentBit-pow2 (m : ℕ)
+  : Π (x : Z2Int) (e : ℕ) (k : + ℕ ℕ), Path 𝟐 (q2LaurentBit (z2Pow2Mul m x, plus m e) k) (q2LaurentBit (x, e) k)
+ := ℕ-ind
+      (λ (r : ℕ), Π (x : Z2Int) (e : ℕ) (k : + ℕ ℕ),
+        Path 𝟐 (q2LaurentBit (z2Pow2Mul r x, plus r e) k) (q2LaurentBit (x, e) k))
+      (λ (x : Z2Int) (e : ℕ) (k : + ℕ ℕ), <_> q2LaurentBit (x, e) k)
+      (λ (r : ℕ)
+         (ih : Π (x : Z2Int) (e : ℕ) (k : + ℕ ℕ),
+           Path 𝟐 (q2LaurentBit (z2Pow2Mul r x, plus r e) k) (q2LaurentBit (x, e) k))
+         (x : Z2Int) (e : ℕ) (k : + ℕ ℕ),
+        pcomp 𝟐
+          (q2RawBit (z2Mul2 (z2Pow2Mul r x)) (q2Shift1 (ℕ-iter (+ ℕ ℕ) k q2Shift1 (plus r e))))
+          (q2RawBit (z2Pow2Mul r x) (ℕ-iter (+ ℕ ℕ) k q2Shift1 (plus r e)))
+          (q2LaurentBit (x, e) k)
+          (q2RawBit-mul2-shift1 (z2Pow2Mul r x) (ℕ-iter (+ ℕ ℕ) k q2Shift1 (plus r e)))
+          (ih x e k))
+      m
+
+def q2Bit : Q2 → (+ ℕ ℕ) → 𝟐
+ := setQuotLift Q2Frac ((+ ℕ ℕ) → 𝟐) q2Equiv (setFun (+ ℕ ℕ) 𝟐 padic-isSet2)
+      q2LaurentBit
+      (λ (a b : Q2Frac) (h : q2Equiv a b),
+        funext (+ ℕ ℕ) 𝟐 (q2LaurentBit a) (q2LaurentBit b)
+          (λ (k : + ℕ ℕ),
+            pcomp 𝟐 (q2LaurentBit a k) (q2LaurentBit (z2Pow2Mul b.2 a.1, plus b.2 a.2) k) (q2LaurentBit b k)
+              (sym 𝟐 (q2LaurentBit (z2Pow2Mul b.2 a.1, plus b.2 a.2) k) (q2LaurentBit a k)
+                (q2LaurentBit-pow2 b.2 a.1 a.2 k))
+              (pcomp 𝟐 (q2LaurentBit (z2Pow2Mul b.2 a.1, plus b.2 a.2) k)
+                (q2LaurentBit (z2Pow2Mul a.2 b.1, plus a.2 b.2) k) (q2LaurentBit b k)
+                (pcomp 𝟐 (q2LaurentBit (z2Pow2Mul b.2 a.1, plus b.2 a.2) k)
+                  (q2LaurentBit (z2Pow2Mul a.2 b.1, plus b.2 a.2) k)
+                  (q2LaurentBit (z2Pow2Mul a.2 b.1, plus a.2 b.2) k)
+                  (cong Z2Int 𝟐 (λ (u : Z2Int), q2LaurentBit (u, plus b.2 a.2) k) (z2Pow2Mul b.2 a.1) (z2Pow2Mul a.2 b.1) h)
+                  (cong ℕ 𝟐 (λ (e : ℕ), q2LaurentBit (z2Pow2Mul a.2 b.1, e) k) (plus b.2 a.2) (plus a.2 b.2) (plus-comm b.2 a.2)))
+                (q2LaurentBit-pow2 a.2 b.1 b.2 k))))
+
+-- Theorem: 1 != 0 in Q_2 (checked at Laurent bit 0)!
+def q2OneQ-neq-zero : ¬ (Path Q2 q2OneQ q2ZeroQ)
+ := λ (h : Path Q2 q2OneQ q2ZeroQ),
+      subst 𝟐 (ind₂ (λ (_ : 𝟐), U) 𝟎 𝟏) 1₂ 0₂
+        (cong Q2 𝟐 (λ (q : Q2), q2Bit q (inr ℕ ℕ zero)) q2OneQ q2ZeroQ h) ★
+
+def z2Div2-zero : Path Z2Int (z2Div2 z2Zero) z2Zero
+ := z2Path (z2Div2 z2Zero) z2Zero
+      (<i> λ (j : ℕ),
+        ℕ-ind (λ (k : ℕ), Path (ZMod2Pow k) (zmod2Pow-shr k (zmod2Pow-zero (succ k))) (zmod2Pow-zero k))
+          (<_> zmod2Pow-zero zero)
+          (λ (k : ℕ) (ih : Path (ZMod2Pow k) (zmod2Pow-shr k (zmod2Pow-zero (succ k))) (zmod2Pow-zero k)),
+            pcomp (ZMod2Pow (succ k))
+              (zmod2Pow-cons k 0₂ (zmod2Pow-shr k (zmod2Pow-zero (succ k))))
+              (zmod2Pow-cons k 0₂ (zmod2Pow-zero k)) (zmod2Pow-zero (succ k))
+              (cong (ZMod2Pow k) (ZMod2Pow (succ k)) (zmod2Pow-cons k 0₂)
+                (zmod2Pow-shr k (zmod2Pow-zero (succ k))) (zmod2Pow-zero k) ih)
+              (zmod2Pow-eta k (zmod2Pow-zero (succ k))))
+          j @ i)
+
+def z2IterDiv2-zero (n : ℕ) : Path Z2Int (z2IterDiv2 n z2Zero) z2Zero
+ := ℕ-ind (λ (k : ℕ), Path Z2Int (z2IterDiv2 k z2Zero) z2Zero)
+      (<_> z2Zero)
+      (λ (k : ℕ) (ih : Path Z2Int (z2IterDiv2 k z2Zero) z2Zero),
+        pcomp Z2Int (z2Div2 (z2IterDiv2 k z2Zero)) (z2Div2 z2Zero) z2Zero
+          (cong Z2Int Z2Int z2Div2 (z2IterDiv2 k z2Zero) z2Zero ih) z2Div2-zero)
+      n
+
+-- Theorem: Canonical embedding z2ToQ2 : Z_2 -> Q_2 is injective!
+def z2ToQ2-inj (x y : Z2Int) (h : Path Q2 (z2ToQ2.1 x) (z2ToQ2.1 y)) : Path Z2Int x y
+ := pcomp Z2Int x (z2Add (z2Add x (z2Neg y)) y) y
+      (pcomp Z2Int x (z2Add x (z2Add (z2Neg y) y)) (z2Add (z2Add x (z2Neg y)) y)
+        (pcomp Z2Int x (z2Add x z2Zero) (z2Add x (z2Add (z2Neg y) y))
+          (sym Z2Int (z2Add x z2Zero) x ((hasIdCGroup z2AbGroup).2 x))
+          (cong Z2Int Z2Int (z2Add x) z2Zero (z2Add (z2Neg y) y)
+            (sym Z2Int (z2Add (z2Neg y) y) z2Zero ((hasInvCGroup z2AbGroup).1 y))))
+        (isAssocCGroup z2AbGroup x (z2Neg y) y))
+      (pcomp Z2Int (z2Add (z2Add x (z2Neg y)) y) (z2Add z2Zero y) y
+        (cong Z2Int Z2Int (λ (u : Z2Int), z2Add u y) (z2Add x (z2Neg y)) z2Zero
+          (z2Path (z2Add x (z2Neg y)) z2Zero
+            (<i> λ (j : ℕ),
+              z2-all-even-zero-level j (z2Add x (z2Neg y))
+                (λ (n : ℕ),
+                  pcomp 𝟐 (q2Bit (z2ToQ2.1 (z2Add x (z2Neg y))) (inr ℕ ℕ n)) (q2Bit q2ZeroQ (inr ℕ ℕ n)) 0₂
+                    (cong Q2 𝟐 (λ (q : Q2), q2Bit q (inr ℕ ℕ n))
+                      (z2ToQ2.1 (z2Add x (z2Neg y))) q2ZeroQ
+                      (pcomp Q2 (q2AddQ (z2ToQ2.1 x) (q2NegQ (z2ToQ2.1 y)))
+                        (q2AddQ (z2ToQ2.1 y) (q2NegQ (z2ToQ2.1 y))) q2ZeroQ
+                        (cong Q2 Q2 (λ (u : Q2), q2AddQ u (q2NegQ (z2ToQ2.1 y))) (z2ToQ2.1 x) (z2ToQ2.1 y) h)
+                        (q2AddQ-inv-r (z2ToQ2.1 y))))
+                    (cong Z2Int 𝟐 (λ (u : Z2Int), u.1 one (fzero zero)) (z2IterDiv2 n z2Zero) z2Zero (z2IterDiv2-zero n))) @ i)))
+        ((hasIdCGroup z2AbGroup).1 y))
+
+-- 12d. Bounded valuation extraction & full characteristic-0 field q2Field (given MarkovNat)
+
+-- Helper: Shift a 2-adic valuation of (z2Div2 x) up by 1 when x is even.
+def z2-val-shift (x : Z2Int) (hEven : Path 𝟐 (x.1 one (fzero zero)) 0₂)
+    (res : Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int (z2Div2 x) (z2Pow2Mul v u)))
+  : Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u))
+ := (succ res.1,
+     (res.2.1,
+      (res.2.2.1,
+       pcomp Z2Int x (z2Mul2 (z2Div2 x)) (z2Mul2 (z2Pow2Mul res.1 res.2.1))
+         (sym Z2Int (z2Mul2 (z2Div2 x)) x (z2Mul2-z2Div2 x hEven))
+         (cong Z2Int Z2Int z2Mul2 (z2Div2 x) (z2Pow2Mul res.1 res.2.1) res.2.2.2))))
+
+-- Bounded valuation extraction: given n with (z2IterDiv2 n x) odd, find (v, u) with u odd and x = 2^v * u!
+def z2-val-from-bound (n : ℕ)
+  : Π (x : Z2Int) (_ : Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 1₂),
+      Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u))
+ := ℕ-ind
+      (λ (k : ℕ), Π (x : Z2Int) (_ : Path 𝟐 ((z2IterDiv2 k x).1 one (fzero zero)) 1₂),
+        Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u)))
+      (λ (x : Z2Int) (hOdd : Path 𝟐 (x.1 one (fzero zero)) 1₂), (zero, (x, (hOdd, <_> x))))
+      (λ (k : ℕ)
+         (ih : Π (x : Z2Int) (_ : Path 𝟐 ((z2IterDiv2 k x).1 one (fzero zero)) 1₂),
+           Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u)))
+         (x : Z2Int)
+         (hOdd : Path 𝟐 ((z2IterDiv2 (succ k) x).1 one (fzero zero)) 1₂),
+        ind₂
+          (λ (b : 𝟐), Π (_ : Path 𝟐 (x.1 one (fzero zero)) b),
+            Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u)))
+          (λ (hEven : Path 𝟐 (x.1 one (fzero zero)) 0₂),
+            z2-val-shift x hEven
+              (ih (z2Div2 x)
+                (pcomp 𝟐 ((z2IterDiv2 k (z2Div2 x)).1 one (fzero zero))
+                  ((z2IterDiv2 (succ k) x).1 one (fzero zero)) 1₂
+                  (cong Z2Int 𝟐 (λ (u : Z2Int), u.1 one (fzero zero))
+                    (z2IterDiv2 k (z2Div2 x)) (z2IterDiv2 (succ k) x)
+                    (sym Z2Int (z2IterDiv2 (succ k) x) (z2IterDiv2 k (z2Div2 x)) (z2IterDiv2-succ k x)))
+                  hOdd)))
+          (λ (hOdd0 : Path 𝟐 (x.1 one (fzero zero)) 1₂), (zero, (x, (hOdd0, <_> x))))
+          (x.1 one (fzero zero)) (<_> x.1 one (fzero zero)))
+      n
+
+def z2-val-unpack (x : Z2Int) (w : Σ (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 1₂)
+  : Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u))
+ := z2-val-from-bound w.1 x w.2
+
+-- Theorem: Every nonzero x : Z2Int has a 2-adic valuation (given MarkovNat)!
+def z2-nonzero-has-val (mp : MarkovNat) (x : Z2Int) (nx : ¬ (Path Z2Int x z2Zero))
+  : Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int x (z2Pow2Mul v u))
+ := z2-val-unpack x
+      (mp (λ (n : ℕ), (z2IterDiv2 n x).1 one (fzero zero))
+        (λ (hAll : Π (n : ℕ), Path 𝟐 ((z2IterDiv2 n x).1 one (fzero zero)) 0₂),
+          nx (z2Path x z2Zero (<i> λ (j : ℕ), z2-all-even-zero-level j x hAll @ i))))
+
+def q2Inv-unpack (a : Q2Frac)
+    (w : Σ (v : ℕ), Σ (u : Z2Int), prod (Path 𝟐 (u.1 one (fzero zero)) 1₂) (Path Z2Int a.1 (z2Pow2Mul v u)))
+  : Σ (invx : Q2), Path Q2 (q2MulQ invx (q2Mk a)) q2OneQ
+ := q2Inv-of-val-Q a w.1 w.2.1 w.2.2.1 w.2.2.2
+
+-- Helper: Lift invertibility of Q2Frac to Q2 via setQuotIndProp (since inverse is unique!).
+def q2-inv-from-markov (mp : MarkovNat)
+  : Π (x : Q2) (_ : ¬ (Path Q2 x q2ZeroQ)), Σ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ
+ := setQuotIndProp Q2Frac q2Equiv
+      (λ (x : Q2), Π (_ : ¬ (Path Q2 x q2ZeroQ)), Σ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ)
+      (λ (a : Q2Frac) (nx : ¬ (Path Q2 (q2Mk a) q2ZeroQ)),
+        q2Inv-unpack a
+          (z2-nonzero-has-val mp a.1
+            (λ (hz : Path Z2Int a.1 z2Zero),
+              nx (setQuotId Q2Frac q2Equiv a q2Zero
+                   (pcomp Z2Int a.1 z2Zero (z2Pow2Mul a.2 z2Zero) hz
+                     (sym Z2Int (z2Pow2Mul a.2 z2Zero) z2Zero (z2Pow2Mul-zero a.2)))))))
+      (λ (x : Q2),
+        propPi' (¬ (Path Q2 x q2ZeroQ)) (λ (_ : ¬ (Path Q2 x q2ZeroQ)), Σ (invx : Q2), Path Q2 (q2MulQ invx x) q2OneQ)
+          (λ (_ : ¬ (Path Q2 x q2ZeroQ)), q2Inv-isProp x))
+
+-- Theorem (Phase C2): Q_2 = Z_2[2^{-1}] is a verified characteristic-0 FIELD (given MarkovNat)!
+def q2Field (mp : MarkovNat) : field
+ := (q2AbRing, (q2OneQ-neq-zero, q2-inv-from-markov mp))
+
+-- Helper: 1 + natToZ2 k = natToZ2 (succ k) in Z_2.
+def natToZ2-succ (k : ℕ) : Path Z2Int (z2Add z2One (natToZ2 k)) (natToZ2 (succ k))
+ := z2Path (z2Add z2One (natToZ2 k)) (natToZ2 (succ k))
+      (<i> λ (j : ℕ),
+        pcomp (ZMod2Pow j) (zmod2Pow-add j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j k))
+          (zmod2Pow-ofNat j (plus one k)) (zmod2Pow-ofNat j (succ k))
+          (sym (ZMod2Pow j) (zmod2Pow-ofNat j (plus one k)) (zmod2Pow-add j (zmod2Pow-ofNat j one) (zmod2Pow-ofNat j k))
+            (zmod2Pow-ofNat-add j one k))
+          (<_> zmod2Pow-ofNat j (succ k)) @ i)
+
+def q2Field-fNat-eq (mp : MarkovNat) : Π (n : ℕ), Path Q2 (fNat (q2Field mp) n) (z2ToQ2.1 (natToZ2 n))
+ := ℕ-ind (λ (k : ℕ), Path Q2 (fNat (q2Field mp) k) (z2ToQ2.1 (natToZ2 k)))
+      (<_> q2ZeroQ)
+      (λ (k : ℕ) (ih : Path Q2 (fNat (q2Field mp) k) (z2ToQ2.1 (natToZ2 k))),
+        pcomp Q2 (q2AddQ q2OneQ (fNat (q2Field mp) k)) (q2AddQ q2OneQ (z2ToQ2.1 (natToZ2 k))) (z2ToQ2.1 (natToZ2 (succ k)))
+          (cong Q2 Q2 (q2AddQ q2OneQ) (fNat (q2Field mp) k) (z2ToQ2.1 (natToZ2 k)) ih)
+          (cong Z2Int Q2 z2ToQ2.1 (z2Add z2One (natToZ2 k)) (natToZ2 (succ k)) (natToZ2-succ k)))
+
+def q2Field-isChar0 (mp : MarkovNat) : isChar0 (q2Field mp)
+ := λ (n : ℕ) (h : Path Q2 (fNat (q2Field mp) (succ n)) q2ZeroQ),
+      z2-isChar0 n
+        (z2ToQ2-inj (natToZ2 (succ n)) z2Zero
+          (pcomp Q2 (z2ToQ2.1 (natToZ2 (succ n))) (fNat (q2Field mp) (succ n)) q2ZeroQ
+            (sym Q2 (fNat (q2Field mp) (succ n)) (z2ToQ2.1 (natToZ2 (succ n))) (q2Field-fNat-eq mp (succ n)))
+            h))

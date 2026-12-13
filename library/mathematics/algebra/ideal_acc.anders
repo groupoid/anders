@@ -1,0 +1,318 @@
+{- Noetherian Rings & Constructive Ascending Chain Stabilization (Phase B1 / Stacks 00FN).
+
+   Constructive commutative algebra backing schanuel.pdf Lemmas 5.1-5.2:
+   - RingIdeal R: ideals of a commutative ring R : abring
+   - IdealChain R & idealChain-union: ascending chains of ideals and their union ideal
+   - noethLinComb & isFinGenIdeal: finitely generated ideals
+   - isNoethFinGenRing: every ideal of R is finitely generated
+   - noetherian-acc-stabilizes: constructive proof (zero classical axioms!) that
+     every ascending chain of ideals in a Noetherian ring stabilizes at an explicit N : N.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module ideal_acc where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/jet
+
+-- 1. Maximum on N and Finite Families
+
+def noethMax (a b : ℕ) : ℕ
+ := ℕ-rec (ℕ → ℕ)
+      (λ (y : ℕ), y)
+      (λ (x : ℕ) (ih : ℕ → ℕ),
+        ℕ-rec ℕ (succ x) (λ (y : ℕ) (_ : ℕ), succ (ih y)))
+      a b
+
+def noethMax-le-l : Π (a b : ℕ), le a (noethMax a b)
+ := ℕ-ind (λ (a : ℕ), Π (b : ℕ), le a (noethMax a b))
+      (λ (b : ℕ), (b, <_> b))
+      (λ (a : ℕ) (ih : Π (b : ℕ), le a (noethMax a b)),
+        ℕ-ind (λ (b : ℕ), le (succ a) (noethMax (succ a) b))
+          (le-refl (succ a))
+          (λ (b : ℕ) (_ : le (succ a) (noethMax (succ a) b)),
+            ((ih b).1, cong ℕ ℕ succ (plus a (ih b).1) (noethMax a b) (ih b).2)))
+
+def noethMax-le-r : Π (a b : ℕ), le b (noethMax a b)
+ := ℕ-ind (λ (a : ℕ), Π (b : ℕ), le b (noethMax a b))
+      (λ (b : ℕ), le-refl b)
+      (λ (a : ℕ) (ih : Π (b : ℕ), le b (noethMax a b)),
+        ℕ-ind (λ (b : ℕ), le b (noethMax (succ a) b))
+          (succ a, <_> succ a)
+          (λ (b : ℕ) (_ : le b (noethMax (succ a) b)),
+            ((ih b).1, cong ℕ ℕ succ (plus b (ih b).1) (noethMax a b) (ih b).2)))
+
+def finMaxNat : Π (k : ℕ), (Fin k → ℕ) → ℕ
+ := ℕ-ind (λ (k : ℕ), (Fin k → ℕ) → ℕ)
+      (λ (_ : Fin zero → ℕ), zero)
+      (λ (k : ℕ) (ih : (Fin k → ℕ) → ℕ) (f : Fin (succ k) → ℕ),
+        noethMax (f (fzero k)) (ih (λ (i : Fin k), f (fsucc k i))))
+
+def finMaxNat-ub : Π (k : ℕ) (f : Fin k → ℕ) (i : Fin k), le (f i) (finMaxNat k f)
+ := ℕ-ind (λ (k : ℕ), Π (f : Fin k → ℕ) (i : Fin k), le (f i) (finMaxNat k f))
+      (λ (f : Fin zero → ℕ) (i : Fin zero), ind₀ (le (f i) zero) i)
+      (λ (k : ℕ) (ih : Π (f : Fin k → ℕ) (i : Fin k), le (f i) (finMaxNat k f))
+         (f : Fin (succ k) → ℕ),
+        +-ind 𝟏 (Fin k)
+          (λ (i : Fin (succ k)), le (f i) (noethMax (f (fzero k)) (finMaxNat k (λ (j : Fin k), f (fsucc k j)))))
+          (ind₁ (λ (u : 𝟏), le (f (0₂, u)) (noethMax (f (fzero k)) (finMaxNat k (λ (j : Fin k), f (fsucc k j)))))
+            (noethMax-le-l (f (fzero k)) (finMaxNat k (λ (j : Fin k), f (fsucc k j)))))
+          (λ (j : Fin k),
+            le-trans (f (fsucc k j))
+              (finMaxNat k (λ (r : Fin k), f (fsucc k r)))
+              (noethMax (f (fzero k)) (finMaxNat k (λ (r : Fin k), f (fsucc k r))))
+              (ih (λ (r : Fin k), f (fsucc k r)) j)
+              (noethMax-le-r (f (fzero k)) (finMaxNat k (λ (r : Fin k), f (fsucc k r))))))
+
+-- 2. Ideals of a Commutative Ring & Ascending Chains
+
+def RingIdeal (R : abring) : U₁
+ := Σ (mem : R.1.1 → U),
+    Σ (hasZero : mem (ringZero (abring' R))),
+    Σ (closedAdd : Π (x y : R.1.1), mem x → mem y → mem (ringAdd (abring' R) x y)),
+      Π (r x : R.1.1), mem x → mem (ringMul (abring' R) r x)
+
+def IdealSubset (R : abring) (A B : RingIdeal R) : U
+ := Π (x : R.1.1), A.1 x → B.1 x
+
+def IdealEq (R : abring) (A B : RingIdeal R) : U
+ := prod (IdealSubset R A B) (IdealSubset R B A)
+
+def IdealChain (R : abring) : U₁
+ := Σ (at : ℕ → RingIdeal R),
+      Π (n : ℕ), IdealSubset R (at n) (at (succ n))
+
+def idealChain-mono-step (R : abring) (C : IdealChain R) (m : ℕ)
+  : Π (d : ℕ), IdealSubset R (C.1 m) (C.1 (plus m d))
+ := ℕ-ind (λ (d : ℕ), IdealSubset R (C.1 m) (C.1 (plus m d)))
+      (λ (x : R.1.1) (hx : (C.1 m).1 x),
+        subst ℕ (λ (k : ℕ), (C.1 k).1 x) m (plus m zero) (sym ℕ (plus m zero) m (plus-zero-r m)) hx)
+      (λ (d : ℕ) (ih : IdealSubset R (C.1 m) (C.1 (plus m d))) (x : R.1.1) (hx : (C.1 m).1 x),
+        subst ℕ (λ (k : ℕ), (C.1 k).1 x) (succ (plus m d)) (plus m (succ d))
+          (sym ℕ (plus m (succ d)) (succ (plus m d)) (plus-succ-r m d))
+          (C.2 (plus m d) x (ih x hx)))
+
+def idealChain-mono (R : abring) (C : IdealChain R) (m n : ℕ) (h : le m n)
+  : IdealSubset R (C.1 m) (C.1 n)
+ := λ (x : R.1.1) (hx : (C.1 m).1 x),
+      subst ℕ (λ (k : ℕ), (C.1 k).1 x) (plus m h.1) n h.2 (idealChain-mono-step R C m h.1 x hx)
+
+-- Union of an ascending chain of ideals is an ideal
+def idealChain-union (R : abring) (C : IdealChain R) : RingIdeal R
+ := (λ (x : R.1.1), Σ (n : ℕ), (C.1 n).1 x,
+     ((zero, (C.1 zero).2.1),
+      (λ (x y : R.1.1) (hx : Σ (n : ℕ), (C.1 n).1 x) (hy : Σ (n : ℕ), (C.1 n).1 y),
+         (noethMax hx.1 hy.1,
+          (C.1 (noethMax hx.1 hy.1)).2.2.1 x y
+            (idealChain-mono R C hx.1 (noethMax hx.1 hy.1) (noethMax-le-l hx.1 hy.1) x hx.2)
+            (idealChain-mono R C hy.1 (noethMax hx.1 hy.1) (noethMax-le-r hx.1 hy.1) y hy.2)),
+       λ (r x : R.1.1) (hx : Σ (n : ℕ), (C.1 n).1 x),
+         (hx.1, (C.1 hx.1).2.2.2 r x hx.2))))
+
+-- 3. Finite Linear Combinations, Finitely Generated Ideals, and Noetherian ACC
+
+def noethLinComb (R : abring) : Π (k : ℕ), (Fin k → R.1.1) → (Fin k → R.1.1) → R.1.1
+ := ℕ-ind (λ (k : ℕ), (Fin k → R.1.1) → (Fin k → R.1.1) → R.1.1)
+      (λ (_ _ : Fin zero → R.1.1), ringZero (abring' R))
+      (λ (k : ℕ) (ih : (Fin k → R.1.1) → (Fin k → R.1.1) → R.1.1) (c g : Fin (succ k) → R.1.1),
+        ringAdd (abring' R)
+          (ringMul (abring' R) (c (fzero k)) (g (fzero k)))
+          (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+
+def ideal-contains-linComb (R : abring) (A : RingIdeal R)
+  : Π (k : ℕ) (c g : Fin k → R.1.1), (Π (i : Fin k), A.1 (g i)) → A.1 (noethLinComb R k c g)
+ := ℕ-ind (λ (k : ℕ), Π (c g : Fin k → R.1.1), (Π (i : Fin k), A.1 (g i)) → A.1 (noethLinComb R k c g))
+      (λ (_ : Fin zero → R.1.1) (g : Fin zero → R.1.1) (_ : Π (i : Fin zero), A.1 (g i)), A.2.1)
+      (λ (k : ℕ)
+         (ih : Π (c g : Fin k → R.1.1), (Π (i : Fin k), A.1 (g i)) → A.1 (noethLinComb R k c g))
+         (c g : Fin (succ k) → R.1.1) (hg : Π (i : Fin (succ k)), A.1 (g i)),
+        A.2.2.1 (ringMul (abring' R) (c (fzero k)) (g (fzero k)))
+          (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))
+          (A.2.2.2 (c (fzero k)) (g (fzero k)) (hg (fzero k)))
+          (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)) (λ (i : Fin k), hg (fsucc k i))))
+
+def isFinGenIdeal (R : abring) (A : RingIdeal R) : U
+ := Σ (k : ℕ),
+    Σ (g : Fin k → R.1.1),
+      prod (Π (i : Fin k), A.1 (g i))
+           (Π (x : R.1.1) (_ : A.1 x),
+             Σ (c : Fin k → R.1.1), Path R.1.1 x (noethLinComb R k c g))
+
+def isNoethFinGenRing (R : abring) : U₁
+ := Π (A : RingIdeal R), isFinGenIdeal R A
+
+-- Theorem (Constructive Ascending Chain Condition for Noetherian Rings):
+-- Every ascending chain of ideals I_0 <= I_1 <= ... in a Noetherian ring R stabilizes
+-- at an explicit index N = max_i n_i (zero classical axioms!).
+def noetherian-acc-stabilizes (R : abring) (hN : isNoethFinGenRing R) (C : IdealChain R)
+  : Σ (N : ℕ), Π (m : ℕ), le N m → IdealEq R (C.1 m) (C.1 N)
+ := (finMaxNat (hN (idealChain-union R C)).1
+       (λ (i : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 i).1),
+     λ (m : ℕ)
+       (hm : le (finMaxNat (hN (idealChain-union R C)).1
+                   (λ (i : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 i).1)) m),
+       (λ (x : R.1.1) (hx : (C.1 m).1 x),
+          subst R.1.1 (C.1 (finMaxNat (hN (idealChain-union R C)).1
+                              (λ (i : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 i).1))).1
+            (noethLinComb R (hN (idealChain-union R C)).1
+              ((hN (idealChain-union R C)).2.2.2 x (m, hx)).1
+              (hN (idealChain-union R C)).2.1)
+            x
+            (sym R.1.1 x
+              (noethLinComb R (hN (idealChain-union R C)).1
+                ((hN (idealChain-union R C)).2.2.2 x (m, hx)).1
+                (hN (idealChain-union R C)).2.1)
+              ((hN (idealChain-union R C)).2.2.2 x (m, hx)).2)
+            (ideal-contains-linComb R
+              (C.1 (finMaxNat (hN (idealChain-union R C)).1
+                      (λ (i : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 i).1)))
+              (hN (idealChain-union R C)).1
+              ((hN (idealChain-union R C)).2.2.2 x (m, hx)).1
+              (hN (idealChain-union R C)).2.1
+              (λ (i : Fin (hN (idealChain-union R C)).1),
+                idealChain-mono R C
+                  ((hN (idealChain-union R C)).2.2.1 i).1
+                  (finMaxNat (hN (idealChain-union R C)).1
+                    (λ (j : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 j).1))
+                  (finMaxNat-ub (hN (idealChain-union R C)).1
+                    (λ (j : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 j).1) i)
+                  ((hN (idealChain-union R C)).2.1 i)
+                  ((hN (idealChain-union R C)).2.2.1 i).2)),
+        idealChain-mono R C
+          (finMaxNat (hN (idealChain-union R C)).1
+            (λ (i : Fin (hN (idealChain-union R C)).1), ((hN (idealChain-union R C)).2.2.1 i).1))
+          m hm))
+
+-- 4. Ideal Pullback & Surjective-Quotient Preservation of Noetherianity
+
+-- Helper: Ring homomorphism preserves finite linear combinations f(sum c_i g_i) = sum f(c_i) f(g_i).
+def ringhom-zero (R S : abring) (f : ringhom (abring' R) (abring' S))
+  : Path S.1.1 (f.1 (ringZero (abring' R))) (ringZero (abring' S))
+ := groupCancelL (abgroup' (ringAbGroup (abring' S)))
+      (f.1 (ringZero (abring' R))) (f.1 (ringZero (abring' R))) (ringZero (abring' S))
+      (pcomp S.1.1
+        (ringAdd (abring' S) (f.1 (ringZero (abring' R))) (f.1 (ringZero (abring' R))))
+        (f.1 (ringZero (abring' R)))
+        (ringAdd (abring' S) (f.1 (ringZero (abring' R))) (ringZero (abring' S)))
+        (pcomp S.1.1
+          (ringAdd (abring' S) (f.1 (ringZero (abring' R))) (f.1 (ringZero (abring' R))))
+          (f.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))))
+          (f.1 (ringZero (abring' R)))
+          (sym S.1.1 (f.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R))))
+            (ringAdd (abring' S) (f.1 (ringZero (abring' R))) (f.1 (ringZero (abring' R))))
+            (f.2.1 (ringZero (abring' R)) (ringZero (abring' R))))
+          (cong R.1.1 S.1.1 f.1 (ringAdd (abring' R) (ringZero (abring' R)) (ringZero (abring' R)))
+            (ringZero (abring' R)) ((hasIdCGroup (ringAbGroup (abring' R))).1 (ringZero (abring' R)))))
+        (sym S.1.1 (ringAdd (abring' S) (f.1 (ringZero (abring' R))) (ringZero (abring' S)))
+          (f.1 (ringZero (abring' R))) ((hasIdCGroup (ringAbGroup (abring' S))).2 (f.1 (ringZero (abring' R))))))
+
+def ringhom-noethLinComb (R S : abring) (f : ringhom (abring' R) (abring' S))
+  : Π (k : ℕ) (c g : Fin k → R.1.1),
+      Path S.1.1 (f.1 (noethLinComb R k c g))
+                 (noethLinComb S k (λ (i : Fin k), f.1 (c i)) (λ (i : Fin k), f.1 (g i)))
+ := ℕ-ind
+      (λ (k : ℕ), Π (c g : Fin k → R.1.1),
+        Path S.1.1 (f.1 (noethLinComb R k c g))
+                   (noethLinComb S k (λ (i : Fin k), f.1 (c i)) (λ (i : Fin k), f.1 (g i))))
+      (λ (_ _ : Fin zero → R.1.1), ringhom-zero R S f)
+      (λ (k : ℕ)
+         (ih : Π (c g : Fin k → R.1.1),
+           Path S.1.1 (f.1 (noethLinComb R k c g))
+                      (noethLinComb S k (λ (i : Fin k), f.1 (c i)) (λ (i : Fin k), f.1 (g i))))
+         (c g : Fin (succ k) → R.1.1),
+        pcomp S.1.1
+          (f.1 (ringAdd (abring' R) (ringMul (abring' R) (c (fzero k)) (g (fzero k)))
+                 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' S) (f.1 (ringMul (abring' R) (c (fzero k)) (g (fzero k))))
+            (f.1 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+          (ringAdd (abring' S) (ringMul (abring' S) (f.1 (c (fzero k))) (f.1 (g (fzero k))))
+            (noethLinComb S k (λ (i : Fin k), f.1 (c (fsucc k i))) (λ (i : Fin k), f.1 (g (fsucc k i)))))
+          (f.2.1 (ringMul (abring' R) (c (fzero k)) (g (fzero k)))
+            (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+          (pcomp S.1.1
+            (ringAdd (abring' S) (f.1 (ringMul (abring' R) (c (fzero k)) (g (fzero k))))
+              (f.1 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' S) (ringMul (abring' S) (f.1 (c (fzero k))) (f.1 (g (fzero k))))
+              (f.1 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+            (ringAdd (abring' S) (ringMul (abring' S) (f.1 (c (fzero k))) (f.1 (g (fzero k))))
+              (noethLinComb S k (λ (i : Fin k), f.1 (c (fsucc k i))) (λ (i : Fin k), f.1 (g (fsucc k i)))))
+            (cong S.1.1 S.1.1
+              (λ (u : S.1.1), ringAdd (abring' S) u
+                (f.1 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i)))))
+              (f.1 (ringMul (abring' R) (c (fzero k)) (g (fzero k))))
+              (ringMul (abring' S) (f.1 (c (fzero k))) (f.1 (g (fzero k))))
+              (f.2.2.1 (c (fzero k)) (g (fzero k))))
+            (cong S.1.1 S.1.1
+              (ringAdd (abring' S) (ringMul (abring' S) (f.1 (c (fzero k))) (f.1 (g (fzero k)))))
+              (f.1 (noethLinComb R k (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))
+              (noethLinComb S k (λ (i : Fin k), f.1 (c (fsucc k i))) (λ (i : Fin k), f.1 (g (fsucc k i))))
+              (ih (λ (i : Fin k), c (fsucc k i)) (λ (i : Fin k), g (fsucc k i))))))
+
+-- Pullback of an ideal B <= S along a ring homomorphism f : R -> S.
+def ideal-pullback (R S : abring) (f : ringhom (abring' R) (abring' S)) (B : RingIdeal S) : RingIdeal R
+ := (λ (x : R.1.1), B.1 (f.1 x),
+     (subst S.1.1 B.1 (ringZero (abring' S)) (f.1 (ringZero (abring' R)))
+        (sym S.1.1 (f.1 (ringZero (abring' R))) (ringZero (abring' S)) (ringhom-zero R S f))
+        B.2.1,
+      (λ (x y : R.1.1) (hx : B.1 (f.1 x)) (hy : B.1 (f.1 y)),
+         subst S.1.1 B.1 (ringAdd (abring' S) (f.1 x) (f.1 y)) (f.1 (ringAdd (abring' R) x y))
+           (sym S.1.1 (f.1 (ringAdd (abring' R) x y)) (ringAdd (abring' S) (f.1 x) (f.1 y)) (f.2.1 x y))
+           (B.2.2.1 (f.1 x) (f.1 y) hx hy),
+       λ (r x : R.1.1) (hx : B.1 (f.1 x)),
+         subst S.1.1 B.1 (ringMul (abring' S) (f.1 r) (f.1 x)) (f.1 (ringMul (abring' R) r x))
+           (sym S.1.1 (f.1 (ringMul (abring' R) r x)) (ringMul (abring' S) (f.1 r) (f.1 x)) (f.2.2.1 r x))
+           (B.2.2.2 (f.1 r) (f.1 x) hx))))
+
+-- Theorem (Quotient Preservation of Noetherianity):
+-- Every surjective homomorphic image S of a Noetherian ring R is Noetherian!
+def noetherian-surj-preserves (R S : abring) (f : ringhom (abring' R) (abring' S))
+    (hSurj : Π (y : S.1.1), Σ (x : R.1.1), Path S.1.1 (f.1 x) y)
+    (hN : isNoethFinGenRing R)
+  : isNoethFinGenRing S
+ := λ (B : RingIdeal S),
+      ((hN (ideal-pullback R S f B)).1,
+       (λ (i : Fin (hN (ideal-pullback R S f B)).1), f.1 ((hN (ideal-pullback R S f B)).2.1 i),
+        ((hN (ideal-pullback R S f B)).2.2.1,
+         λ (y : S.1.1) (hy : B.1 y),
+           (λ (i : Fin (hN (ideal-pullback R S f B)).1),
+              f.1 (((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                     (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                       (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1 i),
+            pcomp S.1.1 y (f.1 (hSurj y).1)
+              (noethLinComb S (hN (ideal-pullback R S f B)).1
+                (λ (i : Fin (hN (ideal-pullback R S f B)).1),
+                  f.1 (((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                         (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                           (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1 i))
+                (λ (i : Fin (hN (ideal-pullback R S f B)).1), f.1 ((hN (ideal-pullback R S f B)).2.1 i)))
+              (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2)
+              (pcomp S.1.1 (f.1 (hSurj y).1)
+                (f.1 (noethLinComb R (hN (ideal-pullback R S f B)).1
+                        ((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                          (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                            (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1
+                        (hN (ideal-pullback R S f B)).2.1))
+                (noethLinComb S (hN (ideal-pullback R S f B)).1
+                  (λ (i : Fin (hN (ideal-pullback R S f B)).1),
+                    f.1 (((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                           (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                             (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1 i))
+                  (λ (i : Fin (hN (ideal-pullback R S f B)).1), f.1 ((hN (ideal-pullback R S f B)).2.1 i)))
+                (cong R.1.1 S.1.1 f.1 (hSurj y).1
+                  (noethLinComb R (hN (ideal-pullback R S f B)).1
+                    ((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                      (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                        (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1
+                    (hN (ideal-pullback R S f B)).2.1)
+                  ((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                    (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                      (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).2)
+                (ringhom-noethLinComb R S f (hN (ideal-pullback R S f B)).1
+                  ((hN (ideal-pullback R S f B)).2.2.2 (hSurj y).1
+                    (subst S.1.1 B.1 y (f.1 (hSurj y).1)
+                      (sym S.1.1 (f.1 (hSurj y).1) y (hSurj y).2) hy)).1
+                  (hN (ideal-pullback R S f B)).2.1))))))

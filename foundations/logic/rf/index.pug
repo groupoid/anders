@@ -1,0 +1,184 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='РЕКУРСИВНІ ФУНКЦІЇ')
+        meta(property='og:description' content='Теорія примітивно- та загально-рекурсивних функцій Гьоделя–Кліні в Anders MLTT')
+        meta(property='og:url'         content='https://anders.groupoid.space/foundations/logic/rf/')
+
+block title
+    title РЕКУРСИВНІ ФУНКЦІЇ
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='#'>РЕКУРСИВНІ</a>
+    article.main
+        .exe
+            section
+                h1 ТЕОРІЯ РЕКУРСИВНИХ ФУНКЦІЙ
+                span.
+        aside
+            time Published: 14 DEC 2026
+        .exe
+            section
+                +tex.
+                    Класична теорія обчислюваності Гьоделя, Ербрана та Кліні (1931–1936)
+                    визначає обчислювані арифметичні функції над $\mathbb{N}$ індуктивно —
+                    починаючи з трьох елементарних функцій (нуль $Z^n$, наступник $S$,
+                    координатні проєкції $P_i^n$) та трьох операторів замикання: підстановки
+                    (композиції), примітивної рекурсії та оператора мінімізації $\mu$ Кліні.
+                    За тезою Черча–Тьюринга клас загальнорекурсивних функцій збігається з
+                    класом усіх функцій, обчислюваних на машині Тьюринга або в $\lambda$-численні.
+
+                +tex.
+                    Модуль $\texttt{rf.anders}$ реалізує класичну теорію примітивно- та
+                    $\mu$-рекурсивних функцій конструктивно в MLTT: кортежі $\texttt{Tuple}\,n = \mathrm{Fin}\,n \to \mathbb{N}$,
+                    початкові функції, композиція, примітивна рекурсія з $\beta$-законами,
+                    базова арифметика ($+, \cdot, \mathrm{pow}, \mathrm{pred}, \dot{-}, \mathrm{sg}, n!$),
+                    обмежений пошук $\mu y &lt; b$ та конструктивна необмежена мінімізація Кліні
+                    на області збіжності $\texttt{KleeneMuDomain}$.
+
+                p
+                    | Пов’язані розділи:
+                    a(href='../../mltt/nat/index.html') Натуральні числа ℕ
+                    | ,
+                    a(href='../../mltt/fin/index.html') Скінченні типи Fin
+                    | ,
+                    a(href='../lambda/index.html') Лямбда-куб Барендрегта
+                    | .
+
+                br
+
+                h2 1. Початкові функції Кліні
+
+                +tex.
+                    $\mathbf{Definition\ 1.1}$ (Кортежі та базові функції $Z^n, S, P_i^n$).
+                    $n$-арна функція діє на $\texttt{Tuple}\,n := \mathrm{Fin}\,n \to \mathbb{N}$.
+                    Початкові функції — це константний нуль $\texttt{rfZero}$, функція наступника
+                    $\texttt{rfSucc}$ і проєкція на $i$-ту координату $\texttt{rfProj}$.
+
+                +code.
+                    def Tuple (n : ℕ) : U := Fin n → ℕ
+
+                    def rfZero (n : ℕ) : Tuple n → ℕ := λ (_ : Tuple n), zero
+
+                    def rfSucc : Tuple one → ℕ
+                     := λ (v : Tuple one), succ (v (fzero zero))
+
+                    def rfProj (n : ℕ) (i : Fin n) : Tuple n → ℕ
+                     := λ (v : Tuple n), v i
+                br.
+
+                h2 2. Композиція та примітивна рекурсія
+
+                +tex.
+                    $\mathbf{Definition\ 2.1}$ (Підстановка та схема примітивної рекурсії).
+                    Композиція $\texttt{rfComp}$ підставляє $m$ функцій арності $k$ у зовнішню
+                    функцію $g$ арності $m$. Примітивна рекурсія $\texttt{rfPrimRec}$ визначає
+                    $h(0, \bar{x}) = g(\bar{x})$ та $h(n+1, \bar{x}) = \mathrm{step}(n, h(n, \bar{x}), \bar{x})$
+                    через індукцію $\texttt{ℕ-ind}$, тому обидва $\beta$-рівняння виконуються
+                    дефініційно.
+
+                +code.
+                    def rfComp (k m : ℕ) (g : Tuple m → ℕ)
+                        (fs : Fin m → Tuple k → ℕ) : Tuple k → ℕ
+                     := λ (v : Tuple k), g (λ (j : Fin m), fs j v)
+
+                    def rfPrimRec (k : ℕ) (g : Tuple k → ℕ)
+                        (step : ℕ → ℕ → Tuple k → ℕ) : ℕ → Tuple k → ℕ
+                     := λ (n : ℕ) (v : Tuple k),
+                          ℕ-ind (λ (_ : ℕ), ℕ) (g v)
+                            (λ (m : ℕ) (ih : ℕ), step m ih v) n
+
+                    def rfPrimRec-zero (k : ℕ) (g : Tuple k → ℕ)
+                        (step : ℕ → ℕ → Tuple k → ℕ) (v : Tuple k)
+                      : Path ℕ (rfPrimRec k g step zero v) (g v)
+                     := idp ℕ (g v)
+
+                    def rfPrimRec-succ (k : ℕ) (g : Tuple k → ℕ)
+                        (step : ℕ → ℕ → Tuple k → ℕ) (n : ℕ) (v : Tuple k)
+                      : Path ℕ (rfPrimRec k g step (succ n) v)
+                          (step n (rfPrimRec k g step n v) v)
+                     := idp ℕ (step n (rfPrimRec k g step n v) v)
+                br.
+
+                h2 3. Класична примітивно-рекурсивна арифметика
+
+                +tex.
+                    $\mathbf{Definition\ 3.1}$ (Арифметичні операції).
+                    Послідовне застосування примітивної рекурсії дає додавання $\texttt{rfAdd}$,
+                    множення $\texttt{rfMul}$, піднесення до степеня $\texttt{rfPow}$,
+                    попередник $\texttt{rfPred}$, усічене віднімання $\texttt{rfMonus}$ ($x \dot{-} y$),
+                    знакові функції $\texttt{rfSg}$, $\texttt{rfCoSg}$ та факторіал $\texttt{rfFact}$.
+
+                +code.
+                    def rfAdd (n x : ℕ) : ℕ
+                     := primRec1 (λ (a : ℕ), a)
+                          (λ (_ : ℕ) (ih : ℕ) (_ : ℕ), succ ih) n x
+
+                    def rfMul (n x : ℕ) : ℕ
+                     := primRec1 (λ (_ : ℕ), zero)
+                          (λ (_ : ℕ) (ih : ℕ) (a : ℕ), rfAdd a ih) n x
+
+                    def rfPow (n x : ℕ) : ℕ
+                     := primRec1 (λ (_ : ℕ), one)
+                          (λ (_ : ℕ) (ih : ℕ) (a : ℕ), rfMul a ih) n x
+
+                    def rfPred (n : ℕ) : ℕ
+                     := ℕ-ind (λ (_ : ℕ), ℕ) zero (λ (m : ℕ) (_ : ℕ), m) n
+
+                    def rfMonus (x n : ℕ) : ℕ
+                     := primRec1 (λ (a : ℕ), a)
+                          (λ (_ : ℕ) (ih : ℕ) (_ : ℕ), rfPred ih) n x
+
+                    def rfFact (n : ℕ) : ℕ
+                     := ℕ-ind (λ (_ : ℕ), ℕ) one
+                          (λ (m : ℕ) (ih : ℕ), rfMul (succ m) ih) n
+                br.
+
+                h2 4. Оператор мінімізації Кліні (μ-рекурсія)
+
+                +tex.
+                    $\mathbf{Definition\ 4.1}$ (Обмежена та необмежена мінімізація).
+                    Обмежений пошук $\mu y &lt; b.\, f(y) = 0$ ($\texttt{rfBoundedMu}$) є примітивно
+                    рекурсивним. Для необмеженого $\mu$-оператора в тотальній теорії типів
+                    область збіжності задається типом свідчень найменшого нуля
+                    $\texttt{KleeneMuDomain}\,f$, де $\texttt{kleeneMu}$ повертає точне найменше $n$
+                    із доведеною коректністю $f(\mu(f)) = 0$.
+
+                +code.
+                    def rfBoundedMu (f : ℕ → ℕ) (b : ℕ) : ℕ
+                     := ℕ-ind (λ (_ : ℕ), (ℕ → ℕ) → ℕ)
+                          (λ (_ : ℕ → ℕ), zero)
+                          (λ (_ : ℕ) (ih : (ℕ → ℕ) → ℕ) (g : ℕ → ℕ),
+                             ℕ-ind (λ (_ : ℕ), ℕ) zero
+                               (λ (_ : ℕ) (_ : ℕ),
+                                  succ (ih (λ (k : ℕ), g (succ k))))
+                               (g zero))
+                          b f
+
+                    def isLeastZero (f : ℕ → ℕ) (n : ℕ) : U
+                     := prod (Path ℕ (f n) zero)
+                             (Π (k : ℕ), le (succ k) n →
+                                ¬ (Path ℕ (f k) zero))
+
+                    def KleeneMuDomain (f : ℕ → ℕ) : U
+                     := Σ (n : ℕ), isLeastZero f n
+
+                    def kleeneMu (f : ℕ → ℕ) (d : KleeneMuDomain f) : ℕ
+                     := d.1
+
+                    def kleeneMu-zero (f : ℕ → ℕ) (d : KleeneMuDomain f)
+                      : Path ℕ (f (kleeneMu f d)) zero
+                     := d.2.1
+                br.
+
+                h1 LITERATURE
+                p.
+                    [1] S. C. Kleene. <i>General recursive functions of natural numbers</i>. Math. Annalen 112 (1936), 727–742.<br>
+                    [2] S. C. Kleene. <i>Introduction to Metamathematics</i>. North-Holland (1952).<br>
+                    [3] K. Gödel. <i>Über formal unentscheidbare Sätze der Principia Mathematica und verwandter Systeme I</i>. Monatshefte für Mathematik und Physik 38 (1931).<br>
+
+include ../../../footer

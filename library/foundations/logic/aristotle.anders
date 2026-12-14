@@ -1,0 +1,181 @@
+{- Aristotelian Syllogistic in MLTT: https://anders.groupoid.space/foundations/logic/aristotle/
+
+   Faithful constructive reconstruction of Aristotle's Prior Analytics
+   (Analytica Priora, Books I.1-I.7):
+   - SyllTerms (predicates over a domain D : U) and the four categorical propositions
+     A (All), E (No), I (Some), O (SomeNot).
+   - Square of Opposition: contradiction (A/O, E/I), subalternation (A→I, E→O
+     under Aristotle's existential import NonEmpty D S), and conversion rules
+     (conversio simplex for E, I; conversio per accidens for A).
+   - All four perfect first-figure moods (Barbara, Celarent, Darii, Ferio).
+   - Second-, third-, and fourth-figure moods reduced directly to Figure I.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module aristotle where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+
+-- ============================================================================
+-- 1. SyllTerms and the Four Categorical Propositions (Square of Opposition)
+-- ============================================================================
+
+def SyllTerm (D : U) : U₁ := D → U
+
+-- Existential presupposition: the term S is non-empty.
+def NonEmpty (D : U) (S : SyllTerm D) : U := Σ (x : D), S x
+
+-- A (Affirmo, universal affirmative): Every S is P.
+def All (D : U) (S P : SyllTerm D) : U := Π (x : D), S x → P x
+
+-- E (Nego, universal negative): No S is P.
+def No (D : U) (S P : SyllTerm D) : U := Π (x : D), S x → ¬ (P x)
+
+-- I (Affirmo, particular affirmative): Some S is P.
+def Some (D : U) (S P : SyllTerm D) : U := Σ (x : D), prod (S x) (P x)
+
+-- O (Nego, particular negative): Some S is not P.
+def SomeNot (D : U) (S P : SyllTerm D) : U := Σ (x : D), prod (S x) (¬ (P x))
+
+-- ============================================================================
+-- 2. Immediate Inferences: Conversion & Square of Opposition
+-- ============================================================================
+
+-- Conversio simplex for E: No S is P ⊢ No P is S.
+def convE (D : U) (S P : SyllTerm D) (h : No D S P) : No D P S
+ := λ (x : D) (px : P x) (sx : S x), h x sx px
+
+-- Conversio simplex for I: Some S is P ⊢ Some P is S.
+def convI (D : U) (S P : SyllTerm D) (h : Some D S P) : Some D P S
+ := (h.1, (h.2.2, h.2.1))
+
+-- Conversio per accidens for A (under existential import): All S is P ⊢ Some P is S.
+def convA (D : U) (S P : SyllTerm D) (ne : NonEmpty D S) (h : All D S P) : Some D P S
+ := (ne.1, (h ne.1 ne.2, ne.2))
+
+-- Contradiction A vs. O: All S is P ⊢ ¬ (Some S is not P).
+def contraAO (D : U) (S P : SyllTerm D) (h : All D S P) : ¬ (SomeNot D S P)
+ := λ (w : SomeNot D S P), w.2.2 (h w.1 w.2.1)
+
+-- Contradiction E vs. I: No S is P ⊢ ¬ (Some S is P).
+def contraEI (D : U) (S P : SyllTerm D) (h : No D S P) : ¬ (Some D S P)
+ := λ (w : Some D S P), h w.1 w.2.1 w.2.2
+
+-- Subalternation A → I and E → O (under existential import).
+def subalternAI (D : U) (S P : SyllTerm D) (ne : NonEmpty D S) (h : All D S P) : Some D S P
+ := (ne.1, (ne.2, h ne.1 ne.2))
+
+def subalternEO (D : U) (S P : SyllTerm D) (ne : NonEmpty D S) (h : No D S P) : SomeNot D S P
+ := (ne.1, (ne.2, h ne.1 ne.2))
+
+-- ============================================================================
+-- 3. First Figure (Perfect Syllogisms, Analytica Priora I.4)
+--    Major: M–P, Minor: S–M ⊢ Conclusion: S–P
+-- ============================================================================
+
+-- Barbara (AAA-1): All M is P, All S is M ⊢ All S is P.
+def barbara (D : U) (S M P : SyllTerm D)
+    (maj : All D M P) (min : All D S M) : All D S P
+ := λ (x : D) (sx : S x), maj x (min x sx)
+
+-- Celarent (EAE-1): No M is P, All S is M ⊢ No S is P.
+def celarent (D : U) (S M P : SyllTerm D)
+    (maj : No D M P) (min : All D S M) : No D S P
+ := λ (x : D) (sx : S x), maj x (min x sx)
+
+-- Darii (AII-1): All M is P, Some S is M ⊢ Some S is P.
+def darii (D : U) (S M P : SyllTerm D)
+    (maj : All D M P) (min : Some D S M) : Some D S P
+ := (min.1, (min.2.1, maj min.1 min.2.2))
+
+-- Ferio (EIO-1): No M is P, Some S is M ⊢ Some S is not P.
+def ferio (D : U) (S M P : SyllTerm D)
+    (maj : No D M P) (min : Some D S M) : SomeNot D S P
+ := (min.1, (min.2.1, maj min.1 min.2.2))
+
+-- ============================================================================
+-- 4. Second Figure (Analytica Priora I.5): Major P–M, Minor S–M ⊢ S–P
+-- ============================================================================
+
+-- Cesare (EAE-2): No P is M, All S is M ⊢ No S is P (reduces to Celarent via convE).
+def cesare (D : U) (S M P : SyllTerm D)
+    (maj : No D P M) (min : All D S M) : No D S P
+ := celarent D S M P (convE D P M maj) min
+
+-- Camestres (AEE-2): All P is M, No S is M ⊢ No S is P (reduces to Celarent).
+def camestres (D : U) (S M P : SyllTerm D)
+    (maj : All D P M) (min : No D S M) : No D S P
+ := convE D P S (celarent D P M S (convE D S M min) maj)
+
+-- Festino (EIO-2): No P is M, Some S is M ⊢ Some S is not P (reduces to Ferio).
+def festino (D : U) (S M P : SyllTerm D)
+    (maj : No D P M) (min : Some D S M) : SomeNot D S P
+ := ferio D S M P (convE D P M maj) min
+
+-- Baroco (AOO-2): All P is M, Some S is not M ⊢ Some S is not P (constructive!).
+def baroco (D : U) (S M P : SyllTerm D)
+    (maj : All D P M) (min : SomeNot D S M) : SomeNot D S P
+ := (min.1, (min.2.1, λ (px : P min.1), min.2.2 (maj min.1 px)))
+
+-- ============================================================================
+-- 5. Third Figure (Analytica Priora I.6): Major M–P, Minor M–S ⊢ S–P
+-- ============================================================================
+
+-- Darapti (AAI-3): All M is P, All M is S, NonEmpty M ⊢ Some S is P.
+def darapti (D : U) (S M P : SyllTerm D) (ne : NonEmpty D M)
+    (maj : All D M P) (min : All D M S) : Some D S P
+ := darii D S M P maj (convA D M S ne min)
+
+-- Disamis (IAI-3): Some M is P, All M is S ⊢ Some S is P.
+def disamis (D : U) (S M P : SyllTerm D)
+    (maj : Some D M P) (min : All D M S) : Some D S P
+ := convI D P S (darii D P M S min (convI D M P maj))
+
+-- Datisi (AII-3): All M is P, Some M is S ⊢ Some S is P.
+def datisi (D : U) (S M P : SyllTerm D)
+    (maj : All D M P) (min : Some D M S) : Some D S P
+ := darii D S M P maj (convI D M S min)
+
+-- Felapton (EAO-3): No M is P, All M is S, NonEmpty M ⊢ Some S is not P.
+def felapton (D : U) (S M P : SyllTerm D) (ne : NonEmpty D M)
+    (maj : No D M P) (min : All D M S) : SomeNot D S P
+ := ferio D S M P maj (convA D M S ne min)
+
+-- Ferison (EIO-3): No M is P, Some M is S ⊢ Some S is not P.
+def ferison (D : U) (S M P : SyllTerm D)
+    (maj : No D M P) (min : Some D M S) : SomeNot D S P
+ := ferio D S M P maj (convI D M S min)
+
+-- Bocardo (OAO-3): Some M is not P, All M is S ⊢ Some S is not P (constructive!).
+def bocardo (D : U) (S M P : SyllTerm D)
+    (maj : SomeNot D M P) (min : All D M S) : SomeNot D S P
+ := (maj.1, (min maj.1 maj.2.1, maj.2.2))
+
+-- ============================================================================
+-- 6. Fourth Figure (Galenic / Analytica Priora I.7): Major P–M, Minor M–S ⊢ S–P
+-- ============================================================================
+
+-- Bramantip (AAI-4): All P is M, All M is S, NonEmpty P ⊢ Some S is P.
+def bramantip (D : U) (S M P : SyllTerm D) (ne : NonEmpty D P)
+    (maj : All D P M) (min : All D M S) : Some D S P
+ := convA D P S ne (barbara D P M S min maj)
+
+-- Camenes (AEE-4): All P is M, No M is S ⊢ No S is P.
+def camenes (D : U) (S M P : SyllTerm D)
+    (maj : All D P M) (min : No D M S) : No D S P
+ := convE D P S (celarent D P M S min maj)
+
+-- Dimaris (IAI-4): Some P is M, All M is S ⊢ Some S is P.
+def dimaris (D : U) (S M P : SyllTerm D)
+    (maj : Some D P M) (min : All D M S) : Some D S P
+ := convI D P S (darii D P M S min maj)
+
+-- Fesapo (EAO-4): No P is M, All M is S, NonEmpty M ⊢ Some S is not P.
+def fesapo (D : U) (S M P : SyllTerm D) (ne : NonEmpty D M)
+    (maj : No D P M) (min : All D M S) : SomeNot D S P
+ := ferio D S M P (convE D P M maj) (convA D M S ne min)
+
+-- Fresison (EIO-4): No P is M, Some M is S ⊢ Some S is not P.
+def fresison (D : U) (S M P : SyllTerm D)
+    (maj : No D P M) (min : Some D M S) : SomeNot D S P
+ := ferio D S M P (convE D P M maj) (convI D M S min)

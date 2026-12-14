@@ -1,0 +1,142 @@
+{- General Recursive Functions (Gödel–Kleene): https://anders.groupoid.space/foundations/logic/rf/
+
+   Classical Gödel–Kleene theory of primitive and general (μ-) recursive
+   functions formalized constructively in Anders MLTT:
+   - Initial functions: zero (Zⁿ), successor (S), and coordinate projections (Pᵢⁿ).
+   - Closure operators: composition (Comp) and primitive recursion (PrimRec).
+   - Classical primitive recursive arithmetic: addition, multiplication,
+     exponentiation, predecessor, truncated subtraction (monus ∸), signum (sg, cosg),
+     and factorial, with verified computation laws.
+   - Kleene's bounded minimization (μ y < b. f(y) = 0) and constructive
+     unbounded μ-minimization via least-zero witnesses (KleeneMuDomain).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module rf where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+
+-- ============================================================================
+-- 1. Tuples and Kleene's Initial Functions (Zⁿ, S, Pᵢⁿ)
+-- ============================================================================
+
+-- n-tuple of natural numbers represented as a finite family Fin n → ℕ.
+def Tuple (n : ℕ) : U := Fin n → ℕ
+
+-- Constant zero function of arity n: Zⁿ(x₁, ..., xₙ) = 0.
+def rfZero (n : ℕ) : Tuple n → ℕ := λ (_ : Tuple n), zero
+
+-- Unary successor function: S(x) = x + 1.
+def rfSucc : Tuple one → ℕ := λ (v : Tuple one), succ (v (fzero zero))
+
+-- Coordinate projection Pᵢⁿ(x₁, ..., xₙ) = xᵢ.
+def rfProj (n : ℕ) (i : Fin n) : Tuple n → ℕ := λ (v : Tuple n), v i
+
+-- ============================================================================
+-- 2. Closure Operators: Composition & Primitive Recursion
+-- ============================================================================
+
+-- Composition (substitution): Comp(g; f₁, ..., fₘ)(x̄) = g(f₁(x̄), ..., fₘ(x̄)).
+def rfComp (k m : ℕ) (g : Tuple m → ℕ)
+    (fs : Fin m → Tuple k → ℕ) : Tuple k → ℕ
+ := λ (v : Tuple k), g (λ (j : Fin m), fs j v)
+
+-- Primitive recursion schema:
+--   h(0, x̄)   = base(x̄)
+--   h(n+1, x̄) = step(n, h(n, x̄), x̄)
+def rfPrimRec (k : ℕ) (g : Tuple k → ℕ)
+    (step : ℕ → ℕ → Tuple k → ℕ) : ℕ → Tuple k → ℕ
+ := λ (n : ℕ) (v : Tuple k),
+      ℕ-ind (λ (_ : ℕ), ℕ) (g v) (λ (m : ℕ) (ih : ℕ), step m ih v) n
+
+-- Computation laws for primitive recursion (judgmental β-rules).
+def rfPrimRec-zero (k : ℕ) (g : Tuple k → ℕ)
+    (step : ℕ → ℕ → Tuple k → ℕ) (v : Tuple k)
+  : Path ℕ (rfPrimRec k g step zero v) (g v)
+ := idp ℕ (g v)
+
+def rfPrimRec-succ (k : ℕ) (g : Tuple k → ℕ)
+    (step : ℕ → ℕ → Tuple k → ℕ) (n : ℕ) (v : Tuple k)
+  : Path ℕ (rfPrimRec k g step (succ n) v)
+      (step n (rfPrimRec k g step n v) v)
+ := idp ℕ (step n (rfPrimRec k g step n v) v)
+
+-- ============================================================================
+-- 3. Classical Primitive Recursive Arithmetic
+-- ============================================================================
+
+-- Helper: binary primitive recursion directly on ℕ → ℕ → ℕ.
+def primRec1 (g : ℕ → ℕ) (step : ℕ → ℕ → ℕ → ℕ) (n x : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) (g x) (λ (m : ℕ) (ih : ℕ), step m ih x) n
+
+-- Addition via primitive recursion: add(0, x) = x, add(n+1, x) = S(add(n, x)).
+def rfAdd (n x : ℕ) : ℕ
+ := primRec1 (λ (a : ℕ), a) (λ (_ : ℕ) (ih : ℕ) (_ : ℕ), succ ih) n x
+
+-- Multiplication: mul(0, x) = 0, mul(n+1, x) = add(x, mul(n, x)).
+def rfMul (n x : ℕ) : ℕ
+ := primRec1 (λ (_ : ℕ), zero) (λ (_ : ℕ) (ih : ℕ) (a : ℕ), rfAdd a ih) n x
+
+-- Exponentiation: pow(x, 0) = 1, pow(x, n+1) = mul(x, pow(x, n)).
+def rfPow (n x : ℕ) : ℕ
+ := primRec1 (λ (_ : ℕ), one) (λ (_ : ℕ) (ih : ℕ) (a : ℕ), rfMul a ih) n x
+
+-- Predecessor: pred(0) = 0, pred(n+1) = n.
+def rfPred (n : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) zero (λ (m : ℕ) (_ : ℕ), m) n
+
+-- Truncated subtraction (monus): x ∸ 0 = x, x ∸ (n+1) = pred(x ∸ n).
+def rfMonus (x n : ℕ) : ℕ
+ := primRec1 (λ (a : ℕ), a) (λ (_ : ℕ) (ih : ℕ) (_ : ℕ), rfPred ih) n x
+
+-- Signum sg(0) = 0, sg(n+1) = 1; co-signum cosg(0) = 1, cosg(n+1) = 0.
+def rfSg (n : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) zero (λ (_ : ℕ) (_ : ℕ), one) n
+
+def rfCoSg (n : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) one (λ (_ : ℕ) (_ : ℕ), zero) n
+
+-- Factorial: fact(0) = 1, fact(n+1) = (n+1) * fact(n).
+def rfFact (n : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) one (λ (m : ℕ) (ih : ℕ), rfMul (succ m) ih) n
+
+-- Verified arithmetic computation laws.
+def rfPred-succ (n : ℕ) : Path ℕ (rfPred (succ n)) n := idp ℕ n
+def rfMonus-zero (x : ℕ) : Path ℕ (rfMonus x zero) x := idp ℕ x
+def rfFact-zero : Path ℕ (rfFact zero) one := idp ℕ one
+def rfFact-succ (n : ℕ) : Path ℕ (rfFact (succ n)) (rfMul (succ n) (rfFact n))
+ := idp ℕ (rfMul (succ n) (rfFact n))
+
+-- ============================================================================
+-- 4. Kleene's Bounded & Unbounded Minimization (μ-Operator)
+-- ============================================================================
+
+-- Bounded minimization: least y < b with f(y) = 0, or b if none exists.
+-- Uses primitive recursion on b: if f(0) = 0 return 0, else 1 + μ(y < b). f(y+1) = 0.
+def rfBoundedMu (f : ℕ → ℕ) (b : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), (ℕ → ℕ) → ℕ)
+      (λ (_ : ℕ → ℕ), zero)
+      (λ (_ : ℕ) (ih : (ℕ → ℕ) → ℕ) (g : ℕ → ℕ),
+         ℕ-ind (λ (_ : ℕ), ℕ) zero
+           (λ (_ : ℕ) (_ : ℕ), succ (ih (λ (k : ℕ), g (succ k))))
+           (g zero))
+      b f
+
+-- Constructive predicate: n is the least natural number with f(n) = 0.
+def isLeastZero (f : ℕ → ℕ) (n : ℕ) : U
+ := prod (Path ℕ (f n) zero)
+         (Π (k : ℕ), le (succ k) n → ¬ (Path ℕ (f k) zero))
+
+-- Domain of Kleene's unbounded μ-operator: a witness of the least zero of f.
+def KleeneMuDomain (f : ℕ → ℕ) : U := Σ (n : ℕ), isLeastZero f n
+
+-- Unbounded Kleene minimization μ(f) on its domain of convergence.
+def kleeneMu (f : ℕ → ℕ) (d : KleeneMuDomain f) : ℕ := d.1
+
+-- Soundness of Kleene minimization: f(μ(f)) = 0.
+def kleeneMu-zero (f : ℕ → ℕ) (d : KleeneMuDomain f)
+  : Path ℕ (f (kleeneMu f d)) zero
+ := d.2.1

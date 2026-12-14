@@ -1,0 +1,170 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='POLY')
+        meta(property='og:description' content='Sparse Multivariate Integer Polynomials, Evaluation, Algebraic Independence and Double-Negation Stability')
+        meta(property='og:url'         content='https://anders.groupoid.space/mathematics/algebra/poly/')
+
+block title
+    title POLY
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='../../analysis/schanuel/index.html'>SCHANUEL</a>
+        <a href='#'>POLY</a>
+    article.main
+        .exe
+            section
+                h1 MULTIVARIATE ℤ-POLYNOMIALS
+                span.
+        aside
+            time Published: 14 DEC 2026
+        .exe
+            section
+                +tex.
+                    The module $\texttt{poly.anders}$ (748 LOC, zero axioms/holes) defines
+                    sparse multivariate polynomials $\texttt{ZPolyN}\ n$ over $\mathbb{Z}$
+                    in $n$ variables as lists of monomial terms
+                    $\texttt{Term}\ n = \mathrm{Vec}\,\mathbb{N}\,n \times \mathbb{Z}$,
+                    coefficient extraction $\texttt{coeffOf}$, formal vanishing
+                    $\texttt{formallyZero}$, field evaluation $\texttt{evalZN}$, algebraic
+                    independence $\texttt{algIndFam}$ and its constructive double-negation
+                    stability $\texttt{algIndFam-dne}$, plus algebraic witnesses for $1, -1$
+                    and two-variable independence obstructions ($\texttt{algInd2-not-pow-eq}$,
+                    $\texttt{algInd2-not-pow-prod-one}$) used in
+                    <a href='../transcendence/index.html'>$\texttt{transcendence.anders}$</a>
+                    and <a href='../deriv/index.html'>$\texttt{deriv.anders}$</a>.
+
+                +tex.
+                    <b>Used By:</b> <a href='../transcendence/index.html'>Transcendence Degree</a>,
+                    <a href='../deriv/index.html'>Field Derivations</a>,
+                    <a href='../../analysis/schanuel/index.html'>Schanuel’s Conjecture</a>.<br>
+                    <b>Dependencies:</b>
+                    <a href='../char0/index.html'>Characteristic Zero</a>,
+                    <a href='../../../foundations/mltt/list/index.html'>List</a>,
+                    <a href='../../../foundations/mltt/vec/index.html'>Vec</a>.
+
+                h1 SPARSE MULTIVARIATE POLYNOMIALS &amp; EVALUATION
+
+                +tex.
+                    $\mathbf{Definition\ 21.1}$ (Terms, Polynomials, Coefficients &amp; Evaluation).
+                    A term in $n$ variables is a pair $(e, c) : \texttt{Term}\ n =
+                    \mathrm{Vec}\,\mathbb{N}\,n \times \mathbb{Z}$, and a polynomial
+                    $p : \texttt{ZPolyN}\ n$ is a finite list of terms. Because distinct list
+                    entries may share an exponent vector, $\texttt{coeffOf}\ n\ e\ p$ sums
+                    all coefficients matching $e$ via boolean vector equality $\texttt{vecEqb}$,
+                    and $\texttt{formallyZero}\ n\ p$ asserts that $\texttt{coeffOf}\ n\ e\ p = 0_{\mathbb{Z}}$
+                    for all $e : \mathrm{Vec}\,\mathbb{N}\,n$ (so $X + (-X)$ is formally zero).
+                    Evaluation $\texttt{evalZN}\ F\ n\ p\ xs$ sums $c \cdot \prod_{i=0}^{n-1} x_i^{e_i}$
+                    in $F$ via $\texttt{monEval}$ and $\texttt{zSMul}$.
+                +code.
+                    def polyIterZ (f : ℤ → ℤ) (n : ℕ) (y : ℤ) : ℤ
+                     := ℕ-rec ℤ y (λ (_ : ℕ) (acc : ℤ), f acc) n
+
+                    def scAddZ (x y : ℤ) : ℤ
+                     := +-rec ℕ ℕ ℤ
+                          (λ (n : ℕ), polyIterZ predZ (succ n) y)
+                          (λ (n : ℕ), polyIterZ sucZ n y) x
+
+                    def Term (n : ℕ) : U := prod (Vec ℕ n) ℤ
+                    def ZPolyN (n : ℕ) : U := List (Term n)
+
+                    def coeffStep (n : ℕ) (e f : Vec ℕ n) (c acc : ℤ) : ℤ
+                     := ind₂ (λ (_ : 𝟐), ℤ) acc (scAddZ c acc) (vecEqb n e f)
+
+                    def coeffOf (n : ℕ) (e : Vec ℕ n) (p : ZPolyN n) : ℤ
+                     := List-iter (Term n) ℤ zeroZ
+                          (λ (t : Term n) (acc : ℤ), coeffStep n e t.1 t.2 acc) p
+
+                    def formallyZero (n : ℕ) (p : ZPolyN n) : U
+                     := Π (e : Vec ℕ n), Path ℤ (coeffOf n e p) zeroZ
+
+                    def fPow (F : field) (a : fCar F) (k : ℕ) : fCar F
+                     := ℕ-rec (fCar F) (fOne F)
+                          (λ (_ : ℕ) (acc : fCar F), fMul F a acc) k
+
+                    def monEval (F : field) (n : ℕ)
+                        (e : Vec ℕ n) (xs : Vec (fCar F) n) : fCar F
+                     := ℕ-ind (λ (k : ℕ), Vec ℕ k → Vec (fCar F) k → fCar F)
+                          (λ (_ : Vec ℕ zero) (_ : Vec (fCar F) zero), fOne F)
+                          (λ (k : ℕ) (ih : Vec ℕ k → Vec (fCar F) k → fCar F)
+                             (e : Vec ℕ (succ k)) (xs : Vec (fCar F) (succ k)),
+                            fMul F (fPow F xs.1 e.1) (ih e.2 xs.2))
+                          n e xs
+
+                    def termEval (F : field) (n : ℕ)
+                        (t : Term n) (xs : Fin n → fCar F) : fCar F
+                     := zSMul F t.2 (monEval F n t.1 (finToVec (fCar F) n xs))
+
+                    def evalZN (F : field) (n : ℕ)
+                        (p : ZPolyN n) (xs : Fin n → fCar F) : fCar F
+                     := List-iter (Term n) (fCar F) (fZero F)
+                          (λ (t : Term n) (acc : fCar F),
+                            fAdd F (termEval F n t xs) acc) p
+                br.
+
+                h1 ALGEBRAIC INDEPENDENCE &amp; DOUBLE-NEGATION STABILITY
+
+                +tex.
+                    $\mathbf{Definition\ 21.2}$ (Algebraic Independence &amp; Algebraicity).
+                    A tuple $a : \mathrm{Fin}\,n \to F$ is algebraically independent over
+                    $\mathbb{Z}$ ($\texttt{algIndFam}\ F\ n\ a$) if every $p \in \mathbb{Z}[X_1,\dots,X_n]$
+                    vanishing at $a$ is formally zero. An element $a \in F$ is algebraic over
+                    $\mathbb{Z}$ ($\texttt{isZAlgebraic}\ F\ a$) if there exists a not-formally-zero
+                    univariate polynomial $p : \texttt{ZPolyN}\ 1$ with $p(a) = 0_F$; hence
+                    algebraic elements cannot be algebraically independent ($\texttt{algebraic-not-ind}$).
+                +tex.
+                    $\mathbf{Theorem\ 21.3}$ (Constructive Double-Negation Stability of $\texttt{algIndFam}$).
+                    Without any classical axioms, $\neg\neg\,\texttt{algIndFam}\ F\ n\ a \to \texttt{algIndFam}\ F\ n\ a$
+                    ($\texttt{algIndFam-dne}$).
+                    <br><i>Proof.</i> Equality in $\mathbb{Z} = \mathbb{N} + \mathbb{N}$ is
+                    decidable ($\texttt{orDisc}\ \mathbb{N}\ \mathbb{N}\ \texttt{natDec}\ \texttt{natDec}$),
+                    hence double-negation stable ($\texttt{z-dne}$ via $\texttt{decStable}$).
+                    Given $h : \neg\neg\,\texttt{algIndFam}\ F\ n\ a$, a vanishing polynomial $p$,
+                    and an exponent vector $e$, it suffices to show
+                    $\neg\neg(\texttt{coeffOf}\ n\ e\ p = 0_{\mathbb{Z}})$: assuming
+                    $\texttt{coeffOf}\ n\ e\ p \neq 0_{\mathbb{Z}}$ contradicts any witness
+                    $\texttt{ind} : \texttt{algIndFam}\ F\ n\ a$, which contradicts $h$. $\square$
+                +code.
+                    def algIndFam (F : field) (n : ℕ) (a : Fin n → fCar F) : U
+                     := Π (p : ZPolyN n),
+                          Path (fCar F) (evalZN F n p a) (fZero F) →
+                          formallyZero n p
+
+                    def isZAlgebraic (F : field) (a : fCar F) : U
+                     := Σ (p : ZPolyN one),
+                          prod (¬ (formallyZero one p))
+                               (Path (fCar F)
+                                 (evalZN F one p (λ (_ : Fin one), a))
+                                 (fZero F))
+
+                    def algebraic-not-ind (F : field) (a : fCar F)
+                        (ha : isZAlgebraic F a)
+                      : ¬ (algIndFam F one (λ (_ : Fin one), a))
+                     := λ (h : algIndFam F one (λ (_ : Fin one), a)),
+                          ha.2.1 (h ha.1 ha.2.2)
+
+                    def z-dne (x y : ℤ) : ¬ (¬ (Path ℤ x y)) → Path ℤ x y
+                     := decStable (Path ℤ x y) (orDisc ℕ ℕ natDec natDec x y)
+
+                    def algIndFam-dne (F : field) (n : ℕ) (a : Fin n → fCar F)
+                        (h : ¬ (¬ (algIndFam F n a)))
+                      : algIndFam F n a
+                     := λ (p : ZPolyN n)
+                          (ev : Path (fCar F) (evalZN F n p a) (fZero F))
+                          (e : Vec ℕ n),
+                          z-dne (coeffOf n e p) zeroZ
+                            (λ (neq : ¬ (Path ℤ (coeffOf n e p) zeroZ)),
+                              h (λ (ind : algIndFam F n a), neq (ind p ev e)))
+                br.
+
+                h1 LITERATURE
+                p.
+                    <div>
+                    [1] D. Cox, J. Little, D. O’Shea. <i>Ideals, Varieties, and Algorithms</i>. Springer (2015).
+                    </div>
+
+include ../../../footer

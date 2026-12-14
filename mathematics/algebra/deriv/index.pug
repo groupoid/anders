@@ -1,0 +1,171 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='DERIV')
+        meta(property='og:description' content='Field Derivations, Kahler Differentials, Chain Rule and Vanishing on Separable Algebraic Elements')
+        meta(property='og:url'         content='https://anders.groupoid.space/mathematics/algebra/deriv/')
+
+block title
+    title DERIV
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='../../analysis/schanuel/index.html'>SCHANUEL</a>
+        <a href='#'>DERIV</a>
+    article.main
+        .exe
+            section
+                h1 FIELD DERIVATIONS
+                span.
+        aside
+            time Published: 14 DEC 2026
+        .exe
+            section
+                +tex.
+                    The module $\texttt{deriv.anders}$ (526 LOC, zero axioms/holes) formalizes
+                    Leibniz derivations $D : F \to F$ on a field $F$ ($\texttt{FieldDeriv}$),
+                    derived laws ($D(0)=0$, $D(1)=0$, $D(-x)=-D(x)$, $D(\mathbb{Z})=0$, power
+                    rule $\texttt{fdPow}$), universal Kähler differentials $\Omega^1_{F/\mathbb{Q}}$
+                    ($\texttt{KahlerDiff}$, $\texttt{kahler-functional-to-deriv}$), the univariate
+                    polynomial chain rule ($\texttt{fdEval1-chain}$), vanishing on separable
+                    algebraic elements ($\texttt{fdKills-separable-alg}$), and the $F$-vector
+                    space structure on $\mathrm{Der}(F)$ ($\texttt{fdZeroDeriv}$,
+                    $\texttt{fdScale}$, $\texttt{fdSum}$, $\texttt{fdLinComb}$).
+
+                +tex.
+                    <b>Used By:</b> <a href='../transcendence/index.html'>Transcendence Degree</a>,
+                    <a href='../../analysis/schanuel/index.html'>Schanuel’s Conjecture</a>,
+                    <a href='../../../stacks/cohomology/period/index.html'>Periods</a>,
+                    <a href='../../../stacks/varieties/residue/index.html'>Residues</a>.<br>
+                    <b>Dependencies:</b>
+                    <a href='../poly/index.html'>Multivariate Polynomials</a>,
+                    <a href='../char0/index.html'>Characteristic Zero</a>.
+
+                h1 LEIBNIZ DERIVATIONS &amp; KÄHLER DIFFERENTIALS
+
+                +tex.
+                    $\mathbf{Definition\ 14.1}$ (Field Derivations &amp; Kähler Differentials).
+                    A derivation $D \in \mathrm{Der}(F)$ ($\texttt{FieldDeriv}\ F$) is an
+                    additive map $d : F \to F$ satisfying the Leibniz rule
+                    $d(xy) = x\,d(y) + y\,d(x)$. Every derivation kills $0$, $1$, and the
+                    embedded prime ring $\mathbb{Z} \to F$ ($\texttt{fdZero}$, $\texttt{fdOne}$,
+                    $\texttt{fdZEmbed}$), and obeys the power rule $D(x^{k+1}) = (k+1)x^k D(x)$
+                    ($\texttt{fdPow}$). Similarly, $\texttt{KahlerDiff}\ F$ packages a universal
+                    derivation $d_{\mathrm{univ}} : F \to \Omega^1_{F/\mathbb{Q}}$, and composing
+                    with any $F$-linear functional $\varphi : \Omega^1_{F/\mathbb{Q}} \to F$
+                    produces a field derivation ($\texttt{kahler-functional-to-deriv}$).
+                +code.
+                    def FieldDeriv (F : field) : U
+                     := Σ (d : fCar F → fCar F),
+                          prod (Π (x y : fCar F),
+                                 Path (fCar F) (d (fAdd F x y))
+                                   (fAdd F (d x) (d y)))
+                               (Π (x y : fCar F),
+                                 Path (fCar F) (d (fMul F x y))
+                                   (fAdd F (fMul F x (d y))
+                                     (fMul F y (d x))))
+
+                    def fdZero (F : field) (D : FieldDeriv F)
+                      : Path (fCar F) (D.1 (fZero F)) (fZero F)
+                     := fCancelAdd F (D.1 (fZero F))
+                          (pcomp (fCar F) (D.1 (fZero F))
+                            (D.1 (fAdd F (fZero F) (fZero F)))
+                            (fAdd F (D.1 (fZero F)) (D.1 (fZero F)))
+                            (cong (fCar F) (fCar F) D.1 (fZero F)
+                              (fAdd F (fZero F) (fZero F))
+                              (sym (fCar F) (fAdd F (fZero F) (fZero F))
+                                (fZero F) (fAddZeroR F (fZero F))))
+                            (D.2.1 (fZero F) (fZero F)))
+
+                    def KahlerDiff (F : field) : U₁
+                br.
+
+                h1 POLYNOMIAL CHAIN RULE &amp; SEPARABLE ALGEBRAIC ELEMENTS
+
+                +tex.
+                    $\mathbf{Definition\ 14.2}$ (Formal Univariate Derivative).
+                    For a univariate term $t = ((e, \star), c) : \texttt{Term}\ 1$,
+                    $\texttt{termDiffEval1}\ F\ t\ x$ evaluates $c \cdot e \cdot x^{e-1}$
+                    (and $0_F$ when $e = 0$); $\texttt{polyDiffEval1}\ F\ p\ x$ sums this
+                    over the terms of $p : \texttt{ZPolyN}\ 1$ via $\texttt{List-iter}$.
+                +code.
+                    def termDiffEval1 (F : field) (t : Term one) (x : fCar F)
+                      : fCar F
+                     := ℕ-rec (fCar F) (fZero F)
+                          (λ (k : ℕ) (_ : fCar F),
+                            fMul F (zEmbed F t.2)
+                              (fMul F (fNat F (succ k)) (fPow F x k)))
+                          t.1.1
+
+                    def polyDiffEval1 (F : field) (p : ZPolyN one) (x : fCar F)
+                      : fCar F
+                     := List-iter (Term one) (fCar F) (fZero F)
+                          (λ (t : Term one) (acc : fCar F),
+                            fAdd F (termDiffEval1 F t x) acc) p
+                br.
+
+                +tex.
+                    $\mathbf{Theorem\ 14.3}$ (Univariate Chain Rule &amp; Separable Algebraic Vanishing).
+                    For any field derivation $D$ on $F$, univariate polynomial
+                    $p \in \mathbb{Z}[X]$, and $x \in F$:
+                +tex(true).
+                    $$
+                        D\bigl(p(x)\bigr) = p'(x)\cdot D(x)
+                    $$
+                +tex(true).
+                    $$
+                        p(x) = 0 \;\land\; p'(x) \neq 0 \;\implies\; D(x) = 0.
+                    $$
+                +tex.
+                    <i>Proof.</i> On a single term $c x^e$, $\texttt{fdTermEval1-chain}$ pulls
+                    out the $\mathbb{Z}$-scalar $c$ via $\texttt{fdZEmbedMul}$ and applies
+                    $\texttt{fdOne}$ (for $e = 0$) or the power rule $\texttt{fdPow}$ (for $e = k+1$).
+                    Then $\texttt{fdEval1-chain}$ inducts on the term list $p$ using additivity
+                    of $D$ and right distributivity ($\texttt{fRDistr}$). Finally, if $p(x) = 0$
+                    and $p'(x) \neq 0$, then $p'(x)\cdot D(x) = D(p(x)) = D(0) = 0$, so
+                    $\texttt{fieldCancelZero}$ yields $D(x) = 0$ ($\texttt{fdKills-separable-alg}$). $\square$
+                +code.
+                    def fdEval1-chain (F : field) (D : FieldDeriv F)
+                        (p : ZPolyN one) (x : fCar F)
+                      : Path (fCar F)
+                          (D.1 (evalZN F one p (λ (_ : Fin one), x)))
+                          (fMul F (polyDiffEval1 F p x) (D.1 x))
+
+                    def fdKills-separable-alg (F : field) (D : FieldDeriv F)
+                        (x : fCar F) (p : ZPolyN one)
+                        (root : Path (fCar F)
+                                  (evalZN F one p (λ (_ : Fin one), x)) (fZero F))
+                        (sep : ¬ (Path (fCar F) (polyDiffEval1 F p x) (fZero F)))
+                      : Path (fCar F) (D.1 x) (fZero F)
+                br.
+
+                h1 F-VECTOR SPACE OF DERIVATIONS
+
+                +tex.
+                    $\mathbf{Proposition\ 14.4}$ (Linear Combinations of Derivations).
+                    The type $\texttt{FieldDeriv}\ F$ is closed under zero ($\texttt{fdZeroDeriv}$),
+                    left $F$-scaling ($\texttt{fdScale}$), pointwise addition ($\texttt{fdSum}$),
+                    and arbitrary finite $F$-linear combinations
+                    $\sum_{i=0}^{n-1} c_i D_i$ ($\texttt{fdLinComb}$).
+                    <br><i>Proof.</i> For $c \cdot D$, additivity follows from left distributivity
+                    and the Leibniz rule from associativity and commutativity of multiplication
+                    in $F$. For $D_1 + D_2$, additivity and Leibniz follow from
+                    $\texttt{fAddSwapMid}$ and $\texttt{fLDistr}$. Finite linear combinations
+                    are then built by $\mathbb{N}$-induction on $n$. $\square$
+                +code.
+                    def fdZeroDeriv (F : field) : FieldDeriv F
+
+                    def fdLinComb (F : field) (n : ℕ)
+                      : (Fin n → fCar F) → (Fin n → FieldDeriv F) → FieldDeriv F
+                br.
+
+                h1 LITERATURE
+                p.
+                    <div>
+                    [1] H. Matsumura. <i>Commutative Ring Theory</i>. Cambridge (1986), §25 (Derivations).
+                    </div>
+
+include ../../../footer

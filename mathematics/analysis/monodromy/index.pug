@@ -1,0 +1,223 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='MONODROMY')
+        meta(property='og:description' content='Monodromy, Flag States, Density Test and Fixed-Line Test (Paper 2)')
+        meta(property='og:url'         content='https://anders.groupoid.space/mathematics/analysis/monodromy/')
+
+block title
+    title MONODROMY
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='../schanuel/index.html'>SCHANUEL</a>
+        <a href='#'>MONODROMY</a>
+    article.main
+        .exe
+            section
+                h1 MONODROMY &amp; FLAG STATES
+                span.
+        aside
+            time Published: 14 DEC 2026
+        .exe
+            section
+                +tex.
+                    The module $\texttt{monodromy.anders}$ (499 LOC, zero axioms/holes)
+                    formalizes the combinatorial, algebraic, and monodromy-orbit spine of
+                    <b>Paper 2</b> ($\texttt{monodromy.pdf}$, 125 pp.): wire-isogeny preservation
+                    (Lemma 5.1), digit-band subdivision (Eq. 5.2), multi-row pushforward
+                    inequalities (Eq. 5.1), flag-state size and Hodge symmetry (§5.2), the
+                    Density Test (Lemma 6.2), Smith normal form codimension (Theorem 6.1), and
+                    the Fixed-Line Test (Corollary 7.2 / Theorem 7.3) feeding directly into
+                    <a href='../schanuel/index.html'>$\texttt{schanuel.anders}$</a> ($\texttt{Prop3\_2}$).
+
+                +tex.
+                    <b>Used By:</b> <a href='../schanuel/index.html'>Schanuel’s Conjecture</a>,
+                    <a href='../adelic/index.html'>Adelic Transport</a>.<br>
+                    <b>Dependencies:</b>
+                    <a href='../../../stacks/commutative/padic/index.html'>2-Adic $\mathbb{Z}_2/\mathbb{Q}_2$</a>,
+                    <a href='../../algebra/affine/index.html'>Affine Group $M_s$</a>,
+                    <a href='../../algebra/linind/index.html'>Linear Independence</a>.
+
+                h1 WIRE ISOGENY &amp; DIGIT-BAND PUSHFORWARD
+
+                +tex.
+                    $\mathbf{Definition\ 2.1}$ (Wire Pushforward Bound, Lemma 5.1).
+                    For a pushforward $f_! : A \to B$ with logarithmic kernel size
+                    $\mathrm{kerLog} : \mathbb{N}$, $\texttt{WirePushBound}\ \mathrm{sizeX}\ \mathrm{pushSize}\ \mathrm{kerLog}$
+                    asserts the two-sided size loss bound
+                    $\mathrm{size}(f_! x) \le \mathrm{size}(x) \le \mathrm{size}(f_! x) + \mathrm{kerLog}$.
+                +tex.
+                    $\mathbf{Proposition\ 2.2}$ (Wire Isogeny, Digit-Band &amp; Multi-Row Bounds).
+                    (i) When $\mathrm{kerLog} = 0$ (an isogeny of wires), antisymmetry of
+                    $\le$ ($\texttt{le-antisym}$) forces $\mathrm{pushSize} = \mathrm{sizeX}$
+                    ($\texttt{wire-isogeny-preserves-size}$).
+                    (ii) Across $m$ digit bands with $\mathrm{subPush}(i) \le \mathrm{fullBand}(i)$
+                    and $\sum_i \mathrm{fullBand}(i) = \mathrm{totalPush}$, monotonicity of
+                    finite sums ($\texttt{sumN-mono}$) gives
+                    $\sum_i \mathrm{subPush}(i) \le \mathrm{totalPush}$
+                    ($\texttt{digit-band-subdivision-ineq}$, Eq. 5.2).
+                    (iii) If a family of $m$ maps is an isogeny onto its joint pushforward and
+                    $\mathrm{jointPush} \le \sum_i \mathrm{rowPush}(i)$, transporting along
+                    isogeny preservation yields $\mathrm{sizeX} \le \sum_i \mathrm{rowPush}(i)$
+                    ($\texttt{multi-row-pushforward-ineq}$, Eq. 5.1).
+                +code.
+                    def WirePushBound (sizeX pushSize kerLog : ℕ) : U
+                     := prod (le pushSize sizeX)
+                             (le sizeX (plus pushSize kerLog))
+
+                    def wire-isogeny-preserves-size (sizeX pushSize : ℕ)
+                        (wb : WirePushBound sizeX pushSize zero)
+                      : Path ℕ pushSize sizeX
+                     := le-antisym pushSize sizeX wb.1
+                          (subst ℕ (le sizeX) (plus pushSize zero)
+                            pushSize (plus-zero-r pushSize) wb.2)
+
+                    def digit-band-subdivision-ineq (m : ℕ)
+                        (subPush fullBand : Fin m → ℕ) (totalPush : ℕ)
+                        (bandLe : Π (i : Fin m),
+                                    le (subPush i) (fullBand i))
+                        (bandAdd : Path ℕ (sumN m fullBand) totalPush)
+                      : le (sumN m subPush) totalPush
+                     := subst ℕ (le (sumN m subPush)) (sumN m fullBand)
+                          totalPush bandAdd
+                          (sumN-mono m subPush fullBand bandLe)
+
+                    def multi-row-pushforward-ineq (m : ℕ)
+                        (sizeX jointPush : ℕ) (rowPush : Fin m → ℕ)
+                        (wb : WirePushBound sizeX jointPush zero)
+                        (hProd : le jointPush (sumN m rowPush))
+                      : le sizeX (sumN m rowPush)
+                     := subst ℕ (λ (u : ℕ), le u (sumN m rowPush))
+                          jointPush sizeX
+                          (wire-isogeny-preserves-size sizeX jointPush wb)
+                          hProd
+                br.
+
+                h1 FLAG STATES, HODGE SYMMETRY &amp; DENSITY TEST
+
+                +tex.
+                    $\mathbf{Definition\ 2.3}$ (Flag-State Size Formula, §5.2 Eq. 5.3).
+                    Over a field $F$, given radius $R$, interpolation parameter $\eta$,
+                    dimension $\dim(V)$, weight $\mathrm{wt}(V)$, and active/dormant
+                    filtration heights $h(F), h(G)$, the flag-state size is
+                +tex(true).
+                    $$
+                        L(V, F; G) \;=\;
+                        \bigl(2R\dim(V) - \mathrm{wt}(V)\bigr)
+                        + 2\eta h(F) + 2(1 - \eta)h(G).
+                    $$
+                +tex.
+                    $\mathbf{Theorem\ 2.4}$ (Hodge Symmetry, Step Increment, Density Test &amp; Smith Codimension).
+                    (i) Under Hodge symmetry $2h(G) = \mathrm{wt}(V)$,
+                    $\texttt{flagState-hodge-symmetry}$ rewrites
+                    $L(V, F; G) = 2R\dim(V) + \eta(2h(F) - \mathrm{wt}(V))$, and when
+                    $F = G$ this collapses to $L_H(V) = 2R\dim(V)$
+                    ($\texttt{flagState-hodge-self}$); raising $h(F)$ by $1$ adds $2\eta$
+                    ($\texttt{flagState-step-increment}$).
+                    (ii) In Lemma 6.2 ($\texttt{density-test-lemma6\_2}$), if instability
+                    $\neg\,\mathrm{isStable}$ produces packets $R, gR$ with arrow transfer
+                    $\mathrm{arrowR} \to \mathrm{arrowGR}$, hot quotient $\mathrm{arrowR}$,
+                    and cold band $\neg\,\mathrm{arrowGR}$, then $\neg\neg\,\mathrm{isStable}$
+                    follows by direct modus ponens.
+                    (iii) In Theorem 6.1 ($\texttt{smith-codim-eq}$), from
+                    $mc + S \le E + md$ with $d \le c$ and $E + 1 \le m$, induction on the
+                    difference $k = c - d$ rules out $k = k_0 + 1$ (which would force
+                    $E + md + 1 \le m + md \le mc + S \le E + md$) and yields both $d = c$
+                    and the 2-adic index bound $S \le E$.
+                +code.
+                    def flagStateSize (F : field)
+                        (R eta dimV wtV hF hG : fCar F) : fCar F
+                     := fAdd F
+                          (fSub F (fMul F (fNat F two) (fMul F R dimV))
+                                  wtV)
+                          (fAdd F
+                            (fMul F (fNat F two) (fMul F eta hF))
+                            (fMul F (fNat F two)
+                              (fMul F (fSub F (fOne F) eta) hG)))
+
+                    def flagState-hodge-self (F : field)
+                        (R eta dimV wtV hG : fCar F)
+                        (hSym : Path (fCar F)
+                                  (fMul F (fNat F two) hG) wtV)
+                      : Path (fCar F)
+                          (flagStateSize F R eta dimV wtV hG hG)
+                          (fMul F (fNat F two) (fMul F R dimV))
+
+                    def density-test-lemma6_2 (isStable : U)
+                        (failureData : Π (_ : ¬ isStable),
+                          Σ (arrowR arrowGR : U),
+                            prod (arrowR → arrowGR)
+                                 (prod arrowR (¬ arrowGR)))
+                      : ¬ (¬ isStable)
+                     := λ (ns : ¬ isStable),
+                          (failureData ns).2.2.2.2
+                            ((failureData ns).2.2.1
+                              (failureData ns).2.2.2.1)
+
+                    def smith-codim-eq (d c m S E : ℕ)
+                        (hLe : le d c) (hErr : le (succ E) m)
+                        (hSNF : le (plus (mult m c) S)
+                                   (plus E (mult m d)))
+                      : prod (Path ℕ d c) (le S E)
+                br.
+
+                h1 MEAN ORDER BOUND &amp; FIXED-LINE TEST
+
+                +tex.
+                    $\mathbf{Definition\ 2.5}$ (Mean Order Bound System, Prop. 7.1).
+                    A $\texttt{MeanOrderBoundSys}$ packages a de Rham carrier
+                    $\mathrm{UdR} : U$, zero element $\mathrm{uZero}$, kernel predicate
+                    $\mathrm{eKills} : \mathrm{UdR} \to U$, and uniform bound $M : \mathbb{N}$
+                    such that any transverse flag of length $n$ whose first step $v \neq 0$
+                    satisfies $\mathrm{eKills}(v)$ must satisfy $n \le M$.
+                +tex.
+                    $\mathbf{Theorem\ 2.6}$ (Fixed-Line Test &amp; Period Orbit Vanishing, Cor. 7.2 &amp; Thm. 7.3).
+                    (i) Given $S : \texttt{MeanOrderBoundSys}$ and $v$ with $\mathrm{eKills}(v)$,
+                    taking the constant line flag of length $n = M + 1$ yields
+                    $M + 1 \le M$, refuting $v \neq 0$ ($\texttt{fixed-line-test}$).
+                    (ii) If any positive quotient rank $q = q_0 + 1$ forces conflicting size
+                    bounds $\mathrm{sz} \le \mathrm{upper}$ and $\mathrm{upper} + 1 \le \mathrm{sz}$,
+                    induction on $q$ forces $q = 0$ ($\texttt{period-orbit-bound-vanishing}$),
+                    feeding directly into $\texttt{Prop3\_2}$ in
+                    <a href='../schanuel/index.html'>$\texttt{schanuel.anders}$</a>.
+                +tex(true).
+                    $$
+                        \mathrm{MeanOrderBoundSys} \;\land\; \mathrm{eKills}(v)
+                        \;\implies\; \neg\neg(v = 0).
+                    $$
+                +code.
+                    def MeanOrderBoundSys : U₁
+                     := Σ (UdR : U),
+                        Σ (uZero : UdR),
+                        Σ (eKills : UdR → U),
+                        Σ (M : ℕ),
+                          Π (v : UdR) (n : ℕ),
+                            (¬ (Path UdR v uZero)) →
+                            eKills v → le n M
+
+                    def fixed-line-test (S : MeanOrderBoundSys) (v : S.1)
+                        (hk : S.2.2.1 v)
+                      : ¬ (¬ (Path S.1 v S.2.1))
+                     := λ (nv : ¬ (Path S.1 v S.2.1)),
+                          le-succ-not S.2.2.2.1
+                            (S.2.2.2.2 v (succ S.2.2.2.1) nv hk)
+
+                    def period-orbit-bound-vanishing (q : ℕ)
+                        (contraPos : Π (q0 : ℕ) (_ : Path ℕ q (succ q0)),
+                          Σ (upper sz : ℕ),
+                            prod (le sz upper) (le (succ upper) sz))
+                      : Path ℕ q zero
+                br.
+
+                h1 LITERATURE
+                p.
+                    <div>
+                    [1] OpenAI Schanuel Proof Stack, Paper 2: <i>monodromy.pdf</i> (125 pp.), §§5.2, 6, 7.1.<br>
+                    [2] P. Deligne. <i>Équations différentielles à points singuliers réguliers</i>. LNM 163 (1970).
+                    </div>
+
+include ../../../footer

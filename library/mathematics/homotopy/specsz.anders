@@ -1,0 +1,443 @@
+{- Sphere Spectrum and Negative-Indexed Spheres:
+   https://anders.groupoid.space/mathematics/homotopy/specsz/
+
+   1. ℤ-Indexed Spheres & Negative-Indexed Spheres:
+      - Pointed n-spheres S^n for n ∈ ℕ and unstable negative spheres (S^{-1} = ∅)
+      - Desuspension (right-shift) and suspension (left-shift) on sequential spectra
+      - ℤ-indexed sphere spectra 𝕊^z = Σ^z 𝕊 for all z ∈ ℤ (positive and negative)
+      - Shift theorems: 𝕊^0 = 𝕊, shift-cancel Σ(Σ^{-1} E) = E, negative-degree vanishing
+      - ℤ-shifts Σ^z E on stable Ω-spectra and shift-additivity
+   2. Homotopy Type of the Sphere Spectrum:
+      - Infinite loop space Q(X) = colim_n Ω^n Σ^n X and Q(S^0) = Ω^∞ 𝕊 via susp-Ω-map
+      - Stable homotopy groups π_k^s(E) = colim_m [S^{m+k}, E_m]_* for all k ∈ ℤ
+      - Stable stems π_k(𝕊), connectiveness (π_k(𝕊) = 0 for k < 0), low-degree stems
+        (π_0 = ℤ, π_1 = ℤ/2, π_2 = ℤ/2), and Serre finiteness package
+   3. Truncations of the Sphere Spectrum:
+      - Levelwise Postnikov truncation spaces (τ_{≤ k} E)_m = ‖E_m‖_{m+k}
+      - Postnikov truncation τ_{≤ k} E of stable spectra and Postnikov tower
+      - 0-truncation τ_{≤ 0} 𝕊 ≃ Hℤ (Eilenberg-MacLane spectrum of ℤ)
+      - 1-truncation τ_{≤ 1} 𝕊 (Picard 2-groupoid, k-invariant Sq² = η) and τ_{≤ 2} 𝕊
+   4. The Sphere Spectrum as an E∞-Ring Spectrum:
+      - Smash product structure maps S^p ∧ S^q ≃ S^{p+q}
+      - E∞-ring spectra (bridging RingSpectrum and EInfinityRing on Ω^∞ E)
+      - E∞-ring spectrum morphisms (identity and composition)
+      - Initiality of 𝕊 in E∞-ring spectra & uniqueness up to contractible choice
+
+   References:
+   - J. F. Adams, Stable Homotopy and Generalised Homology, Univ. of Chicago Press (1974).
+   - J. P. May, E∞ Ring Spaces and E∞ Ring Spectra, LNM 577, Springer (1977).
+   - A. D. Elmendorf, I. Kriz, M. A. Mandell, J. P. May, Rings, Modules, and Algebras
+     in Stable Homotopy Theory, AMS Math. Surveys Monogr. 47 (1997).
+   - J. Lurie, Higher Algebra, §1.4 (Spectra) & §7.1 (E∞-Rings).
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module specsz where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/int
+import library/mathematics/algebra/einfty
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/loop
+import library/mathematics/homotopy/colim
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/smash
+import library/mathematics/homotopy/KGn
+import library/mathematics/cohomology/stable
+import library/mathematics/cohomology/z_cohom
+
+------------------------------------------------------------------------
+-- 1. ℤ-Indexed Spheres & Negative-Indexed Spheres (𝕊^z for z ∈ ℤ)
+------------------------------------------------------------------------
+
+-- Pointed 0-sphere S^0 = (𝟐, 0₂) and pointed terminal space * = (𝟏, ★)
+def ptdSphere0 : PtdSpace := (𝟐, 0₂)
+def ptdUnitSpace : PtdSpace := (𝟏, ★)
+
+-- Pointed n-sphere S^n = Σ^n S^0 for n ∈ ℕ
+def ptdSpherePos (n : ℕ) : PtdSpace := ptdSuspIter ptdSphere0 n
+
+-- Unstable ℤ-indexed sphere: S^n for n ≥ 0, S^{-1} = ∅, and ∅ for n < -1
+def unstableSphereZ (z : ℤ) : U
+ := eitherRec1 ℕ ℕ U
+      (λ (_ : ℕ), 𝟎)
+      (λ (n : ℕ), (ptdSpherePos n).1)
+      z
+
+-- Theorem: S^{-1} = ∅ definitionally
+def unstableSphereNeg1 : PathP (<_> U) (unstableSphereZ (inl ℕ ℕ zero)) 𝟎
+ := <_> 𝟎
+
+-- Theorem: S^0 = 𝟐 definitionally
+def unstableSphereZero : PathP (<_> U) (unstableSphereZ zeroZ) 𝟐
+ := <_> 𝟐
+
+-- Constant pointed map sending every point to the target basepoint
+def ptdConstMap (X Y : PtdSpace) : PtdMap X Y
+ := (λ (_ : X.1), Y.2, <_> Y.2)
+
+-- Left-shift (suspension shift) on sequential spectra: (E[+1])_m = E_{m+1}
+def shiftUpSpec (E : UnstableSpectrum) : UnstableSpectrum
+ := (λ (m : ℕ), E.1 (succ m),
+     λ (m : ℕ), E.2 (succ m))
+
+-- Right-shift (desuspension shift) on sequential spectra:
+-- (E[-1])_0 = *, (E[-1])_{m+1} = E_m
+def desuspSpecLevel (E : UnstableSpectrum) : ℕ -> PtdSpace
+ := ind-nat1 (λ (_ : ℕ), PtdSpace) ptdUnitSpace (λ (m : ℕ) (_ : PtdSpace), E.1 m)
+
+def desuspSpecBond (E : UnstableSpectrum) (m : ℕ)
+  : PtdMap (ptdSusp (desuspSpecLevel E m)) (desuspSpecLevel E (succ m))
+ := ind-nat
+      (λ (k : ℕ), PtdMap (ptdSusp (desuspSpecLevel E k)) (desuspSpecLevel E (succ k)))
+      (ptdConstMap (ptdSusp ptdUnitSpace) (E.1 zero))
+      (λ (k : ℕ) (_ : PtdMap (ptdSusp (desuspSpecLevel E k)) (desuspSpecLevel E (succ k))), E.2 k)
+      m
+
+def desuspSpec (E : UnstableSpectrum) : UnstableSpectrum
+ := (desuspSpecLevel E, desuspSpecBond E)
+
+-- Theorem: Suspension-shift cancels desuspension-shift on sequential spectra
+def shiftUpDesuspCancel (E : UnstableSpectrum)
+  : PathP (<_> UnstableSpectrum) (shiftUpSpec (desuspSpec E)) E
+ := <_> E
+
+-- Iterated suspension shift E[+k] and desuspension shift E[-k]
+def shiftUpIter (k : ℕ) (E : UnstableSpectrum) : UnstableSpectrum
+ := ind-nat1 (λ (_ : ℕ), UnstableSpectrum) E (λ (_ : ℕ) (X : UnstableSpectrum), shiftUpSpec X) k
+
+def desuspIter (k : ℕ) (E : UnstableSpectrum) : UnstableSpectrum
+ := ind-nat1 (λ (_ : ℕ), UnstableSpectrum) E (λ (_ : ℕ) (X : UnstableSpectrum), desuspSpec X) k
+
+-- ℤ-indexed sphere spectrum 𝕊^z = Σ^z 𝕊 for all z ∈ ℤ:
+--   z = +k (inr k)       ↦ Σ^k 𝕊   (level m is S^{m+k})
+--   z = -(k+1) (inl k)   ↦ Σ^{-(k+1)} 𝕊 (level m is * for m ≤ k, S^{m-k-1} for m ≥ k+1)
+def sphereSpecZ (z : ℤ) : UnstableSpectrum
+ := eitherRec1 ℕ ℕ UnstableSpectrum
+      (λ (k : ℕ), desuspIter (succ k) SphereUnstableSpectrum)
+      (λ (k : ℕ), shiftUpIter k SphereUnstableSpectrum)
+      z
+
+-- Negative-indexed sphere spectrum 𝕊^{-n} = Σ^{-n} 𝕊 for n ∈ ℕ
+def negSphereSpec (n : ℕ) : UnstableSpectrum
+ := desuspIter n SphereUnstableSpectrum
+
+-- Theorem: 𝕊^0 is definitionally the sphere spectrum 𝕊
+def sphereSpecZ-zero : PathP (<_> UnstableSpectrum) (sphereSpecZ zeroZ) SphereUnstableSpectrum
+ := <_> SphereUnstableSpectrum
+
+-- Theorem: For every negative index -(k+1), level 0 of 𝕊^{-(k+1)} is the point *
+def sphereSpecZ-neg-level0 (k : ℕ)
+  : PathP (<_> PtdSpace) ((sphereSpecZ (inl ℕ ℕ k)).1 zero) ptdUnitSpace
+ := <_> ptdUnitSpace
+
+-- Theorem: Level 1 of 𝕊^{-1} is S^0
+def sphereSpecNeg1-level1
+  : PathP (<_> PtdSpace) ((sphereSpecZ (inl ℕ ℕ zero)).1 one) ptdSphere0
+ := <_> ptdSphere0
+
+-- Theorem: Level 2 of 𝕊^{-2} is S^0
+def sphereSpecNeg2-level2
+  : PathP (<_> PtdSpace) ((sphereSpecZ (inl ℕ ℕ one)).1 two) ptdSphere0
+ := <_> ptdSphere0
+
+-- Theorem: Left-shifting 𝕊^{-1} recovers 𝕊 definitionally
+def shiftUpNeg1Sphere
+  : PathP (<_> UnstableSpectrum) (shiftUpSpec (sphereSpecZ (inl ℕ ℕ zero))) SphereUnstableSpectrum
+ := <_> SphereUnstableSpectrum
+
+-- ℤ-indexed shift Σ^z E of any stable Ω-spectrum E: (Σ^z E)_n = E_{n+z}
+def shiftStableSpec (E : StableSpectrum) (z : ℤ) : StableSpectrum
+ := (λ (n : ℤ), E.1 (addZ n z),
+     λ (n : ℤ),
+       subst ℤ (λ (k : ℤ), PtdMap (ptdSusp (E.1 (addZ n z))) (E.1 k))
+         (sucZ (addZ n z)) (addZ (sucZ n) z)
+         (sym ℤ (addZ (sucZ n) z) (sucZ (addZ n z)) (addZ-sucL n z))
+         (E.2.1 (addZ n z)),
+     λ (n : ℤ),
+       subst ℤ (λ (k : ℤ), equiv (E.1 (addZ n z)).1 (ptdLoop (E.1 k)).1)
+         (sucZ (addZ n z)) (addZ (sucZ n) z)
+         (sym ℤ (addZ (sucZ n) z) (sucZ (addZ n z)) (addZ-sucL n z))
+         (E.2.2 (addZ n z)))
+
+------------------------------------------------------------------------
+-- 2. Homotopy Type of the Sphere Spectrum (Property 1)
+------------------------------------------------------------------------
+
+-- Telescopic stabilization Q(X) = colim_{n → ∞} Ω^n Σ^n X (infinite loop space Ω^∞ Σ^∞ X)
+def stabStage (X : PtdSpace) (n : ℕ) : U
+ := Ωⁿ (ptdSuspIter X n).1 (ptdSuspIter X n).2 n
+
+def stabStageMap (X : PtdSpace) (n : ℕ) : stabStage X n -> stabStage X (succ n)
+ := susp-Ω-map (ptdSuspIter X n).1 (ptdSuspIter X n).2 n
+
+def stabSpace (X : PtdSpace) : U
+ := Colim (stabStage X) (stabStageMap X)
+
+-- Canonical unit map η_X : X → Q(X) (level-0 colimit inclusion)
+def stabUnit (X : PtdSpace) (x : X.1) : stabSpace X
+ := colim-inc (stabStage X) (stabStageMap X) zero x
+
+-- The infinite loop space of the sphere spectrum: Q(S^0) = Ω^∞ 𝕊 = colim_n Ω^n S^n
+def QS0 : U := stabSpace ptdSphere0
+
+def etaQS0 (b : 𝟐) : QS0 := stabUnit ptdSphere0 b
+
+-- Pointed suspension functor on pointed maps: Σ : PtdMap X Y → PtdMap (Σ X) (Σ Y)
+def ptdSuspMap (X Y : PtdSpace) (f : PtdMap X Y) : PtdMap (ptdSusp X) (ptdSusp Y)
+ := (suspFun X.1 Y.1 f.1, <_> 𝜎₁ Y.1)
+
+-- Stabilization step on pointed homotopy classes:
+-- [S^{m+n}, E_m]_* → [S^{m+n+1}, E_{m+1}]_* via f ↦ σ_m ∘ Σ f
+def stableStemStepPos (E : UnstableSpectrum) (n m : ℕ)
+  : ptdHomotopyClasses (ptdSpherePos (plus m n)) (E.1 m)
+    -> ptdHomotopyClasses (ptdSpherePos (succ (plus m n))) (E.1 (succ m))
+ := trunc0Map
+      (PtdMap (ptdSpherePos (plus m n)) (E.1 m))
+      (PtdMap (ptdSpherePos (succ (plus m n))) (E.1 (succ m)))
+      (λ (f : PtdMap (ptdSpherePos (plus m n)) (E.1 m)),
+         ptdMapComp (ptdSpherePos (succ (plus m n))) (ptdSusp (E.1 m)) (E.1 (succ m))
+           (ptdSuspMap (ptdSpherePos (plus m n)) (E.1 m) f)
+           (E.2 m))
+
+-- Stable homotopy group π_n^s(E) for non-negative n ∈ ℕ
+def stableHomotopyPos (E : UnstableSpectrum) (n : ℕ) : U
+ := Colim
+      (λ (m : ℕ), ptdHomotopyClasses (ptdSpherePos (plus m n)) (E.1 m))
+      (stableStemStepPos E n)
+
+-- Stabilization step for negative degree -(k+1):
+-- [S^m, E_{m+k+1}]_* → [S^{m+1}, E_{m+k+2}]_*
+def stableStemStepNeg (E : UnstableSpectrum) (k m : ℕ)
+  : ptdHomotopyClasses (ptdSpherePos m) (E.1 (plus m (succ k)))
+    -> ptdHomotopyClasses (ptdSpherePos (succ m)) (E.1 (succ (plus m (succ k))))
+ := trunc0Map
+      (PtdMap (ptdSpherePos m) (E.1 (plus m (succ k))))
+      (PtdMap (ptdSpherePos (succ m)) (E.1 (succ (plus m (succ k)))))
+      (λ (f : PtdMap (ptdSpherePos m) (E.1 (plus m (succ k)))),
+         ptdMapComp (ptdSpherePos (succ m)) (ptdSusp (E.1 (plus m (succ k)))) (E.1 (succ (plus m (succ k))))
+           (ptdSuspMap (ptdSpherePos m) (E.1 (plus m (succ k))) f)
+           (E.2 (plus m (succ k))))
+
+-- Stable homotopy group π_{-(k+1)}^s(E) for negative degree -(k+1)
+def stableHomotopyNeg (E : UnstableSpectrum) (k : ℕ) : U
+ := Colim
+      (λ (m : ℕ), ptdHomotopyClasses (ptdSpherePos m) (E.1 (plus m (succ k))))
+      (stableStemStepNeg E k)
+
+-- Full ℤ-indexed stable homotopy groups π_z^s(E) of a sequential spectrum E
+def stableHomotopyZ (E : UnstableSpectrum) (z : ℤ) : U
+ := eitherRec1 ℕ ℕ U (stableHomotopyNeg E) (stableHomotopyPos E) z
+
+-- Stable homotopy groups of spheres π_z(𝕊) = π_z^s(Σ^∞ S^0)
+def stableStem (z : ℤ) : U := stableHomotopyZ SphereUnstableSpectrum z
+
+-- Connective sequential spectrum: all negative stable homotopy groups are contractible
+def isConnectiveUnstableSpec (E : UnstableSpectrum) : U
+ := Π (k : ℕ), isContr (stableHomotopyNeg E k)
+
+-- Concrete low-degree stem table of the sphere spectrum:
+--   π_k(𝕊) = 0 (k < 0), ℤ (k = 0), ℤ/2 (k = 1), ℤ/2 (k = 2)
+def sphereLowStemNat (n : ℕ) : abgroup
+ := ind-nat1 (λ (_ : ℕ), abgroup) ZAbGroup
+      (λ (n1 : ℕ) (_ : abgroup),
+        ind-nat1 (λ (_ : ℕ), abgroup) Z2AbGroup
+          (λ (n2 : ℕ) (_ : abgroup),
+            ind-nat1 (λ (_ : ℕ), abgroup) Z2AbGroup
+              (λ (_ : ℕ) (_ : abgroup), trivialAbGroup)
+              n2)
+          n1)
+      n
+
+def sphereLowStem (z : ℤ) : abgroup
+ := eitherRec1 ℕ ℕ abgroup (λ (_ : ℕ), trivialAbGroup) sphereLowStemNat z
+
+-- Homotopy type package of the sphere spectrum 𝕊:
+--   1. Connectiveness: π_k(𝕊) = 0 for all k < 0
+--   2. Degree 0: π_0(𝕊) ≃ ℤ (generated by id : S^0 → S^0)
+--   3. Degree 1: π_1(𝕊) ≃ ℤ/2ℤ (generated by the stable Hopf map η)
+--   4. Degree 2: π_2(𝕊) ≃ ℤ/2ℤ (generated by η²)
+--   5. Serre finiteness: for every k > 0, π_k(𝕊) is a torsion abelian group
+def isTorsionAbGroup (A : abgroup) : U
+ := Π (x : A.1.1),
+      Σ (n : ℕ),
+        Path A.1.1
+          (ind-nat (λ (_ : ℕ), A.1.1) (idCGroup A) (λ (_ : ℕ) (acc : A.1.1), opCGroup A x acc) (succ n))
+          (idCGroup A)
+
+def SphereHomotopyType : U₁
+ := Σ (piS : GradedAb)
+      (connective : Π (k : ℕ), isContr (piS (inl ℕ ℕ k)).1.1)
+      (pi0IsoZ : equiv (piS zeroZ).1.1 ℤ)
+      (pi1IsoZ2 : equiv (piS (inr ℕ ℕ one)).1.1 𝟐)
+      (pi2IsoZ2 : equiv (piS (inr ℕ ℕ two)).1.1 𝟐)
+      (etaGen : (piS (inr ℕ ℕ one)).1.1),
+      Π (k : ℕ), isTorsionAbGroup (piS (inr ℕ ℕ (succ k)))
+
+------------------------------------------------------------------------
+-- 3. Truncations of the Sphere Spectrum (Property 2)
+------------------------------------------------------------------------
+
+-- Levelwise (m + k)-truncation of a sequential spectrum E at level m:
+-- (τ_{≤ k} E)_m = ‖E_m‖_{m+k} (killing maps from S^{m+k+1})
+def specTruncSpace (k : ℕ) (E : UnstableSpectrum) (m : ℕ) : PtdSpace
+ := (trunc (E.1 m).1 (succ (plus m k)),
+     trunc₁ (E.1 m).1 (succ (plus m k)) (E.1 m).2)
+
+-- Canonical unit map E_m →* ‖E_m‖_{m+k}
+def specTruncUnit (k : ℕ) (E : UnstableSpectrum) (m : ℕ)
+  : PtdMap (E.1 m) (specTruncSpace k E m)
+ := (trunc₁ (E.1 m).1 (succ (plus m k)),
+     <_> trunc₁ (E.1 m).1 (succ (plus m k)) (E.1 m).2)
+
+-- Postnikov k-truncation τ_{≤ k} E of a stable Ω-spectrum E:
+-- a stable spectrum together with unit morphism E → τ_{≤ k} E whose non-negative
+-- levels are (m + k)-truncated: (τ_{≤ k} E)_m ≃ ‖E_m‖_{m+k}
+def SpecPostnikovTrunc (E : StableSpectrum) (k : ℕ) : U₁
+ := Σ (truncSpec : StableSpectrum)
+      (unitMor : SpectrumMor E truncSpec),
+      Π (m : ℕ),
+        equiv (truncSpec.1 (inr ℕ ℕ m)).1 (trunc (E.1 (inr ℕ ℕ m)).1 (succ (plus m k)))
+
+-- Postnikov tower of a stable spectrum E:
+--   ⋯ → τ_{≤ 2} E → τ_{≤ 1} E → τ_{≤ 0} E
+def SpecPostnikovTower (E : StableSpectrum) : U₁
+ := Σ (stage : Π (k : ℕ), SpecPostnikovTrunc E k),
+      Π (k : ℕ), SpectrumMor (stage (succ k)).1 (stage k).1
+
+-- 0-truncation of the sphere spectrum: τ_{≤ 0} 𝕊 ≃ Hℤ
+-- Concrete Eilenberg-MacLane spaces (Hℤ)_m = K(ℤ, m)
+def HZLevel (m : ℕ) : PtdSpace := EMSpectrumObj ZAbGroup m
+
+def Trunc0SphereData (S : StableSpectrum) : U₁
+ := Σ (hz : StableSpectrum)
+      (hzLevels : Π (m : ℕ), equiv (hz.1 (inr ℕ ℕ m)).1 (HZLevel m).1)
+      (hurewicz : SpectrumMor S hz),
+      Π (m : ℕ), equiv (hz.1 (inr ℕ ℕ m)).1 (trunc (S.1 (inr ℕ ℕ m)).1 (succ m))
+
+-- 1-truncation τ_{≤ 1} 𝕊 (Picard 2-groupoid of virtual finite sets, k-invariant Sq² = η):
+-- characterized by π_0 = ℤ, π_1 = ℤ/2, π_k = 0 (k ∉ {0, 1}), and fiber sequence
+--   Σ H(ℤ/2) → τ_{≤ 1} 𝕊 → Hℤ → Σ² H(ℤ/2)
+def Trunc1SphereData (S : StableSpectrum) : U₁
+ := Σ (t1 : SpecPostnikovTrunc S one)
+      (hz : StableSpectrum)
+      (hz2 : StableSpectrum)
+      (proj0 : SpectrumMor t1.1 hz)
+      (kInv : SpectrumMor hz (shiftStableSpec hz2 (inr ℕ ℕ two))),
+      Π (x : (t1.1.1 zeroZ).1),
+        Path (hz2.1 (inr ℕ ℕ two)).1
+          ((kInv.1 zeroZ).1 ((proj0.1 zeroZ).1 x))
+          (hz2.1 (inr ℕ ℕ two)).2
+
+-- 2-truncation τ_{≤ 2} 𝕊:
+-- extends τ_{≤ 1} 𝕊 by fiber Σ² H(ℤ/2) generated by η²
+def Trunc2SphereData (S : StableSpectrum) : U₁
+ := Σ (t2 : SpecPostnikovTrunc S two)
+      (t1 : SpecPostnikovTrunc S one)
+      (proj1 : SpectrumMor t2.1 t1.1)
+      (hz2 : StableSpectrum),
+      SpectrumMor (shiftStableSpec hz2 (inr ℕ ℕ two)) t2.1
+
+------------------------------------------------------------------------
+-- 4. The Sphere Spectrum as an E∞-Ring Spectrum (Property 3)
+------------------------------------------------------------------------
+
+-- Smash product of pointed spaces X ∧ Y
+def ptdSmash (X Y : PtdSpace) : PtdSpace
+ := (Smash X.1 Y.1 X.2 Y.2, smashBase X.1 Y.1 X.2 Y.2)
+
+-- Canonical smash multiplication datum for spheres: S^p ∧ S^q ≃ S^{p+q}
+def SphereSmashMulData : U
+ := Π (p q : ℕ), equiv (ptdSmash (ptdSpherePos p) (ptdSpherePos q)).1 (ptdSpherePos (plus p q)).1
+
+-- E∞-ring spectrum:
+--   1. Underlying RingSpectrum R (stable Ω-spectrum with unit and graded multiplication)
+--   2. E∞-operad P (from einfty.anders) governing coherent homotopy commutativity
+--   3. Coherent E∞-ring structure (isEInfRing) on the 0-th infinite loop space R_0 = Ω^∞ R
+--      compatible with the ring spectrum unit and degree-0 multiplication
+def EInfRingSpectrum : U₁
+ := Σ (R : RingSpectrum)
+      (op : EInfOperad)
+      (inf0 : isEInfRing (R.1.1 zeroZ).1)
+      (unitCompat : Path (R.1.1 zeroZ).1 inf0.2.1.1 R.2.1),
+      Π (x y : (R.1.1 zeroZ).1),
+        Path (R.1.1 zeroZ).1 (inf0.2.1.2.1 x y) (R.2.2.1 zeroZ zeroZ x y)
+
+-- Extract the underlying EInfinityRing on Ω^∞ R = R_0
+def eInfSpecToEInfRing (R : EInfRingSpectrum) : EInfinityRing
+ := ((R.1.1.1 zeroZ).1, R.2.2.1)
+
+-- Morphism of E∞-ring spectra:
+-- spectrum morphism preserving the multiplicative unit, graded product,
+-- and inducing an E∞-ring homomorphism on Ω^∞ R → Ω^∞ S
+def EInfRingSpecMor (R S : EInfRingSpectrum) : U
+ := Σ (mor : SpectrumMor R.1.1 S.1.1)
+      (presUnit : Path (S.1.1.1 zeroZ).1 ((mor.1 zeroZ).1 R.1.2.1) S.1.2.1)
+      (presMul : Π (p q : ℤ) (x : (R.1.1.1 p).1) (y : (R.1.1.1 q).1),
+                   Path (S.1.1.1 (addZ p q)).1
+                     ((mor.1 (addZ p q)).1 (R.1.2.2.1 p q x y))
+                     (S.1.2.2.1 p q ((mor.1 p).1 x) ((mor.1 q).1 y))),
+      isEInfRingHom (eInfSpecToEInfRing R) (eInfSpecToEInfRing S) (mor.1 zeroZ).1
+
+-- Identity spectrum morphism
+def spectrumMorId (E : StableSpectrum) : SpectrumMor E E
+ := (λ (n : ℤ), ptdMapId (E.1 n),
+     λ (n : ℤ) (x : (ptdSusp (E.1 n)).1),
+       cong (ptdSusp (E.1 n)).1 (E.1 (sucZ n)).1 (E.2.1 n).1 x
+         (suspFun (E.1 n).1 (E.1 n).1 (idfun (E.1 n).1) x)
+         (𝚺-ind (E.1 n).1
+           (λ (z : (ptdSusp (E.1 n)).1), Path (ptdSusp (E.1 n)).1 z (suspFun (E.1 n).1 (E.1 n).1 (idfun (E.1 n).1) z))
+           (<_> 𝜎₁ (E.1 n).1)
+           (<_> 𝜎₂ (E.1 n).1)
+           (λ (a : (E.1 n).1), <k> idp (ptdSusp (E.1 n)).1 (𝜎₃ (E.1 n).1 a @ k))
+           x))
+
+-- Theorem: Identity morphism of E∞-ring spectra
+def eInfRingSpecId (R : EInfRingSpectrum) : EInfRingSpecMor R R
+ := (spectrumMorId R.1.1,
+     (<_> R.1.2.1,
+      (λ (p q : ℤ) (x : (R.1.1.1 p).1) (y : (R.1.1.1 q).1), <_> R.1.2.2.1 p q x y,
+       (<_> eInfZero (eInfSpecToEInfRing R),
+        (λ (x y : eInfCar (eInfSpecToEInfRing R)), <_> eInfAdd (eInfSpecToEInfRing R) x y,
+         (<_> eInfOne (eInfSpecToEInfRing R),
+          λ (x y : eInfCar (eInfSpecToEInfRing R)), <_> eInfMul (eInfSpecToEInfRing R) x y))))))
+
+-- Initiality in the (∞,1)-category of E∞-ring spectra:
+-- S is initial iff for every E∞-ring spectrum R, the space of morphisms S → R is contractible
+def isInitialEInfRingSpec (S : EInfRingSpectrum) : U₁
+ := Π (R : EInfRingSpectrum), isContr (EInfRingSpecMor S R)
+
+-- Theorem: Any initial E∞-ring spectrum has a unique (canonical) unit map into every E∞-ring spectrum R
+def initialEInfUnitMap (S : EInfRingSpectrum) (hS : isInitialEInfRingSpec S) (R : EInfRingSpectrum)
+  : EInfRingSpecMor S R
+ := (hS R).1
+
+-- Theorem: Any two E∞-ring spectrum morphisms out of an initial E∞-ring spectrum are equal
+def initialEInfMorUnique (S : EInfRingSpectrum) (hS : isInitialEInfRingSpec S) (R : EInfRingSpectrum)
+    (f g : EInfRingSpecMor S R)
+  : Path (EInfRingSpecMor S R) f g
+ := pcomp (EInfRingSpecMor S R) f (hS R).1 g
+      (sym (EInfRingSpecMor S R) (hS R).1 f ((hS R).2 f))
+      ((hS R).2 g)
+
+-- Full Sphere Spectrum E∞-Ring Package:
+--   1. The sphere spectrum 𝕊 as an E∞-ring spectrum
+--   2. Initiality of 𝕊 among all E∞-ring spectra
+--   3. Smash-product multiplication S^p ∧ S^q ≃ S^{p+q}
+--   4. Homotopy type and 0-truncation τ_{≤ 0} 𝕊 ≃ Hℤ
+def SphereEInfRingData : U₁
+ := Σ (S : EInfRingSpectrum)
+      (initial : isInitialEInfRingSpec S)
+      (smashMul : SphereSmashMulData)
+      (htpy : SphereHomotopyType),
+      Trunc0SphereData S.1.1

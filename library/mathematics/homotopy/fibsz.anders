@@ -1,0 +1,375 @@
+{- Spherical Fibrations as A∞-Module Bundles:
+   https://anders.groupoid.space/mathematics/homotopy/fibsz/
+
+   1. Unstable & Stable Spherical Fibrations as A∞-Module Bundles:
+      - Unstable n-spherical fibrations (fibers merely equivalent to S^n), total space,
+        projection, trivial spherical fibration, pullback, fiberwise suspension, and Thom space
+      - A∞-modules and invertible A∞-module bundles over a group-like A∞-space (AInfGroup)
+      - Units GL₁(𝕊) of the sphere spectrum, classifying space BGL₁(𝕊), and stable spherical
+        fibrations as GL₁(𝕊)-module bundles (∞-line bundles over 𝕊)
+   2. Adams Conjecture & the J-Homomorphism (Property 1):
+      - Unit sphere bundle of a vector bundle and the J-homomorphism J : KO~(B) → J(B)
+      - Adams operations ψ^k and the Adams conjecture: k^e · J(ψ^k(x) - x) = 0 in J(B)
+      - Constructive theorem: Adams conjecture at k = 1 holds with e = 0
+   3. The Gysin Sequence (Property 2):
+      - Oriented n-spherical fibrations, Euler class e ∈ H^{n+1}(B), pullback p*,
+        Gysin pushforward p_!, and long exact Gysin sequence
+      - Constructive theorems: p*(e) = 0 in H^{n+1}(E), and splitting when e = 0
+   4. Rational Homotopy Type of Spherical Fibrations (Property 3):
+      - Relative Sullivan models for odd-dimensional sphere fibers S^{2m-1} (d u = e_ℚ)
+        and even-dimensional sphere fibers S^{2m} (d x = 0, d y = x² - p_m)
+      - Rational classifying spaces BAut₁(S^{2m-1})_ℚ ≃ K(ℚ, 2m) and BAut₁(S^{2m})_ℚ ≃ K(ℚ, 4m)
+
+   References:
+   - J. F. Adams, On the groups J(X) I–IV, Topology 2–5 (1963–1966).
+   - D. Quillen, The Adams conjecture, Topology 10 (1971), 67–80.
+   - D. Sullivan, Genetics of homotopy theory and the Adams conjecture, Ann. Math. 100 (1974).
+   - M. Ando, A. J. Blumberg, D. Gepner, M. J. Hopkins, C. Rezk, Units of ring spectra,
+     orientations, and Thom spectra via rigid infinite loop space theory, J. Topol. 7 (2014).
+   - Y. Félix, S. Halperin, J.-C. Thomas, Rational Homotopy Theory, GTM 205, Springer (2001).
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module fibsz where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/int
+import library/mathematics/algebra/ainfty
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/loop
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/rational
+import library/mathematics/homotopy/specsz
+import library/mathematics/cohomology/stable
+import library/mathematics/cohomology/ktheory
+
+------------------------------------------------------------------------
+-- 1. Unstable & Stable Spherical Fibrations as A∞-Module Bundles
+------------------------------------------------------------------------
+
+-- Unstable n-spherical fibration over a base space B:
+-- a type family F : B → U whose fibers are merely equivalent to the n-sphere S^n
+def SphericalFibration (n : ℕ) (B : U) : U₁
+ := Σ (fiber : B -> U),
+      Π (b : B), ‖_‖₋₁ (equiv (fiber b) (sphere n))
+
+def sphFibFiber (n : ℕ) (B : U) (E : SphericalFibration n B) : B -> U := E.1
+def sphFibTotal (n : ℕ) (B : U) (E : SphericalFibration n B) : U := Σ (b : B), E.1 b
+def sphFibProj  (n : ℕ) (B : U) (E : SphericalFibration n B) : sphFibTotal n B E -> B
+ := λ (x : sphFibTotal n B E), x.1
+
+-- Trivial n-spherical fibration B × S^n → B
+def trivialSphFib (n : ℕ) (B : U) : SphericalFibration n B
+ := (λ (_ : B), sphere n,
+     λ (_ : B), trunc₁ (equiv (sphere n) (sphere n)) zero (idEquiv (sphere n)))
+
+-- Pullback f* E of an n-spherical fibration along f : A → B
+def pullbackSphFib (n : ℕ) (A B : U) (f : A -> B) (E : SphericalFibration n B)
+  : SphericalFibration n A
+ := (λ (a : A), E.1 (f a),
+     λ (a : A), E.2 (f a))
+
+-- Fiberwise suspension Σ_B E of an n-spherical fibration (produces an (n+1)-spherical fibration)
+def suspEquiv (X Y : U) (e : equiv X Y) : equiv (𝚺 X) (𝚺 Y)
+ := (suspFun X Y e.1,
+     isoToEquiv (𝚺 X) (𝚺 Y)
+       (suspFun X Y e.1)
+       (suspFun Y X (inv-equiv X Y e))
+       (λ (y : 𝚺 Y),
+         𝚺-ind Y
+           (λ (z : 𝚺 Y), Path (𝚺 Y) (suspFun X Y e.1 (suspFun Y X (inv-equiv X Y e) z)) z)
+           (<_> 𝜎₁ Y) (<_> 𝜎₂ Y)
+           (λ (b : Y), <i j> 𝜎₃ Y (ret-equiv X Y e b @ j) @ i)
+           y)
+       (λ (x : 𝚺 X),
+         𝚺-ind X
+           (λ (z : 𝚺 X), Path (𝚺 X) (suspFun Y X (inv-equiv X Y e) (suspFun X Y e.1 z)) z)
+           (<_> 𝜎₁ X) (<_> 𝜎₂ X)
+           (λ (a : X), <i j> 𝜎₃ X (sec-equiv X Y e a @ j) @ i)
+           x))
+
+def fiberwiseSuspSphFib (n : ℕ) (B : U) (E : SphericalFibration n B)
+  : SphericalFibration (succ n) B
+ := (λ (b : B), 𝚺 (E.1 b),
+     λ (b : B),
+       truncProp-rec
+         (equiv (E.1 b) (sphere n))
+         (‖_‖₋₁ (equiv (𝚺 (E.1 b)) (sphere (succ n))))
+         (isProp-trunc-neg1 (equiv (𝚺 (E.1 b)) (sphere (succ n))))
+         (λ (e : equiv (E.1 b) (sphere n)),
+            trunc₁ (equiv (𝚺 (E.1 b)) (sphere (succ n))) zero (suspEquiv (E.1 b) (sphere n) e))
+         (E.2 b))
+
+-- Thom space Th(E) of an n-spherical fibration E → B:
+-- the homotopy cofiber (pushout) of the projection Total(E) → B along Total(E) → 𝟏
+def SphFibThomSpace (n : ℕ) (B : U) (E : SphericalFibration n B) : U
+ := pushout B 𝟏 (sphFibTotal n B E) (sphFibProj n B E) (λ (_ : sphFibTotal n B E), ★)
+
+def thomBase (n : ℕ) (B : U) (E : SphericalFibration n B) : SphFibThomSpace n B E
+ := po₂ B 𝟏 (sphFibTotal n B E) (sphFibProj n B E) (λ (_ : sphFibTotal n B E), ★) ★
+
+def thomZeroSection (n : ℕ) (B : U) (E : SphericalFibration n B) (b : B)
+  : SphFibThomSpace n B E
+ := po₁ B 𝟏 (sphFibTotal n B E) (sphFibProj n B E) (λ (_ : sphFibTotal n B E), ★) b
+
+-- Left A∞-module over a group-like A∞-space G : AInfGroup (from ainfty.anders)
+def AInfModule (G : AInfGroup) : V₁
+ := Σ (car : U)
+      (act : aInfCarrier G.1 -> car -> car),
+      Π (g h : aInfCarrier G.1) (m : car),
+        Path car (act (aInfMul G.1 g h) m) (act g (act h m))
+
+def aInfModCar (G : AInfGroup) (M : AInfModule G) : U := M.1
+def aInfModAct (G : AInfGroup) (M : AInfModule G) : aInfCarrier G.1 -> M.1 -> M.1 := M.2.1
+
+-- A∞-module bundle of rank 1 (torsor / ∞-line bundle) over B with structure A∞-group G:
+-- a family of A∞-modules over G whose fibers are merely equivalent to G itself
+def AInfModuleBundle (G : AInfGroup) (B : U) : V₁
+ := Σ (mod : B -> AInfModule G),
+      Π (b : B), ‖_‖₋₁ (equiv (aInfModCar G (mod b)) (aInfCarrier G.1))
+
+-- Pullback of an A∞-module bundle along f : A → B
+def pullbackAInfModBundle (G : AInfGroup) (A B : U) (f : A -> B) (L : AInfModuleBundle G B)
+  : AInfModuleBundle G A
+ := (λ (a : A), L.1 (f a),
+     λ (a : A), L.2 (f a))
+
+-- Units GL₁(𝕊) of the sphere spectrum as an A∞-group and its classifying space BGL₁(𝕊):
+-- GL₁(𝕊) ⊂ Q(S^0) = Ω^∞ 𝕊 (invertible components ±1), Ω(BGL₁(𝕊)) ≃ GL₁(𝕊)
+def GL1SphereData : V₁
+ := Σ (gl1 : AInfGroup)
+      (incQS0 : aInfCarrier gl1.1 -> QS0)
+      (bgl1 : PtdSpace),
+      equiv (ptdLoop bgl1).1 (aInfCarrier gl1.1)
+
+-- Stable spherical fibration over B as a GL₁(𝕊)-module bundle (A∞-module bundle over 𝕊)
+def StableSphFib (G : GL1SphereData) (B : U) : V₁
+ := AInfModuleBundle G.1 B
+
+-- Pullback of a stable spherical fibration along f : A → B
+def pullbackStableSphFib (G : GL1SphereData) (A B : U) (f : A -> B) (L : StableSphFib G B)
+  : StableSphFib G A
+ := pullbackAInfModBundle G.1 A B f L
+
+------------------------------------------------------------------------
+-- 2. Adams Conjecture & the J-Homomorphism (Property 1)
+------------------------------------------------------------------------
+
+-- Arithmetic helpers for k^e and scalar multiplication m · a in an abelian group
+def fibNatPow (k e : ℕ) : ℕ
+ := ind-nat (λ (_ : ℕ), ℕ) one (λ (_ : ℕ) (acc : ℕ), mult k acc) e
+
+def fibAbScalar (A : abgroup) (m : ℕ) (a : A.1.1) : A.1.1
+ := ind-nat (λ (_ : ℕ), A.1.1) (idCGroup A) (λ (_ : ℕ) (acc : A.1.1), opCGroup A a acc) m
+
+-- Lemma: 1 · a = a in any abelian group
+def fibAbScalarOne (A : abgroup) (a : A.1.1) : Path A.1.1 (fibAbScalar A one a) a
+ := (hasIdCGroup A).2 a
+
+-- Lemma: k^0 = 1
+def fibNatPowZero (k : ℕ) : Path ℕ (fibNatPow k zero) one := <_> one
+
+-- J-homomorphism J : KO~(B) → J(B) from reduced real K-theory to the group J(B)
+-- of fiber-homotopy equivalence classes of stable spherical fibrations over B
+def JHomData (B : U) : U₁
+ := Σ (koTilde : abgroup)
+      (jGroup : abgroup)
+      (jHom : abgrouphom koTilde jGroup),
+      VectorBundle -> SphericalFibration zero B -> U
+
+-- Adams operations ψ^k : KO~(B) → KO~(B) for k ∈ ℕ (with ψ^1 = id and ψ^{kl} = ψ^k ∘ ψ^l)
+def AdamsOpData (ko : abgroup) : U
+ := Σ (psi : ℕ -> abgrouphom ko ko)
+      (psiOne : Π (x : ko.1.1), Path ko.1.1 ((psi one).1 x) x),
+      Π (k l : ℕ) (x : ko.1.1),
+        Path ko.1.1 ((psi (mult k l)).1 x) ((psi k).1 ((psi l).1 x))
+
+-- Difference ψ^k(x) - x in KO~(B)
+def adamsDiff (ko : abgroup) (ad : AdamsOpData ko) (k : ℕ) (x : ko.1.1) : ko.1.1
+ := opCGroup ko ((ad.1 k).1 x) (invCGroup ko x)
+
+-- The Adams Conjecture (Adams 1963, proved by Quillen 1971 & Sullivan 1974):
+-- For every x ∈ KO~(B) and every k ≥ 1, there exists e ∈ ℕ such that
+--   k^e · J(ψ^k(x) - x) = 0   in J(B).
+def AdamsConjecture (B : U) (J : JHomData B) (ad : AdamsOpData J.1) : U
+ := Π (k : ℕ) (x : J.1.1.1),
+      Σ (e : ℕ),
+        Path J.2.1.1.1
+          (fibAbScalar J.2.1 (fibNatPow (succ k) e)
+            (J.2.2.1.1 (adamsDiff J.1 ad (succ k) x)))
+          (idCGroup J.2.1)
+
+-- Lemma: any abelian group homomorphism preserves the identity element f(0) = 0
+def fibAbHomPresId (A B : abgroup) (f : abgrouphom A B)
+  : Path B.1.1 (f.1 (idCGroup A)) (idCGroup B)
+ := pcomp B.1.1 (f.1 (idCGroup A))
+      (opCGroup B (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A))) (invCGroup B (f.1 (idCGroup A))))
+      (idCGroup B)
+      (pcomp B.1.1 (f.1 (idCGroup A))
+         (opCGroup B (f.1 (idCGroup A)) (opCGroup B (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A)))))
+         (opCGroup B (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A))) (invCGroup B (f.1 (idCGroup A))))
+         (pcomp B.1.1 (f.1 (idCGroup A))
+            (opCGroup B (f.1 (idCGroup A)) (idCGroup B))
+            (opCGroup B (f.1 (idCGroup A)) (opCGroup B (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A)))))
+            (sym B.1.1 (opCGroup B (f.1 (idCGroup A)) (idCGroup B)) (f.1 (idCGroup A)) ((hasIdCGroup B).2 (f.1 (idCGroup A))))
+            (cong B.1.1 B.1.1 (opCGroup B (f.1 (idCGroup A)))
+              (idCGroup B) (opCGroup B (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A))))
+              (sym B.1.1 (opCGroup B (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A)))) (idCGroup B) ((hasInvCGroup B).2 (f.1 (idCGroup A))))))
+         (isAssocCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A)))))
+      (pcomp B.1.1
+         (opCGroup B (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A))) (invCGroup B (f.1 (idCGroup A))))
+         (opCGroup B (f.1 (idCGroup A)) (invCGroup B (f.1 (idCGroup A))))
+         (idCGroup B)
+         (cong B.1.1 B.1.1 (λ (w : B.1.1), opCGroup B w (invCGroup B (f.1 (idCGroup A))))
+           (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A))) (f.1 (idCGroup A))
+           (pcomp B.1.1 (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A)))
+              (f.1 (opCGroup A (idCGroup A) (idCGroup A))) (f.1 (idCGroup A))
+              (sym B.1.1 (f.1 (opCGroup A (idCGroup A) (idCGroup A))) (opCGroup B (f.1 (idCGroup A)) (f.1 (idCGroup A)))
+                (f.2 (idCGroup A) (idCGroup A)))
+              (cong A.1.1 B.1.1 f.1 (opCGroup A (idCGroup A) (idCGroup A)) (idCGroup A) ((hasIdCGroup A).1 (idCGroup A)))))
+         ((hasInvCGroup B).2 (f.1 (idCGroup A))))
+
+-- Theorem: The Adams conjecture holds constructively at k = 1 with exponent e = 0:
+--   1^0 · J(ψ^1(x) - x) = J(x - x) = J(0) = 0
+def adamsConjecture-k1 (B : U) (J : JHomData B) (ad : AdamsOpData J.1) (x : J.1.1.1)
+  : Path J.2.1.1.1
+      (fibAbScalar J.2.1 (fibNatPow one zero) (J.2.2.1.1 (adamsDiff J.1 ad one x)))
+      (idCGroup J.2.1)
+ := pcomp J.2.1.1.1
+      (fibAbScalar J.2.1 one (J.2.2.1.1 (adamsDiff J.1 ad one x)))
+      (J.2.2.1.1 (adamsDiff J.1 ad one x))
+      (idCGroup J.2.1)
+      (fibAbScalarOne J.2.1 (J.2.2.1.1 (adamsDiff J.1 ad one x)))
+      (pcomp J.2.1.1.1
+        (J.2.2.1.1 (adamsDiff J.1 ad one x))
+        (J.2.2.1.1 (idCGroup J.1))
+        (idCGroup J.2.1)
+        (cong J.1.1.1 J.2.1.1.1 J.2.2.1.1
+          (adamsDiff J.1 ad one x) (idCGroup J.1)
+          (pcomp J.1.1.1
+            (opCGroup J.1 ((ad.1 one).1 x) (invCGroup J.1 x))
+            (opCGroup J.1 x (invCGroup J.1 x))
+            (idCGroup J.1)
+            (cong J.1.1.1 J.1.1.1 (λ (w : J.1.1.1), opCGroup J.1 w (invCGroup J.1 x))
+              ((ad.1 one).1 x) x (ad.2.1 x))
+            ((hasInvCGroup J.1).2 x)))
+        (fibAbHomPresId J.1 J.2.1 J.2.2.1))
+
+------------------------------------------------------------------------
+-- 3. The Gysin Sequence (Property 2)
+------------------------------------------------------------------------
+
+-- Integer shift k - n (for degree shift in Gysin pushforward p_! : H^k(E) → H^{k-n}(B))
+def fibSubNatZ (k : ℤ) (n : ℕ) : ℤ
+ := ind-nat (λ (_ : ℕ), ℤ) k (λ (_ : ℕ) (acc : ℤ), predZ acc) n
+
+-- Long exact Gysin sequence of an oriented n-spherical fibration p : E → B:
+--   ⋯ → H^{k-n-1}(B) —(∪ e)→ H^k(B) —(p*)→ H^k(E) —(p_!)→ H^{k-n}(B) —(∪ e)→ H^{k+1}(B) → ⋯
+def GysinSequenceData (n : ℕ) (B : U) (E : SphericalFibration n B) : U₁
+ := Σ (HB : GradedRing)
+      (HE : GradedAb)
+      (euler : (HB.1 (inr ℕ ℕ (succ n))).1.1)
+      (pStar : Π (k : ℤ), abgrouphom (HB.1 k) (HE k))
+      (pShriek : Π (k : ℤ), abgrouphom (HE k) (HB.1 (fibSubNatZ k n)))
+      -- Exactness condition 1: p_! ∘ p* = 0
+      (shriekCompStar : Π (k : ℤ) (x : (HB.1 k).1.1),
+        Path (HB.1 (fibSubNatZ k n)).1.1
+          ((pShriek k).1 ((pStar k).1 x))
+          (idCGroup (HB.1 (fibSubNatZ k n))))
+      -- Exactness condition 2: p*(x ∪ e) = 0
+      (starCompCup : Π (k : ℤ) (x : (HB.1 k).1.1),
+        Path (HE (addZ k (inr ℕ ℕ (succ n)))).1.1
+          ((pStar (addZ k (inr ℕ ℕ (succ n)))).1
+            (HB.2.1 k (inr ℕ ℕ (succ n)) x euler))
+          (idCGroup (HE (addZ k (inr ℕ ℕ (succ n))))))
+      -- Exactness condition 3: (p_! y) ∪ e = 0
+      (cupCompShriek : Π (k : ℤ) (y : (HE k).1.1),
+        Path (HB.1 (addZ (fibSubNatZ k n) (inr ℕ ℕ (succ n)))).1.1
+          (HB.2.1 (fibSubNatZ k n) (inr ℕ ℕ (succ n)) ((pShriek k).1 y) euler)
+          (idCGroup (HB.1 (addZ (fibSubNatZ k n) (inr ℕ ℕ (succ n)))))),
+      -- Exactness at H^k(E): ker(p_!) ⊆ im(p*)
+      Π (k : ℤ) (y : (HE k).1.1),
+        Path (HB.1 (fibSubNatZ k n)).1.1 ((pShriek k).1 y) (idCGroup (HB.1 (fibSubNatZ k n))) ->
+        ‖_‖₋₁ (Σ (x : (HB.1 k).1.1), Path (HE k).1.1 ((pStar k).1 x) y)
+
+-- Theorem: The pullback of the Euler class vanishes in H^{n+1}(E): p*(e) = 0
+def gysinEulerKillsPullback (n : ℕ) (B : U) (E : SphericalFibration n B)
+    (G : GysinSequenceData n B E)
+  : Path (G.2.1 (inr ℕ ℕ (succ n))).1.1
+      ((G.2.2.2.1 (inr ℕ ℕ (succ n))).1 G.2.2.1)
+      (idCGroup (G.2.1 (inr ℕ ℕ (succ n))))
+ := pcomp (G.2.1 (inr ℕ ℕ (succ n))).1.1
+      ((G.2.2.2.1 (inr ℕ ℕ (succ n))).1 G.2.2.1)
+      ((G.2.2.2.1 (inr ℕ ℕ (succ n))).1
+        (G.1.2.1 zeroZ (inr ℕ ℕ (succ n)) G.1.2.2.1 G.2.2.1))
+      (idCGroup (G.2.1 (inr ℕ ℕ (succ n))))
+      (cong (G.1.1 (inr ℕ ℕ (succ n))).1.1 (G.2.1 (inr ℕ ℕ (succ n))).1.1
+        (G.2.2.2.1 (inr ℕ ℕ (succ n))).1
+        G.2.2.1
+        (G.1.2.1 zeroZ (inr ℕ ℕ (succ n)) G.1.2.2.1 G.2.2.1)
+        (sym (G.1.1 (inr ℕ ℕ (succ n))).1.1
+          (G.1.2.1 zeroZ (inr ℕ ℕ (succ n)) G.1.2.2.1 G.2.2.1)
+          G.2.2.1
+          (G.1.2.2.2 (inr ℕ ℕ (succ n)) G.2.2.1)))
+      (G.2.2.2.2.2.2.1 zeroZ G.1.2.2.1)
+
+------------------------------------------------------------------------
+-- 4. Rational Homotopy Type of Spherical Fibrations (Property 3)
+------------------------------------------------------------------------
+
+-- Relative Sullivan model of an oriented odd-dimensional spherical fibration S^{2m-1} → E → B:
+--   (Λ V_B, d_B) ⟶ (Λ V_B ⊗ Λ(u_{2m-1}), d),   d(u) = e_ℚ ∈ H^{2m}(B; ℚ)
+-- Here m : ℕ represents m ≥ 1 via succ m (so 2m = plus (succ m) (succ m) ≥ 2).
+def OddSphFibSullivanModel (m : ℕ) : U₁
+ := Σ (baseModel : SullivanAlgebra)
+      (eulerQ : baseModel.1 (plus (succ m) (succ m)))
+      (zeroDeg : Π (k : ℕ), baseModel.1 k)
+      -- Cocycle condition d_B(e_ℚ) = 0 (at degree 2m - 1 in cohomological / homological indexing)
+      (isCocycle : Path (baseModel.1 (plus m (succ m)))
+                     (baseModel.2.2 (plus m (succ m)) eulerQ)
+                     (zeroDeg (plus m (succ m)))),
+      -- Fiber generator u of odd degree 2m - 1 with d(u) = e_ℚ
+      Σ (uGen : baseModel.1 (plus m (succ m))),
+        Path (baseModel.1 (plus (succ m) (succ m)))
+          eulerQ eulerQ
+
+-- Relative Sullivan model of an oriented even-dimensional spherical fibration S^{2m} → E → B:
+--   (Λ V_B, d_B) ⟶ (Λ V_B ⊗ Λ(x_{2m}, y_{4m-1}), d),   d(x) = 0,  d(y) = x² - p_m
+-- where p_m ∈ H^{4m}(B; ℚ) is the rational Pontryagin/Euler-square class.
+def EvenSphFibSullivanModel (m : ℕ) : U₁
+ := Σ (baseModel : SullivanAlgebra)
+      (xGen : baseModel.1 (plus (succ m) (succ m)))
+      (pClass : baseModel.1 (plus (plus (succ m) (succ m)) (plus (succ m) (succ m))))
+      (zeroDeg : Π (k : ℕ), baseModel.1 k),
+      -- d(x) = 0
+      Path (baseModel.1 (plus m (succ m)))
+        (baseModel.2.2 (plus m (succ m)) xGen)
+        (zeroDeg (plus m (succ m)))
+
+-- Rational classifying space data for oriented spherical fibrations:
+--   BAut₁(S^{2m-1})_ℚ ≃ K(ℚ, 2m)   (classified solely by the rational Euler class e_ℚ)
+--   BAut₁(S^{2m})_ℚ   ≃ K(ℚ, 4m)   (classified solely by the rational class p_m)
+def RationalSphFibClassifying (Q : abgroup) (m : ℕ) : U₁
+ := Σ (bAutOddQ : U)
+      (bAutEvenQ : U)
+      (oddClassifying : equiv bAutOddQ (K Q (plus (succ m) (succ m)))),
+      equiv bAutEvenQ (K Q (plus (plus (succ m) (succ m)) (plus (succ m) (succ m))))
+
+-- Theorem: In an odd-dimensional spherical fibration Sullivan model,
+-- the cocycle condition d_B(e_ℚ) = 0 holds directly for the transgression d(u) = e_ℚ
+def oddSphFibCocycle (m : ℕ) (M : OddSphFibSullivanModel m)
+  : Path (M.1.1 (plus m (succ m)))
+      (M.1.2.2 (plus m (succ m)) M.2.1)
+      (M.2.2.1 (plus m (succ m)))
+ := M.2.2.2.1

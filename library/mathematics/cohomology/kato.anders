@@ -1,0 +1,466 @@
+{- The Heart of Cohomology (Goro Kato):
+   https://anders.groupoid.space/mathematics/cohomology/kato/
+
+   Companion module to G. Kato, The Heart of Cohomology, Springer (2006).
+   Every definition below carries a single-line trace comment [Kato §n.m] or
+   [Kato Ch.n] pointing to the section or chapter of the book it encodes.
+
+   1. Category (Ch. 1):      embeddings, representable functors, inverse and
+                             direct limits, presheaves.
+   2. Derived Functors (Ch. 2): additive functors, left exactness, the right
+                             derived functors R^n F(M) = H^n(F(I•)) and the
+                             comparison map F(M) → R^0 F(M).
+   3. Spectral Sequences (Ch. 3): collapsing of a spectral sequence at a page.
+   4. Derived Categories (Ch. 4): multiplicative systems (Verdier localization).
+   5. Algebraic Analysis (Ch. 5): the Weierstrass family and D-modules over the
+                             Weyl algebra (Leibniz rule, horizontal sections).
+
+   The remaining notions of the book already live in sibling modules and are
+   indexed on the page: category, functor, natural, yoneda, adjunction, limits,
+   abelian, sheaf, site, cochain, derived, abelian (stacks), derived_cat,
+   triangulated, complexes.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module kato where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/homology
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/yoneda
+import library/mathematics/homotopy/truncation
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/derived
+import library/stacks/derived/abelian
+
+------------------------------------------------------------------------
+-- 1. Category (Kato Chapter 1)
+------------------------------------------------------------------------
+
+-- [Kato §1.4] A functor is faithful when it is injective on every hom-set.
+def isFaithful (A B : precategory) (F : catfunctor A B) : U
+ := Π (x y : A.1.1) (f g : A.1.2 x y),
+      Path (B.1.2 (F.ob x) (F.ob y)) (F.mor x y f) (F.mor x y g) →
+      Path (A.1.2 x y) f g
+
+-- [Kato §1.4] A functor is full when it is surjective on every hom-set.
+def isFull (A B : precategory) (F : catfunctor A B) : U
+ := Π (x y : A.1.1) (g : B.1.2 (F.ob x) (F.ob y)),
+      ‖_‖₋₁ (Σ (f : A.1.2 x y), Path (B.1.2 (F.ob x) (F.ob y)) (F.mor x y f) g)
+
+-- [Kato §1.4] An embedding functor is fully faithful.
+def isEmbeddingFunctor (A B : precategory) (F : catfunctor A B) : U
+ := Σ (full : isFull A B F), isFaithful A B F
+
+-- [Kato §1.4] The identity functor is faithful.
+def idFunctorFaithful (A : precategory) : isFaithful A A (idFunctor A)
+ := λ (x y : A.1.1) (f g : A.1.2 x y) (p : Path (A.1.2 x y) f g), p
+
+-- [Kato §1.4] The identity functor is full.
+def idFunctorFull (A : precategory) : isFull A A (idFunctor A)
+ := λ (x y : A.1.1) (g : A.1.2 x y),
+      trunc₁ (Σ (f : A.1.2 x y), Path (A.1.2 x y) f g) zero (g, idp (A.1.2 x y) g)
+
+-- [Kato §1.4] A composite of faithful functors is faithful.
+def compFunctorFaithful (A B C : precategory) (F : catfunctor A B) (G : catfunctor B C)
+    (hF : isFaithful A B F) (hG : isFaithful B C G)
+  : isFaithful A C (compFunctor A B C F G)
+ := λ (x y : A.1.1) (f g : A.1.2 x y)
+      (p : Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+             (G.mor (F.ob x) (F.ob y) (F.mor x y f))
+             (G.mor (F.ob x) (F.ob y) (F.mor x y g))),
+      hF x y f g (hG (F.ob x) (F.ob y) (F.mor x y f) (F.mor x y g) p)
+
+-- [Kato §1.4] A composite of full functors is full.
+def compFunctorFull (A B C : precategory) (F : catfunctor A B) (G : catfunctor B C)
+    (hF : isFull A B F) (hG : isFull B C G)
+  : isFull A C (compFunctor A B C F G)
+ := λ (x y : A.1.1) (g : C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y))),
+      truncProp-rec
+        (Σ (f1 : B.1.2 (F.ob x) (F.ob y)),
+           Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y))) (G.mor (F.ob x) (F.ob y) f1) g)
+        (‖_‖₋₁ (Σ (f : A.1.2 x y),
+           Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+             (G.mor (F.ob x) (F.ob y) (F.mor x y f)) g))
+        (isProp-trunc-neg1 (Σ (f : A.1.2 x y),
+           Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+             (G.mor (F.ob x) (F.ob y) (F.mor x y f)) g))
+        (λ (s : Σ (f1 : B.1.2 (F.ob x) (F.ob y)),
+                  Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y))) (G.mor (F.ob x) (F.ob y) f1) g),
+           truncProp-rec
+             (Σ (f : A.1.2 x y), Path (B.1.2 (F.ob x) (F.ob y)) (F.mor x y f) s.1)
+             (‖_‖₋₁ (Σ (f : A.1.2 x y),
+                Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+                  (G.mor (F.ob x) (F.ob y) (F.mor x y f)) g))
+             (isProp-trunc-neg1 (Σ (f : A.1.2 x y),
+                Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+                  (G.mor (F.ob x) (F.ob y) (F.mor x y f)) g))
+             (λ (t : Σ (f : A.1.2 x y), Path (B.1.2 (F.ob x) (F.ob y)) (F.mor x y f) s.1),
+                trunc₁ (Σ (f : A.1.2 x y),
+                  Path (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+                    (G.mor (F.ob x) (F.ob y) (F.mor x y f)) g) zero
+                  (t.1,
+                   pcomp (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+                     (G.mor (F.ob x) (F.ob y) (F.mor x y t.1))
+                     (G.mor (F.ob x) (F.ob y) s.1) g
+                     (cong (B.1.2 (F.ob x) (F.ob y)) (C.1.2 (G.ob (F.ob x)) (G.ob (F.ob y)))
+                       (G.mor (F.ob x) (F.ob y)) (F.mor x y t.1) s.1 t.2)
+                     s.2))
+             (hF x y s.1))
+        (hG (F.ob x) (F.ob y) g)
+
+-- [Kato §1.5] A set-valued functor is representable when it is naturally isomorphic to Hom(A, -).
+def isRepresentable (C : precategory) (F : catfunSET C) : U
+ := Σ (A : C.1.1)
+      (α : nattransSET C (HomFunctor C A) F),
+      Π (X : C.1.1), isEquiv (C.1.2 A X) (F.ob X).1 (α.1 X)
+
+-- [Kato §1.5] The hom-functor Hom(A, -) is representable, by A itself.
+def homFunctorRepresentable (C : precategory) (A : C.1.1) : isRepresentable C (HomFunctor C A)
+ := (A,
+     ((λ (X : C.1.1) (f : C.1.2 A X), f,
+       λ (X Y : C.1.1) (h : C.1.2 X Y) (f : C.1.2 A X), idp (C.1.2 A Y) (C.2.∘ A X Y f h)),
+      λ (X : C.1.1), idIsEquiv (C.1.2 A X)))
+
+-- [Kato §1.8] An inverse system X_0 ← X_1 ← X_2 ← ⋯ in a category.
+def InvSystem (C : precategory) : U
+ := Σ (X : ℕ → C.1.1), Π (n : ℕ), C.1.2 (X (succ n)) (X n)
+
+-- [Kato §1.8] A cone over an inverse system: L with maps q_n : L → X_n compatible with the transitions.
+def InvCone (C : precategory) (S : InvSystem C) : U
+ := Σ (L : C.1.1)
+      (q : Π (n : ℕ), C.1.2 L (S.1 n)),
+      Π (n : ℕ),
+        Path (C.1.2 L (S.1 n))
+          (C.2.∘ L (S.1 (succ n)) (S.1 n) (q (succ n)) (S.2 n))
+          (q n)
+
+-- [Kato §1.8] A morphism of cones M → L commuting with all projections.
+def InvConeHom (C : precategory) (S : InvSystem C) (M L : InvCone C S) : U
+ := Σ (h : C.1.2 M.1 L.1),
+      Π (n : ℕ),
+        Path (C.1.2 M.1 (S.1 n))
+          (C.2.∘ M.1 L.1 (S.1 n) h (L.2.1 n))
+          (M.2.1 n)
+
+-- [Kato §1.8] The inverse limit is a cone receiving a unique morphism from every cone.
+def isInvLimit (C : precategory) (S : InvSystem C) (L : InvCone C S) : U
+ := Π (M : InvCone C S), isContr (InvConeHom C S M L)
+
+-- [Kato §1.8] The identity is the only endomorphism of an inverse limit over its own projections.
+def invLimitEndoIsId (C : precategory) (S : InvSystem C) (L : InvCone C S)
+    (hL : isInvLimit C S L) (h : C.1.2 L.1 L.1)
+    (ph : Π (n : ℕ),
+            Path (C.1.2 L.1 (S.1 n)) (C.2.∘ L.1 L.1 (S.1 n) h (L.2.1 n)) (L.2.1 n))
+  : Path (C.1.2 L.1 L.1) h (C.2.id L.1)
+ := cong (InvConeHom C S L L) (C.1.2 L.1 L.1)
+      (λ (u : InvConeHom C S L L), u.1)
+      (h, ph)
+      (C.2.id L.1, λ (n : ℕ), C.2.∘-left L.1 (S.1 n) (L.2.1 n))
+      (pcomp (InvConeHom C S L L) (h, ph) (hL L).1
+        (C.2.id L.1, λ (n : ℕ), C.2.∘-left L.1 (S.1 n) (L.2.1 n))
+        (sym (InvConeHom C S L L) (hL L).1 (h, ph) ((hL L).2 (h, ph)))
+        ((hL L).2 (C.2.id L.1, λ (n : ℕ), C.2.∘-left L.1 (S.1 n) (L.2.1 n))))
+
+-- [Kato §1.9] A direct system is an inverse system in the opposite category.
+def DirSystem (C : precategory) : U := InvSystem (catᵒᵖ C)
+
+-- [Kato §1.9] The direct limit is the inverse limit in the opposite category.
+def isDirLimit (C : precategory) (S : DirSystem C) (L : InvCone (catᵒᵖ C) S) : U
+ := isInvLimit (catᵒᵖ C) S L
+
+-- [Kato §1.9] The transition maps of a direct system run X_n → X_{n+1}.
+def dirSystemStep (C : precategory) (S : DirSystem C) (n : ℕ) : C.1.2 (S.1 n) (S.1 (succ n))
+ := S.2 n
+
+-- [Kato §1.10] A presheaf of sets on C is a contravariant functor C → Set.
+def KatoPresheaf (C : precategory) : U₁ := catfunSET (catᵒᵖ C)
+
+-- [Kato §1.10] Restriction of a section from a to b along f : b → a.
+def katoRestrict (C : precategory) (P : KatoPresheaf C) (a b : C.1.1) (f : C.1.2 b a)
+  : (P.ob a).1 → (P.ob b).1
+ := P.mor a b f
+
+-- [Kato §1.10] The constant presheaf with value a fixed set S.
+def katoConstPresheaf (C : precategory) (S : SET) : KatoPresheaf C
+ := (λ (_ : C.1.1), S,
+     λ (a b : C.1.1) (f : C.1.2 b a) (s : S.1), s,
+     λ (x : C.1.1), idp (S.1 → S.1) (λ (s : S.1), s),
+     λ (x y z : C.1.1) (f : C.1.2 y x) (g : C.1.2 z y), idp (S.1 → S.1) (λ (s : S.1), s))
+
+------------------------------------------------------------------------
+-- 2. Derived Functors (Kato Chapter 2)
+------------------------------------------------------------------------
+
+-- [Kato Ch.2] An additive covariant functor from R-modules to abelian groups.
+def AdditiveFunctor (R : ring) : U₁
+ := Σ (ob : lmodule R → abgroup)
+      (mor : Π (M N : lmodule R), lmodulehom R M N → abgrouphom (ob M) (ob N))
+      (mapComp : Π (M N K : lmodule R) (f : lmodulehom R M N) (g : lmodulehom R N K)
+                   (x : (ob M).1.1),
+                   Path (ob K).1.1
+                     ((mor M K (lmodulehomComp R M N K f g)).1 x)
+                     ((mor N K g).1 ((mor M N f).1 x)))
+      (mapZero : Π (M N : lmodule R) (f : lmodulehom R M N),
+                   (Π (a : M.1.1.1), Path N.1.1.1 (f.1 a) (modZero R N)) →
+                   (Π (y : (ob M).1.1),
+                     Path (ob N).1.1 ((mor M N f).1 y) (idCGroup (ob N)))),
+      Π (M : lmodule R) (x : (ob M).1.1),
+        Path (ob M).1.1 ((mor M M (lmodulehomId R M)).1 x) x
+
+def katoObj (R : ring) (F : AdditiveFunctor R) (M : lmodule R) : abgroup := F.1 M
+
+def katoMor (R : ring) (F : AdditiveFunctor R) (M N : lmodule R) (f : lmodulehom R M N)
+  : abgrouphom (katoObj R F M) (katoObj R F N)
+ := F.2.1 M N f
+
+-- [Kato Ch.2] The functor F is left exact: it carries 0 → A → B → C to an exact 0 → FA → FB → FC.
+def isLeftExactFunctor-l (R : ring) (F : AdditiveFunctor R) : U₁
+ := Π (A B C : lmodule R) (f : lmodulehom R A B) (g : lmodulehom R B C),
+      isInjModHom R A B f →
+      isExactModPair R A B C f g →
+      prod (Π (x y : (katoObj R F A).1.1),
+              Path (katoObj R F B).1.1 ((katoMor R F A B f).1 x) ((katoMor R F A B f).1 y) →
+              Path (katoObj R F A).1.1 x y)
+           (Π (y : (katoObj R F B).1.1),
+              Path (katoObj R F C).1.1 ((katoMor R F B C g).1 y) (idCGroup (katoObj R F C)) →
+              (Σ (x : (katoObj R F A).1.1),
+                Path (katoObj R F B).1.1 ((katoMor R F A B f).1 x) y))
+
+-- [Kato Ch.2] The cochain complex F(I•) obtained by applying F to an injective resolution I• of M.
+def katoDerivedComplex (R : ring) (F : AdditiveFunctor R) (M : lmodule R)
+    (res : InjectiveResolution R M) : cochainComplex
+ := (λ (n : ℕ), katoObj R F (res.1 n),
+     (λ (n : ℕ), katoMor R F (res.1 n) (res.1 (succ n)) (res.2.2.2.2.1 n),
+      λ (n : ℕ) (x : (katoObj R F (res.1 n)).1.1),
+        pcomp (katoObj R F (res.1 (succ2 n))).1.1
+          ((katoMor R F (res.1 (succ n)) (res.1 (succ2 n)) (res.2.2.2.2.1 (succ n))).1
+            ((katoMor R F (res.1 n) (res.1 (succ n)) (res.2.2.2.2.1 n)).1 x))
+          ((katoMor R F (res.1 n) (res.1 (succ2 n))
+             (lmodulehomComp R (res.1 n) (res.1 (succ n)) (res.1 (succ2 n))
+               (res.2.2.2.2.1 n) (res.2.2.2.2.1 (succ n)))).1 x)
+          (idCGroup (katoObj R F (res.1 (succ2 n))))
+          (sym (katoObj R F (res.1 (succ2 n))).1.1
+            ((katoMor R F (res.1 n) (res.1 (succ2 n))
+               (lmodulehomComp R (res.1 n) (res.1 (succ n)) (res.1 (succ2 n))
+                 (res.2.2.2.2.1 n) (res.2.2.2.2.1 (succ n)))).1 x)
+            ((katoMor R F (res.1 (succ n)) (res.1 (succ2 n)) (res.2.2.2.2.1 (succ n))).1
+              ((katoMor R F (res.1 n) (res.1 (succ n)) (res.2.2.2.2.1 n)).1 x))
+            (F.2.2.1 (res.1 n) (res.1 (succ n)) (res.1 (succ2 n))
+              (res.2.2.2.2.1 n) (res.2.2.2.2.1 (succ n)) x))
+          (F.2.2.2.1 (res.1 n) (res.1 (succ2 n))
+            (lmodulehomComp R (res.1 n) (res.1 (succ n)) (res.1 (succ2 n))
+              (res.2.2.2.2.1 n) (res.2.2.2.2.1 (succ n)))
+            (res.2.2.2.2.2.2 n).1 x)))
+
+-- [Kato Ch.2] The right derived functor R^n F(M) = H^n(F(I•)).
+def katoRightDerived (R : ring) (F : AdditiveFunctor R) (M : lmodule R)
+    (res : InjectiveResolution R M) (n : ℕ) : group
+ := Cohom (katoDerivedComplex R F M res) n
+
+-- [Kato Ch.2] The comparison map F(M) → R^0 F(M), x ↦ F(coaug)(x).
+def katoComparisonZero (R : ring) (F : AdditiveFunctor R) (M : lmodule R)
+    (res : InjectiveResolution R M) (x : (katoObj R F M).1.1)
+  : (katoRightDerived R F M res zero).1.1
+ := ((katoMor R F M (res.1 zero) res.2.2.1).1 x,
+     pcomp (katoObj R F (res.1 one)).1.1
+       ((katoMor R F (res.1 zero) (res.1 one) (res.2.2.2.2.1 zero)).1
+         ((katoMor R F M (res.1 zero) res.2.2.1).1 x))
+       ((katoMor R F M (res.1 one)
+          (lmodulehomComp R M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero))).1 x)
+       (idCGroup (katoObj R F (res.1 one)))
+       (sym (katoObj R F (res.1 one)).1.1
+         ((katoMor R F M (res.1 one)
+            (lmodulehomComp R M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero))).1 x)
+         ((katoMor R F (res.1 zero) (res.1 one) (res.2.2.2.2.1 zero)).1
+           ((katoMor R F M (res.1 zero) res.2.2.1).1 x))
+         (F.2.2.1 M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero) x))
+       (F.2.2.2.1 M (res.1 one)
+         (lmodulehomComp R M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero))
+         (res.2.2.2.2.2.1).1 x))
+
+-- [Kato Ch.2] For a left exact F the comparison map F(M) → R^0 F(M) is injective.
+def katoComparisonZeroInj (R : ring) (F : AdditiveFunctor R) (le : isLeftExactFunctor-l R F)
+    (M : lmodule R) (res : InjectiveResolution R M) (x y : (katoObj R F M).1.1)
+    (p : Path (katoRightDerived R F M res zero).1.1
+           (katoComparisonZero R F M res x) (katoComparisonZero R F M res y))
+  : Path (katoObj R F M).1.1 x y
+ := (le M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero) res.2.2.2.1
+      res.2.2.2.2.2.1).1 x y
+      (cong (katoRightDerived R F M res zero).1.1 (katoObj R F (res.1 zero)).1.1
+        (λ (u : (katoRightDerived R F M res zero).1.1), u.1)
+        (katoComparisonZero R F M res x) (katoComparisonZero R F M res y) p)
+
+-- [Kato Ch.2] For a left exact F the comparison map F(M) → R^0 F(M) is surjective.
+def katoComparisonZeroSurj (R : ring) (F : AdditiveFunctor R) (le : isLeftExactFunctor-l R F)
+    (M : lmodule R) (res : InjectiveResolution R M) (z : (katoRightDerived R F M res zero).1.1)
+  : Σ (x : (katoObj R F M).1.1), Path (katoRightDerived R F M res zero).1.1
+      (katoComparisonZero R F M res x) z
+ := (((le M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero) res.2.2.2.1
+        res.2.2.2.2.2.1).2 z.1 z.2).1,
+     lemSig' (katoObj R F (res.1 zero)).1.1
+       (λ (w : (katoObj R F (res.1 zero)).1.1),
+         isGroupKer (cochainGrp (katoDerivedComplex R F M res) zero)
+           (cochainGrp (katoDerivedComplex R F M res) one)
+           (cochainDiff' (katoDerivedComplex R F M res) zero).1 w)
+       (cocycleProp (katoDerivedComplex R F M res) zero).2.1
+       (katoComparisonZero R F M res
+         ((le M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero) res.2.2.2.1
+            res.2.2.2.2.2.1).2 z.1 z.2).1)
+       z
+       ((le M (res.1 zero) (res.1 one) res.2.2.1 (res.2.2.2.2.1 zero) res.2.2.2.1
+          res.2.2.2.2.2.1).2 z.1 z.2).2)
+
+------------------------------------------------------------------------
+-- 3. Spectral Sequences (Kato Chapter 3)
+------------------------------------------------------------------------
+
+-- [Kato Ch.3] A spectral sequence collapses at page k when every differential from page k on vanishes.
+def SSCollapsesFrom (r0 : ℕ) (S : SpectralSequenceData r0) (k : ℕ) : U
+ := Π (j : ℕ) (p q : ℤ) (x : (S.1 (plus r0 (plus k j)) p q).1.1),
+      Path (S.1 (plus r0 (plus k j)) (ssShiftP p (plus k j)) (ssShiftQ q (plus k j))).1.1
+        ((S.2.1 (plus k j) p q).1 x)
+        (idCGroup (S.1 (plus r0 (plus k j)) (ssShiftP p (plus k j)) (ssShiftQ q (plus k j))))
+
+------------------------------------------------------------------------
+-- 4. Derived Categories (Kato Chapter 4)
+------------------------------------------------------------------------
+
+-- [Kato Ch.4] A multiplicative system of morphisms: units, composites, Ore squares, cancellation.
+def isMultiplicativeSystem (C : precategory) (S : Π (x y : C.1.1), C.1.2 x y → U) : U
+ := Σ (idIn : Π (x : C.1.1), S x x (C.2.id x))
+      (compIn : Π (x y z : C.1.1) (f : C.1.2 x y) (g : C.1.2 y z),
+                  S x y f → S y z g → S x z (C.2.∘ x y z f g))
+      (leftOre : Π (x y z : C.1.1) (f : C.1.2 x y) (s : C.1.2 z y),
+                   S z y s →
+                   ‖_‖₋₁ (Σ (w : C.1.1) (t : C.1.2 w x) (g : C.1.2 w z),
+                     prod (S w x t)
+                          (Path (C.1.2 w y) (C.2.∘ w z y g s) (C.2.∘ w x y t f))))
+      (rightOre : Π (x y z : C.1.1) (f : C.1.2 x y) (s : C.1.2 x z),
+                    S x z s →
+                    ‖_‖₋₁ (Σ (w : C.1.1) (t : C.1.2 y w) (g : C.1.2 z w),
+                      prod (S y w t)
+                           (Path (C.1.2 x w) (C.2.∘ x z w s g) (C.2.∘ x y w f t)))),
+      Π (x y : C.1.1) (f g : C.1.2 x y),
+        prod
+          (‖_‖₋₁ (Σ (z : C.1.1) (s : C.1.2 y z),
+             prod (S y z s) (Path (C.1.2 x z) (C.2.∘ x y z f s) (C.2.∘ x y z g s))) →
+           ‖_‖₋₁ (Σ (w : C.1.1) (t : C.1.2 w x),
+             prod (S w x t) (Path (C.1.2 w y) (C.2.∘ w x y t f) (C.2.∘ w x y t g))))
+          (‖_‖₋₁ (Σ (w : C.1.1) (t : C.1.2 w x),
+             prod (S w x t) (Path (C.1.2 w y) (C.2.∘ w x y t f) (C.2.∘ w x y t g))) →
+           ‖_‖₋₁ (Σ (z : C.1.1) (s : C.1.2 y z),
+             prod (S y z s) (Path (C.1.2 x z) (C.2.∘ x y z f s) (C.2.∘ x y z g s))))
+
+-- [Kato Ch.4] A functor inverts S when it sends every morphism of S to an isomorphism.
+def invertsSystem (A B : precategory) (S : Π (x y : A.1.1), A.1.2 x y → U)
+    (F : catfunctor A B) : U
+ := Π (x y : A.1.1) (s : A.1.2 x y),
+      S x y s →
+      (Σ (g : B.1.2 (F.ob y) (F.ob x)),
+        prod (Path (B.1.2 (F.ob x) (F.ob x)) (B.2.∘ (F.ob x) (F.ob y) (F.ob x) (F.mor x y s) g) (B.2.id (F.ob x)))
+             (Path (B.1.2 (F.ob y) (F.ob y)) (B.2.∘ (F.ob y) (F.ob x) (F.ob y) g (F.mor x y s)) (B.2.id (F.ob y))))
+
+------------------------------------------------------------------------
+-- 5. Cohomological Aspects of Algebraic Analysis (Kato Chapter 5)
+------------------------------------------------------------------------
+
+-- [Kato §5.2] The natural number n as an element 1 + ⋯ + 1 of a ring.
+def katoRingNat (R : ring) (n : ℕ) : R.1.1
+ := ind-nat (λ (_ : ℕ), R.1.1) (ringZero R) (λ (_ : ℕ) (acc : R.1.1), ringAdd R (ringOne R) acc) n
+
+def katoCube (R : ring) (x : R.1.1) : R.1.1 := ringMul R x (ringMul R x x)
+
+-- [Kato §5.2] The Weierstrass cubic 4x³ − g₂x − g₃.
+def weierstrassCubic (R : ring) (g2 g3 x : R.1.1) : R.1.1
+ := ringAdd R
+      (ringAdd R (ringMul R (katoRingNat R four) (katoCube R x)) (ringNeg R (ringMul R g2 x)))
+      (ringNeg R g3)
+
+-- [Kato §5.2] The discriminant g₂³ − 27 g₃² of the Weierstrass cubic.
+def weierstrassDisc (R : ring) (g2 g3 : R.1.1) : R.1.1
+ := ringAdd R (katoCube R g2)
+      (ringNeg R (ringMul R (katoCube R (katoRingNat R three)) (ringMul R g3 g3)))
+
+-- [Kato §5.2] A point (x, y) of the affine Weierstrass curve y² = 4x³ − g₂x − g₃.
+def isWeierstrassPoint (R : ring) (g2 g3 x y : R.1.1) : U
+ := Path R.1.1 (ringMul R y y) (weierstrassCubic R g2 g3 x)
+
+-- [Kato §5.2] A member of the Weierstrass family: parameters (g₂, g₃) with invertible discriminant.
+def WeierstrassCurve (R : ring) : U
+ := Σ (g2 g3 dinv : R.1.1),
+      Path R.1.1 (ringMul R dinv (weierstrassDisc R g2 g3)) (ringOne R)
+
+-- [Kato §5.2] A root of the cubic gives the two-torsion point (x, 0).
+def weierstrassTwoTorsion (R : ring) (g2 g3 x : R.1.1)
+    (root : Path R.1.1 (weierstrassCubic R g2 g3 x) (ringZero R))
+  : isWeierstrassPoint R g2 g3 x (ringZero R)
+ := pcomp R.1.1 (ringMul R (ringZero R) (ringZero R)) (ringZero R)
+      (weierstrassCubic R g2 g3 x)
+      (ringZeroMulL R (ringZero R))
+      (sym R.1.1 (weierstrassCubic R g2 g3 x) (ringZero R) root)
+
+-- [Kato §5.3] The Weyl relation ∂x = x∂ + 1 for a pair (x, ∂) in a ring D.
+def isWeylPair (D : ring) (x d : D.1.1) : U
+ := Path D.1.1 (ringMul D d x) (ringAdd D (ringMul D x d) (ringOne D))
+
+-- [Kato §5.3] In every D-module the Leibniz rule ∂(x m) = x(∂ m) + m holds.
+def dmoduleLeibniz (D : ring) (x d : D.1.1) (w : isWeylPair D x d) (M : lmodule D) (m : M.1.1.1)
+  : Path M.1.1.1 (modAct D M d (modAct D M x m))
+      (modAdd D M (modAct D M x (modAct D M d m)) m)
+ := pcomp M.1.1.1 (modAct D M d (modAct D M x m))
+      (modAct D M (ringMul D d x) m)
+      (modAdd D M (modAct D M x (modAct D M d m)) m)
+      (sym M.1.1.1 (modAct D M (ringMul D d x) m) (modAct D M d (modAct D M x m))
+        (M.2.2.2.2.1 d x m))
+      (pcomp M.1.1.1 (modAct D M (ringMul D d x) m)
+        (modAct D M (ringAdd D (ringMul D x d) (ringOne D)) m)
+        (modAdd D M (modAct D M x (modAct D M d m)) m)
+        (cong D.1.1 M.1.1.1 (λ (r : D.1.1), modAct D M r m)
+          (ringMul D d x) (ringAdd D (ringMul D x d) (ringOne D)) w)
+        (pcomp M.1.1.1 (modAct D M (ringAdd D (ringMul D x d) (ringOne D)) m)
+          (modAdd D M (modAct D M (ringMul D x d) m) (modAct D M (ringOne D) m))
+          (modAdd D M (modAct D M x (modAct D M d m)) m)
+          (M.2.2.2.1 (ringMul D x d) (ringOne D) m)
+          (pcomp M.1.1.1 (modAdd D M (modAct D M (ringMul D x d) m) (modAct D M (ringOne D) m))
+            (modAdd D M (modAct D M x (modAct D M d m)) (modAct D M (ringOne D) m))
+            (modAdd D M (modAct D M x (modAct D M d m)) m)
+            (cong M.1.1.1 M.1.1.1
+              (λ (a : M.1.1.1), modAdd D M a (modAct D M (ringOne D) m))
+              (modAct D M (ringMul D x d) m) (modAct D M x (modAct D M d m))
+              (M.2.2.2.2.1 x d m))
+            (cong M.1.1.1 M.1.1.1
+              (modAdd D M (modAct D M x (modAct D M d m)))
+              (modAct D M (ringOne D) m) m (M.2.2.2.2.2 m)))))
+
+-- [Kato §5.4] A horizontal section of a D-module is a solution of ∂ m = 0.
+def isHorizontalSection (D : ring) (d : D.1.1) (M : lmodule D) (m : M.1.1.1) : U
+ := Path M.1.1.1 (modAct D M d m) (modZero D M)
+
+-- [Kato §5.4] Horizontal sections are closed under addition.
+def horizontalSectionAdd (D : ring) (d : D.1.1) (M : lmodule D) (m n : M.1.1.1)
+    (hm : isHorizontalSection D d M m) (hn : isHorizontalSection D d M n)
+  : isHorizontalSection D d M (modAdd D M m n)
+ := pcomp M.1.1.1 (modAct D M d (modAdd D M m n))
+      (modAdd D M (modAct D M d m) (modAct D M d n))
+      (modZero D M)
+      (M.2.2.1 d m n)
+      (pcomp M.1.1.1 (modAdd D M (modAct D M d m) (modAct D M d n))
+        (modAdd D M (modZero D M) (modZero D M))
+        (modZero D M)
+        (pcomp M.1.1.1 (modAdd D M (modAct D M d m) (modAct D M d n))
+          (modAdd D M (modZero D M) (modAct D M d n))
+          (modAdd D M (modZero D M) (modZero D M))
+          (cong M.1.1.1 M.1.1.1 (λ (a : M.1.1.1), modAdd D M a (modAct D M d n))
+            (modAct D M d m) (modZero D M) hm)
+          (cong M.1.1.1 M.1.1.1 (modAdd D M (modZero D M))
+            (modAct D M d n) (modZero D M) hn))
+        ((hasIdCGroup M.1).1 (modZero D M)))

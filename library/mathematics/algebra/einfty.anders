@@ -1,29 +1,232 @@
-{- E-infinity Rings: https://anders.groupoid.space/mathematics/algebra/einfty/
+{- E-infinity Operads, Spaces & Rings: https://anders.groupoid.space/mathematics/algebra/einfty/
 
-   An E-infinity ring is a carrier of coherent multiplications.
-   A-infinity structure is further data of the same theory.
-   Named theorems of this theory are further data.
+   Homotopy-coherent commutative (E∞) algebraic structures aligned with nLab
+   and operad.anders:
+   1. E∞-operads: symmetric operads (non-symmetric Operad + Σₙ-action by
+      finite equivalences) whose spaces of n-ary operations are contractible,
+      with forgetful map E∞ → A∞ and canonical Comm as an E∞-operad.
+   2. Coherent E∞-monoids & group-like E∞-spaces (associativity, commutativity,
+      involution γ_{y,x} ∘ γ_{x,y} = id distinguishing E∞ from braided E₂,
+      Mac Lane pentagon, and symmetric monoidal hexagon).
+   3. Coherent E∞-rings: additive E∞-group + multiplicative E∞-monoid +
+      left/right distributivity and zero absorption.
+   4. Canonical embedding abring → EInfinityRing (every discrete commutative
+      ring is an E∞-ring, with all higher coherences discharged by isSet).
+   5. E∞-ring homomorphisms, identity, and composition.
 
-   Future development:
+   https://ncatlab.org/nlab/show/E-infinity-operad
+   https://ncatlab.org/nlab/show/E-infinity-space
    https://ncatlab.org/nlab/show/E-infinity-ring
-   https://ncatlab.org/nlab/show/A-infinity-algebra
 
-   Founding papers:
+   J. Peter May, The Geometry of Iterated Loop Spaces, LNM 271, Springer, 1972.
    Anthony Elmendorf, Igor Kriz, Michael Mandell, J. Peter May, Rings,
-   Modules, and Algebras in Infinite Loop Space Theory, American Mathematical Society, 1997.
-
-   Authoritative accounts:
-   Jacob Lurie, Higher Algebra.
+   Modules, and Algebras in Infinite Loop Space Theory, AMS, 1997.
+   Jacob Lurie, Higher Algebra, §5.1 (Little Cubes) & §7 (E∞-Rings).
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module einfty where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/operad
+import library/mathematics/algebra/ainfty
 
--- A monoid. Higher homotopies of an E-infinity structure are further data.
-def EInfinityRing : U₁
- := Σ (R : U)
-      (mul : R -> R -> R)
-      (one : R)
-      (leftUnit : Π (a : R), Path R (mul one a) a),
-      Π (a : R), Path R (mul a one) a
+-- ============================================================================
+-- 1. E∞-Operads & the E∞ → A∞ Forgetful Map
+-- ============================================================================
+
+-- Symmetric action on arity-(succ n) operations by permutations Σ_{n+1} = Aut(Fin (succ n)).
+def isSymAction (P : Operad) : U
+ := Σ (act : Π (n : ℕ), equiv (Fin (succ n)) (Fin (succ n)) → opOps P n → opOps P n),
+      Π (n : ℕ) (f : opOps P n),
+        Path (opOps P n) (act n (idEquiv (Fin (succ n))) f) f
+
+-- An E∞-operad is a symmetric operad whose n-ary operation spaces are all contractible.
+def isEInfOperad (P : Operad) : U
+ := Σ (symAct : isSymAction P), Π (n : ℕ), isContr (opOps P n)
+
+def EInfOperad : U₁ := Σ (P : Operad), isEInfOperad P
+
+-- Forgetting the symmetric group action maps any E∞-operad to an A∞-operad (E∞ → E₁ = A∞).
+def eInfOperadToAInf (E : EInfOperad) : AInfOperad
+ := (E.1, E.2.2)
+
+-- The commutative operad Comm (terminalOperad with trivial Σₙ-action) is an E∞-operad.
+def commAsEInfOperad : EInfOperad
+ := (terminalOperad,
+     ((λ (n : ℕ) (_ : equiv (Fin (succ n)) (Fin (succ n))) (x : 𝟏), x,
+       λ (n : ℕ) (x : 𝟏), idp 𝟏 x),
+      λ (_ : ℕ), (★, λ (y : 𝟏), terminalPath ★ y)))
+
+-- ============================================================================
+-- 2. Coherent E∞-Monoids & Group-Like E∞-Spaces
+-- ============================================================================
+
+-- Coherent symmetric monoidal (E∞) monoid structure on a space X : U:
+-- unit, multiplication, left/right unitors, associator, symmetric braiding γ,
+-- symmetry involution γ_{y,x} ∘ γ_{x,y} = id (distinguishing E∞ from E₂),
+-- Mac Lane pentagon, and symmetric monoidal hexagon.
+def isEInfMonoid (X : U) : U
+ := Σ (e : X)
+      (mul : X → X → X)
+      (unitL : hasLId X mul e)
+      (unitR : hasRId X mul e)
+      (assoc : isAssoc X mul)
+      (comm : isComm X mul)
+      (commInvol : Π (x y : X),
+         Path (Path X (mul x y) (mul x y))
+           (pcomp X (mul x y) (mul y x) (mul x y) (comm x y) (comm y x))
+           (idp X (mul x y)))
+      (pentagon : Π (a b c d : X),
+         Path (Path X (mul a (mul b (mul c d))) (mul (mul (mul a b) c) d))
+           (pcomp X (mul a (mul b (mul c d))) (mul (mul a b) (mul c d)) (mul (mul (mul a b) c) d)
+              (assoc a b (mul c d))
+              (assoc (mul a b) c d))
+           (pcomp X (mul a (mul b (mul c d))) (mul a (mul (mul b c) d)) (mul (mul (mul a b) c) d)
+              (cong X X (mul a) (mul b (mul c d)) (mul (mul b c) d) (assoc b c d))
+              (pcomp X (mul a (mul (mul b c) d)) (mul (mul a (mul b c)) d) (mul (mul (mul a b) c) d)
+                 (assoc a (mul b c) d)
+                 (cong X X (λ (w : X), mul w d) (mul a (mul b c)) (mul (mul a b) c) (assoc a b c))))),
+      Π (a b c : X),
+        Path (Path X (mul a (mul b c)) (mul (mul b c) a))
+          (comm a (mul b c))
+          (pcomp X (mul a (mul b c)) (mul (mul a b) c) (mul (mul b c) a)
+             (assoc a b c)
+             (pcomp X (mul (mul a b) c) (mul (mul b a) c) (mul (mul b c) a)
+                (cong X X (λ (w : X), mul w c) (mul a b) (mul b a) (comm a b))
+                (pcomp X (mul (mul b a) c) (mul b (mul a c)) (mul (mul b c) a)
+                   (sym X (mul b (mul a c)) (mul (mul b a) c) (assoc b a c))
+                   (pcomp X (mul b (mul a c)) (mul b (mul c a)) (mul (mul b c) a)
+                      (cong X X (mul b) (mul a c) (mul c a) (comm a c))
+                      (assoc b c a)))))
+
+def EInfMonoid : U₁ := Σ (X : U), isEInfMonoid X
+
+-- Group-like E∞-space (corresponding to connective spectra / infinite loop spaces Ω∞E).
+def isEInfGroup (X : U) : U
+ := Σ (m : isEInfMonoid X)
+      (neg : X → X),
+      hasInv X m.2.1 m.1 neg
+
+def EInfGroup : U₁ := Σ (X : U), isEInfGroup X
+
+-- ============================================================================
+-- 3. Coherent E∞-Rings
+-- ============================================================================
+
+def isEInfRing (R : U) : U
+ := Σ (addG : isEInfGroup R)
+      (mulM : isEInfMonoid R)
+      (distr : isDistr R addG.1.2.1 mulM.2.1)
+      (mulZeroL : Π (x : R), Path R (mulM.2.1 addG.1.1 x) addG.1.1),
+      Π (x : R), Path R (mulM.2.1 x addG.1.1) addG.1.1
+
+def EInfinityRing : U₁ := Σ (R : U), isEInfRing R
+
+def eInfCar (R : EInfinityRing) : U := R.1
+def eInfZero (R : EInfinityRing) : eInfCar R := R.2.1.1.1
+def eInfAdd (R : EInfinityRing) : eInfCar R → eInfCar R → eInfCar R := R.2.1.1.2.1
+def eInfNeg (R : EInfinityRing) : eInfCar R → eInfCar R := R.2.1.2.1
+def eInfOne (R : EInfinityRing) : eInfCar R := R.2.2.1.1
+def eInfMul (R : EInfinityRing) : eInfCar R → eInfCar R → eInfCar R := R.2.2.1.2.1
+
+-- ============================================================================
+-- 4. Strict Commutative Rings as E∞-Rings (Discrete / Eilenberg-MacLane HR)
+-- ============================================================================
+
+-- Every h-set commutative monoid upgrades canonically to a coherent E∞-monoid:
+-- all higher 2-cell coherences (commInvol, pentagon, hexagon) are discharged by isSet.
+def cmonoidToEInfMonoid (M : cmonoid) : isEInfMonoid M.1.1
+ := (M.2.1.2.2.1,
+     (M.2.1.1,
+      (M.2.1.2.2.2.1,
+       (M.2.1.2.2.2.2,
+        (M.2.1.2.1,
+         (M.2.2,
+          (λ (x y : M.1.1),
+             M.1.2 (M.2.1.1 x y) (M.2.1.1 x y)
+               (pcomp M.1.1 (M.2.1.1 x y) (M.2.1.1 y x) (M.2.1.1 x y) (M.2.2 x y) (M.2.2 y x))
+               (idp M.1.1 (M.2.1.1 x y)),
+           (λ (a b c d : M.1.1),
+              M.1.2 (M.2.1.1 a (M.2.1.1 b (M.2.1.1 c d))) (M.2.1.1 (M.2.1.1 (M.2.1.1 a b) c) d)
+                (pcomp M.1.1 (M.2.1.1 a (M.2.1.1 b (M.2.1.1 c d))) (M.2.1.1 (M.2.1.1 a b) (M.2.1.1 c d)) (M.2.1.1 (M.2.1.1 (M.2.1.1 a b) c) d)
+                   (M.2.1.2.1 a b (M.2.1.1 c d)) (M.2.1.2.1 (M.2.1.1 a b) c d))
+                (pcomp M.1.1 (M.2.1.1 a (M.2.1.1 b (M.2.1.1 c d))) (M.2.1.1 a (M.2.1.1 (M.2.1.1 b c) d)) (M.2.1.1 (M.2.1.1 (M.2.1.1 a b) c) d)
+                   (cong M.1.1 M.1.1 (M.2.1.1 a) (M.2.1.1 b (M.2.1.1 c d)) (M.2.1.1 (M.2.1.1 b c) d) (M.2.1.2.1 b c d))
+                   (pcomp M.1.1 (M.2.1.1 a (M.2.1.1 (M.2.1.1 b c) d)) (M.2.1.1 (M.2.1.1 a (M.2.1.1 b c)) d) (M.2.1.1 (M.2.1.1 (M.2.1.1 a b) c) d)
+                      (M.2.1.2.1 a (M.2.1.1 b c) d)
+                      (cong M.1.1 M.1.1 (λ (w : M.1.1), M.2.1.1 w d) (M.2.1.1 a (M.2.1.1 b c)) (M.2.1.1 (M.2.1.1 a b) c) (M.2.1.2.1 a b c)))),
+            λ (a b c : M.1.1),
+              M.1.2 (M.2.1.1 a (M.2.1.1 b c)) (M.2.1.1 (M.2.1.1 b c) a)
+                (M.2.2 a (M.2.1.1 b c))
+                (pcomp M.1.1 (M.2.1.1 a (M.2.1.1 b c)) (M.2.1.1 (M.2.1.1 a b) c) (M.2.1.1 (M.2.1.1 b c) a)
+                   (M.2.1.2.1 a b c)
+                   (pcomp M.1.1 (M.2.1.1 (M.2.1.1 a b) c) (M.2.1.1 (M.2.1.1 b a) c) (M.2.1.1 (M.2.1.1 b c) a)
+                      (cong M.1.1 M.1.1 (λ (w : M.1.1), M.2.1.1 w c) (M.2.1.1 a b) (M.2.1.1 b a) (M.2.2 a b))
+                      (pcomp M.1.1 (M.2.1.1 (M.2.1.1 b a) c) (M.2.1.1 b (M.2.1.1 a c)) (M.2.1.1 (M.2.1.1 b c) a)
+                         (sym M.1.1 (M.2.1.1 b (M.2.1.1 a c)) (M.2.1.1 (M.2.1.1 b a) c) (M.2.1.2.1 b a c))
+                         (pcomp M.1.1 (M.2.1.1 b (M.2.1.1 a c)) (M.2.1.1 b (M.2.1.1 c a)) (M.2.1.1 (M.2.1.1 b c) a)
+                            (cong M.1.1 M.1.1 (M.2.1.1 b) (M.2.1.1 a c) (M.2.1.1 c a) (M.2.2 a c))
+                            (M.2.1.2.1 b c a)))))))))))))
+
+-- Every discrete commutative ring R (abring) embeds canonically as an E∞-ring (the Eilenberg-MacLane ring HR).
+def abringToEInfRing (R : abring) : EInfinityRing
+ := (R.1.1,
+     ((cmonoidToEInfMonoid (R.1, (R.2.2.1.1.1, R.2.2.1.2)),
+       (ringNeg (abring' R), hasInvCGroup (ringAbGroup (abring' R)))),
+      (cmonoidToEInfMonoid (R.1, R.2.1),
+       (R.2.2.2,
+        (ringZeroMulL (abring' R),
+         ringZeroMulR (abring' R))))))
+
+-- ============================================================================
+-- 5. E∞-Ring Homomorphisms
+-- ============================================================================
+
+def isEInfRingHom (R S : EInfinityRing) (f : eInfCar R → eInfCar S) : U
+ := Σ (presZero : Path (eInfCar S) (f (eInfZero R)) (eInfZero S))
+      (presAdd : Π (x y : eInfCar R),
+         Path (eInfCar S) (f (eInfAdd R x y)) (eInfAdd S (f x) (f y)))
+      (presOne : Path (eInfCar S) (f (eInfOne R)) (eInfOne S)),
+      Π (x y : eInfCar R),
+        Path (eInfCar S) (f (eInfMul R x y)) (eInfMul S (f x) (f y))
+
+def EInfRingHom (R S : EInfinityRing) : U
+ := Σ (f : eInfCar R → eInfCar S), isEInfRingHom R S f
+
+def eInfRingHomId (R : EInfinityRing) : EInfRingHom R R
+ := (λ (x : eInfCar R), x,
+     (idp (eInfCar R) (eInfZero R),
+      (λ (x y : eInfCar R), idp (eInfCar R) (eInfAdd R x y),
+       (idp (eInfCar R) (eInfOne R),
+        λ (x y : eInfCar R), idp (eInfCar R) (eInfMul R x y)))))
+
+def eInfRingHomComp (R S T : EInfinityRing)
+    (g : EInfRingHom S T) (f : EInfRingHom R S) : EInfRingHom R T
+ := (λ (x : eInfCar R), g.1 (f.1 x),
+     (pcomp (eInfCar T) (g.1 (f.1 (eInfZero R))) (g.1 (eInfZero S)) (eInfZero T)
+        (cong (eInfCar S) (eInfCar T) g.1 (f.1 (eInfZero R)) (eInfZero S) f.2.1)
+        g.2.1,
+      (λ (x y : eInfCar R),
+         pcomp (eInfCar T)
+           (g.1 (f.1 (eInfAdd R x y)))
+           (g.1 (eInfAdd S (f.1 x) (f.1 y)))
+           (eInfAdd T (g.1 (f.1 x)) (g.1 (f.1 y)))
+           (cong (eInfCar S) (eInfCar T) g.1
+              (f.1 (eInfAdd R x y)) (eInfAdd S (f.1 x) (f.1 y)) (f.2.2.1 x y))
+           (g.2.2.1 (f.1 x) (f.1 y)),
+       (pcomp (eInfCar T) (g.1 (f.1 (eInfOne R))) (g.1 (eInfOne S)) (eInfOne T)
+          (cong (eInfCar S) (eInfCar T) g.1 (f.1 (eInfOne R)) (eInfOne S) f.2.2.2.1)
+          g.2.2.2.1,
+        λ (x y : eInfCar R),
+          pcomp (eInfCar T)
+            (g.1 (f.1 (eInfMul R x y)))
+            (g.1 (eInfMul S (f.1 x) (f.1 y)))
+            (eInfMul T (g.1 (f.1 x)) (g.1 (f.1 y)))
+            (cong (eInfCar S) (eInfCar T) g.1
+               (f.1 (eInfMul R x y)) (eInfMul S (f.1 x) (f.1 y)) (f.2.2.2.2 x y))
+            (g.2.2.2.2 (f.1 x) (f.1 y))))))

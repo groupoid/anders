@@ -1,13 +1,38 @@
+{- A-infinity Spaces, Operads & Algebras: https://anders.groupoid.space/mathematics/algebra/ainfty/
+
+   Two dual faces of homotopy-associative (A∞) theory in Anders Modal HTS:
+   1. Topological Segal A∞-spaces & A∞-groups in 2LTT (strict semi-simplicial
+      types via Id in V + fibrant Segal spine equivalences in U), used directly
+      in classifying spaces BSU(2) := |S³_•| and contrasted with the non-associative
+      octonionic H-space S⁷ (where the Stasheff K₃ associator fails to vanish).
+   2. Operadic A∞-operads (non-symmetric operads with contractible n-ary operation
+      spaces, matching operad.anders and nLab) and algebraic Stasheff A∞-algebras
+      (ℕ-graded abelian groups with m₁, m₂, m₃ satisfying m₁² = 0, graded Leibniz,
+      and the degree-0 Stasheff K₃ homotopy-associativity identity).
+
+   https://ncatlab.org/nlab/show/A-infinity-space
+   https://ncatlab.org/nlab/show/A-infinity-algebra
+   https://ncatlab.org/nlab/show/A-infinity-operad
+   https://ncatlab.org/nlab/show/associahedron
+
+   Jim Stasheff, Homotopy associativity of H-spaces I & II, Trans. AMS 108 (1963), 275-312.
+   Graeme Segal, Categories and cohomology theories, Topology 13 (1974), 293-312.
+   Jacob Lurie, Higher Algebra, §4.1 (Associative Algebras & E₁-Operads).
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
 module ainfty where
 
 import library/foundations/mltt/nat
 import library/foundations/mltt/fin
 import library/foundations/mltt/bool
 import library/foundations/mltt/sigma
+import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/algebra/operad
 
 ------------------------------------------------------------------------
 -- 4. A_∞-Spaces & Strict Semi-Simplicial Types in Anders Modal HTS (2LTT)
@@ -172,3 +197,230 @@ def sstShear2 (S : StrictSemiSimplicialType) (s : sstObj S two)
 def AInfGroup : V₁
  := Σ (M : AInfMonoid),
       isEquiv (sstObj M.1 two) (prod (aInfCarrier M) (aInfCarrier M)) (sstShear2 M.1)
+
+-- Constructive left division x⁻¹ · z extracted from an A∞-group via the shear equivalence
+def aInfDivL (G : AInfGroup) (x z : aInfCarrier G.1) : aInfCarrier G.1
+ := sstFace G.1.1 one (fzero two)
+      (inv-equiv (sstObj G.1.1 two) (prod (aInfCarrier G.1) (aInfCarrier G.1)) (sstShear2 G.1.1, G.2) (x, z))
+
+-- Canonical 3-simplex witnessing the ternary product / Stasheff K₃ associator in M
+def aInfAssocSimplex (M : AInfMonoid) (x y z : aInfCarrier M) : sstObj M.1 three
+ := inv-equiv (sstObj M.1 three)
+      (prod (aInfCarrier M) (prod (aInfCarrier M) (aInfCarrier M)))
+      (sstSpine3 M.1, M.2.2.2.1)
+      (x, (y, z))
+
+-- Morphism of Segal A∞-monoids: strict semi-simplicial map between nerves
+def AInfSpaceMap (M N : AInfMonoid) : V
+ := Σ (f : Π (n : ℕ), sstObj M.1 n → sstObj N.1 n),
+      Π (n : ℕ) (i : Fin (succ (succ n))) (x : sstObj M.1 (succ n)),
+        Id (sstObj N.1 n) (f n (sstFace M.1 n i x)) (sstFace N.1 n i (f (succ n) x))
+
+def aInfSpaceMapId (M : AInfMonoid) : AInfSpaceMap M M
+ := (λ (n : ℕ) (x : sstObj M.1 n), x,
+     λ (n : ℕ) (i : Fin (succ (succ n))) (x : sstObj M.1 (succ n)), ref (sstFace M.1 n i x))
+
+------------------------------------------------------------------------
+-- 5. Operadic A∞-Operads (aligned with operad.anders & nLab)
+------------------------------------------------------------------------
+
+-- A non-symmetric operad is an A∞-operad iff each space of n-ary operations is contractible
+-- (weakly equivalent to the associative operad Assoc, realized by Stasheff associahedra Kₙ).
+def isAInfOperad (P : Operad) : U
+ := Π (n : ℕ), isContr (opOps P n)
+
+def AInfOperad : U₁ := Σ (P : Operad), isAInfOperad P
+
+-- The terminal non-symmetric operad (= Assoc) is canonically an A∞-operad.
+def assocAsAInfOperad : AInfOperad
+ := (terminalOperad, λ (_ : ℕ), (★, λ (y : 𝟏), terminalPath ★ y))
+
+------------------------------------------------------------------------
+-- 6. Algebraic A∞-Algebras (Stasheff 1963 & nLab A-infinity-algebra)
+------------------------------------------------------------------------
+
+def aInfGraded : U₁ := ℕ → abgroup
+def aInfCar (G : aInfGraded) (n : ℕ) : U := (G n).1.1
+def aInfAdd (G : aInfGraded) (n : ℕ) : aInfCar G n → aInfCar G n → aInfCar G n := opCGroup (G n)
+def aInfZero (G : aInfGraded) (n : ℕ) : aInfCar G n := idCGroup (G n)
+def aInfInv (G : aInfGraded) (n : ℕ) : aInfCar G n → aInfCar G n := invCGroup (G n)
+def aInfCast (G : aInfGraded) (n m : ℕ) (p : Path ℕ n m) (x : aInfCar G n) : aInfCar G m
+ := subst ℕ (aInfCar G) n m p x
+
+def aInfParity (n : ℕ) : 𝟐
+ := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (b : 𝟐), ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂ b) n
+
+def aInfSign (G : abgroup) (n : ℕ) (x : G.1.1) : G.1.1
+ := ind₂ (λ (_ : 𝟐), G.1.1) x (invCGroup G x) (aInfParity n)
+
+-- Differential m₁ of degree −1: additive homomorphism squaring to zero.
+def aInfChainData (G : aInfGraded) : U
+ := Σ (m1 : Π (n : ℕ), aInfCar G (succ n) → aInfCar G n)
+      (m1Add : Π (n : ℕ), isAbGroupHom (G (succ n)) (G n) (m1 n)),
+      Π (n : ℕ) (x : aInfCar G (succ (succ n))),
+        Path (aInfCar G n) (m1 n (m1 (succ n) x)) (aInfZero G n)
+
+-- Binary product m₂ of degree 0: biadditive and satisfying the graded Leibniz rule for m₁.
+def aInfMulData (G : aInfGraded) (m1 : Π (n : ℕ), aInfCar G (succ n) → aInfCar G n) : U
+ := Σ (m2 : Π (i j : ℕ), aInfCar G i → aInfCar G j → aInfCar G (plus i j))
+      (m2AddL : Π (i j : ℕ) (x y : aInfCar G i) (z : aInfCar G j),
+         Path (aInfCar G (plus i j))
+           (m2 i j (aInfAdd G i x y) z)
+           (aInfAdd G (plus i j) (m2 i j x z) (m2 i j y z)))
+      (m2AddR : Π (i j : ℕ) (x : aInfCar G i) (y z : aInfCar G j),
+         Path (aInfCar G (plus i j))
+           (m2 i j x (aInfAdd G j y z))
+           (aInfAdd G (plus i j) (m2 i j x y) (m2 i j x z))),
+      Π (i j : ℕ) (x : aInfCar G (succ i)) (y : aInfCar G (succ j)),
+        Path (aInfCar G (plus i (succ j)))
+          (m1 (plus i (succ j)) (m2 (succ i) (succ j) x y))
+          (aInfAdd G (plus i (succ j))
+             (m2 i (succ j) (m1 i x) y)
+             (aInfSign (G (plus i (succ j))) (succ i)
+                (aInfCast G (succ (plus i j)) (plus i (succ j))
+                   (sym ℕ (plus i (succ j)) (succ (plus i j)) (plus-succ-r i j))
+                   (m2 (succ i) j x (m1 j y)))))
+
+-- Ternary associator homotopy m₃ of degree +1:
+-- degree-0 Stasheff K₃ identity m₂(m₂(x,y),z) − m₂(x,m₂(y,z)) = −m₁(m₃(x,y,z)).
+def aInfAssocData (G : aInfGraded)
+    (m2 : Π (i j : ℕ), aInfCar G i → aInfCar G j → aInfCar G (plus i j))
+    (m1 : Π (n : ℕ), aInfCar G (succ n) → aInfCar G n) : U
+ := Σ (m3 : Π (i j k : ℕ),
+         aInfCar G i → aInfCar G j → aInfCar G k → aInfCar G (succ (plus (plus i j) k))),
+      Π (x y z : aInfCar G zero),
+        Path (aInfCar G zero)
+          (aInfAdd G zero (m2 zero zero (m2 zero zero x y) z)
+             (aInfInv G zero (m2 zero zero x (m2 zero zero y z))))
+          (aInfInv G zero (m1 zero (m3 zero zero zero x y z)))
+
+def isAInfAlgebra (G : aInfGraded) : U
+ := Σ (ch : aInfChainData G)
+      (ml : aInfMulData G ch.1),
+      aInfAssocData G ml.1 ch.1
+
+def AInfAlgebra : U₁ := Σ (G : aInfGraded), isAInfAlgebra G
+
+def aInfAlgG (A : AInfAlgebra) : aInfGraded := A.1
+def aInfM1 (A : AInfAlgebra) (n : ℕ) : aInfCar (aInfAlgG A) (succ n) → aInfCar (aInfAlgG A) n
+ := A.2.1.1 n
+def aInfM2 (A : AInfAlgebra) (i j : ℕ)
+  : aInfCar (aInfAlgG A) i → aInfCar (aInfAlgG A) j → aInfCar (aInfAlgG A) (plus i j)
+ := A.2.2.1.1 i j
+def aInfM3 (A : AInfAlgebra) (i j k : ℕ)
+  : aInfCar (aInfAlgG A) i → aInfCar (aInfAlgG A) j → aInfCar (aInfAlgG A) k
+      → aInfCar (aInfAlgG A) (succ (plus (plus i j) k))
+ := A.2.2.2.1 i j k
+
+-- Every strict associative dg-algebra satisfies the Stasheff K₃ identity with m₃ = 0.
+def strictAssocToAInf (G : aInfGraded)
+    (ch : aInfChainData G)
+    (ml : aInfMulData G ch.1)
+    (strict : Π (x y z : aInfCar G zero),
+       Path (aInfCar G zero)
+         (ml.1 zero zero (ml.1 zero zero x y) z)
+         (ml.1 zero zero x (ml.1 zero zero y z)))
+  : isAInfAlgebra G
+ := (ch,
+     (ml,
+      (λ (i j k : ℕ) (_ : aInfCar G i) (_ : aInfCar G j) (_ : aInfCar G k),
+         aInfZero G (succ (plus (plus i j) k)),
+       λ (x y z : aInfCar G zero),
+         pcomp (aInfCar G zero)
+           (aInfAdd G zero (ml.1 zero zero (ml.1 zero zero x y) z)
+              (aInfInv G zero (ml.1 zero zero x (ml.1 zero zero y z))))
+           (aInfZero G zero)
+           (aInfInv G zero (ch.1 zero (aInfZero G one)))
+           (pcomp (aInfCar G zero)
+              (aInfAdd G zero (ml.1 zero zero (ml.1 zero zero x y) z)
+                 (aInfInv G zero (ml.1 zero zero x (ml.1 zero zero y z))))
+              (aInfAdd G zero (ml.1 zero zero x (ml.1 zero zero y z))
+                 (aInfInv G zero (ml.1 zero zero x (ml.1 zero zero y z))))
+              (aInfZero G zero)
+              (cong (aInfCar G zero) (aInfCar G zero)
+                 (λ (w : aInfCar G zero),
+                   aInfAdd G zero w (aInfInv G zero (ml.1 zero zero x (ml.1 zero zero y z))))
+                 (ml.1 zero zero (ml.1 zero zero x y) z)
+                 (ml.1 zero zero x (ml.1 zero zero y z))
+                 (strict x y z))
+              ((hasInvCGroup (G zero)).2 (ml.1 zero zero x (ml.1 zero zero y z))))
+           (sym (aInfCar G zero)
+              (aInfInv G zero (ch.1 zero (aInfZero G one)))
+              (aInfZero G zero)
+              (pcomp (aInfCar G zero)
+                 (aInfInv G zero (ch.1 zero (aInfZero G one)))
+                 (aInfInv G zero (aInfZero G zero))
+                 (aInfZero G zero)
+                 (cong (aInfCar G zero) (aInfCar G zero) (aInfInv G zero)
+                    (ch.1 zero (aInfZero G one)) (aInfZero G zero)
+                    (grouphomPresId (abgroup' (G one)) (abgroup' (G zero)) (ch.1 zero, ch.2.1 zero)))
+                 (groupInvId (abgroup' (G zero))))))))
+
+-- Strict morphisms of A∞-algebras
+def isAInfAlgHom (X Y : AInfAlgebra)
+    (f : Π (n : ℕ), aInfCar (aInfAlgG X) n → aInfCar (aInfAlgG Y) n) : U
+ := Σ (add : Π (n : ℕ), isAbGroupHom (aInfAlgG X n) (aInfAlgG Y n) (f n))
+      (presM1 : Π (n : ℕ) (x : aInfCar (aInfAlgG X) (succ n)),
+         Path (aInfCar (aInfAlgG Y) n) (f n (aInfM1 X n x)) (aInfM1 Y n (f (succ n) x)))
+      (presM2 : Π (i j : ℕ) (x : aInfCar (aInfAlgG X) i) (y : aInfCar (aInfAlgG X) j),
+         Path (aInfCar (aInfAlgG Y) (plus i j))
+           (f (plus i j) (aInfM2 X i j x y))
+           (aInfM2 Y i j (f i x) (f j y))),
+      Π (i j k : ℕ) (x : aInfCar (aInfAlgG X) i) (y : aInfCar (aInfAlgG X) j) (z : aInfCar (aInfAlgG X) k),
+        Path (aInfCar (aInfAlgG Y) (succ (plus (plus i j) k)))
+          (f (succ (plus (plus i j) k)) (aInfM3 X i j k x y z))
+          (aInfM3 Y i j k (f i x) (f j y) (f k z))
+
+def AInfAlgHom (X Y : AInfAlgebra) : U
+ := Σ (f : Π (n : ℕ), aInfCar (aInfAlgG X) n → aInfCar (aInfAlgG Y) n), isAInfAlgHom X Y f
+
+def aInfAlgHomId (A : AInfAlgebra) : AInfAlgHom A A
+ := (λ (n : ℕ) (x : aInfCar (aInfAlgG A) n), x,
+     (λ (n : ℕ) (x y : aInfCar (aInfAlgG A) n), idp (aInfCar (aInfAlgG A) n) (aInfAdd (aInfAlgG A) n x y),
+      (λ (n : ℕ) (x : aInfCar (aInfAlgG A) (succ n)), idp (aInfCar (aInfAlgG A) n) (aInfM1 A n x)),
+      (λ (i j : ℕ) (x : aInfCar (aInfAlgG A) i) (y : aInfCar (aInfAlgG A) j),
+         idp (aInfCar (aInfAlgG A) (plus i j)) (aInfM2 A i j x y)),
+      λ (i j k : ℕ) (x : aInfCar (aInfAlgG A) i) (y : aInfCar (aInfAlgG A) j) (z : aInfCar (aInfAlgG A) k),
+        idp (aInfCar (aInfAlgG A) (succ (plus (plus i j) k))) (aInfM3 A i j k x y z)))
+
+def aInfAlgHomComp (X Y Z : AInfAlgebra) (g : AInfAlgHom Y Z) (f : AInfAlgHom X Y) : AInfAlgHom X Z
+ := (λ (n : ℕ) (x : aInfCar (aInfAlgG X) n), g.1 n (f.1 n x),
+     (λ (n : ℕ) (x y : aInfCar (aInfAlgG X) n),
+        pcomp (aInfCar (aInfAlgG Z) n)
+          (g.1 n (f.1 n (aInfAdd (aInfAlgG X) n x y)))
+          (g.1 n (aInfAdd (aInfAlgG Y) n (f.1 n x) (f.1 n y)))
+          (aInfAdd (aInfAlgG Z) n (g.1 n (f.1 n x)) (g.1 n (f.1 n y)))
+          (cong (aInfCar (aInfAlgG Y) n) (aInfCar (aInfAlgG Z) n) (g.1 n)
+             (f.1 n (aInfAdd (aInfAlgG X) n x y))
+             (aInfAdd (aInfAlgG Y) n (f.1 n x) (f.1 n y))
+             (f.2.1 n x y))
+          (g.2.1 n (f.1 n x) (f.1 n y)),
+      (λ (n : ℕ) (x : aInfCar (aInfAlgG X) (succ n)),
+         pcomp (aInfCar (aInfAlgG Z) n)
+           (g.1 n (f.1 n (aInfM1 X n x)))
+           (g.1 n (aInfM1 Y n (f.1 (succ n) x)))
+           (aInfM1 Z n (g.1 (succ n) (f.1 (succ n) x)))
+           (cong (aInfCar (aInfAlgG Y) n) (aInfCar (aInfAlgG Z) n) (g.1 n)
+              (f.1 n (aInfM1 X n x)) (aInfM1 Y n (f.1 (succ n) x)) (f.2.2.1 n x))
+           (g.2.2.1 n (f.1 (succ n) x))),
+      (λ (i j : ℕ) (x : aInfCar (aInfAlgG X) i) (y : aInfCar (aInfAlgG X) j),
+         pcomp (aInfCar (aInfAlgG Z) (plus i j))
+           (g.1 (plus i j) (f.1 (plus i j) (aInfM2 X i j x y)))
+           (g.1 (plus i j) (aInfM2 Y i j (f.1 i x) (f.1 j y)))
+           (aInfM2 Z i j (g.1 i (f.1 i x)) (g.1 j (f.1 j y)))
+           (cong (aInfCar (aInfAlgG Y) (plus i j)) (aInfCar (aInfAlgG Z) (plus i j)) (g.1 (plus i j))
+              (f.1 (plus i j) (aInfM2 X i j x y)) (aInfM2 Y i j (f.1 i x) (f.1 j y))
+              (f.2.2.2.1 i j x y))
+           (g.2.2.2.1 i j (f.1 i x) (f.1 j y))),
+      λ (i j k : ℕ) (x : aInfCar (aInfAlgG X) i) (y : aInfCar (aInfAlgG X) j) (z : aInfCar (aInfAlgG X) k),
+        pcomp (aInfCar (aInfAlgG Z) (succ (plus (plus i j) k)))
+          (g.1 (succ (plus (plus i j) k)) (f.1 (succ (plus (plus i j) k)) (aInfM3 X i j k x y z)))
+          (g.1 (succ (plus (plus i j) k)) (aInfM3 Y i j k (f.1 i x) (f.1 j y) (f.1 k z)))
+          (aInfM3 Z i j k (g.1 i (f.1 i x)) (g.1 j (f.1 j y)) (g.1 k (f.1 k z)))
+          (cong (aInfCar (aInfAlgG Y) (succ (plus (plus i j) k)))
+             (aInfCar (aInfAlgG Z) (succ (plus (plus i j) k)))
+             (g.1 (succ (plus (plus i j) k)))
+             (f.1 (succ (plus (plus i j) k)) (aInfM3 X i j k x y z))
+             (aInfM3 Y i j k (f.1 i x) (f.1 j y) (f.1 k z))
+             (f.2.2.2.2 i j k x y z))
+          (g.2.2.2.2 i j k (f.1 i x) (f.1 j y) (f.1 k z))))

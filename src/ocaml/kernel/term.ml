@@ -213,19 +213,26 @@ let rec get_support v =
   | VKan _ | VPre _ | VHole | VI | VDir _
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | _ ->
-  let h0 = (val_hash v) land (support_cache_size - 2) in
-  let h1 = h0 lor 1 in
-  let (v0, s0) = support_cache.(h0) in
-  if v == v0 then (incr c_sup_hit; s0) else
-  let (v1, s1) = support_cache.(h1) in
-  if v == v1 then (incr c_sup_hit; s1) else
-  if PhysTbl.mem closed_tbl v then (
-    incr c_sup_miss;
-    support_cache.(h1) <- support_cache.(h0);
-    support_cache.(h0) <- (v, IdentSet.empty);
-    IdentSet.empty
-  ) else
-  let s = (incr c_sup_miss; support v) in
+  let h0 = (val_hash v) land (support_cache_size - 8) in
+  let h1 = h0 + 1 in let h2 = h0 + 2 in let h3 = h0 + 3 in
+  let h4 = h0 + 4 in let h5 = h0 + 5 in let h6 = h0 + 6 in let h7 = h0 + 7 in
+  let (v0, s0) = support_cache.(h0) in if v == v0 then (incr c_sup_hit; s0) else
+  let (v1, s1) = support_cache.(h1) in if v == v1 then (incr c_sup_hit; s1) else
+  let (v2, s2) = support_cache.(h2) in if v == v2 then (incr c_sup_hit; s2) else
+  let (v3, s3) = support_cache.(h3) in if v == v3 then (incr c_sup_hit; s3) else
+  let (v4, s4) = support_cache.(h4) in if v == v4 then (incr c_sup_hit; s4) else
+  let (v5, s5) = support_cache.(h5) in if v == v5 then (incr c_sup_hit; s5) else
+  let (v6, s6) = support_cache.(h6) in if v == v6 then (incr c_sup_hit; s6) else
+  let (v7, s7) = support_cache.(h7) in if v == v7 then (incr c_sup_hit; s7) else
+  let s =
+    if PhysTbl.mem closed_tbl v then (incr c_sup_miss; IdentSet.empty)
+    else (incr c_sup_miss; support v) in
+  support_cache.(h7) <- support_cache.(h6);
+  support_cache.(h6) <- support_cache.(h5);
+  support_cache.(h5) <- support_cache.(h4);
+  support_cache.(h4) <- support_cache.(h3);
+  support_cache.(h3) <- support_cache.(h2);
+  support_cache.(h2) <- support_cache.(h1);
   support_cache.(h1) <- support_cache.(h0);
   support_cache.(h0) <- (v, s);
   s

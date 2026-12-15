@@ -9,7 +9,7 @@ open Rbv
 
 let lift ts = System.map strict_face ts
 
-let timeout = 1.5
+let timeout = 10.0
 let startTime = ref (Unix.gettimeofday ())
 let fuel = ref 0
 let conv_depth = ref 0
@@ -1105,12 +1105,18 @@ and closByVal ctx p t e =
 
 and app (v, x) =
 
-  let h0 = (((val_hash v) * 65599) lxor (val_hash x)) land (app_cache_size - 2) in
-  let h1 = h0 lor 1 in
+  let h0 = (((val_hash v) * 65599) lxor (val_hash x)) land (app_cache_size - 4) in
+  let h1 = h0 + 1 in
+  let h2 = h0 + 2 in
+  let h3 = h0 + 3 in
   let (v0, x0, r0) = app_cache.(h0) in
   if v == v0 && x == x0 then (incr app_hits; r0) else
   let (v1, x1, r1) = app_cache.(h1) in
   if v == v1 && x == x1 then (incr app_hits; r1) else
+  let (v2, x2, r2) = app_cache.(h2) in
+  if v == v2 && x == x2 then (incr app_hits; r2) else
+  let (v3, x3, r3) = app_cache.(h3) in
+  if v == v3 && x == x3 then (incr app_hits; r3) else
   let res =
   begin
     incr app_misses;
@@ -1228,6 +1234,8 @@ and app (v, x) =
     comp tj r kappa (VSystem (walk ~extra:(get_support ind) g_ind r (app (sys, dim kappa)))) (g_ind u0)
 
   | f, x -> VApp (f, x) end in
+  app_cache.(h3) <- app_cache.(h2);
+  app_cache.(h2) <- app_cache.(h1);
   app_cache.(h1) <- app_cache.(h0);
   app_cache.(h0) <- (v, x, res);
   res

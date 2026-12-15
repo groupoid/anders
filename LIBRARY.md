@@ -4,7 +4,11 @@ This note lists every module in `library/`.
 
 ## Scope
 
-The tree has three divisions: `foundations/`, `mathematics/`, and `stacks/`.
+The Anders Library has four divisions:
+1) `foundations/` (for foundational mathematics, FM),
+2) `mathematics/` (for general mathematics,      GM),
+3) `spheres/`     (for algebraic topology,       AT),
+4) `stacks/`      (for algebraic geometry,       AG).
 
 ## library
 
@@ -361,6 +365,67 @@ gauge theory, and the standard model.
 - `mathematics/geometry/string.anders` — string theory on the nLab list: the worldsheet sigma-model, the critical models from the bosonic string through the five superstrings, M-theory, and the topological A- and B-models, with the shared brane table.
 - `mathematics/geometry/standard.anders` — the Standard Model: the U(1) photon, the SU(2) weak boson, the strong force as a transitive action on S⁵ with fiber SU(2), a naive product gauge group and an exact group with a sixth-power element, three fermion generations, a classical Higgs field, and the Kaluza–Klein, spectral, and string variations.
 - `mathematics/geometry/gut.anders` — the nLab list of grand unified theories: SU(5), the D-series, the E-series with the question mark on E₇ and E₈, flipped SU(5), and the Pati–Salam product.
+
+## spheres/classical
+
+- `spheres/classical/fundamental_group.anders`
+- `spheres/classical/covering_spaces.anders`
+- `spheres/classical/singular_homology.anders`
+- `spheres/classical/cellular_homology.anders`
+- `spheres/classical/cohomology.anders`
+- `spheres/classical/homotopy_groups.anders`
+
+## spheres/stable
+
+- `spheres/stable/spectra.anders` — 
+- `spheres/stable/suspension_spectra.anders` —
+- `spheres/stable/stable_homotopy.anders` — 
+- `spheres/stable/ring_spectra.anders` —
+
+## spheres/chromatic
+
+- `spheres/stable/height.anders` —
+- `spheres/stable/redshift.anders` — 
+- `spheres/stable/Tn_localization.anders` —
+
+## spheres/ktheory
+
+- `spheres/ktheory/topological_k.anders` —
+- `spheres/ktheory/algebraic_k.anders` — 
+- `spheres/ktheory/homotopy_k.anders` — KH
+- `spheres/ktheory/thh_tc.anders` — THH → TC → K
+- `spheres/ktheory/trace_methods.anders` —
+
+## spheres/motivic
+
+A¹ motivic homotopy theory.
+
+- `spheres/motivic/a1_homotopy.anders` —
+- `spheres/motivic/motivic_adams.anders` —
+- `spheres/motivic/stems_isaksen.anders` — stems to 90.
+
+## spheres/equivariant
+
+Еквіваріантна спектральна теорія.
+
+- `spheres/equivariant/ro_g_graded.anders`
+- `spheres/equivariant/genuine_spectra.anders`
+
+## spheres/higher
+
+∞-категорії, вища алгебра.
+
+- `spheres/higher/infinity_categories.anders`
+- `spheres/higher/goodwille.anders`
+- `spheres/higher/factorization_homology.anders`
+
+## spheres/combinatorial
+
+Wu / Bartholdi лінія.
+
+- `combinatorial_spheres.anders`
+- `dimension_subgroups.anders`
+- `homotopy_patterns.anders`
 
 ## stacks/commutative
 

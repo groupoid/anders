@@ -1,0 +1,189 @@
+{- Affine Algebraic Varieties & Algebraically Closed Fields:
+   https://anders.groupoid.space/mathematics/geometry/variety/
+
+   Classical foundations of affine algebraic geometry (Hartshorne Ch. I,
+   Mumford Red Book Ch. I) and their bridge to Grothendieck schemes (EGA I):
+   - CommRing, Field, Module, VectorSpace, FinDimVectorSpace & vecDim
+   - Algebraically closed fields (AlgClosedField) via roots of non-constant polynomials
+   - Affine n-space 𝔸ⁿ(k), polynomial algebras, vanishing loci Z(I) & ideals I(Y)
+   - Affine coordinate rings A(Y), affine varieties & morphisms of affine varieties
+   - Hilbert's Weak & Strong Nullstellensatz over AlgClosedField
+   - Comparison functor sending an affine variety Y to the affine scheme Spec(A(Y))
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module variety where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/categories/spt
+import library/mathematics/geometry/scheme
+
+------------------------------------------------------------------------
+-- 1. Commutative Rings, Fields, Modules, Vector Spaces & Dimension
+------------------------------------------------------------------------
+
+-- Commutative ring with unity 1
+def CommRing : U₁ := abring
+
+-- Commutative field
+def Field : U₁ := field
+
+-- Unitary module over a commutative ring
+def Module (R : CommRing) : U₁ := lmodule (abring' R)
+
+-- Vector space over a field k
+def VectorSpace (k : Field) : U₁ := vecSpace k
+
+-- Finite linear combination Σ_{i < n} c_i · v_i in a k-vector space
+def vecLinComb (k : Field) (V0 : VectorSpace k) : Π (n : ℕ), (Fin n → k.1.1.1) → (Fin n → V0.1.1.1) → V0.1.1.1
+ := ℕ-ind (λ (n : ℕ), (Fin n → k.1.1.1) → (Fin n → V0.1.1.1) → V0.1.1.1)
+      (λ (_ : Fin zero → k.1.1.1) (_ : Fin zero → V0.1.1.1), modZero (fieldToRing k) V0)
+      (λ (n : ℕ) (ih : (Fin n → k.1.1.1) → (Fin n → V0.1.1.1) → V0.1.1.1)
+         (c : Fin (succ n) → k.1.1.1) (v : Fin (succ n) → V0.1.1.1),
+         modAdd (fieldToRing k) V0
+           (modAct (fieldToRing k) V0 (c (fzero n)) (v (fzero n)))
+           (ih (λ (j : Fin n), c (fsucc n j)) (λ (j : Fin n), v (fsucc n j))))
+
+-- Basis of size n: spanning and k-linearly independent
+def isVecBasis (k : Field) (V0 : VectorSpace k) (n : ℕ) (basis : Fin n → V0.1.1.1) : U
+ := prod
+      (Π (x : V0.1.1.1),
+        Σ (c : Fin n → k.1.1.1), Path V0.1.1.1 x (vecLinComb k V0 n c basis))
+      (Π (c : Fin n → k.1.1.1),
+        Path V0.1.1.1 (vecLinComb k V0 n c basis) (modZero (fieldToRing k) V0) →
+        (Π (i : Fin n), Path k.1.1.1 (c i) (fieldZero k)))
+
+-- Finite-dimensional k-vector space with explicit dimension n = dim_k(V)
+def FinDimVectorSpace (k : Field) : U₁
+ := Σ (V0 : VectorSpace k) (n : ℕ) (basis : Fin n → V0.1.1.1), isVecBasis k V0 n basis
+
+def vecDim (k : Field) (V0 : FinDimVectorSpace k) : ℕ := V0.2.1
+
+------------------------------------------------------------------------
+-- 2. Algebraically Closed Fields (AlgClosedField)
+------------------------------------------------------------------------
+
+-- Univariate polynomial over k of degree ≤ succ d, represented in descending powers:
+-- c(fzero (succ d)) is the leading coefficient of T^{succ d}, required nonzero for deg ≥ 1.
+def evalPolyDesc (k : Field) : Π (d : ℕ), (Fin (succ d) → k.1.1.1) → k.1.1.1 → k.1.1.1
+ := ℕ-ind (λ (d : ℕ), (Fin (succ d) → k.1.1.1) → k.1.1.1 → k.1.1.1)
+      (λ (c : Fin one → k.1.1.1) (_ : k.1.1.1), c (fzero zero))
+      (λ (d : ℕ) (ih : (Fin (succ d) → k.1.1.1) → k.1.1.1 → k.1.1.1)
+         (c : Fin (succ (succ d)) → k.1.1.1) (x : k.1.1.1),
+         fieldAdd k
+           (fieldMul k (c (fzero (succ d)))
+             (ℕ-rec k.1.1.1 (fieldOne k) (λ (_ : ℕ) (acc : k.1.1.1), fieldMul k x acc) (succ d)))
+           (ih (λ (j : Fin (succ d)), c (fsucc (succ d) j)) x))
+
+-- Algebraically closed field: every non-constant polynomial f ∈ k[T] (deg ≥ 1) has a root in k
+def isAlgClosed (k : Field) : U
+ := Π (d : ℕ) (c : Fin (succ (succ d)) → k.1.1.1),
+      ¬ (Path k.1.1.1 (c (fzero (succ d))) (fieldZero k)) →
+      (Σ (a : k.1.1.1), Path k.1.1.1 (evalPolyDesc k (succ d) c a) (fieldZero k))
+
+def AlgClosedField : U₁ := Σ (k : Field), isAlgClosed k
+
+------------------------------------------------------------------------
+-- 3. Affine n-Space, Polynomial Algebras & Vanishing Loci (Hartshorne I.1)
+------------------------------------------------------------------------
+
+-- Points of affine n-space 𝔸ⁿ(k) = kⁿ
+def AffineSpacePt (k : Field) (n : ℕ) : U := Fin n → k.1.1.1
+
+-- Abstract polynomial algebra k[x₁,…,xₙ] with evaluation at every point P ∈ 𝔸ⁿ(k)
+def AffinePolyAlgebra (k : Field) (n : ℕ) : U₁
+ := Σ (R : CommRing)
+      (alg : algebraOver k.1)
+      (kEmbed : ringhom (fieldToRing k) (abring' R))
+      (coord : Fin n → R.1.1)
+      (eval : AffineSpacePt k n → ringhom (abring' R) (fieldToRing k)),
+      Π (P : AffineSpacePt k n) (i : Fin n),
+        Path k.1.1.1 ((eval P).1 (coord i)) (P i)
+
+-- Vanishing locus Z(I) = { P ∈ 𝔸ⁿ(k) | ∀ f ∈ I, f(P) = 0 }
+def vanishingSet (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k n)
+    (Idl : idealProp (abring' PAlg.1)) (P : AffineSpacePt k n) : U
+ := Π (f : PAlg.1.1.1), Idl.1.1 f →
+      Path k.1.1.1 ((PAlg.2.2.2.2.1 P).1 f) (fieldZero k)
+
+-- Ideal of a subset Y ⊆ 𝔸ⁿ(k): I(Y) = { f ∈ k[x₁,…,xₙ] | ∀ P ∈ Y, f(P) = 0 }
+def idealOfPoints (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k n)
+    (Y : AffineSpacePt k n → U) (f : PAlg.1.1.1) : U
+ := Π (P : AffineSpacePt k n), Y P →
+      Path k.1.1.1 ((PAlg.2.2.2.2.1 P).1 f) (fieldZero k)
+
+-- Affine algebraic set: Y ⊆ 𝔸ⁿ(k) equal to Z(I) for some ideal I
+def isAffineAlgebraicSet (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k n)
+    (Y : AffineSpacePt k n → U) : U₁
+ := Σ (Idl : idealProp (abring' PAlg.1)),
+      Π (P : AffineSpacePt k n),
+        prod (Y P → vanishingSet k n PAlg Idl P)
+             (vanishingSet k n PAlg Idl P → Y P)
+
+------------------------------------------------------------------------
+-- 4. Coordinate Rings, Affine Varieties & Hilbert's Nullstellensatz
+------------------------------------------------------------------------
+
+-- Finitely generated k-algebra (Hartshorne I.1 / I.3)
+def isFinGenKAlgebra (k : Field) (A : CommRing) (kToA : ringhom (fieldToRing k) (abring' A)) : U
+ := Σ (m : ℕ) (gens : Fin m → A.1.1),
+      Π (a : A.1.1),
+        Σ (c : Fin m → k.1.1.1),
+          Path A.1.1 a
+            (ℕ-ind (λ (r : ℕ), (Fin r → A.1.1) → (Fin r → k.1.1.1) → A.1.1)
+              (λ (_ : Fin zero → A.1.1) (_ : Fin zero → k.1.1.1), ringZero (abring' A))
+              (λ (r : ℕ) (ih : (Fin r → A.1.1) → (Fin r → k.1.1.1) → A.1.1)
+                 (g : Fin (succ r) → A.1.1) (coeff : Fin (succ r) → k.1.1.1),
+                 ringAdd (abring' A)
+                   (ringMul (abring' A) (kToA.1 (coeff (fzero r))) (g (fzero r)))
+                   (ih (λ (j : Fin r), g (fsucc r j)) (λ (j : Fin r), coeff (fsucc r j))))
+              m gens c)
+
+-- Affine coordinate ring A(Y): a finitely generated integral domain over k
+def AffineCoordinateRing (k : Field) : U₁
+ := Σ (A : CommRing)
+      (kToA : ringhom (fieldToRing k) (abring' A))
+      (dom : isIntegralDomain A),
+      isFinGenKAlgebra k A kToA
+
+-- Classical Affine Variety over k (Hartshorne I.1 & I.3):
+-- represented by its coordinate ring A(Y) together with its associated affine scheme Spec(A(Y)).
+def AffineVariety (k : Field) : U₁
+ := Σ (coord : AffineCoordinateRing k), AffFunctor
+
+def mkAffineVariety (k : Field) (coord : AffineCoordinateRing k) : AffineVariety k
+ := (coord, Spec coord.1)
+
+-- Morphism of affine varieties X → Y over k (Hartshorne I.3):
+-- a k-algebra homomorphism A(Y) → A(X), inducing Spec(A(X)) → Spec(A(Y)).
+def VarietyMorphism (k : Field) (X Y : AffineVariety k) : U
+ := Σ (phi : ringhom (abring' Y.1.1) (abring' X.1.1)),
+      Path (ringhom (fieldToRing k) (abring' X.1.1))
+        (ringhomComp (fieldToRing k) (abring' Y.1.1) (abring' X.1.1) Y.1.2.1 phi)
+        X.1.2.1
+
+def varietyMorToSpecMor (k : Field) (X Y : AffineVariety k) (f : VarietyMorphism k X Y)
+  : AffNat (Spec X.1.1) (Spec Y.1.1)
+ := SpecMor X.1.1 Y.1.1 f.1
+
+-- Hilbert's Weak & Strong Nullstellensatz over an algebraically closed field k (Hartshorne I.1):
+-- 1) Every proper ideal of k[x₁,…,xₙ] has a zero in 𝔸ⁿ(k) (Weak Nullstellensatz).
+-- 2) Every f vanishing on Z(I) has a power f^r ∈ I (Strong Nullstellensatz: I(Z(I)) = √I).
+def NullstellensatzData (k : AlgClosedField) (n : ℕ) (PAlg : AffinePolyAlgebra k.1 n) : U₁
+ := Σ (weak : Π (Idl : idealProp (abring' PAlg.1)),
+                isProperIdeal (abring' PAlg.1) Idl →
+                (Σ (P : AffineSpacePt k.1 n), vanishingSet k.1 n PAlg Idl P)),
+      Π (Idl : idealProp (abring' PAlg.1)) (f : PAlg.1.1.1),
+        (Π (P : AffineSpacePt k.1 n), vanishingSet k.1 n PAlg Idl P →
+          Path k.1.1.1.1 ((PAlg.2.2.2.2.1 P).1 f) (fieldZero k.1)) →
+        (Σ (r : ℕ),
+          Idl.1.1 (ℕ-rec PAlg.1.1.1 (ringOne (abring' PAlg.1))
+                   (λ (_ : ℕ) (acc : PAlg.1.1.1), ringMul (abring' PAlg.1) f acc) r))

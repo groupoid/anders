@@ -366,66 +366,98 @@ gauge theory, and the standard model.
 - `mathematics/geometry/standard.anders` — the Standard Model: the U(1) photon, the SU(2) weak boson, the strong force as a transitive action on S⁵ with fiber SU(2), a naive product gauge group and an exact group with a sixth-power element, three fermion generations, a classical Higgs field, and the Kaluza–Klein, spectral, and string variations.
 - `mathematics/geometry/gut.anders` — the nLab list of grand unified theories: SU(5), the D-series, the E-series with the question mark on E₇ and E₈, flipped SU(5), and the Pati–Salam product.
 
-## spheres/classical
-
-- `spheres/classical/fundamental_group.anders`
-- `spheres/classical/covering_spaces.anders`
-- `spheres/classical/singular_homology.anders`
-- `spheres/classical/cellular_homology.anders`
-- `spheres/classical/cohomology.anders`
-- `spheres/classical/homotopy_groups.anders`
-
-## spheres/stable
-
-- `spheres/stable/spectra.anders` — 
-- `spheres/stable/suspension_spectra.anders` —
-- `spheres/stable/stable_homotopy.anders` — 
-- `spheres/stable/ring_spectra.anders` —
-
 ## spheres/chromatic
 
-- `spheres/stable/height.anders` —
-- `spheres/stable/redshift.anders` — 
-- `spheres/stable/Tn_localization.anders` —
+Хроматична теорія.
 
-## spheres/ktheory
+* `spheres/chromatic/cyclotomic.anders`
+* `spheres/chromatic/descent.anders`
+* `spheres/chromatic/equi.anders`
+* `spheres/chromatic/height.anders`
+* `spheres/chromatic/nilpotence.anders`
+* `spheres/chromatic/redshift.anders` — Хроматичний принцип червоного зсуву Ausoni і Rognes.
+* `spheres/chromatic/Tn.anders`
 
-- `spheres/ktheory/topological_k.anders` —
-- `spheres/ktheory/algebraic_k.anders` — 
-- `spheres/ktheory/homotopy_k.anders` — KH
-- `spheres/ktheory/thh_tc.anders` — THH → TC → K
-- `spheres/ktheory/trace_methods.anders` —
+## spheres/comb
 
-## spheres/motivic
+Wu / Bartholdi лінія.
 
-A¹ motivic homotopy theory.
+* `spheres/comb/bartholdi.anders`
+* `spheres/comb/braids.anders`
+* `spheres/comb/derived_functors.anders`
+* `spheres/comb/dimension.anders`
+* `spheres/comb/nontrivial.anders`
+* `spheres/comb/patterns.anders`
+* `spheres/comb/wu.anders`
 
-- `spheres/motivic/a1_homotopy.anders` —
-- `spheres/motivic/motivic_adams.anders` —
-- `spheres/motivic/stems_isaksen.anders` — stems to 90.
+## spheres/comp
 
-## spheres/equivariant
+* `spheres/comp/exotic_spheres.anders`
+* `spheres/comp/machine.anders`
+* `spheres/comp/mervaire.anders`
+* `spheres/comp/stable_stems.anders`
+* `spheres/comp/toda.anders`
+* `spheres/comp/unstable.anders`
+
+## spheres/eq
 
 Еквіваріантна спектральна теорія.
 
-- `spheres/equivariant/ro_g_graded.anders`
-- `spheres/equivariant/genuine_spectra.anders`
+* `spheres/eq/genuine.anders`
+* `spheres/eq/geometric.anders`
+* `spheres/eq/keq.anders`
+* `spheres/eq/mackey.anders`
+* `spheres/eq/rog.anders`
+* `spheres/eq/tambara.anders`
 
 ## spheres/higher
 
 ∞-категорії, вища алгебра.
 
-- `spheres/higher/infinity_categories.anders`
-- `spheres/higher/goodwille.anders`
-- `spheres/higher/factorization_homology.anders`
+* `spheres/higher/cobordism.anders`
+* `spheres/higher/derived.anders`
+* `spheres/higher/factorization.anders`
+* `spheres/higher/infty.anders`
+* `spheres/higher/lurie.anders`
+* `spheres/higher/operads.anders`
+* `spheres/higher/spectra.anders`
 
-## spheres/combinatorial
+## spheres/k
 
-Wu / Bartholdi лінія.
+Топологічна К-Теорія.
 
-- `combinatorial_spheres.anders`
-- `dimension_subgroups.anders`
-- `homotopy_patterns.anders`
+* `spheres/k/filtered.anders`
+* `spheres/k/hermitian.anders`
+* `spheres/k/motivic_k.anders`
+* `spheres/k/negative.anders`
+* `spheres/k/spectra.anders`
+* `spheres/k/stacks.anders`
+* `spheres/k/waldhausen.anders`
+
+## spheres/motivic
+
+Мотивні гомотопії.
+
+* `spheres/motivic/A1.anders`
+* `spheres/motivic/adams.anders`
+* `spheres/motivic/ctau.anders`
+* `spheres/motivic/fields.anders`
+* `spheres/motivic/mmf.anders`
+* `spheres/motivic/slices.anders`
+* `spheres/motivic/stems.anders`
+
+## spheres/trace
+
+Сліди.
+
+* `spheres/trace/equivariant.anders`
+* `spheres/trace/KH.anders`
+* `spheres/trace/TC.anders`
+* `spheres/trace/THH.anders`
+* `spheres/trace/ku.anders`
+* `spheres/trace/perfectoid.anders`
+* `spheres/trace/redshift_K.anders`
+* `spheres/trace/syntomic.anders`
 
 ## stacks/commutative
 

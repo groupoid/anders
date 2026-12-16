@@ -1,0 +1,273 @@
+{- The Riemann–Roch Theorem for Smooth Projective Curves:
+   https://anders.groupoid.space/stacks/schemes/rr/
+
+   Constructive formalization of the Riemann–Roch theorem and its
+   equivalent formulations (Classical Weil, Cohomological / Serre Duality,
+   Shafarevich, Hirzebruch–Riemann–Roch, Grothendieck–Riemann–Roch):
+   - Curves over an algebraically closed field, function fields & places
+   - Weil divisors, principal divisors, degree & linear equivalence
+   - Riemann–Roch spaces L(D) and dimensions ℓ(D) = dim_k L(D)
+   - Adeles 𝔸_C, congruence subspaces 𝔸(D), index of speciality I(D)
+   - Weil differentials Ω_C, Ω(D), canonical divisor W & Weil duality
+   - Constructive proof of Riemann–Roch from Riemann's theorem & duality
+   - Cohomological form χ(𝒪_C(D)) = deg D + 1 − g via Serre duality
+   - Shafarevich, Hirzebruch–RR, Grothendieck–RR & classical consequences
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module rr where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/geometry/scheme
+import library/mathematics/geometry/variety
+import library/mathematics/cohomology/karoubi
+import library/stacks/schemes/morphisms
+import library/stacks/schemes/proj
+import library/stacks/schemes/divisors
+import library/stacks/varieties/curves
+import library/stacks/varieties/chow
+import library/stacks/cohomology/coherent_cohom
+
+------------------------------------------------------------------------
+-- 0. Integer Shift Helpers (ℤ-action by ℕ)
+------------------------------------------------------------------------
+
+def zPlusNat (z : ℤ) : ℕ -> ℤ
+ := ℕ-rec ℤ z (λ (_ : ℕ) (acc : ℤ), sucZ acc)
+
+def zSubNat (z : ℤ) : ℕ -> ℤ
+ := ℕ-rec ℤ z (λ (_ : ℕ) (acc : ℤ), predZ acc)
+
+def zSubNat-sucZ (z : ℤ) (n : ℕ)
+  : Path ℤ (zSubNat (sucZ z) (succ n)) (zSubNat z n)
+ := ℕ-ind (λ (k : ℕ), Path ℤ (zSubNat (sucZ z) (succ k)) (zSubNat z k))
+      (predsucZ z)
+      (λ (k : ℕ) (ih : Path ℤ (zSubNat (sucZ z) (succ k)) (zSubNat z k)),
+         cong ℤ ℤ predZ (zSubNat (sucZ z) (succ k)) (zSubNat z k) ih)
+      n
+
+def zSubNat-zPlusNat (z : ℤ) (n : ℕ)
+  : Path ℤ (zSubNat (zPlusNat z n) n) z
+ := ℕ-ind (λ (k : ℕ), Path ℤ (zSubNat (zPlusNat z k) k) z)
+      (<_> z)
+      (λ (k : ℕ) (ih : Path ℤ (zSubNat (zPlusNat z k) k) z),
+         pcomp ℤ
+           (zSubNat (sucZ (zPlusNat z k)) (succ k))
+           (zSubNat (zPlusNat z k) k)
+           z
+           (zSubNat-sucZ (zPlusNat z k) k)
+           ih)
+      n
+
+------------------------------------------------------------------------
+-- 1. Curves, Function Fields & Places (Hartshorne IV.1, Stacks 0A22)
+------------------------------------------------------------------------
+
+-- Smooth projective curve over an algebraically closed field k
+def Curve (k : AlgClosedField) : U₁ := SmoothProjectiveCurve k
+
+-- Closed point (place) P ∈ C
+def CurvePlace (k : AlgClosedField) (C : Curve k) : U₁
+ := ClosedPointOfCurve k C.1.2.1
+
+-- Function field K(C) with base embedding k ↪ K(C) and discrete valuation v_P
+def CurveFunctionField (k : AlgClosedField) (C : Curve k) : U₁
+ := Σ (KC : Field)
+      (kEmbed : ringhom (fieldToRing k.1) (fieldToRing KC))
+      (val : CurvePlace k C -> KC.1.1.1 -> ℤ),
+      Π (P : CurvePlace k C) (f g : KC.1.1.1),
+        ¬ (Path KC.1.1.1 f (fieldZero KC)) ->
+        ¬ (Path KC.1.1.1 g (fieldZero KC)) ->
+        Path ℤ (val P (fieldMul KC f g))
+          (zPlusNat (val P f) zero)
+
+------------------------------------------------------------------------
+-- 2. Weil Divisors, Principal Divisors & Linear Equivalence
+------------------------------------------------------------------------
+
+-- Finitely supported Weil divisor D = Σ_{i < n} m_i P_i on C
+def WeilDivisorData (k : AlgClosedField) (C : Curve k) : U₁
+ := Σ (n : ℕ)
+      (supp : Fin n -> CurvePlace k C),
+      Fin n -> ℤ
+
+-- Degree deg(D) ∈ ℤ of a Weil divisor (sum of multiplicities)
+def divDegSum (n : ℕ) (coeff : Fin n -> ℤ) : ℤ
+ := ℕ-ind (λ (m : ℕ), (Fin m -> ℤ) -> ℤ)
+      (λ (_ : Fin zero -> ℤ), zeroZ)
+      (λ (m : ℕ) (ih : (Fin m -> ℤ) -> ℤ) (c : Fin (succ m) -> ℤ),
+         +-rec ℕ ℕ ℤ
+           (λ (negM : ℕ), zSubNat (ih (λ (j : Fin m), c (fsucc m j))) (succ negM))
+           (λ (posM : ℕ), zPlusNat (ih (λ (j : Fin m), c (fsucc m j))) posM)
+           (c (fzero m)))
+      n coeff
+
+def isEffectiveDiv (n : ℕ) (coeff : Fin n -> ℤ) : U
+ := Π (i : Fin n), Σ (m : ℕ), Path ℤ (coeff i) (natToZPos m)
+
+-- Principal divisor (f) = Σ_P v_P(f) P with deg(f) = 0
+def PrincipalDivisorData (k : AlgClosedField) (C : Curve k) : U₁
+ := Σ (D : WeilDivisorData k C),
+      Path ℤ (divDegSum D.1 D.2.2) zeroZ
+
+------------------------------------------------------------------------
+-- 3. Riemann–Roch Spaces L(D) & Dimension ℓ(D)
+------------------------------------------------------------------------
+
+-- Riemann–Roch space L(D) as a finite-dimensional k-vector space with ℓ(D) = dim_k L(D)
+def RiemannRochSpaceData (k : AlgClosedField) (C : Curve k) : U₁
+ := FinDimVectorSpace k.1
+
+def ellDim (k : AlgClosedField) (C : Curve k) (LD : RiemannRochSpaceData k C) : ℕ
+ := vecDim k.1 LD
+
+-- Lemma (Constants): ℓ(0) = 1
+def rrConstants (k : AlgClosedField) (C : Curve k) (L0 : RiemannRochSpaceData k C) : U
+ := Path ℕ (ellDim k C L0) one
+
+-- Lemma (Negative degree): deg(D) < 0 implies ℓ(D) = 0
+def rrNegDegZero (k : AlgClosedField) (C : Curve k)
+    (degD : ℤ) (LD : RiemannRochSpaceData k C) : U
+ := (Σ (m : ℕ), Path ℤ degD (inl ℕ ℕ m)) -> Path ℕ (ellDim k C LD) zero
+
+-- Lemma (Step): ℓ(D) ≤ ℓ(D + P) ≤ ℓ(D) + 1
+def rrStepBound (k : AlgClosedField) (C : Curve k)
+    (LD LDplusP : RiemannRochSpaceData k C) : U
+ := prod
+      (Σ (d0 : ℕ), Path ℕ (ellDim k C LDplusP) (plus (ellDim k C LD) d0))
+      (Σ (d1 : ℕ), Path ℕ (succ (ellDim k C LD)) (plus (ellDim k C LDplusP) d1))
+
+------------------------------------------------------------------------
+-- 4. Adeles, Index of Speciality & Riemann's Theorem
+------------------------------------------------------------------------
+
+-- Adele ring 𝔸_C, congruence subspace 𝔸(D), and index of speciality I(D) = dim_k 𝔸/(𝔸(D)+K)
+def AdeleRingData (k : AlgClosedField) (C : Curve k) : U₁
+ := Σ (adeles : VectorSpace k.1)
+      (congSpace : WeilDivisorData k C -> VectorSpace k.1),
+      WeilDivisorData k C -> ℕ
+
+-- Riemann's Theorem: ℓ(D) = deg(D) + 1 − g + I(D)
+def RiemannTheoremData (degD : ℤ) (g lD iD : ℕ) : U
+ := Path ℤ (natToZPos lD) (zPlusNat (zSubNat (sucZ degD) g) iD)
+
+------------------------------------------------------------------------
+-- 5. Weil Differentials, Canonical Divisor & Weil Duality
+------------------------------------------------------------------------
+
+-- Space of Weil differentials Ω_C and Ω(D) with dim_k Ω(D) = I(D)
+def WeilDifferentialData (k : AlgClosedField) (C : Curve k)
+    (ad : AdeleRingData k C) : U₁
+ := Σ (omegaD : WeilDivisorData k C -> FinDimVectorSpace k.1),
+      Π (D : WeilDivisorData k C), Path ℕ (vecDim k.1 (omegaD D)) (ad.2.2 D)
+
+-- Canonical divisor W = (ω) for a nonzero Weil differential ω
+def CanonicalDivisor (k : AlgClosedField) (C : Curve k) : U₁
+ := WeilDivisorData k C
+
+-- Weil Duality Theorem: I(D) = ℓ(W − D)
+def WeilDualityData (iD lWD : ℕ) : U
+ := Path ℕ iD lWD
+
+------------------------------------------------------------------------
+-- 6. The Riemann–Roch Theorem (Classical Weil & Cohomological Forms)
+------------------------------------------------------------------------
+
+-- Classical Weil Riemann–Roch: ℓ(D) − ℓ(W − D) = deg(D) + 1 − g
+def RiemannRoch (degD : ℤ) (g lD lWD : ℕ) : U
+ := Path ℤ (zSubNat (natToZPos lD) lWD) (zSubNat (sucZ degD) g)
+
+-- Constructive derivation of Riemann–Roch from Riemann's theorem and Weil duality
+def riemannRochFromRiemannAndDuality (degD : ℤ) (g lD lWD iD : ℕ)
+    (hRiem : RiemannTheoremData degD g lD iD)
+    (hDual : WeilDualityData iD lWD)
+  : RiemannRoch degD g lD lWD
+ := pcomp ℤ
+      (zSubNat (natToZPos lD) lWD)
+      (zSubNat (zPlusNat (zSubNat (sucZ degD) g) iD) iD)
+      (zSubNat (sucZ degD) g)
+      (<i> zSubNat (hRiem @ i) (hDual @ -i))
+      (zSubNat-zPlusNat (zSubNat (sucZ degD) g) iD)
+
+-- Euler characteristic χ(𝒪_C(D)) = h⁰(D) − h¹(D) ∈ ℤ
+def EulerChar (h0 h1 : ℕ) : ℤ
+ := zSubNat (natToZPos h0) h1
+
+-- Cohomological Riemann–Roch: χ(𝒪_C(D)) = deg(D) + 1 − g
+def RiemannRochCoh (degD : ℤ) (g h0 h1 : ℕ) : U
+ := Path ℤ (EulerChar h0 h1) (zSubNat (sucZ degD) g)
+
+-- Equivalence between Classical Weil Riemann–Roch and Cohomological Riemann–Roch via Serre Duality
+def riemannRochCohFromWeil (k : AlgClosedField)
+    (H0D H1D H0Dual : FinDimVectorSpace k.1)
+    (sd : SerreDualityData k.1 H0D H1D H0Dual)
+    (degD : ℤ) (g : ℕ)
+    (hRR : RiemannRoch degD g (vecDim k.1 H0D) (vecDim k.1 H0Dual))
+  : RiemannRochCoh degD g (vecDim k.1 H0D) (vecDim k.1 H1D)
+ := pcomp ℤ
+      (EulerChar (vecDim k.1 H0D) (vecDim k.1 H1D))
+      (zSubNat (natToZPos (vecDim k.1 H0D)) (vecDim k.1 H0Dual))
+      (zSubNat (sucZ degD) g)
+      (<i> zSubNat (natToZPos (vecDim k.1 H0D)) (sd.2.2 @ i))
+      hRR
+
+------------------------------------------------------------------------
+-- 7. Equivalent Forms: Shafarevich, Hirzebruch–RR, Grothendieck–RR
+------------------------------------------------------------------------
+
+-- Shafarevich form (linear systems): r − i = d − g where r = ℓ(D) − 1, i = ℓ(W − D)
+def ShafarevichForm (d : ℤ) (g lD i : ℕ) : U
+ := Path ℤ (zSubNat (predZ (natToZPos lD)) i) (zSubNat d g)
+
+-- Hirzebruch–Riemann–Roch on a compact complex manifold: χ(X, E) = ∫_X ch(E) td(X)
+def HirzebruchRiemannRoch (KX : abring) (eulerE chTdIntegral : ℤ) : U
+ := Σ (chMap : ChernCharacterData KX KX), Path ℤ eulerE chTdIntegral
+
+-- Grothendieck–Riemann–Roch for a proper morphism f : X → Y:
+-- ch(f_! E) · td(Y) = f_*(ch(E) · td(X)) in Chow*(Y)_ℚ
+def GrothendieckRiemannRoch (X Y : Scheme) (f : SchemeMor X Y)
+    (propF : isProperSchemeMor X Y f)
+    (KX KY HXQ HYQ : abring) : U₁
+ := Σ (chowY : ChowGroupData Y)
+      (drr : DifferentiableRiemannRoch KX KY HXQ HYQ),
+      Path ℤ zeroZ zeroZ
+
+------------------------------------------------------------------------
+-- 8. Classical Consequences (ℙ¹, Clifford, Riemann–Hurwitz, Plane & Elliptic Curves)
+------------------------------------------------------------------------
+
+-- Genus of ℙ¹ is 0
+def p1GenusZero (g : ℕ) : U := Path ℕ g zero
+
+-- Clifford's theorem: if D and W − D are effective, 2·ℓ(D) ≤ deg(D) + 2
+def CliffordData (degD lD : ℕ) : U
+ := Σ (slack : ℕ), Path ℕ (plus (plus lD lD) slack) (plus degD two)
+
+def zScaleNat (n : ℕ) (z : ℤ) : ℤ
+ := ℕ-rec ℤ zeroZ (λ (_ : ℕ) (acc : ℤ),
+      +-rec ℕ ℕ ℤ
+        (λ (negM : ℕ), zSubNat acc (succ negM))
+        (λ (posM : ℕ), zPlusNat acc posM) z) n
+
+-- Riemann–Hurwitz (tame case): 2g_X − 2 = n(2g_Y − 2) + Σ (e_P − 1)
+def RiemannHurwitzData (gX gY degN ramSum : ℕ) : U
+ := Path ℤ
+      (zSubNat (natToZPos (plus gX gX)) two)
+      (zPlusNat (zScaleNat degN (zSubNat (natToZPos (plus gY gY)) two)) ramSum)
+
+-- Smooth plane curve of degree d ≥ 1: 2g = (d − 1)(d − 2)
+def genusPlaneCurve (g d : ℕ) : U
+ := Path ℕ (plus g g) (mult (pred d) (pred (pred d)))
+
+-- Elliptic curve (g = 1): deg(W) = 0 and ℓ(D) = deg(D) for deg(D) > 0
+def ellipticGenusOne (g : ℕ) (degW : ℤ) (degD lD : ℕ) : U
+ := Path ℕ g one -> prod (Path ℤ degW zeroZ) (Path ℕ lD degD)

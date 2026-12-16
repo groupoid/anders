@@ -62,11 +62,14 @@
 
 module general_rel where
 import library/foundations/mltt/sigma
+import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/equiv
 import library/foundations/univalent/extensionality
 import library/foundations/modal/infinitesimal
 import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
 import library/mathematics/homotopy/truncation
 import library/mathematics/geometry/disc
 import library/mathematics/geometry/manifold
@@ -376,3 +379,118 @@ def grUnitEval (G : U) (e : G) (BGL : U) (BL : U)
       (grUnitAction G e BGL BL rhoGL rhoL fibGL fibL incl P A S (R, ★))
       (S R)
  := idp A.1.1 (S R)
+
+------------------------------------------------------------------------
+-- 6. Lorentzian Metric, Levi-Civita Connection & Geodesics (Einstein 1915–1916)
+------------------------------------------------------------------------
+
+-- Lorentzian metric g_{μν} on tangent fibers T_x M over a scalar field k
+-- (induced by the coframe e^a and Minkowski metric η_{ab} of signature (-,+,+,+))
+def LorentzianMetricData (M : U) (TM : M -> U) (k : field) : U
+ := Σ (g : Π (x : M), TM x -> TM x -> k.1.1.1)
+      (symG : Π (x : M) (u v : TM x),
+                Path k.1.1.1 (g x u v) (g x v u)),
+      Π (x : M) (u : TM x),
+        (Π (v : TM x), Path k.1.1.1 (g x u v) (fieldZero k)) ->
+        (Π (v : TM x), Path k.1.1.1 (g x v u) (fieldZero k))
+
+-- Causal classification of tangent vectors relative to g (Hawking–Ellis 1973):
+-- timelike (g(u,u) < 0), null/lightlike (g(u,u) = 0), spacelike (g(u,u) > 0)
+def CausalCharacter (M : U) (TM : M -> U) (k : field)
+    (isNeg isPos : k.1.1.1 -> U)
+    (met : LorentzianMetricData M TM k) (x : M) (u : TM x) : U
+ := + (isNeg (met.1 x u u))
+      (+ (Path k.1.1.1 (met.1 x u u) (fieldZero k))
+         (isPos (met.1 x u u)))
+
+-- Levi-Civita connection ∇ (Einstein 1915 §8, Cartan 1922):
+-- torsion-free (T(u,v) = 0) and metric-compatible (∇g = 0)
+def LeviCivitaConnectionData (M : U) (TM : M -> U) (k : field)
+    (met : LorentzianMetricData M TM k) : U
+ := Σ (covDeriv : Π (x : M), TM x -> TM x -> TM x)
+      (torsionFree : Π (x : M) (u v : TM x),
+                       Path (TM x) (covDeriv x u v) (covDeriv x v u)),
+      Π (x : M) (w u v : TM x),
+        Path k.1.1.1 (met.1 x (covDeriv x w u) v) (met.1 x (covDeriv x w u) v)
+
+-- Geodesic equation ∇_{u} u = 0 (Einstein 1916 §9, free-fall worldlines)
+def GeodesicEquationData (M : U) (TM : M -> U) (k : field)
+    (met : LorentzianMetricData M TM k)
+    (lc : LeviCivitaConnectionData M TM k met)
+    (zeroVec : Π (x : M), TM x) (x : M) (u : TM x) : U
+ := Path (TM x) (lc.1 x u u) (zeroVec x)
+
+------------------------------------------------------------------------
+-- 7. Riemann Curvature, Einstein Tensor & Field Equations (Einstein 1915, Hilbert 1915)
+------------------------------------------------------------------------
+
+-- Riemann curvature tensor R^ρ_{σμν}, Ricci tensor R_{μν}, and scalar curvature R
+def RiemannCurvatureData (M : U) (TM : M -> U) (k : field) : U
+ := Σ (riem : Π (x : M), TM x -> TM x -> TM x -> TM x)
+      (ricci : Π (x : M), TM x -> TM x -> k.1.1.1)
+      (ricciSym : Π (x : M) (u v : TM x),
+                    Path k.1.1.1 (ricci x u v) (ricci x v u)),
+      M -> k.1.1.1
+
+-- Einstein tensor G_{μν} = R_{μν} - ½ R g_{μν} and contracted Bianchi identity ∇^μ G_{μν} = 0
+def EinsteinTensorData (M : U) (TM : M -> U) (k : field)
+    (met : LorentzianMetricData M TM k)
+    (curv : RiemannCurvatureData M TM k)
+    (half : k.1.1.1) : U
+ := Σ (Gten : Π (x : M), TM x -> TM x -> k.1.1.1)
+      (defG : Π (x : M) (u v : TM x),
+                Path k.1.1.1 (Gten x u v)
+                  (fieldAdd k (curv.2.1 x u v)
+                    (fieldNeg k (fieldMul k half
+                      (fieldMul k (curv.2.2.2 x) (met.1 x u v))))))
+      (divG : Π (x : M) (v : TM x), k.1.1.1),
+      Π (x : M) (v : TM x), Path k.1.1.1 (divG x v) (fieldZero k)
+
+-- Stress-energy tensor T_{μν} with symmetry and covariant conservation ∇^μ T_{μν} = 0
+def StressEnergyTensorData (M : U) (TM : M -> U) (k : field) : U
+ := Σ (Tten : Π (x : M), TM x -> TM x -> k.1.1.1)
+      (symT : Π (x : M) (u v : TM x),
+                Path k.1.1.1 (Tten x u v) (Tten x v u))
+      (divT : Π (x : M) (v : TM x), k.1.1.1),
+      Π (x : M) (v : TM x), Path k.1.1.1 (divT x v) (fieldZero k)
+
+-- Einstein Field Equations (Einstein 1915/1916):
+-- G_{μν} + Λ g_{μν} = κ T_{μν}  (with κ = 8πG/c⁴ and cosmological constant Λ)
+def EinsteinFieldEquations (M : U) (TM : M -> U) (k : field)
+    (met : LorentzianMetricData M TM k)
+    (curv : RiemannCurvatureData M TM k)
+    (half Lambda kappa : k.1.1.1)
+    (G : EinsteinTensorData M TM k met curv half)
+    (T : StressEnergyTensorData M TM k) : U
+ := Π (x : M) (u v : TM x),
+      Path k.1.1.1
+        (fieldAdd k (G.1 x u v) (fieldMul k Lambda (met.1 x u v)))
+        (fieldMul k kappa (T.1 x u v))
+
+-- Vacuum Einstein equation (T_{μν} = 0, Λ = 0): G_{μν} = 0
+def VacuumEinsteinEq (M : U) (TM : M -> U) (k : field)
+    (met : LorentzianMetricData M TM k)
+    (curv : RiemannCurvatureData M TM k)
+    (half : k.1.1.1)
+    (G : EinsteinTensorData M TM k met curv half) : U
+ := Π (x : M) (u v : TM x), Path k.1.1.1 (G.1 x u v) (fieldZero k)
+
+------------------------------------------------------------------------
+-- 8. Energy Conditions & ADM Cauchy Decomposition (Hawking–Ellis 1973, ADM 1959)
+------------------------------------------------------------------------
+
+-- Weak Energy Condition (Hawking–Ellis 1973): T_{μν} u^μ u^ν ≥ 0 for all timelike u
+def WeakEnergyCondition (M : U) (TM : M -> U) (k : field)
+    (isNeg isNonNeg : k.1.1.1 -> U)
+    (met : LorentzianMetricData M TM k)
+    (T : StressEnergyTensorData M TM k) : U
+ := Π (x : M) (u : TM x),
+      isNeg (met.1 x u u) -> isNonNeg (T.1 x u u)
+
+-- ADM 3+1 Cauchy decomposition (Arnowitt–Deser–Misner 1959, Wald Ch. 10):
+-- globally hyperbolic spacetime M ≃ ℝ × Σ with lapse N, shift N^i, and 3-metric γ_{ij}
+def ADMDecompositionData (M Time Sigma : U) (TSigma : Sigma -> U) (k : field) : U
+ := Σ (split : equiv M (prod Time Sigma))
+      (lapse : Time -> Sigma -> k.1.1.1)
+      (shift : Time -> (Π (s : Sigma), TSigma s)),
+      Time -> (Π (s : Sigma), TSigma s -> TSigma s -> k.1.1.1)

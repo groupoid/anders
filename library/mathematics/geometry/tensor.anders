@@ -1,0 +1,248 @@
+{- Schematic Tensor Theory:
+   https://anders.groupoid.space/mathematics/geometry/tensor/
+
+   Categorical and scheme-theoretic foundation for arithmetic tensor
+   complexity (tensorarith.anders), reconstructing tensor networks over
+   Vect(S) for a base scheme S = Spec(R) and separating general
+   schematic tensor geometry from cost-enriched arithmetic realizations:
+
+   1. TensorCategory  -- Symmetric monoidal categories, tensor objects & morphisms
+   2. TensorBundle    -- Finite locally free O_S-modules & scheme pullbacks
+   3. TensorNetwork   -- Network diagrams, shared indices & contractions
+   4. TensorRank      -- Rank-one decompositions, flattenings & rank bounds
+   5. TensorGeometry  -- Segre embeddings, secant & determinantal loci
+   6. TensorCost      -- Geometric wire cost, dilation & monoidal additivity
+   7. ArithmeticTensor -- Integral models, field traces & two-error stability
+   8. TensorKTheory   -- Grothendieck classes, tensor powers & transfers
+
+   References:
+   - A. Grothendieck & J. Dieudonné, EGA I (1960/1971)
+   - S. Mac Lane, Categories for the Working Mathematician (1971), Ch. VII
+   - V. Strassen, Relative bilinear complexity and matrix multiplication,
+     J. Reine Angew. Math. 375/376 (1987) 406-443
+   - J. M. Landsberg, Tensors: Geometry and Applications, AMS (2012)
+   - P. Kaski & M. Michałek, A Universal Sequence of Tensors for the
+     Asymptotic Rank Conjecture, LIPIcs Vol. 325, ITCS 2025, pp. 64:1-64:24,
+     doi:10.4230/LIPIcs.ITCS.2025.64
+   - ./library/mathematics/analysis/tensorarith.anders
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module tensor where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/categories/category1
+import library/mathematics/geometry/scheme
+import library/mathematics/analysis/tensorarith
+
+------------------------------------------------------------------------
+-- 1. TensorCategory: Symmetric Monoidal Categories & Tensor Objects
+------------------------------------------------------------------------
+
+def SymmetricMonoidalDatum : U₂
+ := Σ (C : precategory1)
+      (tensorObj : C.1.1 -> C.1.1 -> C.1.1)
+      (unitObj : C.1.1)
+      (tensorMor : Π (A B A' B' : C.1.1),
+        C.1.2 A A' -> C.1.2 B B' -> C.1.2 (tensorObj A B) (tensorObj A' B')),
+      Π (A B : C.1.1), C.1.2 (tensorObj A B) (tensorObj B A)
+
+def TensorChain (C : SymmetricMonoidalDatum) (n : ℕ) : U₁
+ := Fin n -> C.1.1.1
+
+def TensorMorType (C : SymmetricMonoidalDatum) (A B : C.1.1.1) : U
+ := C.1.1.2 A B
+
+------------------------------------------------------------------------
+-- 2. TensorBundle: Locally Free O_S-Modules & Pullbacks on Schemes
+------------------------------------------------------------------------
+
+-- A finite locally free O_S-module of rank r over a base scheme S,
+-- represented functorially on affine S-points (Spec B -> S).
+def LocallyFreeSheaf (S : Scheme) : U₁
+ := Σ (rank : ℕ)
+      (sections : Π (B : abring), AffNat (Spec B) S.1 -> U)
+      (res : Π (B1 B2 : abring) (phi : ringhom (abring' B1) (abring' B2))
+               (p1 : AffNat (Spec B1) S.1)
+               (p2 : AffNat (Spec B2) S.1),
+               sections B1 p1 -> sections B2 p2),
+      Π (B : abring) (p : AffNat (Spec B) S.1),
+        sections B p -> (Fin rank -> B.1.1)
+
+def LocallyFreeMor (S : Scheme) (E F : LocallyFreeSheaf S) : U₁
+ := Π (B : abring) (p : AffNat (Spec B) S.1),
+      E.2.1 B p -> F.2.1 B p
+
+def LocallyFreeMorId (S : Scheme) (E : LocallyFreeSheaf S)
+  : LocallyFreeMor S E E
+ := λ (B : abring) (p : AffNat (Spec B) S.1) (x : E.2.1 B p), x
+
+def LocallyFreeMorComp (S : Scheme) (E F G : LocallyFreeSheaf S)
+    (f : LocallyFreeMor S E F) (g : LocallyFreeMor S F G)
+  : LocallyFreeMor S E G
+ := λ (B : abring) (p : AffNat (Spec B) S.1) (x : E.2.1 B p),
+      g B p (f B p x)
+
+-- Pullback f^* E of a locally free sheaf along a scheme morphism f : T -> S
+def TensorBundlePullback (S T : Scheme) (f : SchemeMor T S)
+    (E : LocallyFreeSheaf S) : LocallyFreeSheaf T
+ := (E.1,
+     (λ (B : abring) (q : AffNat (Spec B) T.1),
+        E.2.1 B (AffNatComp (Spec B) T.1 S.1 q f),
+      (λ (B1 B2 : abring) (phi : ringhom (abring' B1) (abring' B2))
+         (q1 : AffNat (Spec B1) T.1)
+         (q2 : AffNat (Spec B2) T.1),
+         E.2.2.1 B1 B2 phi
+           (AffNatComp (Spec B1) T.1 S.1 q1 f)
+           (AffNatComp (Spec B2) T.1 S.1 q2 f),
+       λ (B : abring) (q : AffNat (Spec B) T.1),
+         E.2.2.2 B (AffNatComp (Spec B) T.1 S.1 q f))))
+
+------------------------------------------------------------------------
+-- 3. TensorNetwork: Diagrams, Shared Indices & Contractions
+------------------------------------------------------------------------
+
+def TensorNetworkDiagram (C : SymmetricMonoidalDatum) : U₁
+ := Σ (inCount outCount sharedCount : ℕ)
+      (inObj outObj : C.1.1.1)
+      (sharedDims : Fin sharedCount -> ℕ),
+      C.1.1.2 inObj outObj
+
+def TensorContraction (C : SymmetricMonoidalDatum)
+    (E F G : C.1.1.1)
+    (f : C.1.1.2 E F) (g : C.1.1.2 F G)
+  : C.1.1.2 E G
+ := C.1.2.2.1 E F G f g
+
+------------------------------------------------------------------------
+-- 4. TensorRank: Rank-One Decompositions & Flattenings
+------------------------------------------------------------------------
+
+def RankOneFactor (S : Scheme) (E1 E2 : LocallyFreeSheaf S) : U₁
+ := Π (B : abring) (p : AffNat (Spec B) S.1),
+      prod (E1.2.1 B p) (E2.2.1 B p)
+
+def FlatteningMap (S : Scheme) (E1 E2 : LocallyFreeSheaf S) : U₁
+ := LocallyFreeMor S E1 E2
+
+def FlatteningRankBound (S : Scheme) (E1 E2 : LocallyFreeSheaf S)
+    (r : ℕ) (flat : FlatteningMap S E1 E2) : U₁
+ := Σ (Mid : LocallyFreeSheaf S)
+      (f : LocallyFreeMor S E1 Mid)
+      (g : LocallyFreeMor S Mid E2)
+      (rkEq : Path ℕ Mid.1 r),
+      Π (B : abring) (p : AffNat (Spec B) S.1) (x : E1.2.1 B p),
+        Path (E2.2.1 B p)
+          (LocallyFreeMorComp S E1 Mid E2 f g B p x)
+          (flat B p x)
+
+-- Concise flattening (Kaski-Michałek 2025): injective on every affine S-point
+def isConciseFlattening (S : Scheme) (E1 E2 : LocallyFreeSheaf S)
+    (flat : FlatteningMap S E1 E2) : U₁
+ := Π (B : abring) (p : AffNat (Spec B) S.1) (x y : E1.2.1 B p),
+      Path (E2.2.1 B p) (flat B p x) (flat B p y) ->
+      Path (E1.2.1 B p) x y
+
+-- Tensor restriction preorder T <= T' via O_S-linear morphisms (Strassen 1987)
+def TensorRestriction (S : Scheme)
+    (E1 E2 F1 F2 : LocallyFreeSheaf S)
+    (T : FlatteningMap S E1 E2) (T' : FlatteningMap S F1 F2) : U₁
+ := Σ (a : LocallyFreeMor S E1 F1)
+      (b : LocallyFreeMor S F2 E2),
+      Π (B : abring) (p : AffNat (Spec B) S.1) (x : E1.2.1 B p),
+        Path (E2.2.1 B p)
+          (LocallyFreeMorComp S E1 F2 E2 (LocallyFreeMorComp S E1 F1 F2 a T') b B p x)
+          (T B p x)
+
+-- Asymptotic rank & universal tensor sequence (Kaski-Michałek, ITCS 2025, LIPIcs 325:64)
+def UniversalTensorSequenceDatum (S : Scheme) (d : ℕ) : U₁
+ := Σ (U_d : ℕ -> LocallyFreeSheaf S)
+      (rk : ℕ -> ℕ)
+      (sigmaBound : ℕ -> ℕ),
+      Π (n : ℕ), Path ℕ (U_d n).1 d
+
+------------------------------------------------------------------------
+-- 5. TensorGeometry: Segre Embeddings & Determinantal Loci
+------------------------------------------------------------------------
+
+-- Determinantal locus { rk(phi) <= r } as a factorization bound
+def DeterminantalLocus (S : Scheme) (E F : LocallyFreeSheaf S)
+    (phi : LocallyFreeMor S E F) (r : ℕ) : U₁
+ := Σ (Z : Scheme) (iota : SchemeMor Z S),
+      FlatteningRankBound Z
+        (TensorBundlePullback S Z iota E)
+        (TensorBundlePullback S Z iota F)
+        r
+        (λ (B : abring) (q : AffNat (Spec B) Z.1),
+           phi B (AffNatComp (Spec B) Z.1 S.1 q iota))
+
+-- Segre embedding datum P^m_S x_S P^n_S -> P^{(m+1)(n+1)-1}_S
+def SegreEmbeddingDatum (S : Scheme) (m n : ℕ) : U₁
+ := Σ (Pm Pn Pmn : Scheme)
+      (segre : SchemeMor Pm Pmn),
+      SchemeMor Pn Pmn
+
+------------------------------------------------------------------------
+-- 6. TensorCost: Geometric Wire Cost, Dilation & Monoidal Additivity
+------------------------------------------------------------------------
+
+def WireCostModel (F : field) : U
+ := Σ (m : ℕ), Fin m -> SharedIndex F
+
+def wireCostEval (F : field) (wm : WireCostModel F) : fCar F
+ := sharedCost F wm.1 wm.2
+
+def wireCostDilate (F : field) (t : fCar F) (wm : WireCostModel F)
+  : WireCostModel F
+ := (wm.1, dilateShared F t wm.1 wm.2)
+
+def wireCostDilateHomog (F : field) (t : fCar F) (wm : WireCostModel F)
+  : Path (fCar F) (wireCostEval F (wireCostDilate F t wm))
+                  (fMul F t (wireCostEval F wm))
+ := sharedCost-dilate F t wm.1 wm.2
+
+def TensorPowerCostLaw (F : field) (m n : ℕ) (w : fCar F)
+  : Path (fCar F) (tensorPowCost F (plus m n) w)
+                  (fAdd F (tensorPowCost F m w) (tensorPowCost F n w))
+ := tensorPowCost-add F m n w
+
+------------------------------------------------------------------------
+-- 7. ArithmeticTensor: Integral Models, Field Traces & Stability
+------------------------------------------------------------------------
+
+def IntegralModelDatum (K : field) (OK : abring) : U₁
+ := Σ (incl : ringhom (abring' OK) (fieldToRing K)),
+      AffNat (Spec K.1) (Spec OK)
+
+def schemeTraceSplit (F : field) (G Y A R : fCar F)
+    (eq : Path (fCar F) G (fAdd F Y (fAdd F A R)))
+  : Path (fCar F) Y (fAdd F (fNeg F A) (fSub F G R))
+ := fieldTrace-split F G Y A R eq
+
+def schemeTraceRegroup (F : field) (G A R Z : fCar F)
+  : Path (fCar F)
+      (fAdd F (fNeg F A) (fSub F G R))
+      (fAdd F Z (fAdd F G (fSub F (fSub F (fNeg F A) Z) R)))
+ := fieldTrace-dyadic-regroup F G A R Z
+
+------------------------------------------------------------------------
+-- 8. TensorKTheory: Grothendieck Classes & Transfers
+------------------------------------------------------------------------
+
+def TensorKClass (S : Scheme) : U₁
+ := Σ (_ : LocallyFreeSheaf S), LocallyFreeSheaf S
+
+def tensorKZero (S : Scheme) (E : LocallyFreeSheaf S) : TensorKClass S
+ := (E, E)
+
+def tensorKSwapNeg (S : Scheme) (x : TensorKClass S) : TensorKClass S
+ := (x.2, x.1)
+
+def tensorKTransfer (S T : Scheme) (f : SchemeMor T S)
+    (x : TensorKClass S) : TensorKClass T
+ := (TensorBundlePullback S T f x.1, TensorBundlePullback S T f x.2)

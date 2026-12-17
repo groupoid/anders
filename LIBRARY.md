@@ -14,149 +14,125 @@ The Anders Library has four divisions:
 
 The book is the import root of the library.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{book.anders} & \textrm{imports every library module once into one context} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `book.anders`              | imports every library module once into one context. |
 
 ## foundations/logic
 
 Logic is the theory of propositions, proofs, and the languages that state them:
 Hilbert systems, constructive sets, the internal language, and the encodings of classical principles.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{aristotle.anders} & \textrm{Aristotelian syllogistic, square of opposition, and moods} \\
-    \texttt{awodey.anders} & \textrm{an impredicative encoding of inductive types} \\
-    \texttt{ch.anders} & \textrm{a port of the Flypitch encoding of the continuum...} \\
-    \texttt{classical.anders} & \textrm{excluded middle as a type, and a choice function on a...} \\
-    \texttt{constructive.anders} & \textrm{a Bishop set} \\
-    \texttt{favonia.anders} & \textrm{transport, coercion, and congruence, and a nonduality...} \\
-    \texttt{hlyvenko.anders} & \textrm{the double-negation translation between intuitionistic...} \\
-    \texttt{internal.anders} & \textrm{the Mitchell-Benabou language of an elementary topos} \\
-    \texttt{kraus.anders} & \textrm{categories with families as an internal model of type...} \\
-    \texttt{mipham.anders} & \textrm{ten unit types naming the stages of Mipham's formal...} \\
-    \texttt{rf.anders} & \textrm{Godel-Kleene primitive and mu-recursive functions} \\
-    \texttt{sentence.anders} & \textrm{two sentence codes, a sentence and its negation, with...} \\
-    \texttt{set\_theory.anders} & \textrm{Aczel's iterative hierarchy as constructive set theory} \\
-    \texttt{systems.anders} & \textrm{Hilbert-style deductive systems for propositional logic} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `aristotle.anders`         | Aristotelian syllogistic, square of opposition, categorical propositions, and moods. |
+| `awodey.anders`            | an impredicative encoding of inductive types. |
+| `ch.anders`                | a port of the Flypitch encoding of the continuum hypothesis. |
+| `classical.anders`         | excluded middle as a type, and a choice function on a relation. |
+| `constructive.anders`      | a Bishop set. |
+| `favonia.anders`           | transport, coercion, and congruence, and a nonduality encoding. |
+| `hlyvenko.anders`          | the double-negation translation between intuitionistic and classical propositional logic. |
+| `internal.anders`          | the Mitchell–Bénabou language of an elementary topos. |
+| `kraus.anders`             | categories with families as an internal model of type theory. |
+| `mipham.anders`            | ten unit types naming the stages of Mipham's formal philosophy. |
+| `rf.anders`                | Gödel–Kleene primitive and μ-recursive functions formalized constructively in MLTT. |
+| `sentence.anders`          | two sentence codes, a sentence and its negation, with negation an involution. |
+| `set_theory.anders`        | Aczel's iterative hierarchy as constructive set theory. |
+| `systems.anders`           | Hilbert-style deductive systems for propositional logic. |
 
 ## foundations/mltt
 
 Martin-Löf type theory is the theory of types and terms: empty and unit types, products, sums, numbers,
 finite collections, and a syntax of the theory.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{bool.anders} & \textrm{booleans} \\
-    \texttt{either.anders} & \textrm{coproducts} \\
-    \texttt{fin.anders} & \textrm{finite sets} \\
-    \texttt{inductive.anders} & \textrm{induction for the empty type and the unit type} \\
-    \texttt{lambda.anders} & \textrm{a tagged syntax of variables, universes, products...} \\
-    \texttt{linear.anders} & \textrm{linear implication} \\
-    \texttt{list.anders} & \textrm{lists} \\
-    \texttt{maybe.anders} & \textrm{the option type} \\
-    \texttt{mltt.anders} & \textrm{a reality check of paths, identity, and the dependent...} \\
-    \texttt{nat.anders} & \textrm{natural numbers} \\
-    \texttt{natw.anders} & \textrm{homotopy natural numbers} \\
-    \texttt{observational.anders} & \textrm{observational equality} \\
-    \texttt{pi.anders} & \textrm{dependent products} \\
-    \texttt{proto.anders} & \textrm{negation and composition of functions} \\
-    \texttt{sigma.anders} & \textrm{dependent sums} \\
-    \texttt{stream.anders} & \textrm{a stream, a function from the natural numbers, with...} \\
-    \texttt{vec.anders} & \textrm{vectors} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `bool.anders`              | booleans. |
+| `either.anders`            | coproducts. |
+| `fin.anders`               | finite sets. |
+| `inductive.anders`         | induction for the empty type and the unit type. |
+| `lambda.anders`            | a tagged syntax of variables, universes, products, abstractions, and applications. |
+| `linear.anders`            | linear implication. |
+| `list.anders`              | lists. |
+| `maybe.anders`             | the option type. |
+| `mltt.anders`              | a reality check of paths, identity, and the dependent product. |
+| `nat.anders`               | natural numbers. |
+| `natw.anders`              | homotopy natural numbers. |
+| `observational.anders`     | observational equality. |
+| `pi.anders`                | dependent products. |
+| `proto.anders`             | negation and composition of functions. |
+| `sigma.anders`             | dependent sums. |
+| `stream.anders`            | a stream, a function from the natural numbers, with head, tail, cons, and bisimilarity. |
+| `vec.anders`               | vectors. |
 
 ## foundations/modal
 
 A modality is an operator on types, with the flat, sharp, infinitesimal, shape, reduction, rheonomy,
 and twisted operators, and the modal dependent product of simplicial type theory.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{flat.anders} & \textrm{the flat modality} \\
-    \texttt{infinitesimal.anders} & \textrm{the infinitesimal modality Im, coreduction, and the de...} \\
-    \texttt{modality.anders} & \textrm{a modality} \\
-    \texttt{reduction.anders} & \textrm{reduction and the infinitesimal-flat modality, the two...} \\
-    \texttt{rheonomy.anders} & \textrm{the fermionic, bosonic, and rheonomy operators} \\
-    \texttt{shape.anders} & \textrm{the shape modality, with unit and multiplication} \\
-    \texttt{sharp.anders} & \textrm{the sharp modality} \\
-    \texttt{stt.anders} & \textrm{the modal dependent product of simplicial type theory} \\
-    \texttt{twisted.anders} & \textrm{the twisted modality} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `flat.anders`              | the flat modality. |
+| `infinitesimal.anders`     | the infinitesimal modality ℑ, coreduction, and the de Rham stack. |
+| `modality.anders`          | a modality. |
+| `reduction.anders`         | reduction and the infinitesimal-flat modality, the two operators adjoining ℑ. |
+| `rheonomy.anders`          | the fermionic, bosonic, and rheonomy operators. |
+| `shape.anders`             | the shape modality, with unit and multiplication. |
+| `sharp.anders`             | the sharp modality. |
+| `stt.anders`               | the modal dependent product of simplicial type theory. |
+| `twisted.anders`           | the twisted modality. |
 
 ## foundations/univalent
 
 Univalent foundations takes identity to be a path and cuts propositions, sets, and equivalences out of paths.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{cartesian.anders} & \textrm{coercion along the endpoints of the interval} \\
-    \texttt{equiv.anders} & \textrm{equivalences} \\
-    \texttt{extensionality.anders} & \textrm{function extensionality} \\
-    \texttt{hedberg.anders} & \textrm{stability and discreteness, and the sets they determine} \\
-    \texttt{iso.anders} & \textrm{isomorphisms} \\
-    \texttt{path.anders} & \textrm{path types} \\
-    \texttt{prop.anders} & \textrm{propositions} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `cartesian.anders`         | coercion along the endpoints of the interval. |
+| `equiv.anders`             | equivalences. |
+| `extensionality.anders`    | function extensionality. |
+| `hedberg.anders`           | stability and discreteness, and the sets they determine. |
+| `iso.anders`               | isomorphisms. |
+| `path.anders`              | path types. |
+| `prop.anders`              | propositions. |
 
 ## mathematics/algebra
 
 Algebra is the theory of operations and equations, from monoids, groups, and rings through Hopf,
 Lie, and universal algebra to representations, operads, and higher rings.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{affine.anders} & \textrm{the affine group M\_s = G\_m |><| G\_a\^s, Kummer...} \\
-    \texttt{ainfty.anders} & \textrm{A-infinity spaces, Segal spines, and non-symmetric operads} \\
-    \texttt{algebra.anders} & \textrm{the aggregator of the basic algebraic modules} \\
-    \texttt{char0.anders} & \textrm{characteristic-zero fields, integer embeddings, and...} \\
-    \texttt{deriv.anders} & \textrm{derivations over a field, universal Kahler...} \\
-    \texttt{einfty.anders} & \textrm{a monoid whose higher homotopies are further data} \\
-    \texttt{expfield.anders} & \textrm{exponential fields, exponential graphs, and the...} \\
-    \texttt{field.anders} & \textrm{integral domains, division rings, and fields} \\
-    \texttt{group.anders} & \textrm{monoids, groups, and abelian groups} \\
-    \texttt{homology.anders} & \textrm{kernels, images, and the homology of group homomorphisms} \\
-    \texttt{hopfalg.anders} & \textrm{Hopf algebras and convolution} \\
-    \texttt{int.anders} & \textrm{integers} \\
-    \texttt{jet.anders} & \textrm{binomial jet-space counting, the constructive least...} \\
-    \texttt{lie.anders} & \textrm{Lie algebras and Leibniz algebras} \\
-    \texttt{linear.anders} & \textrm{vector spaces and linear maps} \\
-    \texttt{linfty.anders} & \textrm{N-graded L-inf-algebras: a differential, a binary...} \\
-    \texttt{linind.anders} & \textrm{linear independence over a field, dual functional...} \\
-    \texttt{operad.anders} & \textrm{non-symmetric operads of positive arity, with partial...} \\
-    \texttt{order.anders} & \textrm{ordered commutative rings} \\
-    \texttt{poly.anders} & \textrm{multivariate integer polynomials, algebraic...} \\
-    \texttt{pythagor.anders} & \textrm{the irrationality of p and the categories underlying...} \\
-    \texttt{rat.anders} & \textrm{formal rationals over a characteristic-zero field...} \\
-    \texttt{representation.anders} & \textrm{a monoid acting on a carrier, with unit and...} \\
-    \texttt{ring.anders} & \textrm{rings, ideals, and modules} \\
-    \texttt{subgroup.anders} & \textrm{subgroups, normal subgroups, and factor groups} \\
-    \texttt{super.anders} & \textrm{Z/2-graded modules and superalgebras} \\
-    \texttt{susy.anders} & \textrm{supersymmetry of one supercharge: a unital operator...} \\
-    \texttt{transcendence.anders} & \textrm{transcendence degree lower bounds via injective...} \\
-    \texttt{ualgebra.anders} & \textrm{Birkhoff signatures and their algebras} \\
-    \texttt{valuation.anders} & \textrm{discrete vanishing orders on formal power series and...} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `affine.anders`            | the affine group M_s = 𝔾_m ⋉ 𝔾_a^s, Kummer subgroups, and Sah's cocycle identity. |
+| `ainfty.anders`            | A∞-spaces, Segal spine equivalences, and non-symmetric A∞-operads. |
+| `algebra.anders`           | the aggregator of the basic algebraic modules. |
+| `char0.anders`             | characteristic-zero fields, integer embeddings, and ℤ-linear combinations. |
+| `deriv.anders`             | derivations over a field, universal Kähler differentials Ω¹_{F/ℚ}, and the univariate polynomial chain rule. |
+| `einfty.anders`            | a monoid whose higher homotopies are further data. |
+| `expfield.anders`          | exponential fields, exponential graphs, and the statement of Schanuel's conjecture. |
+| `field.anders`             | integral domains, division rings, and fields. |
+| `group.anders`             | monoids, groups, and abelian groups. |
+| `homology.anders`          | kernels, images, and the homology of group homomorphisms. |
+| `hopfalg.anders`           | Hopf algebras and convolution. |
+| `int.anders`               | integers. |
+| `jet.anders`               | binomial jet-space counting, the constructive least number principle, and Section 5.1/7 asymptotic bounds. |
+| `lie.anders`               | Lie algebras and Leibniz algebras. |
+| `linear.anders`            | vector spaces and linear maps. |
+| `linfty.anders`            | ℕ-graded L∞-algebras: a differential, a binary bracket, and a ternary bracket with the degree-zero homotopy Jacobi identity. |
+| `linind.anders`            | linear independence over a field, dual functional prescribing, Steinitz exchange, and finite-dimensional rank bounds. |
+| `operad.anders`            | non-symmetric operads of positive arity, with partial composition, the terminal operad, and algebras over it. |
+| `order.anders`             | ordered commutative rings. |
+| `poly.anders`              | multivariate integer polynomials, algebraic independence, double-negation stability, and two-variable elimination lemmas. |
+| `pythagor.anders`          | the irrationality of √p and the categories underlying the Pythagorean interpretations. |
+| `rat.anders`               | formal rationals over a characteristic-zero field, derivation vanishing on ℚ, and the equivalence of ℤ- and ℚ-linear independence. |
+| `representation.anders`    | a monoid acting on a carrier, with unit and associativity paths. |
+| `ring.anders`              | rings, ideals, and modules. |
+| `subgroup.anders`          | subgroups, normal subgroups, and factor groups. |
+| `super.anders`             | ℤ/2-graded modules and superalgebras. |
+| `susy.anders`              | supersymmetry of one supercharge: a unital operator algebra over a scalar with square equal to −1, Witten parity, the extended charge, the N = 2, 3, 4 records, transport of eigenvectors, and the concurrence predicate. |
+| `transcendence.anders`     | transcendence degree lower bounds via injective algebraic-independence witnesses. |
+| `ualgebra.anders`          | Birkhoff signatures and their algebras. |
+| `valuation.anders`         | discrete vanishing orders on formal power series and multiplicative injectivity modulo high order. |
 
 ## mathematics/analysis
 
@@ -164,43 +140,39 @@ Analysis is the theory of limits, measure, operators, and quantum systems,
 from general topology and the real line through distributions and Hilbert
 space to quantum mechanics and field theory.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{adelic.anders} & \textrm{adelic comparison for tensors and Hodge filtrations...} \\
-    \texttt{aqft.anders} & \textrm{a net of local algebras} \\
-    \texttt{bell.anders} & \textrm{a Bell experiment: settings, observables, and a scalar...} \\
-    \texttt{borel.anders} & \textrm{Borel sets and sigma-algebras generated by a family} \\
-    \texttt{cexp.anders} & \textrm{formal exponential power series, the Cauchy product...} \\
-    \texttt{complex.anders} & \textrm{complex analysis} \\
-    \texttt{distribution.anders} & \textrm{distributions in the sense of Schwartz} \\
-    \texttt{fourier.anders} & \textrm{a Fourier pair} \\
-    \texttt{fredholm.anders} & \textrm{normed spaces, the Bochner integral, and Fredholm...} \\
-    \texttt{gleason.anders} & \textrm{a measure on the observables of a quantum system} \\
-    \texttt{hilbert.anders} & \textrm{Hilbert space and inner product spaces} \\
-    \texttt{integrable.anders} & \textrm{commuting flows} \\
-    \texttt{kochenspecker.anders} & \textrm{a valuation of the observables of a quantum system} \\
-    \texttt{l2.anders} & \textrm{L\^2 spaces} \\
-    \texttt{laurent.anders} & \textrm{an ordered metric line and its Laurent analogues} \\
-    \texttt{monodromy.anders} & \textrm{wire size calculus, flag-state size formulas with...} \\
-    \texttt{nonstandard.anders} & \textrm{a hyperreal line} \\
-    \texttt{operator.anders} & \textrm{C*-algebras over a scalar involution, with positivity...} \\
-    \texttt{pathintegral.anders} & \textrm{an amplitude of histories} \\
-    \texttt{probability.anders} & \textrm{a probability space} \\
-    \texttt{qinfo.anders} & \textrm{a quantum channel between two quantum systems} \\
-    \texttt{quantum.anders} & \textrm{a quantum system: an inner product space and...} \\
-    \texttt{real.anders} & \textrm{the Escard-Simpson interval object, the real line as a...} \\
-    \texttt{renormalization.anders} & \textrm{a renormalization flow} \\
-    \texttt{riemann.anders} & \textrm{the Riemann hypothesis as the critical-line formula...} \\
-    \texttt{schanuel.anders} & \textrm{Schanuel's conjecture corollaries, Kahler differential...} \\
-    \texttt{sigmaalg.anders} & \textrm{a ring of sets, a delta-ring, a sigma-ring, and an...} \\
-    \texttt{tensorarith.anders} & \textrm{arithmetic tensor geometry: shared-index cost...} \\
-    \texttt{tensorspec.anders} & \textrm{Euclidean geometry in the asymptotic spectrum of...} \\
-    \texttt{thermo.anders} & \textrm{an equilibrium state, with energy, entropy, and...} \\
-    \texttt{topology.anders} & \textrm{propositions and sets in the next universe, as the...} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `adelic.anders`            | adelic comparison for tensors and Hodge filtrations: weighted expected gap identity, filtration displacement metric, and simultaneous selection via union bound. |
+| `aqft.anders`              | a net of local algebras. |
+| `bell.anders`              | a Bell experiment: settings, observables, and a scalar correlation. |
+| `borel.anders`             | Borel sets and σ-algebras generated by a family. |
+| `cexp.anders`              | formal exponential power series, the Cauchy product Leibniz rule and exponential homomorphism, complex exponential fields, and integer exponential laws. |
+| `complex.anders`           | complex analysis. |
+| `distribution.anders`      | distributions in the sense of Schwartz. |
+| `fourier.anders`           | a Fourier pair. |
+| `fredholm.anders`          | normed spaces, the Bochner integral, and Fredholm operators. |
+| `gleason.anders`           | a measure on the observables of a quantum system. |
+| `hilbert.anders`           | Hilbert space and inner product spaces. |
+| `integrable.anders`        | commuting flows. |
+| `kochenspecker.anders`     | a valuation of the observables of a quantum system. |
+| `l2.anders`                | L² spaces. |
+| `laurent.anders`           | an ordered metric line and its Laurent analogues. |
+| `monodromy.anders`         | wire size calculus, flag-state size formulas with Hodge symmetry, the density test, Smith normal form codimension bounds, and Section 7 monodromy reductions. |
+| `nonstandard.anders`       | a hyperreal line. |
+| `operator.anders`          | C*-algebras over a scalar involution, with positivity, star ideals, the B*-identity, states, and unital representations. GNS and Gelfand–Naimark are interfaces. |
+| `pathintegral.anders`      | an amplitude of histories. |
+| `probability.anders`       | a probability space. |
+| `qinfo.anders`             | a quantum channel between two quantum systems. |
+| `quantum.anders`           | a quantum system: an inner product space and observables acting on its carrier. |
+| `real.anders`              | the Escardó–Simpson interval object, the real line as a quotient of dyadic scalings with laws on representatives, a midpoint integral, and the HoTT Book Cauchy reals and Dedekind cuts on fraction codes. |
+| `renormalization.anders`   | a renormalization flow. |
+| `riemann.anders`           | the Riemann hypothesis as the critical-line formula and as a Π₀₁ sentence. |
+| `schanuel.anders`          | Schanuel's conjecture corollaries, Kähler differential independence and rank bounds, and the constructive double-negation reduction pipeline. |
+| `sigmaalg.anders`          | a ring of sets, a delta-ring, a sigma-ring, and an algebra of sets, derived from the sigma-algebra of predicates, with generation, preimages, and a nonnegative monotone measure. |
+| `tensorarith.anders`       | arithmetic tensor geometry: shared-index cost calculus, equilateral triangle gap, two-error stability bounds, and field-trace dyadic regrouping. |
+| `tensorspec.anders`        | Euclidean geometry in the asymptotic spectrum of tensors: Strassen spectral points, wire triangle inequality, cut-rank non-additivity obstruction, shared-label copying, and CAT(0) four-point bounds. |
+| `thermo.anders`            | an equilibrium state, with energy, entropy, and temperature. |
+| `topology.anders`          | propositions and sets in the next universe, as the language of general topology. |
 
 ## mathematics/categories
 
@@ -208,44 +180,40 @@ Category theory is the theory of composition: precategories, functors, natural t
 limits, monads, monoidal structure, and the higher carriers of bicategories, quasi-categories,
 model categories, and dg-categories.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{abelian.anders} & \textrm{zero objects and binary products and coproducts} \\
-    \texttt{adjunction.anders} & \textrm{adjunctions} \\
-    \texttt{arrow.anders} & \textrm{the arrow category, with the domain and codomain functors} \\
-    \texttt{bicategory.anders} & \textrm{objects, 1-cells, 2-cells, and identity 2-cells} \\
-    \texttt{cartesian.anders} & \textrm{cartesian closed categories: binary products and...} \\
-    \texttt{cat.anders} & \textrm{the category of small precategories and functors} \\
-    \texttt{category.anders} & \textrm{categories and precategories} \\
-    \texttt{category1.anders} & \textrm{a large precategory: identities, composition, and...} \\
-    \texttt{cobordism.anders} & \textrm{closed manifolds, bordisms, identities, and composition} \\
-    \texttt{complicial.anders} & \textrm{a simplicial set with a marking} \\
-    \texttt{comprehension.anders} & \textrm{comprehension categories} \\
-    \texttt{descent.anders} & \textrm{monads, Chevalley bifibrations, and descent} \\
-    \texttt{dgcat.anders} & \textrm{objects, graded homs, a differential, and composition} \\
-    \texttt{enriched.anders} & \textrm{an enriched category, an enriched functor, and an...} \\
-    \texttt{equivalence.anders} & \textrm{strong equivalence and opposite equivalence} \\
-    \texttt{fibered.anders} & \textrm{fibred adjunctions, fibred sums, and fibred products} \\
-    \texttt{fibration.anders} & \textrm{cartesian and cocartesian morphisms, cloven...} \\
-    \texttt{functor.anders} & \textrm{functors and their composition} \\
-    \texttt{groupoid.anders} & \textrm{groupoids, as categories in which every arrow is an...} \\
-    \texttt{infinity\_monoidal.anders} & \textrm{objects, homs, a tensor, a unit, and a braiding 1-cell} \\
-    \texttt{kan.anders} & \textrm{left and right Kan extensions} \\
-    \texttt{limits.anders} & \textrm{initial and terminal objects, and pullbacks of cospan...} \\
-    \texttt{modelcat.anders} & \textrm{objects, homs, weak equivalences, fibrations, and...} \\
-    \texttt{monoidal.anders} & \textrm{a monoidal category, a braiding, and a monoid object} \\
-    \texttt{natural.anders} & \textrm{natural transformations} \\
-    \texttt{quasicategory.anders} & \textrm{simplices, faces, and degeneracies} \\
-    \texttt{sip.anders} & \textrm{the structure identity principle} \\
-    \texttt{slice.anders} & \textrm{the coslice a/F and the slice, recovered as the...} \\
-    \texttt{spt.anders} & \textrm{structure-preserving theorems for group homomorphisms} \\
-    \texttt{symmetric.anders} & \textrm{products, braidings, and symmetric monoidal data on a...} \\
-    \texttt{universal.anders} & \textrm{initial and terminal arrows} \\
-    \texttt{yoneda.anders} & \textrm{the Hom functor and the Yoneda map} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `abelian.anders`           | zero objects and binary products and coproducts. |
+| `adjunction.anders`        | adjunctions. |
+| `arrow.anders`             | the arrow category, with the domain and codomain functors. |
+| `bicategory.anders`        | objects, 1-cells, 2-cells, and identity 2-cells. |
+| `cartesian.anders`         | cartesian closed categories: binary products and exponentials. |
+| `cat.anders`               | the category of small precategories and functors. |
+| `category.anders`          | categories and precategories. |
+| `category1.anders`         | a large precategory: identities, composition, and hom-sets in the next universe. |
+| `cobordism.anders`         | closed manifolds, bordisms, identities, and composition. |
+| `complicial.anders`        | a simplicial set with a marking. |
+| `comprehension.anders`     | comprehension categories. |
+| `descent.anders`           | monads, Chevalley bifibrations, and descent. |
+| `dgcat.anders`             | objects, graded homs, a differential, and composition. |
+| `enriched.anders`          | an enriched category, an enriched functor, and an enriched transformation. |
+| `equivalence.anders`       | strong equivalence and opposite equivalence. |
+| `fibered.anders`           | fibred adjunctions, fibred sums, and fibred products. |
+| `fibration.anders`         | cartesian and cocartesian morphisms, cloven fibrations, and the Grothendieck construction. |
+| `functor.anders`           | functors and their composition. |
+| `groupoid.anders`          | groupoids, as categories in which every arrow is an isomorphism. |
+| `infinity_monoidal.anders` | objects, homs, a tensor, a unit, and a braiding 1-cell. |
+| `kan.anders`               | left and right Kan extensions. |
+| `limits.anders`            | initial and terminal objects, and pullbacks of cospan cones, in a small precategory and in a large one. |
+| `modelcat.anders`          | objects, homs, weak equivalences, fibrations, and cofibrations. |
+| `monoidal.anders`          | a monoidal category, a braiding, and a monoid object. |
+| `natural.anders`           | natural transformations. |
+| `quasicategory.anders`     | simplices, faces, and degeneracies. |
+| `sip.anders`               | the structure identity principle. |
+| `slice.anders`             | the coslice a/F and the slice, recovered as the coslice of the opposite. |
+| `spt.anders`               | structure-preserving theorems for group homomorphisms. |
+| `symmetric.anders`         | products, braidings, and symmetric monoidal data on a precategory. |
+| `universal.anders`         | initial and terminal arrows. |
+| `yoneda.anders`            | the Hom functor and the Yoneda map. |
 
 ## mathematics/cohomology
 
@@ -253,53 +221,49 @@ Cohomology assigns algebraic invariants to spaces, algebras, and stacks,
 from cochain complexes and Eilenberg–MacLane cohomology through the six
 functors to K-theory and differential characters.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{anomaly.anders} & \textrm{a phase of a field and an endomap of that phase} \\
-    \texttt{bott.anders} & \textrm{Complex 2-fold and real 8-fold Bott periodicity, K(p,q)} \\
-    \texttt{brst.anders} & \textrm{BRST cohomology of a Z/2-graded algebra and the BV...} \\
-    \texttt{cellular.anders} & \textrm{cellular cohomology and a cohomology ring} \\
-    \texttt{chevalley.anders} & \textrm{Chevalley-Eilenberg cohomology} \\
-    \texttt{clifford.anders} & \textrm{Clifford algebras C(p,q), Z/2-grading, ABS orientation} \\
-    \texttt{cobordism.anders} & \textrm{a cobordism class of a manifold with boundary} \\
-    \texttt{cochain.anders} & \textrm{cochain complexes and differential graded algebras} \\
-    \texttt{crystalline.anders} & \textrm{infinitesimal thickenings and crystalline cohomology} \\
-    \texttt{derham.anders} & \textrm{the de Rham complex in the infinitesimal modality} \\
-    \texttt{derived.anders} & \textrm{projective and injective modules, resolutions, and...} \\
-    \texttt{dgca.anders} & \textrm{a differential graded-commutative algebra: a...} \\
-    \texttt{differential.anders} & \textrm{a differential character and its curvature} \\
-    \texttt{dolbeault.anders} & \textrm{bigraded forms with d and d-bar} \\
-    \texttt{eilenberg.anders} & \textrm{Eilenberg-MacLane cohomology, the Eilenberg-Steenrod...} \\
-    \texttt{elliptic.anders} & \textrm{an elliptic curve with an endomorphism of its spectrum} \\
-    \texttt{equivariant.anders} & \textrm{cochains with an equivariance map for a group action} \\
-    \texttt{etale\_cohom.anders} & \textrm{the etale site and etale sheaves} \\
-    \texttt{grassmann.anders} & \textrm{a Grassmann algebra: a differential graded-commutative...} \\
-    \texttt{grothendieck.anders} & \textrm{Grothendieck group completion Gr(M) and universal property} \\
-    \texttt{hochschild.anders} & \textrm{an algebra and its Hochschild cochains} \\
-    \texttt{hom\_tensor.anders} & \textrm{Hom, tensor product, and the tensor-hom adjunction} \\
-    \texttt{hyper.anders} & \textrm{a hypercochain: an open cover, a complex, and a...} \\
-    \texttt{k0.anders} & \textrm{Locally trivial vector bundles, projective modules, and K0} \\
-    \texttt{karoubi.anders} & \textrm{Idempotent splitting, Karoubi envelope, and Serre-Swan} \\
-    \texttt{kato.anders} & \textrm{Heart of cohomology: derived functors and spectral seqs} \\
-    \texttt{ktheory.anders} & \textrm{Re-export hub for Grothendieck, K0, and spectral modules} \\
-    \texttt{mayer\_vietoris.anders} & \textrm{the Mayer-Vietoris sequence of a pushout} \\
-    \texttt{modal.anders} & \textrm{modules modal for the infinitesimal, flat, and sharp...} \\
-    \texttt{motivic.anders} & \textrm{a bidegree cohomology theory on functors of points...} \\
-    \texttt{operations.anders} & \textrm{cohomology operations, Steenrod squares, and the Bockstein} \\
-    \texttt{relative.anders} & \textrm{cochains of a pair of a space and a subspace} \\
-    \texttt{relneg.anders} & \textrm{Relative K(phi), 5-term exact sequence, negative K(-n)} \\
-    \texttt{riemannroch.anders} & \textrm{Thom isomorphism, Adams psi-k, Hurwitz-Radon, Chern char} \\
-    \texttt{setfamily.anders} & \textrm{the six functors on families of sets} \\
-    \texttt{spectral.anders} & \textrm{7-row algebraic spectral table and degree-zero KU0, KO0} \\
-    \texttt{stable.anders} & \textrm{spectra and the nine spectral sequences} \\
-    \texttt{supergeo.anders} & \textrm{supergeometry and the BRST cohomology of super-objects} \\
-    \texttt{twisted\_cohom.anders} & \textrm{a local system} \\
-    \texttt{yoga.anders} & \textrm{the six-functor formalism} \\
-    \texttt{z\_cohom.anders} & \textrm{cohomology with integer coefficients} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `anomaly.anders`           | a phase of a field and an endomap of that phase. |
+| `bott.anders`              | Complex 2-fold and real 8-fold Bott periodicity, K^{p,q} functors, and loop spaces. |
+| `brst.anders`              | BRST cohomology of a ℤ/2-graded algebra and the BV formalism. |
+| `cellular.anders`          | cellular cohomology and a cohomology ring. |
+| `chevalley.anders`         | Chevalley–Eilenberg cohomology. |
+| `clifford.anders`          | Clifford algebras C^{p,q}, ℤ/2-grading, 8-fold periodicity, and the Atiyah–Bott–Shapiro map. |
+| `cobordism.anders`         | a cobordism class of a manifold with boundary. |
+| `cochain.anders`           | cochain complexes and differential graded algebras. |
+| `crystalline.anders`       | infinitesimal thickenings and crystalline cohomology. |
+| `derham.anders`            | the de Rham complex in the infinitesimal modality. |
+| `derived.anders`           | projective and injective modules, resolutions, and derived functors. |
+| `dgca.anders`              | a differential graded-commutative algebra: a differential graded algebra with the signed commutativity law. |
+| `differential.anders`      | a differential character and its curvature. |
+| `dolbeault.anders`         | bigraded forms with ∂ and ∂̄. |
+| `eilenberg.anders`         | Eilenberg–MacLane cohomology, the Eilenberg–Steenrod interface. |
+| `elliptic.anders`          | an elliptic curve with an endomorphism of its spectrum. |
+| `equivariant.anders`       | cochains with an equivariance map for a group action. |
+| `etale_cohom.anders`       | the étale site and étale sheaves. |
+| `grassmann.anders`         | a Grassmann algebra: a differential graded-commutative algebra with zero differential. |
+| `grothendieck.anders`      | Grothendieck group completion Gr(M) of a commutative monoid and its universal property. |
+| `hochschild.anders`        | an algebra and its Hochschild cochains. |
+| `hom_tensor.anders`        | Hom, tensor product, and the tensor-hom adjunction. |
+| `hyper.anders`             | a hypercochain: an open cover, a complex, and a differential. |
+| `k0.anders`                | Locally trivial vector bundles, projective modules, Whitney sum, K⁰(B), and K₀(R). |
+| `karoubi.anders`           | Idempotent splitting, pseudo-abelian categories, Karoubi envelope, and Serre–Swan theorem. |
+| `kato.anders`              | The Heart of Cohomology: derived functors, spectral sequences, and derived categories. |
+| `ktheory.anders`           | Re-export hub for Grothendieck completion, K₀/K⁰, and the spectral table. |
+| `mayer_vietoris.anders`    | the Mayer–Vietoris sequence of a pushout. |
+| `modal.anders`             | modules modal for the infinitesimal, flat, and sharp modalities, and a precategory with a modal endofunctor. |
+| `motivic.anders`           | a bidegree cohomology theory on functors of points: contravariant pullback, A¹-invariance, and the constant theory. |
+| `operations.anders`        | cohomology operations, Steenrod squares, and the Bockstein. |
+| `relative.anders`          | cochains of a pair of a space and a subspace. |
+| `relneg.anders`            | Relative K(φ), 5-term exact sequence, K⁻¹(C), negative K⁻ⁿ, and cup-product. |
+| `riemannroch.anders`       | Thom isomorphism, splitting principle, Adams ψᵏ, Hurwitz–Radon, Chern character, and Riemann–Roch. |
+| `setfamily.anders`         | the six functors on families of sets. |
+| `spectral.anders`          | 7-row algebraic spectral table, Bott coefficient rings KU and KO, and degree-zero group completion. |
+| `stable.anders`            | spectra and the nine spectral sequences. |
+| `supergeo.anders`          | supergeometry and the BRST cohomology of super-objects. |
+| `twisted_cohom.anders`     | a local system. |
+| `yoga.anders`              | the six-functor formalism. |
+| `z_cohom.anders`           | cohomology with integer coefficients. |
 
 ## mathematics/geometry
 
@@ -307,123 +271,115 @@ Geometry is the theory of spaces with smooth, algebraic, metric, causal, or fiel
 from formal manifolds and Cartan geometry through synthetic differential geometry to gravity,
 gauge theory, and the standard model.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{bfgravity.anders} & \textrm{gravity as a BF theory} \\
-    \texttt{blackhole.anders} & \textrm{a black hole as a region of a generally relativistic...} \\
-    \texttt{bundle.anders} & \textrm{families and fibrations} \\
-    \texttt{cartan.anders} & \textrm{Cartan connections, differential forms, and Klein geometry} \\
-    \texttt{cinf.anders} & \textrm{a C-inf-ring as a Kock-Lawvere ring, and the...} \\
-    \texttt{complex.anders} & \textrm{a complex manifold: an etale atlas whose legs...} \\
-    \texttt{conformal.anders} & \textrm{a conformal class of formal-disc metrics: unit...} \\
-    \texttt{csinf.anders} & \textrm{the infinity Chern-Simons table: a symplectic pairing...} \\
-    \texttt{derham.anders} & \textrm{the de Rham complex and integration} \\
-    \texttt{diffeology.anders} & \textrm{a diffeological space: points and plots} \\
-    \texttt{difftop.anders} & \textrm{a Morse function} \\
-    \texttt{disc.anders} & \textrm{the infinitesimal disk, the neighbour relation, and...} \\
-    \texttt{etale.anders} & \textrm{etale maps} \\
-    \texttt{fieldtheory.anders} & \textrm{a field bundle and a local Lagrangian on its formal...} \\
-    \texttt{gauge.anders} & \textrm{the gauge dictionary: a connection, a 1-form...} \\
-    \texttt{general.anders} & \textrm{general relativity: the point G-structure with a...} \\
-    \texttt{gut.anders} & \textrm{the nLab list of grand unified theories: SU(5), the...} \\
-    \texttt{higher.anders} & \textrm{a dg-manifold: a carrier, a graded-commutative algebra...} \\
-    \texttt{highergauge.anders} & \textrm{higher gauge theory of Maxwell type, a closed 1-form...} \\
-    \texttt{instanton.anders} & \textrm{an instanton as a bundle with a Yang-Mills field...} \\
-    \texttt{jet.anders} & \textrm{the formal jet comonad of a family, with counit...} \\
-    \texttt{kaluzaklein.anders} & \textrm{Kaluza-Klein theory as gravity on a total space with a...} \\
-    \texttt{krein.anders} & \textrm{Krein spaces} \\
-    \texttt{lagrangian.anders} & \textrm{a Lagrangian on configurations and velocities, the...} \\
-    \texttt{liegroup.anders} & \textrm{a Lie group: a group whose carrier carries a smooth...} \\
-    \texttt{lorentz.anders} & \textrm{a Lorentzian G-structure, and the reduction of a frame...} \\
-    \texttt{manifold.anders} & \textrm{formal manifolds and G-structures} \\
-    \texttt{nisnevich.anders} & \textrm{Noetherian rings and schemes, elementary Nisnevich...} \\
-    \texttt{noncommutative.anders} & \textrm{a spectral triple} \\
-    \texttt{optics.anders} & \textrm{a ray, a wave, and propagation} \\
-    \texttt{orbifold.anders} & \textrm{an orbifold chart with a local group action} \\
-    \texttt{quantization.anders} & \textrm{a prequantum map from a classical carrier to a quantum...} \\
-    \texttt{riemannian.anders} & \textrm{a V-manifold with a symmetric pairing of formal discs...} \\
-    \texttt{sag.anders} & \textrm{synthetic algebraic geometry after...} \\
-    \texttt{scheme.anders} & \textrm{schemes as functors of points} \\
-    \texttt{sdg.anders} & \textrm{synthetic differential geometry after Kock, with the...} \\
-    \texttt{smoothgrpd.anders} & \textrm{a smooth groupoid whose smoothness is the formal disc...} \\
-    \texttt{smoothmanifold.anders} & \textrm{a smooth chart, an etale span into a model and into...} \\
-    \texttt{special.anders} & \textrm{special relativity: a Lorentz reduction together with...} \\
-    \texttt{standard.anders} & \textrm{the Standard Model: the U(1) photon, the SU(2) weak...} \\
-    \texttt{string.anders} & \textrm{string theory on the nLab list: the worldsheet...} \\
-    \texttt{supergravity.anders} & \textrm{supergravity on the nLab list: eleven dimensions down...} \\
-    \texttt{symplectic.anders} & \textrm{a skew pairing of formal discs, with almost complex...} \\
-    \texttt{synthdiff.anders} & \textrm{a synthetic differential infinity-groupoid: a smooth...} \\
-    \texttt{tensor.anders} & \textrm{Schematic tensor networks over Vect(S) for base scheme S} \\
-    \texttt{tqft.anders} & \textrm{topological field theory in the nLab list: a global...} \\
-    \texttt{variety.anders} & \textrm{Affine algebraic varieties and algebraically closed fields} \\
-    \texttt{yangmills.anders} & \textrm{Yang-Mills theory: a gauge field, abelian curvature...} \\
-    \texttt{yves.anders} & \textrm{Lafont interaction combinators and HVM2/Bend SMC model} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `bfgravity.anders`         | gravity as a BF theory. |
+| `blackhole.anders`         | a black hole as a region of a generally relativistic spacetime, with that spacetime's point G-structure and Lorentz G-structure. |
+| `bundle.anders`            | families and fibrations. |
+| `cartan.anders`            | Cartan connections, differential forms, and Klein geometry. |
+| `cinf.anders`              | a C∞-ring as a Kock–Lawvere ring, and the adjunction between jets and maps out of D. |
+| `complex.anders`           | a complex manifold: an étale atlas whose legs intertwine almost complex structures, with holomorphic transitions. |
+| `conformal.anders`         | a conformal class of formal-disc metrics: unit rescaling, the equivalence, and conformal maps. |
+| `csinf.anders`             | the infinity Chern–Simons table: a symplectic pairing, a Poisson Lie algebroid, and a Courant Lie 2-algebroid. |
+| `derham.anders`            | the de Rham complex and integration. |
+| `diffeology.anders`        | a diffeological space: points and plots. |
+| `difftop.anders`           | a Morse function. |
+| `disc.anders`              | the infinitesimal disk, the neighbour relation, and the infinitesimal shape. |
+| `etale.anders`             | étale maps. |
+| `fieldtheory.anders`       | a field bundle and a local Lagrangian on its formal jet, with the covariant phase space as the critical locus of a supplied action. |
+| `gauge.anders`             | the gauge dictionary: a connection, a 1-form potential, its curvature, gauge equivalence, and minimal coupling as parallel transport. |
+| `general.anders`           | general relativity: the point G-structure with a Lorentz reduction, a time-oriented spacetime, and Einstein's equation as the critical locus of a supplied action. |
+| `gut.anders`               | the nLab list of grand unified theories: SU(5), the D-series, the E-series with the question mark on E₇ and E₈, flipped SU(5), and the Pati–Salam product. |
+| `higher.anders`            | a dg-manifold: a carrier, a graded-commutative algebra of functions whose differential squares to zero, a pointwise evaluation, and maps preserving cup product and evaluation. |
+| `highergauge.anders`       | higher gauge theory of Maxwell type, a closed 1-form, and of Chern–Simons type, a flat connection whose extended Lagrangian is the infinity Chern–Simons table. |
+| `instanton.anders`         | an instanton as a bundle with a Yang–Mills field, including the flat trivial connection. |
+| `jet.anders`               | the formal jet comonad of a family, with counit, comultiplication, and prolongation. |
+| `kaluzaklein.anders`       | Kaluza–Klein theory as gravity on a total space with a fiber connection. |
+| `krein.anders`             | Krein spaces. |
+| `lagrangian.anders`        | a Lagrangian on configurations and velocities, the chain rule, the critical locus of a supplied action, and a Hamiltonian system on a skew pairing. |
+| `liegroup.anders`          | a Lie group: a group whose carrier carries a smooth atlas, with translations and conjugation as equivalences. |
+| `lorentz.anders`           | a Lorentzian G-structure, and the reduction of a frame G-structure along a map of classifying spaces. |
+| `manifold.anders`          | formal manifolds and G-structures. |
+| `nisnevich.anders`         | Noetherian rings and schemes, elementary Nisnevich squares, and the sheaf condition on those squares. |
+| `noncommutative.anders`    | a spectral triple. |
+| `optics.anders`            | a ray, a wave, and propagation. |
+| `orbifold.anders`          | an orbifold chart with a local group action. |
+| `quantization.anders`      | a prequantum map from a classical carrier to a quantum carrier. |
+| `riemannian.anders`        | a V-manifold with a symmetric pairing of formal discs, and the space forms of curvature 0, 1, and −1. |
+| `sag.anders`               | synthetic algebraic geometry after Cherubini–Coquand–Hutzler: schemes are types, and sagFoundation packages locality, synthetic quasi-coherence, and Z-choice. |
+| `scheme.anders`            | schemes as functors of points. |
+| `sdg.anders`               | synthetic differential geometry after Kock, with the Kock–Lawvere axiom as data of a ring. |
+| `smoothgrpd.anders`        | a smooth groupoid whose smoothness is the formal disc, and a smooth 2-groupoid. |
+| `smoothmanifold.anders`    | a smooth chart, an étale span into a model and into the carrier, and a jointly surjective atlas. |
+| `special.anders`           | special relativity: a Lorentz reduction together with the G-structure on the point, a time orientation, inertial maps of that framing, and an electromagnetic potential whose gauge does not change the field strength. |
+| `standard.anders`          | the Standard Model: the U(1) photon, the SU(2) weak boson, the strong force as a transitive action on S⁵ with fiber SU(2), a naive product gauge group and an exact group with a sixth-power element, three fermion generations, a classical Higgs field, and the Kaluza–Klein, spectral, and string variations. |
+| `string.anders`            | string theory on the nLab list: the worldsheet sigma-model, the critical models from the bosonic string through the five superstrings, M-theory, and the topological A- and B-models, with the shared brane table. |
+| `supergravity.anders`      | supergravity on the nLab list: eleven dimensions down to two, the ten-dimensional split, the twelve-dimensional non-Lorentzian class, the spinning particle and the spinning string, a super-Cartan field on the point G-structure with a gravitino, and the heterotic and type II sigma-models on that field. |
+| `symplectic.anders`        | a skew pairing of formal discs, with almost complex, Hermitian, and Kähler structure. |
+| `synthdiff.anders`         | a synthetic differential infinity-groupoid: a smooth 2-groupoid whose source and target differentiate along the formal disc. |
+| `tensor.anders`            | Schematic tensor networks over Vect(S) for a base scheme S = Spec(R). |
+| `tqft.anders`              | topological field theory in the nLab list: a global assignment of bordisms to states, an extended theory with corners, the cobordism hypothesis as a map from dualizable objects, and the examples in dimensions 2, 3, and 4. |
+| `variety.anders`           | Affine algebraic varieties, algebraically closed fields, and Nullstellensatz foundations. |
+| `yangmills.anders`         | Yang–Mills theory: a gauge field, abelian curvature invariant under an exact shift, the critical locus of a supplied action, and an SU(n) theory packaged with a BSU tower. |
+| `yves.anders`              | Lafont interaction combinators, HVM2/Bend calculus, and symmetric monoidal model. |
 
 ## mathematics/homotopy
 
 Homotopy theory studies spaces through paths, spheres, cells, and spectra, together with colimits,
 truncations, and the equivariant, rational, chromatic, directed, and A¹ variants.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{KG1.anders} & \textrm{the Eilenberg-MacLane space K(G, 1)} \\
-    \texttt{KGn.anders} & \textrm{Eilenberg-MacLane spaces K(G, n)} \\
-    \texttt{RPn.anders} & \textrm{real projective space} \\
-    \texttt{S1.anders} & \textrm{the circle} \\
-    \texttt{S2.anders} & \textrm{the 2-sphere} \\
-    \texttt{S3.anders} & \textrm{the 3-sphere} \\
-    \texttt{Sn.anders} & \textrm{the n-sphere} \\
-    \texttt{Snw.anders} & \textrm{the n-sphere as a W-type} \\
-    \texttt{a1.anders} & \textrm{the affine line, elementary homotopies, and A\^1-invariance} \\
-    \texttt{bsu.anders} & \textrm{the classifying spaces BSU and BSO. U(1) is the...} \\
-    \texttt{chromatic.anders} & \textrm{a chromatic tower of spectra} \\
-    \texttt{coequalizer.anders} & \textrm{coequalizers} \\
-    \texttt{colim.anders} & \textrm{colimits} \\
-    \texttt{connectivity.anders} & \textrm{connectivity, with Blakers-Massey, Freudenthal, and...} \\
-    \texttt{constcubes.anders} & \textrm{squares and the constant cubes of a path} \\
-    \texttt{cw.anders} & \textrm{CW complexes by cell attachment} \\
-    \texttt{directed.anders} & \textrm{a directed space, with reflexive and composable dipaths} \\
-    \texttt{discrete.anders} & \textrm{a directed graph with an opposite edge} \\
-    \texttt{equivariant.anders} & \textrm{a monoid acting on a space, with unit and...} \\
-    \texttt{fibsz.anders} & \textrm{Unstable and stable spherical fibrations as A-inf bundles} \\
-    \texttt{higher\_groups.anders} & \textrm{higher groups and the long exact sequence as data} \\
-    \texttt{homotopy.anders} & \textrm{homotopy groups} \\
-    \texttt{hopf.anders} & \textrm{the Hopf fibration} \\
-    \texttt{hs.anders} & \textrm{the hub-and-spoke disk} \\
-    \texttt{hsw.anders} & \textrm{the hub-and-spoke higher inductive type through...} \\
-    \texttt{imaginaroid.anders} & \textrm{the Cayley-Dickson construction through imaginaroids} \\
-    \texttt{james.anders} & \textrm{the James construction} \\
-    \texttt{join.anders} & \textrm{the join} \\
-    \texttt{local.anders} & \textrm{Jardine's local homotopy theory} \\
-    \texttt{localic.anders} & \textrm{a locale: opens, inclusion, and a meet} \\
-    \texttt{localization.anders} & \textrm{localization and fracture squares as data} \\
-    \texttt{loop.anders} & \textrm{loop spaces of pointed types} \\
-    \texttt{padic.anders} & \textrm{a space with a tower of approximations} \\
-    \texttt{parameterized.anders} & \textrm{an ex-space: a base, a fiber, and a section} \\
-    \texttt{persistent.anders} & \textrm{a persistence module, levels indexed by the natural...} \\
-    \texttt{proper.anders} & \textrm{a proper map, sending compact subspaces to compact...} \\
-    \texttt{pullback.anders} & \textrm{homotopy pullbacks and homotopy fibers} \\
-    \texttt{pushout.anders} & \textrm{homotopy pushouts} \\
-    \texttt{quotient.anders} & \textrm{quotients} \\
-    \texttt{quotient2.anders} & \textrm{2-quotients and bigons} \\
-    \texttt{rational.anders} & \textrm{a Sullivan algebra: generators, a product, and a...} \\
-    \texttt{setquot.anders} & \textrm{set quotients} \\
-    \texttt{simplicial.anders} & \textrm{simplicial sets, horns, and Kan complexes} \\
-    \texttt{smash.anders} & \textrm{the smash product} \\
-    \texttt{specsz.anders} & \textrm{Z-indexed sphere spectra and negative-indexed spheres} \\
-    \texttt{spin.anders} & \textrm{successive lifts of a frame through spin, string, and...} \\
-    \texttt{suspension.anders} & \textrm{suspension} \\
-    \texttt{truncation.anders} & \textrm{truncation} \\
-    \texttt{tspectra.anders} & \textrm{T-spectra in the sense of Jardine} \\
-    \texttt{wedge.anders} & \textrm{the wedge sum} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `KG1.anders`               | the Eilenberg–MacLane space K(G, 1). |
+| `KGn.anders`               | Eilenberg–MacLane spaces K(G, n). |
+| `RPn.anders`               | real projective space. |
+| `S1.anders`                | the circle. |
+| `S2.anders`                | the 2-sphere. |
+| `S3.anders`                | the 3-sphere. |
+| `Sn.anders`                | the n-sphere. |
+| `Snw.anders`               | the n-sphere as a W-type. |
+| `a1.anders`                | the affine line, elementary homotopies, and A¹-invariance. |
+| `bsu.anders`               | the classifying spaces BSU and BSO. U(1) is the circle, with phase, multiplication, and integer winding. SU(2) is the 3-sphere. The fiber of BSU(n) → BSU(n+1) is a sphere, and at n = 2 that sphere is S⁵. |
+| `chromatic.anders`         | a chromatic tower of spectra. |
+| `coequalizer.anders`       | coequalizers. |
+| `colim.anders`             | colimits. |
+| `connectivity.anders`      | connectivity, with Blakers–Massey, Freudenthal, and Seifert–van Kampen as data. |
+| `constcubes.anders`        | squares and the constant cubes of a path. |
+| `cw.anders`                | CW complexes by cell attachment. |
+| `directed.anders`          | a directed space, with reflexive and composable dipaths. |
+| `discrete.anders`          | a directed graph with an opposite edge. |
+| `equivariant.anders`       | a monoid acting on a space, with unit and associativity paths. |
+| `fibsz.anders`             | Unstable and stable spherical fibrations as A∞-module bundles and the J-homomorphism. |
+| `higher_groups.anders`     | higher groups and the long exact sequence as data. |
+| `homotopy.anders`          | homotopy groups. |
+| `hopf.anders`              | the Hopf fibration. |
+| `hs.anders`                | the hub-and-spoke disk. |
+| `hsw.anders`               | the hub-and-spoke higher inductive type through W-types and coequalizers. |
+| `imaginaroid.anders`       | the Cayley–Dickson construction through imaginaroids. |
+| `james.anders`             | the James construction. |
+| `join.anders`              | the join. |
+| `local.anders`             | Jardine's local homotopy theory. |
+| `localic.anders`           | a locale: opens, inclusion, and a meet. |
+| `localization.anders`      | localization and fracture squares as data. |
+| `loop.anders`              | loop spaces of pointed types. |
+| `padic.anders`             | a space with a tower of approximations. |
+| `parameterized.anders`     | an ex-space: a base, a fiber, and a section. |
+| `persistent.anders`        | a persistence module, levels indexed by the natural numbers. |
+| `proper.anders`            | a proper map, sending compact subspaces to compact subspaces. |
+| `pullback.anders`          | homotopy pullbacks and homotopy fibers. |
+| `pushout.anders`           | homotopy pushouts. |
+| `quotient.anders`          | quotients. |
+| `quotient2.anders`         | 2-quotients and bigons. |
+| `rational.anders`          | a Sullivan algebra: generators, a product, and a differential. |
+| `setquot.anders`           | set quotients. |
+| `simplicial.anders`        | simplicial sets, horns, and Kan complexes. |
+| `smash.anders`             | the smash product. |
+| `specsz.anders`            | ℤ-indexed sphere spectra 𝕊^z, suspension/desuspension shifts, and negative spheres. |
+| `spin.anders`              | successive lifts of a frame through spin, string, and fivebrane. |
+| `suspension.anders`        | suspension. |
+| `truncation.anders`        | truncation. |
+| `tspectra.anders`          | T-spectra in the sense of Jardine. |
+| `wedge.anders`             | the wedge sum. |
 
 ## mathematics/topoi
 
@@ -431,351 +387,240 @@ A topos supports logic and sheaves. The modules run from a coverage and a Grothe
 through an elementary topos and a Grothendieck topos, then cohesive and (∞,1)-toposes, with coverings,
 smooth sets, and the étale topos of a scheme.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{brouwer.anders} & \textrm{retractions and the shape of a type, as the setting of...} \\
-    \texttt{cohesive.anders} & \textrm{a cohesive system and a differential-cohesive system} \\
-    \texttt{covering.anders} & \textrm{covering spaces and path lifting} \\
-    \texttt{elementary.anders} & \textrm{a finitely complete cartesian closed category with a...} \\
-    \texttt{etale\_topos.anders} & \textrm{formally etale ring homomorphisms and the etale topos...} \\
-    \texttt{grothendieck.anders} & \textrm{a category equivalent to the sheaves of sets on a...} \\
-    \texttt{higher.anders} & \textrm{object classifiers and descent for an (-inf,1)-topos} \\
-    \texttt{pythagor.anders} & \textrm{the classifying toposes of the Pythagorean interpretations} \\
-    \texttt{sheaf.anders} & \textrm{a coverage, and a sheaf for which every matching...} \\
-    \texttt{site.anders} & \textrm{a sieve and a Grothendieck topology, including the...} \\
-    \texttt{smoothset.anders} & \textrm{a smooth set: sets of probes, restriction, smooth...} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `brouwer.anders`           | retractions and the shape of a type, as the setting of Brouwer's theorem. |
+| `cohesive.anders`          | a cohesive system and a differential-cohesive system. |
+| `covering.anders`          | covering spaces and path lifting. |
+| `elementary.anders`        | a finitely complete cartesian closed category with a subobject classifier, and the topos of sets. |
+| `etale_topos.anders`       | formally étale ring homomorphisms and the étale topos of a scheme. |
+| `grothendieck.anders`      | a category equivalent to the sheaves of sets on a small site, with a chosen inverse on objects. |
+| `higher.anders`            | object classifiers and descent for an (∞,1)-topos. |
+| `pythagor.anders`          | the classifying toposes of the Pythagorean interpretations. |
+| `sheaf.anders`             | a coverage, and a sheaf for which every matching family has a unique amalgamation. |
+| `site.anders`              | a sieve and a Grothendieck topology, including the indiscrete topology. |
+| `smoothset.anders`         | a smooth set: sets of probes, restriction, smooth maps, the terminal object and componentwise products, discrete smooth sets, and the discrete smooth groupoid of each probe. |
 
 ## spheres/chromatic
 
 Хроматична теорія.
 
-* `spheres/chromatic/cyclotomic.anders`
-* `spheres/chromatic/descent.anders`
-* `spheres/chromatic/equi.anders`
-* `spheres/chromatic/height.anders`
-* `spheres/chromatic/nilpotence.anders`
-* `spheres/chromatic/redshift.anders` — Хроматичний принцип червоного зсуву Ausoni і Rognes.
-* `spheres/chromatic/Tn.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{Tn.anders} & \textrm{Tn} \\
-    \texttt{cyclotomic.anders} & \textrm{cyclotomic} \\
-    \texttt{descent.anders} & \textrm{descent} \\
-    \texttt{equi.anders} & \textrm{equi} \\
-    \texttt{height.anders} & \textrm{height} \\
-    \texttt{nilpotence.anders} & \textrm{nilpotence} \\
-    \texttt{redshift.anders} & \textrm{redshift} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `Tn.anders`                | T(n)-localization, v_n-self-maps, and the Burklund–Hahn–Levy–Schlank refutation of Ravenel's Telescope Conjecture. |
+| `cyclotomic.anders`        | Cyclotomic structures on THH(BP⟨n⟩) and Hahn–Wilson's proof of redshift for BP⟨n⟩. |
+| `descent.anders`           | Rognes Galois extensions of ring spectra and descent for T(n)-local algebraic K-theory. |
+| `equi.anders`              | Balmer spectrum of compact genuine G-spectra and equivariant chromatic blueshift. |
+| `height.anders`            | One-dimensional formal group laws, Lubin–Tate universal deformations, and Morava E-theory E_n. |
+| `nilpotence.anders`        | Devinatz–Hopkins–Smith nilpotence theorem, thick subcategory classification, and v_n-periodicity. |
+| `redshift.anders`          | Chromatic redshift conjecture, K(BP⟨n⟩), and height shift by +1 in T(n)-local K-theory. |
 
 ## spheres/comb
 
 Wu / Bartholdi лінія.
 
-* `spheres/comb/bartholdi.anders`
-* `spheres/comb/braids.anders`
-* `spheres/comb/derived_functors.anders`
-* `spheres/comb/dimension.anders`
-* `spheres/comb/nontrivial.anders`
-* `spheres/comb/patterns.anders`
-* `spheres/comb/wu.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{bartholdi.anders} & \textrm{bartholdi} \\
-    \texttt{braids.anders} & \textrm{braids} \\
-    \texttt{derived.anders} & \textrm{derived} \\
-    \texttt{dimension.anders} & \textrm{dimension} \\
-    \texttt{nontrivial.anders} & \textrm{nontrivial} \\
-    \texttt{patterns.anders} & \textrm{patterns} \\
-    \texttt{wu.anders} & \textrm{wu} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `bartholdi.anders`         | Bartholdi–Mikhailov filtrations on free groups and Lie rings detecting homotopy groups of spheres. |
+| `braids.anders`            | Brunnian braids Brunn_n(S²) and the Berrick–Cohen–Wong–Wu exact sequence. |
+| `derived.anders`           | Dold–Puppe derived functors L_i F of non-additive functors on abelian groups. |
+| `dimension.anders`         | Magnus–Jennings dimension subgroups D_n(G) and the Fox subgroup problem. |
+| `nontrivial.anders`        | Combinatorial proof of the nontriviality of higher homotopy groups of S². |
+| `patterns.anders`          | Mikhailov–Wu homotopy patterns in combinatorial group theory. |
+| `wu.anders`                | Wu’s combinatorial formula for π_n(S²) via centers of quotients of free groups. |
 
 ## spheres/comp
 
-* `spheres/comp/exotic_spheres.anders`
-* `spheres/comp/machine.anders`
-* `spheres/comp/mervaire.anders`
-* `spheres/comp/stable_stems.anders`
-* `spheres/comp/toda.anders`
-* `spheres/comp/unstable.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{exotic.anders} & \textrm{exotic} \\
-    \texttt{jhom.anders} & \textrm{jhom} \\
-    \texttt{machine.anders} & \textrm{machine} \\
-    \texttt{mervaire.anders} & \textrm{mervaire} \\
-    \texttt{toda.anders} & \textrm{toda} \\
-    \texttt{unstable.anders} & \textrm{unstable} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `exotic.anders`            | Group Θ_n of homotopy spheres, bP_{n+1}, and Milnor's 28 smooth structures on S⁷. |
+| `jhom.anders`              | Stable homotopy groups of spheres π_n^s, Serre finiteness, and the J-homomorphism. |
+| `machine.anders`           | Algorithmic computation of Ext_{BP_*BP} and Adams–Novikov E₂-pages. |
+| `mervaire.anders`          | Hill–Hopkins–Ravenel solution of the Kervaire invariant one problem. |
+| `toda.anders`              | Secondary and higher Toda brackets ⟨α, β, γ⟩ in homotopy theory. |
+| `unstable.anders`          | Unstable homotopy groups π_{n+k}(S^n), Freudenthal suspension, and the James–Toda EHP sequence. |
 
 ## spheres/eq
 
 Еквіваріантна спектральна теорія.
 
-* `spheres/eq/genuine.anders`
-* `spheres/eq/geometric.anders`
-* `spheres/eq/keq.anders`
-* `spheres/eq/mackey.anders`
-* `spheres/eq/rog.anders`
-* `spheres/eq/tambara.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{genuine.anders} & \textrm{genuine} \\
-    \texttt{geometric.anders} & \textrm{geometric} \\
-    \texttt{keq.anders} & \textrm{keq} \\
-    \texttt{mackey.anders} & \textrm{mackey} \\
-    \texttt{rog.anders} & \textrm{rog} \\
-    \texttt{tambara.anders} & \textrm{tambara} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `genuine.anders`           | Genuine G-spectra, orthogonal G-spectra, and fixed-point functors. |
+| `geometric.anders`         | Geometric fixed points Φ^G X, isotropy separation, and monoidal preservation. |
+| `keq.anders`               | Equivariant topological K-theory K_G(X) and the Atiyah–Segal completion theorem. |
+| `mackey.anders`            | Dress Mackey functors and Barwick’s spectral Mackey functors. |
+| `rog.anders`               | RO(G)-graded equivariant cohomology E_G^V(X) and representation spheres S^V. |
+| `tambara.anders`           | Tambara functors with multiplicative norms N_H^G and E_∞-G-ring spectra. |
 
 ## spheres/higher
 
 ∞-категорії, вища алгебра.
 
-* `spheres/higher/cobordism.anders`
-* `spheres/higher/derived.anders`
-* `spheres/higher/factorization.anders`
-* `spheres/higher/infty.anders`
-* `spheres/higher/lurie.anders`
-* `spheres/higher/operads.anders`
-* `spheres/higher/spectra.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{cobordism.anders} & \textrm{cobordism} \\
-    \texttt{derived.anders} & \textrm{derived} \\
-    \texttt{factorization.anders} & \textrm{factorization} \\
-    \texttt{infty.anders} & \textrm{infty} \\
-    \texttt{lurie.anders} & \textrm{lurie} \\
-    \texttt{operads.anders} & \textrm{operads} \\
-    \texttt{spectra.anders} & \textrm{spectra} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `cobordism.anders`         | Baez–Dolan cobordism hypothesis and classification of extended framed TQFTs. |
+| `derived.anders`           | Spectral algebraic geometry and derived stacks over connective E_∞-rings. |
+| `factorization.anders`     | Factorization homology ∫_M A of E_n-algebras over framed n-manifolds. |
+| `infty.anders`             | Quasicategories, Joyal model structure, and Lurie's Higher Topos Theory. |
+| `lurie.anders`             | E_∞-ring spectra and module categories Mod_R in Lurie's Higher Algebra. |
+| `operads.anders`           | Goodwillie's calculus of homotopy functors and the Taylor tower P_n F. |
+| `spectra.anders`           | Stable ∞-categories, exact triangles, and the stabilization functor Sp(C). |
 
 ## spheres/k
 
 Топологічна К-Теорія.
 
-* `spheres/k/filtered.anders`
-* `spheres/k/hermitian.anders`
-* `spheres/k/motivic_k.anders`
-* `spheres/k/negative.anders`
-* `spheres/k/spectra.anders`
-* `spheres/k/stacks.anders`
-* `spheres/k/waldhausen.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{filtered.anders} & \textrm{filtered} \\
-    \texttt{hermitian.anders} & \textrm{hermitian} \\
-    \texttt{motivic.anders} & \textrm{motivic} \\
-    \texttt{negative.anders} & \textrm{negative} \\
-    \texttt{spectra.anders} & \textrm{spectra} \\
-    \texttt{stacks.anders} & \textrm{stacks} \\
-    \texttt{waldhausen.anders} & \textrm{waldhausen} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `filtered.anders`          | Grayson’s weight filtration on algebraic K-theory and the motivic spectral sequence. |
+| `hermitian.anders`         | Hermitian K-theory, Grothendieck–Witt spectrum GW(R), and Poincaré ∞-categories. |
+| `motivic.anders`           | Motivic algebraic K-theory spectrum KGL and Hermitian K-theory spectrum KQ. |
+| `negative.anders`          | Bass negative K-theory K_{-n}(R), the Bass fundamental theorem, and Schlichting’s theorem. |
+| `spectra.anders`           | Algebraic K-theory K(R) of A_∞ and E_∞ ring spectra. |
+| `stacks.anders`            | Algebraic K-theory and coherent G-theory of quotient and algebraic stacks. |
+| `waldhausen.anders`        | Waldhausen categories with cofibrations and weak equivalences, S•C, and K-theory of spaces. |
 
 ## spheres/motivic
 
 Мотивні гомотопії.
 
-* `spheres/motivic/A1.anders`
-* `spheres/motivic/adams.anders`
-* `spheres/motivic/ctau.anders`
-* `spheres/motivic/fields.anders`
-* `spheres/motivic/mmf.anders`
-* `spheres/motivic/slices.anders`
-* `spheres/motivic/stems.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{A1.anders} & \textrm{A1} \\
-    \texttt{adams.anders} & \textrm{adams} \\
-    \texttt{ctau.anders} & \textrm{ctau} \\
-    \texttt{fields.anders} & \textrm{fields} \\
-    \texttt{mmf.anders} & \textrm{mmf} \\
-    \texttt{slices.anders} & \textrm{slices} \\
-    \texttt{stems.anders} & \textrm{stems} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `A1.anders`                | Morel–Voevodsky A¹-homotopy theory of schemes and bigraded motivic spheres S^{p,q}. |
+| `adams.anders`             | Dugger–Isaksen motivic Adams spectral sequence converging to π_{s,w}(S_ℂ). |
+| `ctau.anders`              | Gheorghe–Wang–Xu equivalence between Cτ-modules and the algebraic Novikov spectral sequence. |
+| `fields.anders`            | Milnor–Witt K-theory K_*^{MW}(F) and Morel's theorem π_{0,0}(S_F) ≃ GW(F). |
+| `mmf.anders`               | Motivic modular forms mmf and topological modular forms tmf. |
+| `slices.anders`            | Voevodsky's slice filtration f_q E, slices s_q E, and first motivic stems. |
+| `stems.anders`             | Isaksen–Wang–Xu computation of stable homotopy groups of spheres up to stem 90. |
 
 ## spheres/trace
 
 Сліди.
 
-* `spheres/trace/equivariant.anders`
-* `spheres/trace/KH.anders`
-* `spheres/trace/TC.anders`
-* `spheres/trace/THH.anders`
-* `spheres/trace/ku.anders`
-* `spheres/trace/perfectoid.anders`
-* `spheres/trace/redshift_K.anders`
-* `spheres/trace/syntomic.anders`
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{KH.anders} & \textrm{KH} \\
-    \texttt{TC.anders} & \textrm{TC} \\
-    \texttt{THH.anders} & \textrm{THH} \\
-    \texttt{equivariant.anders} & \textrm{equivariant} \\
-    \texttt{ku.anders} & \textrm{ku} \\
-    \texttt{perfectoid.anders} & \textrm{perfectoid} \\
-    \texttt{redshift.anders} & \textrm{redshift} \\
-    \texttt{syntomic.anders} & \textrm{syntomic} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `KH.anders`                | Weibel's homotopy algebraic K-theory KH(R), A¹-invariance, and cdh-descent. |
+| `TC.anders`                | Topological cyclic homology TC(R), Bökstedt trace, and the Dundas–Goodwillie–McCarthy theorem. |
+| `THH.anders`               | Topological Hochschild homology THH(R) and Nikolaus–Scholze cyclotomic spectra. |
+| `equivariant.anders`       | Real topological Hochschild homology THR, TCR, and the real cyclotomic trace. |
+| `ku.anders`                | Ausoni–Rognes computation of THH(ku), TC(ku), and K(ku). |
+| `perfectoid.anders`        | Scholze's perfectoid rings, tilting equivalence R ↦ R^♭, and Fontaine's period ring A_inf. |
+| `redshift.anders`          | Lichtenbaum–Quillen conjecture and Land–Mathew–Meier–Tamme purity for L_{T(n)} K(R). |
+| `syntomic.anders`          | Bhatt–Morrow–Scholze syntomic cohomology Z_p(i) and the motivic filtration on TC. |
 
 ## stacks/cohomology
 
 Cohomology of schemes records sheaf, coherent, étale, crystalline, pro-étale,
 de Rham, Hodge, syntomic, ℓ-adic, rigid, and Weil invariants.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{basechange.anders} & \textrm{proper base change and compactly supported pushforward...} \\
-    \texttt{coherent.anders} & \textrm{coherent cohomology and Serre vanishing as data} \\
-    \texttt{crystalline.anders} & \textrm{divided powers and the crystalline site} \\
-    \texttt{derham.anders} & \textrm{the algebraic de Rham complex and the Hodge filtration} \\
-    \texttt{etale.anders} & \textrm{etale morphisms and the small etale site of a scheme} \\
-    \texttt{filtration.anders} & \textrm{connection pairings, Griffiths transversality of jet...} \\
-    \texttt{fundamental.anders} & \textrm{the etale fundamental group} \\
-    \texttt{hodge.anders} & \textrm{a Hodge filtration and complex conjugation} \\
-    \texttt{ladic.anders} & \textrm{-adic coefficients} \\
-    \texttt{period.anders} & \textrm{2x2 1-motive period matrices, the Gauss-Manin...} \\
-    \texttt{pro\_etale.anders} & \textrm{the pro-etale topology and continuous cohomology} \\
-    \texttt{rigid.anders} & \textrm{rigid coefficients and restriction} \\
-    \texttt{sheaf.anders} & \textrm{abelian sheaves and the ech complex} \\
-    \texttt{syntomic.anders} & \textrm{syntomic coefficients} \\
-    \texttt{weil.anders} & \textrm{the axioms of a Weil cohomology} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `basechange.anders`        | proper base change and compactly supported pushforward as data. |
+| `coherent.anders`          | coherent cohomology and Serre vanishing as data. |
+| `crystalline.anders`       | divided powers and the crystalline site. |
+| `derham.anders`            | the algebraic de Rham complex and the Hodge filtration. |
+| `etale.anders`             | étale morphisms and the small étale site of a scheme. |
+| `filtration.anders`        | connection pairings, Griffiths transversality of jet filtrations, and uniqueness of Tate mixed Hodge splittings. |
+| `fundamental.anders`       | the étale fundamental group. |
+| `hodge.anders`             | a Hodge filtration and complex conjugation. |
+| `ladic.anders`             | ℓ-adic coefficients. |
+| `period.anders`            | 2×2 1-motive period matrices, the Gauss–Manin connection, and Hodge–Tate period relations. |
+| `pro_etale.anders`         | the pro-étale topology and continuous cohomology. |
+| `rigid.anders`             | rigid coefficients and restriction. |
+| `sheaf.anders`             | abelian sheaves and the Čech complex. |
+| `syntomic.anders`          | syntomic coefficients. |
+| `weil.anders`              | the axioms of a Weil cohomology. |
 
 ## stacks/commutative
 
 Commutative algebra is the theory of rings and their ideals, from localization,
 dimension, and differentials through Galois theory to almost rings, Witt vectors, and p-divisible groups.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{almost.anders} & \textrm{an almost ring, a ring with an ideal of almost-zero...} \\
-    \texttt{differentials.anders} & \textrm{derivations and Kahler differentials} \\
-    \texttt{dualizing.anders} & \textrm{dualizing modules} \\
-    \texttt{f1.anders} & \textrm{a scheme over the field with one element, as a...} \\
-    \texttt{flatness.anders} & \textrm{faithfully flat algebras} \\
-    \texttt{galois.anders} & \textrm{Galois extensions and the Brauer group} \\
-    \texttt{henselian.anders} & \textrm{Henselian and strictly Henselian local rings} \\
-    \texttt{ideal.anders} & \textrm{ideal} \\
-    \texttt{local\_ring.anders} & \textrm{units in a commutative ring, the sum criterion for a...} \\
-    \texttt{localization.anders} & \textrm{multiplicative sets, localization, the maximal-ideal...} \\
-    \texttt{noetherian.anders} & \textrm{Noetherian and Artinian rings, and Krull dimension} \\
-    \texttt{padic.anders} & \textrm{2-adic arithmetic, inverse limits, Kummer image...} \\
-    \texttt{pdivisible.anders} & \textrm{a p-divisible group, as a tower of levels} \\
-    \texttt{powers.anders} & \textrm{divided-power ideals} \\
-    \texttt{regular.anders} & \textrm{regular sequences, depth, and Cohen-Macaulay rings} \\
-    \texttt{rig.anders} & \textrm{Tate algebras and affinoid algebras} \\
-    \texttt{spectrum.anders} & \textrm{the prime spectrum and the Zariski topology} \\
-    \texttt{square\_zero.anders} & \textrm{a square-zero ideal and the unique-lifting property of...} \\
-    \texttt{valuation.anders} & \textrm{valuation rings, discrete valuation rings, and completion} \\
-    \texttt{witt.anders} & \textrm{Witt vectors, with ghost components and Verschiebung} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `almost.anders`            | an almost ring, a ring with an ideal of almost-zero elements. |
+| `differentials.anders`     | derivations and Kähler differentials. |
+| `dualizing.anders`         | dualizing modules. |
+| `f1.anders`                | a scheme over the field with one element, as a combinatorial carrier. |
+| `flatness.anders`          | faithfully flat algebras. |
+| `galois.anders`            | Galois extensions and the Brauer group. |
+| `henselian.anders`         | Henselian and strictly Henselian local rings. |
+| `ideal.anders`             | Constructive commutative algebra backing schanuel.pdf Lemmas 5.1-5.2: |
+| `local_ring.anders`        | units in a commutative ring, the sum criterion for a local ring, and a local homomorphism. |
+| `localization.anders`      | multiplicative sets, localization, the maximal-ideal form of a local ring, and flat modules. |
+| `noetherian.anders`        | Noetherian and Artinian rings, and Krull dimension. |
+| `padic.anders`             | 2-adic arithmetic, inverse limits, Kummer image algebra, and the concrete ℤ₂ = lim ℤ/2^j ℤ bit-tower. |
+| `pdivisible.anders`        | a p-divisible group, as a tower of levels. |
+| `powers.anders`            | divided-power ideals. |
+| `regular.anders`           | regular sequences, depth, and Cohen–Macaulay rings. |
+| `rig.anders`               | Tate algebras and affinoid algebras. |
+| `spectrum.anders`          | the prime spectrum and the Zariski topology. |
+| `square_zero.anders`       | a square-zero ideal and the unique-lifting property of a formally étale ring map. |
+| `valuation.anders`         | valuation rings, discrete valuation rings, and completion. |
+| `witt.anders`              | Witt vectors, with ghost components and Verschiebung. |
 
 ## stacks/deformations
 
 Deformation theory studies how a geometric object moves in a family: square-zero thickenings,
 predeformations, Schlessinger's conditions, obstructions, Artin approximation, and derived thickenings.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{artin.anders} & \textrm{formal objects and Artin algebraization as data} \\
-    \texttt{derived\_def.anders} & \textrm{a classical point, its derived thickenings, and an...} \\
-    \texttt{obstructions.anders} & \textrm{obstruction theories for lifts of modules} \\
-    \texttt{predeformation.anders} & \textrm{Artinian local algebras and predeformation functors} \\
-    \texttt{schlessinger.anders} & \textrm{Schlessinger's conditions and versal hulls as data} \\
-    \texttt{thickenings.anders} & \textrm{square-zero extensions} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `artin.anders`             | formal objects and Artin algebraization as data. |
+| `derived_def.anders`       | a classical point, its derived thickenings, and an obstruction map. |
+| `obstructions.anders`      | obstruction theories for lifts of modules. |
+| `predeformation.anders`    | Artinian local algebras and predeformation functors. |
+| `schlessinger.anders`      | Schlessinger's conditions and versal hulls as data. |
+| `thickenings.anders`       | square-zero extensions. |
 
 ## stacks/derived
 
 Derived geometry replaces rings by complexes and spectra: shifts, cones, the derived category,
 perfect complexes, the cotangent complex, derived varieties, spectral rings, and mirror pairs.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{abelian.anders} & \textrm{short exact sequences and the snake lemma as data} \\
-    \texttt{cat.anders} & \textrm{the derived category as roofs of quasi-isomorphisms} \\
-    \texttt{complexes.anders} & \textrm{homotopies of cochain maps and mapping cones} \\
-    \texttt{cotangent.anders} & \textrm{the naive cotangent complex} \\
-    \texttt{dg\_scheme.anders} & \textrm{a dg-scheme: a scheme with a differential...} \\
-    \texttt{duality.anders} & \textrm{dualizing complexes and Grothendieck-Serre duality as data} \\
-    \texttt{mirror.anders} & \textrm{a mirror pair, comparing a Fukaya carrier with a...} \\
-    \texttt{perfect.anders} & \textrm{perfect complexes and K-injective complexes} \\
-    \texttt{qcoh.anders} & \textrm{the derived category of quasi-coherent sheaves} \\
-    \texttt{spectral.anders} & \textrm{a spectral ring} \\
-    \texttt{triangulated.anders} & \textrm{triangulated categories and exact functors} \\
-    \texttt{variety.anders} & \textrm{simplicial commutative rings and derived intersections} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `abelian.anders`           | short exact sequences and the snake lemma as data. |
+| `cat.anders`               | the derived category as roofs of quasi-isomorphisms. |
+| `complexes.anders`         | homotopies of cochain maps and mapping cones. |
+| `cotangent.anders`         | the naive cotangent complex. |
+| `dg_scheme.anders`         | a dg-scheme: a scheme with a differential graded-commutative algebra of functions surjecting onto the degree-zero cocycles. |
+| `duality.anders`           | dualizing complexes and Grothendieck–Serre duality as data. |
+| `mirror.anders`            | a mirror pair, comparing a Fukaya carrier with a derived carrier. |
+| `perfect.anders`           | perfect complexes and K-injective complexes. |
+| `qcoh.anders`              | the derived category of quasi-coherent sheaves. |
+| `spectral.anders`          | a spectral ring. |
+| `triangulated.anders`      | triangulated categories and exact functors. |
+| `variety.anders`           | simplicial commutative rings and derived intersections. |
 
 ## stacks/schemes
 
 Scheme theory is the geometry of rings: affine and projective schemes, morphisms, divisors,
 blow-ups, formal schemes, group schemes, and ind-schemes.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{affine.anders} & \textrm{affine schemes and the Spec/Gamma adjunction} \\
-    \texttt{blowup.anders} & \textrm{blow-ups and the exceptional divisor} \\
-    \texttt{divisors.anders} & \textrm{invertible sheaves and Cartier divisors} \\
-    \texttt{formal.anders} & \textrm{formal schemes and the theorem on formal functions as data} \\
-    \texttt{group.anders} & \textrm{group schemes and the additive and multiplicative groups} \\
-    \texttt{indscheme.anders} & \textrm{an ind-scheme, as a tower of schemes} \\
-    \texttt{limits.anders} & \textrm{filtered limits of rings and schemes} \\
-    \texttt{morphisms.anders} & \textrm{closed immersions, separated morphisms, and finite...} \\
-    \texttt{proj.anders} & \textrm{graded rings and projective space} \\
-    \texttt{rr.anders} & \textrm{Riemann-Roch theorem for curves, HRR, and GRR} \\
-    \texttt{schemes.anders} & \textrm{glueing of schemes and the valuative criteria} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `affine.anders`            | affine schemes and the Spec/Γ adjunction. |
+| `blowup.anders`            | blow-ups and the exceptional divisor. |
+| `divisors.anders`          | invertible sheaves and Cartier divisors. |
+| `formal.anders`            | formal schemes and the theorem on formal functions as data. |
+| `group.anders`             | group schemes and the additive and multiplicative groups. |
+| `indscheme.anders`         | an ind-scheme, as a tower of schemes. |
+| `limits.anders`            | filtered limits of rings and schemes. |
+| `morphisms.anders`         | closed immersions, separated morphisms, and finite morphisms. |
+| `proj.anders`              | graded rings and projective space. |
+| `rr.anders`                | The Riemann–Roch theorem for smooth projective curves, Hirzebruch–RR, and Grothendieck–RR. |
+| `schemes.anders`           | glueing of schemes and the valuative criteria. |
 
 ## stacks/sites
 
@@ -783,64 +628,52 @@ A site is a category with coverings. The modules run from a pretopology through 
 étale, smooth, fppf, and fpqc topologies to sheaves, modules, and stacks in groupoids.
 The Nisnevich site lives with geometry.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{effective.anders} & \textrm{effective faithfully flat descent for modules} \\
-    \texttt{etale.anders} & \textrm{the etale site} \\
-    \texttt{fppf.anders} & \textrm{the fppf site} \\
-    \texttt{fpqc.anders} & \textrm{fpqc covers and faithfully flat descent} \\
-    \texttt{gerbe.anders} & \textrm{categories fibered in groupoids, stacks, and gerbes} \\
-    \texttt{gluing.anders} & \textrm{Artin gluing of toposes} \\
-    \texttt{grothendieck.anders} & \textrm{Grothendieck pretopologies} \\
-    \texttt{hypercover.anders} & \textrm{ech nerves and hypercovers} \\
-    \texttt{modules.anders} & \textrm{ringed sites and sheaves of modules} \\
-    \texttt{sheafification.anders} & \textrm{sheafification and points of a site} \\
-    \texttt{smooth.anders} & \textrm{the smooth site} \\
-    \texttt{topoi.anders} & \textrm{geometric morphisms and locally ringed sites} \\
-    \texttt{zariski.anders} & \textrm{the Zariski site} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `effective.anders`         | effective faithfully flat descent for modules. |
+| `etale.anders`             | the étale site. |
+| `fppf.anders`              | the fppf site. |
+| `fpqc.anders`              | fpqc covers and faithfully flat descent. |
+| `gerbe.anders`             | categories fibered in groupoids, stacks, and gerbes. |
+| `gluing.anders`            | Artin gluing of toposes. |
+| `grothendieck.anders`      | Grothendieck pretopologies. |
+| `hypercover.anders`        | Čech nerves and hypercovers. |
+| `modules.anders`           | ringed sites and sheaves of modules. |
+| `sheafification.anders`    | sheafification and points of a site. |
+| `smooth.anders`            | the smooth site. |
+| `topoi.anders`             | geometric morphisms and locally ringed sites. |
+| `zariski.anders`           | the Zariski site. |
 
 ## stacks/spaces
 
 Algebraic spaces and algebraic stacks are the quotients of schemes by étale and smooth groupoids,
 together with their morphisms, sheaves, and moduli.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{adequate.anders} & \textrm{quasi-coherent modules on an algebraic stack} \\
-    \texttt{artin.anders} & \textrm{Artin's representability axioms} \\
-    \texttt{dm.anders} & \textrm{a Deligne-Mumford atlas} \\
-    \texttt{groupoids.anders} & \textrm{groupoid schemes and equivalence relations} \\
-    \texttt{moduli.anders} & \textrm{quotient stacks and coarse moduli spaces} \\
-    \texttt{quot.anders} & \textrm{Quot, Hilbert, and Grassmann functors} \\
-    \texttt{spaces.anders} & \textrm{Etale equivalence relations, algebraic spaces, morphisms} \\
-    \texttt{stacks.anders} & \textrm{algebraic stacks and a Deligne-Mumford atlas as data} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `adequate.anders`          | quasi-coherent modules on an algebraic stack. |
+| `artin.anders`             | Artin's representability axioms. |
+| `dm.anders`                | a Deligne–Mumford atlas. |
+| `groupoids.anders`         | groupoid schemes and equivalence relations. |
+| `moduli.anders`            | quotient stacks and coarse moduli spaces. |
+| `quot.anders`              | Quot, Hilbert, and Grassmann functors. |
+| `spaces.anders`            | Étale equivalence relations, algebraic spaces, morphisms, separatedness, and decent spaces. |
+| `stacks.anders`            | algebraic stacks and a Deligne–Mumford atlas as data. |
 
 ## stacks/varieties
 
 A variety is an integral scheme of finite type over a field.
 The modules add curves, surfaces, cycles, abelian varieties, and arithmetic.
 
-$$
-  \begin{array}{ll}
-    \textbf{Module} & \textbf{Description} \\
-    \hline
-    \texttt{abelian\_var.anders} & \textrm{an abelian variety as a commutative group of points} \\
-    \texttt{arithmetic.anders} & \textrm{adeles, cyclotomic extensions, and Drinfeld modules} \\
-    \texttt{chow.anders} & \textrm{algebraic cycles and Chow groups} \\
-    \texttt{curves.anders} & \textrm{algebraic curves, genus, and stable curves} \\
-    \texttt{residue.anders} & \textrm{formal Laurent series, simple-pole residues, and...} \\
-    \texttt{resolution.anders} & \textrm{resolution of surface singularities} \\
-    \texttt{schanuel.anders} & \textrm{Modal-HTS \& Stacks bridge connecting...} \\
-    \texttt{semistable.anders} & \textrm{semistable reduction} \\
-    \texttt{surfaces.anders} & \textrm{algebraic surfaces and the intersection form} \\
-    \texttt{varieties.anders} & \textrm{varieties over a field and their function fields} \\
-  \end{array}
-$$
+| Module                     | Description |
+| -------------------------- | ----------- |
+| `abelian_var.anders`       | an abelian variety as a commutative group of points. |
+| `arithmetic.anders`        | adèles, cyclotomic extensions, and Drinfeld modules. |
+| `chow.anders`              | algebraic cycles and Chow groups. |
+| `curves.anders`            | algebraic curves, genus, and stable curves. |
+| `residue.anders`           | formal Laurent series, simple-pole residues, and Rosenlicht's residue vanishing argument. |
+| `resolution.anders`        | resolution of surface singularities. |
+| `schanuel.anders`          | Modal-HTS & Stacks bridge connecting Schanuel/Monodromy to Stacks Kähler differentials, ℓ-adic cohomology (via concrete ℤ₂), Hodge filtrations, algebraic de Rham complexes, and SDG Kock–Lawvere derivations. |
+| `semistable.anders`        | semistable reduction. |
+| `surfaces.anders`          | algebraic surfaces and the intersection form. |
+| `varieties.anders`         | varieties over a field and their function fields. |

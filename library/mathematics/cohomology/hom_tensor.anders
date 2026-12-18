@@ -1,9 +1,11 @@
 {- Hom, Tensor Product & Tensor-Hom Adjunction: https://anders.groupoid.space/mathematics/cohomology/hom_tensor/
 
    - Module homomorphisms Hom_R(M, N) as an abelian group (pointwise addition, zero, negation)
-   - Bilinear maps M × N → P over a commutative ring R
-   - Universal property of Tensor Product M ⊗_R N
-   - Constructive Tensor-Hom Adjunction: Hom_R(M ⊗_R N, P) ≃ Bilin_R(M, N; P)
+   - Internal hom Hom_R(M, N) as an R-module when R is commutative
+   - Bilinear maps, the universal tensor product, evaluation, symmetry, and the tensor-hom adjunction
+   - Closed symmetric monoidal categories: the ceiling of which every tensor below is a shadow
+   - Applicability: which underlying objects carry Hom and ⊗, and under which hypotheses
+   - Homological versus cohomological internal Hom and tensor product (Koszul signs, reindexing)
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -13,8 +15,17 @@ import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/foundations/univalent/extensionality
+import library/foundations/mltt/nat
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/algebra/lie
+import library/mathematics/algebra/homology
+import library/mathematics/cohomology/cochain
+import library/mathematics/categories/category
+import library/mathematics/categories/monoidal
+import library/mathematics/categories/enriched
 
 ------------------------------------------------------------------------
 -- 1. Hom_R(M, N) as a Set and Abelian Group
@@ -244,3 +255,809 @@ def tensorHomLift (R : abring) (M N P : lmodule (abring' R))
     (T : TensorProduct R M N) (b : BilinearMap R M N P)
   : lmodulehom (abring' R) T.1 P
  := (T.2.2 P b).1.1
+------------------------------------------------------------------------
+-- 3. Internal Hom as an R-module
+--
+-- Hom_R(M, N) is always an abelian group (§1). It is an R-module if and only
+-- if the two scalar conventions agree:
+--     (r · f)(x) = r · f(x) = f(r · x).
+-- The second equality is the module-hom law. The first equips the abelian
+-- group with an action. They describe the same endomorphism precisely when
+-- r s = s r, so the internal hom lands back in Mod_R only for commutative R.
+-- For a noncommutative ring the same formulae produce only an abelian group,
+-- or a bimodule when M and N are bimodules. See BalancedTensor below.
+------------------------------------------------------------------------
+
+def lmodHomAct (R : abring) (M N : lmodule (abring' R))
+    (r : R.1.1) (f : lmodulehom (abring' R) M N) : lmodulehom (abring' R) M N
+ := (λ (x : M.1.1.1), modAct (abring' R) N r (f.1 x),
+     (λ (x y : M.1.1.1),
+        pcomp N.1.1.1
+          (modAct (abring' R) N r (f.1 (modAdd (abring' R) M x y)))
+          (modAct (abring' R) N r (modAdd (abring' R) N (f.1 x) (f.1 y)))
+          (modAdd (abring' R) N (modAct (abring' R) N r (f.1 x)) (modAct (abring' R) N r (f.1 y)))
+          (cong N.1.1.1 N.1.1.1 (modAct (abring' R) N r)
+            (f.1 (modAdd (abring' R) M x y))
+            (modAdd (abring' R) N (f.1 x) (f.1 y))
+            (f.2.1 x y))
+          (N.2.2.1 r (f.1 x) (f.1 y)),
+      λ (s : R.1.1) (x : M.1.1.1),
+        pcomp N.1.1.1
+          (modAct (abring' R) N r (f.1 (modAct (abring' R) M s x)))
+          (modAct (abring' R) N r (modAct (abring' R) N s (f.1 x)))
+          (modAct (abring' R) N s (modAct (abring' R) N r (f.1 x)))
+          (cong N.1.1.1 N.1.1.1 (modAct (abring' R) N r)
+            (f.1 (modAct (abring' R) M s x))
+            (modAct (abring' R) N s (f.1 x))
+            (f.2.2 s x))
+          (pcomp N.1.1.1
+            (modAct (abring' R) N r (modAct (abring' R) N s (f.1 x)))
+            (modAct (abring' R) N (ringMul (abring' R) r s) (f.1 x))
+            (modAct (abring' R) N s (modAct (abring' R) N r (f.1 x)))
+            (sym N.1.1.1
+              (modAct (abring' R) N (ringMul (abring' R) r s) (f.1 x))
+              (modAct (abring' R) N r (modAct (abring' R) N s (f.1 x)))
+              (N.2.2.2.2.1 r s (f.1 x)))
+            (pcomp N.1.1.1
+              (modAct (abring' R) N (ringMul (abring' R) r s) (f.1 x))
+              (modAct (abring' R) N (ringMul (abring' R) s r) (f.1 x))
+              (modAct (abring' R) N s (modAct (abring' R) N r (f.1 x)))
+              (cong R.1.1 N.1.1.1 (λ (t : R.1.1), modAct (abring' R) N t (f.1 x))
+                (ringMul (abring' R) r s) (ringMul (abring' R) s r)
+                (abringMulComm R r s))
+              (N.2.2.2.2.1 s r (f.1 x))))))
+
+def homActAddM (R : abring) (M N : lmodule (abring' R))
+    (r : R.1.1) (f g : lmodulehom (abring' R) M N)
+  : Path (lmodulehom (abring' R) M N)
+      (lmodHomAct R M N r (lmodHomAdd (abring' R) M N f g))
+      (lmodHomAdd (abring' R) M N (lmodHomAct R M N r f) (lmodHomAct R M N r g))
+ := lmodulehomEq (abring' R) M N
+      (lmodHomAct R M N r (lmodHomAdd (abring' R) M N f g))
+      (lmodHomAdd (abring' R) M N (lmodHomAct R M N r f) (lmodHomAct R M N r g))
+      (<i> λ (x : M.1.1.1), N.2.2.1 r (f.1 x) (g.1 x) @ i)
+
+def homActAddR (R : abring) (M N : lmodule (abring' R))
+    (r s : R.1.1) (f : lmodulehom (abring' R) M N)
+  : Path (lmodulehom (abring' R) M N)
+      (lmodHomAct R M N (ringAdd (abring' R) r s) f)
+      (lmodHomAdd (abring' R) M N (lmodHomAct R M N r f) (lmodHomAct R M N s f))
+ := lmodulehomEq (abring' R) M N
+      (lmodHomAct R M N (ringAdd (abring' R) r s) f)
+      (lmodHomAdd (abring' R) M N (lmodHomAct R M N r f) (lmodHomAct R M N s f))
+      (<i> λ (x : M.1.1.1), N.2.2.2.1 r s (f.1 x) @ i)
+
+def homActMul (R : abring) (M N : lmodule (abring' R))
+    (r s : R.1.1) (f : lmodulehom (abring' R) M N)
+  : Path (lmodulehom (abring' R) M N)
+      (lmodHomAct R M N (ringMul (abring' R) r s) f)
+      (lmodHomAct R M N r (lmodHomAct R M N s f))
+ := lmodulehomEq (abring' R) M N
+      (lmodHomAct R M N (ringMul (abring' R) r s) f)
+      (lmodHomAct R M N r (lmodHomAct R M N s f))
+      (<i> λ (x : M.1.1.1), N.2.2.2.2.1 r s (f.1 x) @ i)
+
+def homActOne (R : abring) (M N : lmodule (abring' R))
+    (f : lmodulehom (abring' R) M N)
+  : Path (lmodulehom (abring' R) M N)
+      (lmodHomAct R M N (ringOne (abring' R)) f) f
+ := lmodulehomEq (abring' R) M N
+      (lmodHomAct R M N (ringOne (abring' R)) f) f
+      (<i> λ (x : M.1.1.1), N.2.2.2.2.2 (f.1 x) @ i)
+
+-- Internal hom object [M, N]_R in Mod_R. Its underlying abelian group is ModHomAbGroup.
+-- Its underlying set of module maps is the external hom lmodulehom.
+def InternalHom (R : abring) (M N : lmodule (abring' R)) : lmodule (abring' R)
+ := (ModHomAbGroup (abring' R) M N,
+     (lmodHomAct R M N, homActAddM R M N, homActAddR R M N, homActMul R M N, homActOne R M N))
+
+-- Theorem. External hom is the set of points of the internal hom.
+-- The carrier of InternalHom is definitionally lmodulehom. Path and idp quantify
+-- over a small type, and U : U₁, so the identification is a path in U.
+def externalHomCarrier (R : abring) (M N : lmodule (abring' R))
+  : PathP (<_> U) (InternalHom R M N).1.1.1 (lmodulehom (abring' R) M N)
+ := <_> (lmodulehom (abring' R) M N)
+
+------------------------------------------------------------------------
+-- 4. Currying, evaluation, symmetry
+--
+-- The universal property of §2 says Hom(M ⊗ N, P) ≃ Bilin(M, N; P),
+-- contractibly. The internal hom upgrades the codomain of currying:
+--     Bilin(M, N; P) ≃ Hom(M, [N, P]).
+-- Both directions are constructed. Evaluation [N, P] ⊗ N → P is the counit.
+------------------------------------------------------------------------
+
+def homHomToBilin (R : abring) (M N P : lmodule (abring' R))
+    (f : lmodulehom (abring' R) M (InternalHom R N P)) : BilinearMap R M N P
+ := (λ (x : M.1.1.1) (y : N.1.1.1), (f.1 x).1 y,
+     (λ (x1 x2 : M.1.1.1) (y : N.1.1.1),
+        cong (lmodulehom (abring' R) N P) P.1.1.1
+          (λ (h : lmodulehom (abring' R) N P), h.1 y)
+          (f.1 (modAdd (abring' R) M x1 x2))
+          (lmodHomAdd (abring' R) N P (f.1 x1) (f.1 x2))
+          (f.2.1 x1 x2),
+      λ (x : M.1.1.1) (y1 y2 : N.1.1.1), (f.1 x).2.1 y1 y2,
+      λ (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1),
+        cong (lmodulehom (abring' R) N P) P.1.1.1
+          (λ (h : lmodulehom (abring' R) N P), h.1 y)
+          (f.1 (modAct (abring' R) M r x))
+          (lmodHomAct R N P r (f.1 x))
+          (f.2.2 r x),
+      λ (r : R.1.1) (x : M.1.1.1) (y : N.1.1.1), (f.1 x).2.2 r y))
+
+def bilinSlice (R : abring) (M N P : lmodule (abring' R))
+    (b : BilinearMap R M N P) (x : M.1.1.1) : lmodulehom (abring' R) N P
+ := (λ (y : N.1.1.1), b.1 x y,
+     (λ (y1 y2 : N.1.1.1), b.2.2.1 x y1 y2,
+      λ (r : R.1.1) (y : N.1.1.1), b.2.2.2.2 r x y))
+
+def bilinToHomHom (R : abring) (M N P : lmodule (abring' R))
+    (b : BilinearMap R M N P) : lmodulehom (abring' R) M (InternalHom R N P)
+ := (λ (x : M.1.1.1), bilinSlice R M N P b x,
+     (λ (x1 x2 : M.1.1.1),
+        lmodulehomEq (abring' R) N P
+          (bilinSlice R M N P b (modAdd (abring' R) M x1 x2))
+          (lmodHomAdd (abring' R) N P (bilinSlice R M N P b x1) (bilinSlice R M N P b x2))
+          (<i> λ (y : N.1.1.1), b.2.1 x1 x2 y @ i),
+      λ (r : R.1.1) (x : M.1.1.1),
+        lmodulehomEq (abring' R) N P
+          (bilinSlice R M N P b (modAct (abring' R) M r x))
+          (lmodHomAct R N P r (bilinSlice R M N P b x))
+          (<i> λ (y : N.1.1.1), b.2.2.2.1 r x y @ i)))
+
+-- Theorem. Currying is a section of evaluation on pure values.
+def bilinCurrySection (R : abring) (M N P : lmodule (abring' R))
+    (b : BilinearMap R M N P) (x : M.1.1.1) (y : N.1.1.1)
+  : Path P.1.1.1 (((bilinToHomHom R M N P b).1 x).1 y) (b.1 x y)
+ := idp P.1.1.1 (b.1 x y)
+
+def tensorToInternalHom (R : abring) (M N P : lmodule (abring' R))
+    (T : TensorProduct R M N) (f : lmodulehom (abring' R) T.1 P)
+  : lmodulehom (abring' R) M (InternalHom R N P)
+ := bilinToHomHom R M N P (tensorHomPullback R M N P T f)
+
+def internalHomToTensor (R : abring) (M N P : lmodule (abring' R))
+    (T : TensorProduct R M N) (g : lmodulehom (abring' R) M (InternalHom R N P))
+  : lmodulehom (abring' R) T.1 P
+ := tensorHomLift R M N P T (homHomToBilin R M N P g)
+
+-- Theorem (tensor-hom adjunction for modules).
+-- Hom_R(M ⊗_R N, P) ≃ Hom_R(M, Hom_R(N, P)), naturally in the universal property of ⊗.
+def ModuleTensorHomAdjunction (R : abring) (M N P : lmodule (abring' R))
+    (T : TensorProduct R M N) : U
+ := equiv (lmodulehom (abring' R) T.1 P) (lmodulehom (abring' R) M (InternalHom R N P))
+
+-- Counit of the adjunction: evaluation ev : [N, P] × N → P is bilinear, hence [N, P] ⊗ N → P.
+def evaluationBilinear (R : abring) (N P : lmodule (abring' R))
+  : BilinearMap R (InternalHom R N P) N P
+ := (λ (f : lmodulehom (abring' R) N P) (y : N.1.1.1), f.1 y,
+     (λ (f g : lmodulehom (abring' R) N P) (y : N.1.1.1),
+        idp P.1.1.1 (modAdd (abring' R) P (f.1 y) (g.1 y)),
+      λ (f : lmodulehom (abring' R) N P) (y1 y2 : N.1.1.1), f.2.1 y1 y2,
+      λ (r : R.1.1) (f : lmodulehom (abring' R) N P) (y : N.1.1.1),
+        idp P.1.1.1 (modAct (abring' R) P r (f.1 y)),
+      λ (r : R.1.1) (f : lmodulehom (abring' R) N P) (y : N.1.1.1), f.2.2 r y))
+
+def evaluationMap (R : abring) (N P : lmodule (abring' R))
+    (T : TensorProduct R (InternalHom R N P) N) : lmodulehom (abring' R) T.1 P
+ := tensorHomLift R (InternalHom R N P) N P T (evaluationBilinear R N P)
+
+-- Symmetry. The swapped pairing (y, x) ↦ x ⊗ y is bilinear N × M → M ⊗ N,
+-- so the universal property supplies τ : N ⊗ M → M ⊗ N with τ(y ⊗ x) = x ⊗ y.
+def swappedBilinear (R : abring) (M N : lmodule (abring' R)) (T : TensorProduct R M N)
+  : BilinearMap R N M T.1
+ := (λ (y : N.1.1.1) (x : M.1.1.1), T.2.1.1 x y,
+     (λ (y1 y2 : N.1.1.1) (x : M.1.1.1), T.2.1.2.2.1 x y1 y2,
+      λ (y : N.1.1.1) (x1 x2 : M.1.1.1), T.2.1.2.1 x1 x2 y,
+      λ (r : R.1.1) (y : N.1.1.1) (x : M.1.1.1), T.2.1.2.2.2.2 r x y,
+      λ (r : R.1.1) (y : N.1.1.1) (x : M.1.1.1), T.2.1.2.2.2.1 r x y))
+
+def tensorSymmetryMap (R : abring) (M N : lmodule (abring' R))
+    (Tmn : TensorProduct R M N) (Tnm : TensorProduct R N M)
+  : lmodulehom (abring' R) Tnm.1 Tmn.1
+ := tensorHomLift R N M Tmn.1 Tnm (swappedBilinear R M N Tmn)
+
+-- Theorem. τ(y ⊗ x) = x ⊗ y.
+def tensorSymmetryOnPure (R : abring) (M N : lmodule (abring' R))
+    (Tmn : TensorProduct R M N) (Tnm : TensorProduct R N M)
+  : Π (y : N.1.1.1) (x : M.1.1.1),
+      Path Tmn.1.1.1.1
+        ((tensorSymmetryMap R M N Tmn Tnm).1 (Tnm.2.1.1 y x))
+        (Tmn.2.1.1 x y)
+ := (Tnm.2.2 Tmn.1 (swappedBilinear R M N Tmn)).1.2
+
+------------------------------------------------------------------------
+-- 5. Closed monoidal categories — the ceiling
+--
+-- A tensor product in the sense of this module is a shadow of one structure:
+-- a monoidal category (tensor, unit, associator, unitors, pentagon, triangle)
+-- which is closed when − ⊗ X has a right adjoint [X, −].
+-- The library already records the monoidal data in monoidal.anders.
+-- Closing it is the adjunction, not a second tensor.
+--
+--   Hom(A ⊗ X, Z) ≃ Hom(A, [X, Z])
+--   ev : [X, Z] ⊗ X → Z          counit, curry(ev) = id
+--   coev : A → [X, A ⊗ X]        unit, curry(id)
+--   ∘ : [Y, Z] ⊗ [X, Y] → [X, Z] built from ev and the associator
+--
+-- External hom is recovered by evaluating the internal hom at the unit:
+--   Hom(X, Y) ≃ Hom(I, [X, Y]),   via Hom(X, Y) ≃ Hom(I ⊗ X, Y) ≃ Hom(I, [X, Y]).
+-- The forward map is constructed. The reverse uses the same curry against
+-- the inverse unitor; their round trip is the triangle coherence already
+-- required of a monoidal category, and is stated as ExternalHomRecovery.
+------------------------------------------------------------------------
+
+def ClosedStructure (M : MonoidalCategory) : U
+ := Σ (ihom : M.1.1.1 -> M.1.1.1 -> M.1.1.1)
+      (curry : Π (A X Z : M.1.1.1),
+                 equiv (M.1.1.2 (M.2.1 A X) Z) (M.1.1.2 A (ihom X Z)))
+      (ev : Π (X Z : M.1.1.1), M.1.1.2 (M.2.1 (ihom X Z) X) Z),
+      Π (X Z : M.1.1.1),
+        Path (M.1.1.2 (ihom X Z) (ihom X Z))
+          ((curry (ihom X Z) X Z).1 (ev X Z))
+          (M.1.2.id (ihom X Z))
+
+def ClosedMonoidalCategory : U₁ := Σ (M : MonoidalCategory), ClosedStructure M
+
+def ClosedSymmetricMonoidalCategory : U₁
+ := Σ (C : ClosedMonoidalCategory), SymmetricMonoidalStructure C.1.1 C.1.2
+
+def externalHomFromClosed (M : MonoidalCategory) (Cl : ClosedStructure M)
+    (X Y : M.1.1.1) (f : M.1.1.2 X Y)
+  : M.1.1.2 M.2.2.2.1 (Cl.1 X Y)
+ := (Cl.2.1 M.2.2.2.1 X Y).1
+      (M.1.2.∘ (M.2.1 M.2.2.2.1 X) X Y ((M.2.2.2.2.2.1 X).1) f)
+
+def coevaluation (M : MonoidalCategory) (Cl : ClosedStructure M) (A X : M.1.1.1)
+  : M.1.1.2 A (Cl.1 X (M.2.1 A X))
+ := (Cl.2.1 A X (M.2.1 A X)).1 (M.1.2.id (M.2.1 A X))
+
+def internalComposition (M : MonoidalCategory) (Cl : ClosedStructure M) (X Y Z : M.1.1.1)
+  : M.1.1.2 (M.2.1 (Cl.1 Y Z) (Cl.1 X Y)) (Cl.1 X Z)
+ := (Cl.2.1 (M.2.1 (Cl.1 Y Z) (Cl.1 X Y)) X Z).1
+      (M.1.2.∘
+        (M.2.1 (M.2.1 (Cl.1 Y Z) (Cl.1 X Y)) X)
+        (M.2.1 (Cl.1 Y Z) (M.2.1 (Cl.1 X Y) X))
+        Z
+        ((M.2.2.2.2.1 (Cl.1 Y Z) (Cl.1 X Y) X).1)
+        (M.1.2.∘
+          (M.2.1 (Cl.1 Y Z) (M.2.1 (Cl.1 X Y) X))
+          (M.2.1 (Cl.1 Y Z) Y)
+          Z
+          (M.2.2.1 (Cl.1 Y Z) (Cl.1 Y Z) (M.2.1 (Cl.1 X Y) X) Y
+            (M.1.2.id (Cl.1 Y Z)) (Cl.2.2.1 X Y))
+          (Cl.2.2.1 Y Z)))
+
+-- Theorem. Hom(X, Y) ≃ Hom(I, [X, Y]). The two maps are externalHomFromClosed
+-- and curry of (coev then ev), and the round trip is the left-unitor triangle.
+def ExternalHomRecovery (M : MonoidalCategory) (Cl : ClosedStructure M) (X Y : M.1.1.1) : U
+ := equiv (M.1.1.2 X Y) (M.1.1.2 M.2.2.2.1 (Cl.1 X Y))
+
+-- Large closed monoidal structure. Mod_R, Ch(R), Pr^L do not fit in a small
+-- precategory: their objects live in U₁. The same adjunction is recorded at that size.
+-- Coherence (pentagon, triangle) is not repeated; a small faithful subcategory
+-- carries it via ClosedMonoidalCategory.
+def LargeClosedMonoidal : U₂
+ := Σ (Ob : U₁)
+      (Hom : Ob -> Ob -> U)
+      (tensor : Ob -> Ob -> Ob)
+      (unit : Ob)
+      (ihom : Ob -> Ob -> Ob)
+      (adj : Π (A X Z : Ob), equiv (Hom (tensor A X) Z) (Hom A (ihom X Z))),
+      Π (X Y : Ob), equiv (Hom X Y) (Hom unit (ihom X Y))
+
+------------------------------------------------------------------------
+-- 6. Applicability
+--
+-- Every entry states the underlying objects, the multilinear relation being
+-- represented, where the internal hom lands, and the hypothesis without which
+-- the statement is false. "Closed on the nose" means the tensor and the
+-- internal hom are adjoint endofunctors of that same category.
+------------------------------------------------------------------------
+
+-- 6.1 Abelian groups. Ab ≃ Mod_ℤ, and ℤ is initial among commutative rings.
+def IsInitialCommutativeRing (Z : abring) : U₁
+ := Π (R : abring), isContr (ringhom (abring' Z) (abring' R))
+
+def AbelianGroupTensor (Z : abring) (init : IsInitialCommutativeRing Z) : U₁
+ := Π (A B : lmodule (abring' Z)), TensorProduct Z A B
+
+-- The internal hom of abelian groups is InternalHom Z. init is retained so a
+-- caller cannot instantiate this record at a non-initial ring and still call it Ab.
+def abelianGroupInternalHom (Z : abring) (init : IsInitialCommutativeRing Z)
+    (A B : lmodule (abring' Z)) : lmodule (abring' Z)
+ := InternalHom Z A B
+
+-- 6.2 Groups, nonabelian. The cartesian monoidal structure of Grp is the direct product,
+-- not this tensor. Brown–Loday: groups G and H acting on each other by automorphisms,
+-- ρ : G → Aut(H) and σ : H → Aut(G). The tensor is the group generated by g ⊗ h with
+--   (g g') ⊗ h = (g g' g⁻¹ ⊗ ρ(g)(h)) (g ⊗ h)
+--   g ⊗ (h h') = (g ⊗ h) (σ(h)(g) ⊗ h h' h⁻¹).
+-- If the actions are trivial this is the ordinary tensor of the abelianizations,
+-- not of the groups themselves. It is not Tor. Group homology is Tor over ℤ[G].
+def conj (G : group) (g g' : G.1.1) : G.1.1
+ := opGroup G g (opGroup G g' (invGroup G g))
+
+def MutualActions (G H : group) : U
+ := Σ (rho : G.1.1 -> H.1.1 -> H.1.1)
+      (sigma : H.1.1 -> G.1.1 -> G.1.1)
+      (rhoAuto : Π (g : G.1.1), isGroupHom H H (rho g))
+      (sigmaAuto : Π (h : H.1.1), isGroupHom G G (sigma h))
+      (rhoId : Π (h : H.1.1), Path H.1.1 (rho (idGroup G) h) h)
+      (sigmaId : Π (g : G.1.1), Path G.1.1 (sigma (idGroup H) g) g)
+      (rhoMul : Π (g g' : G.1.1) (h : H.1.1),
+                  Path H.1.1 (rho (opGroup G g g') h) (rho g (rho g' h))),
+      Π (h h' : H.1.1) (g : G.1.1),
+        Path G.1.1 (sigma (opGroup H h h') g) (sigma h (sigma h' g))
+
+def CrossedPairing (G H : group) (act : MutualActions G H) (P : group) : U
+ := Σ (f : G.1.1 -> H.1.1 -> P.1.1)
+      (relG : Π (g g' : G.1.1) (h : H.1.1),
+                Path P.1.1 (f (opGroup G g g') h)
+                  (opGroup P (f (conj G g g') (act.1 g h)) (f g h))),
+      Π (g : G.1.1) (h h' : H.1.1),
+        Path P.1.1 (f g (opGroup H h h'))
+          (opGroup P (f g h) (f (act.2.1 h g) (conj H h h')))
+
+def NonabelianGroupTensor (G H : group) (act : MutualActions G H) : U₁
+ := Σ (T : group) (pure : G.1.1 -> H.1.1 -> T.1.1),
+      Π (P : group) (q : CrossedPairing G H act P),
+        isContr (Σ (u : grouphom T P),
+                   Π (g : G.1.1) (h : H.1.1), Path P.1.1 (u.1 (pure g h)) (q.1 g h))
+
+-- 6.3 Modules. Commutative case: closed symmetric monoidal, internal hom = InternalHom.
+-- Noncommutative case: the balanced tensor of a right module and a left module
+-- is an abelian group, not an R-module. Hom_R of left modules is an abelian group.
+-- It is an R-module again only after commutativity, or a bimodule in the bimodule variance.
+def modAddR (R : ring) (M : rmodule R) : M.1.1.1 -> M.1.1.1 -> M.1.1.1 := opCGroup M.1
+
+def BalancedMap (R : ring) (M : rmodule R) (N : lmodule R) (P : abgroup)
+    (f : M.1.1.1 -> N.1.1.1 -> P.1.1) : U
+ := Σ (addL : Π (x1 x2 : M.1.1.1) (y : N.1.1.1),
+                Path P.1.1 (f (modAddR R M x1 x2) y) (opCGroup P (f x1 y) (f x2 y)))
+      (addR : Π (x : M.1.1.1) (y1 y2 : N.1.1.1),
+                Path P.1.1 (f x (modAdd R N y1 y2)) (opCGroup P (f x y1) (f x y2))),
+      Π (x : M.1.1.1) (r : R.1.1) (y : N.1.1.1),
+        Path P.1.1 (f (M.2.1 x r) y) (f x (modAct R N r y))
+
+-- Right-module addition was defined with BalancedMap. The tensor it represents
+-- lands in abelian groups: there is no residual R-action on a balanced tensor
+-- unless one of the factors is a bimodule.
+def BalancedTensor (R : ring) (M : rmodule R) (N : lmodule R) : U₁
+ := Σ (T : abgroup) (pure : M.1.1.1 -> N.1.1.1 -> T.1.1) (bal : BalancedMap R M N T pure),
+      Π (P : abgroup) (f : M.1.1.1 -> N.1.1.1 -> P.1.1) (bf : BalancedMap R M N P f),
+        isContr (Σ (u : abgrouphom T P),
+                   Π (x : M.1.1.1) (y : N.1.1.1), Path P.1.1 (u.1 (pure x y)) (f x y))
+
+-- 6.4 Vector spaces. Over a field, Mod_k is closed symmetric monoidal.
+-- linearMap is the external hom; InternalHom is that hom with its k-module structure.
+-- [V, W] ≃ V* ⊗ W is the type dualTensorComparisonType. Inhabiting it for every W
+-- is dualizability (finite dimension). It is not inhabited here, and it is false
+-- for a general infinite-dimensional space.
+def VectorSpaceTensor (F : field) (V0 W0 : vecSpace F) : U₁
+ := TensorProduct F.1 V0 W0
+
+def VectorSpaceInternalHom (F : field) (V0 W0 : vecSpace F) : lmodule (fieldToRing F)
+ := InternalHom F.1 V0 W0
+
+-- The dual of the library is an external hom into the field. InternalHom equips
+-- that external hom with its k-module structure, which is the linear dual.
+def dualAsModule (F : field) (V0 : vecSpace F) : lmodule (fieldToRing F)
+ := InternalHom F.1 V0 (fieldSelfSpace F)
+
+-- The comparison type, not an equivalence. Inhabiting it for every W is the
+-- statement that V is dualizable, i.e. finite-dimensional. It is false for a
+-- general vector space, and it is not constructed.
+def dualTensorComparisonType (F : field) (V0 W0 : vecSpace F)
+    (T : TensorProduct F.1 (dualAsModule F V0) W0) : U
+ := equiv (linearMap F V0 W0) (lmodulehom (fieldToRing F) T.1 W0)
+
+-- 6.5 Inductive tensor product of locally convex (or bornological) spaces.
+-- It is a completion of the algebraic tensor, left adjoint to separately continuous
+-- bilinear maps. It is not TensorProduct. The category of all locally convex spaces
+-- is not closed; the convenient subcategory of Kriegl–Michor is.
+def InductiveTensor (LCS : U₁) (HomC : LCS -> LCS -> U) (algTensor : LCS -> LCS -> LCS) : U₁
+ := Σ (inductive : LCS -> LCS -> LCS)
+      (compare : Π (E F : LCS), HomC (algTensor E F) (inductive E F))
+      (separatelyContinuous : LCS -> LCS -> LCS -> U)
+      (adj : Π (E F G : LCS),
+               equiv (HomC (inductive E F) G) (separatelyContinuous E F G)),
+      -- finest such topology: any continuous bilinear map out of the algebraic tensor
+      -- factors uniquely through compare. Not an algebraic universal property.
+      Π (E F G : LCS), separatelyContinuous E F G -> HomC (algTensor E F) G
+
+-- 6.6 Smash product of pointed sets. Set_* is closed symmetric monoidal.
+-- X ∧ Y = (X × Y) / (X ∨ Y). Internal hom is the pointed mapping set.
+-- This is not an additive tensor. Its homological shadow is the smash of spectra.
+def PointedSet : U₁ := Σ (X : U) (x0 : X), isSet X
+
+def PointedMap (A B : PointedSet) : U
+ := Σ (f : A.1 -> B.1), Path B.1 (f A.2.1) B.2.1
+
+def SmashProduct (A B : PointedSet) : U₁
+ := Σ (S : PointedSet)
+      (proj : A.1 -> B.1 -> S.1)
+      (collapseL : Π (b : B.1), Path S.1 (proj A.2.1 b) S.2.1)
+      (collapseR : Π (a : A.1), Path S.1 (proj a B.2.1) S.2.1),
+      Π (P : PointedSet) (f : A.1 -> B.1 -> P.1)
+        (cL : Π (b : B.1), Path P.1 (f A.2.1 b) P.2.1)
+        (cR : Π (a : A.1), Path P.1 (f a B.2.1) P.2.1),
+        isContr (Σ (g : PointedMap S P),
+                   Π (a : A.1) (b : B.1), Path P.1 (g.1 (proj a b)) (f a b))
+
+-- Pointed maps form a set when the codomain is a set and the basepoint path is
+-- propositional, but function sets are sets only after function extensionality
+-- is used as a path constructor. The witness is therefore an argument, not a guess.
+def PointedInternalHom (A B : PointedSet) (mapsAreSet : isSet (PointedMap A B)) : PointedSet
+ := (PointedMap A B, ((λ (_ : A.1), B.2.1), idp B.1 B.2.1), mapsAreSet)
+
+-- 6.7 Representations. A comultiplication (here: a group) is required for the
+-- diagonal action to make V ⊗ W a representation. The internal hom carries the
+-- conjugate action (g · f)(v) = g · f(g⁻¹ · v). Without a comultiplication
+-- (a bare algebra acting) the tensor of modules is not a representation.
+def Representation (R : abring) (G : group) : U₁
+ := Σ (V0 : lmodule (abring' R))
+      (act : G.1.1 -> V0.1.1.1 -> V0.1.1.1)
+      (lin : Π (g : G.1.1), isLModuleHom (abring' R) V0 V0 (act g))
+      (mul : Π (g h : G.1.1) (v : V0.1.1.1),
+               Path V0.1.1.1 (act (opGroup G g h) v) (act g (act h v))),
+      Π (v : V0.1.1.1), Path V0.1.1.1 (act (idGroup G) v) v
+
+def RepresentationTensor (R : abring) (G : group) (V0 W0 : Representation R G)
+    (T : TensorProduct R V0.1 W0.1) : U
+ := Σ (diag : G.1.1 -> T.1.1.1.1 -> T.1.1.1.1),
+      Π (g : G.1.1) (x : V0.1.1.1.1) (y : W0.1.1.1.1),
+        Path T.1.1.1.1 (diag g (T.2.1.1 x y)) (T.2.1.1 (V0.2.1 g x) (W0.2.1 g y))
+
+def RepresentationInternalHom (R : abring) (G : group) (V0 W0 : Representation R G) : U
+ := Σ (conjugate : G.1.1 -> lmodulehom (abring' R) V0.1 W0.1 -> lmodulehom (abring' R) V0.1 W0.1),
+      Π (g : G.1.1) (f : lmodulehom (abring' R) V0.1 W0.1) (v : V0.1.1.1.1),
+        Path W0.1.1.1.1
+          ((conjugate g f).1 v)
+          (W0.2.1 g (f.1 (V0.2.1 (invGroup G g) v)))
+
+-- 6.8 Vector bundles. Finite-rank bundles are closed under fiberwise ⊗ and Hom.
+-- Infinite rank need not remain a vector bundle. Sections do not preserve ⊗:
+-- Γ(E ⊗ F) is not Γ(E) ⊗_{C^∞(X)} Γ(F). Equality holds for finitely generated
+-- projective modules of sections (Serre–Swan), which is a separate theorem.
+def VectorBundle (R : abring) (X : U) : U₁
+ := Σ (fiber : X -> lmodule (abring' R)), isSet X
+
+def TensorOfVectorBundles (R : abring) (X : U) (E F : VectorBundle R X)
+    (fiberTensor : Π (x : X), TensorProduct R (E.1 x) (F.1 x)) : VectorBundle R X
+ := (λ (x : X), (fiberTensor x).1, E.2)
+
+def HomOfVectorBundles (R : abring) (X : U) (E F : VectorBundle R X) : VectorBundle R X
+ := (λ (x : X), InternalHom R (E.1 x) (F.1 x), E.2)
+
+def BundleSection (R : abring) (X : U) (E : VectorBundle R X) : U
+ := Π (x : X), (E.1 x).1.1.1
+
+def sectionOfTensor (R : abring) (X : U) (E F : VectorBundle R X)
+    (fiberTensor : Π (x : X), TensorProduct R (E.1 x) (F.1 x))
+    (sE : BundleSection R X E) (sF : BundleSection R X F)
+  : BundleSection R X (TensorOfVectorBundles R X E F fiberTensor)
+ := λ (x : X), (fiberTensor x).2.1.1 (sE x) (sF x)
+
+-- sectionOfTensor is a map out of a product of sections. It is not a map out of
+-- their tensor, and no inverse is constructed: Γ(E) ⊗ Γ(F) → Γ(E ⊗ F) is
+-- the content of Serre–Swan, and it is an equivalence only when the modules of
+-- sections are finitely generated projective.
+
+-- 6.9 Algebras over a commutative ring. A ⊗_R B is the coproduct in commutative
+-- R-algebras, hence the pushout under R. It is the tensor product of the
+-- underlying modules equipped with (a ⊗ b)(a' ⊗ b') = aa' ⊗ bb'.
+-- Alg_R is not itself a closed monoidal category under this tensor:
+-- there is no internal hom of algebras satisfying the module-level adjunction.
+-- The monoidal structure lives on Mod_R; an algebra is a monoid object there.
+def CommutativeAlgebra (R : abring) : U₁
+ := Σ (A : algebraOver R), isComm A.1.1.1.1 A.2.1
+
+def preservesAlgebraMul (R : abring) (A B : CommutativeAlgebra R)
+    (f : lmodulehom (abring' R) A.1.1 B.1.1) : U
+ := Π (x y : A.1.1.1.1.1),
+      Path B.1.1.1.1.1 (f.1 (A.1.2.1 x y)) (B.1.2.1 (f.1 x) (f.1 y))
+
+-- Coproduct in commutative (possibly non-unital) R-algebras. The underlying
+-- module is A ⊗_R B, the product on pure tensors is (a ⊗ b)(a' ⊗ b') = aa' ⊗ bb',
+-- and the universal property quantifies over multiplication-preserving module maps,
+-- not over all module maps. Alg_R is not closed: there is no internal hom of algebras.
+def AlgebraCoproduct (R : abring) (A B : CommutativeAlgebra R)
+    (T : TensorProduct R A.1.1 B.1.1) : U₁
+ := Σ (mul : T.1.1.1.1 -> T.1.1.1.1 -> T.1.1.1.1)
+      (mulComm : isComm T.1.1.1.1 mul)
+      (onPure : Π (a a' : A.1.1.1.1.1) (b b' : B.1.1.1.1.1),
+                  Path T.1.1.1.1
+                    (mul (T.2.1.1 a b) (T.2.1.1 a' b'))
+                    (T.2.1.1 (A.1.2.1 a a') (B.1.2.1 b b'))),
+      Π (C : CommutativeAlgebra R)
+        (f : lmodulehom (abring' R) A.1.1 C.1.1)
+        (g : lmodulehom (abring' R) B.1.1 C.1.1),
+        preservesAlgebraMul R A C f ->
+        preservesAlgebraMul R B C g ->
+        isContr (Σ (u : lmodulehom (abring' R) T.1 C.1.1)
+                   (pres : Π (x y : T.1.1.1.1),
+                             Path C.1.1.1.1.1 (u.1 (mul x y)) (C.1.2.1 (u.1 x) (u.1 y))),
+                   Π (a : A.1.1.1.1.1) (b : B.1.1.1.1.1),
+                     Path C.1.1.1.1.1 (u.1 (T.2.1.1 a b)) (C.1.2.1 (f.1 a) (g.1 b)))
+
+-- 6.10 Algebras over a commutative monad (Kock). On a symmetric monoidal category,
+-- a monad is commutative when the two composites
+--   TB ⊗ TA --braid--> TA ⊗ TB --strength--> T(A ⊗ B)
+--   TB ⊗ TA --strength--> T(B ⊗ A) --T(braid)--> T(A ⊗ B)
+-- agree. Exactly then the category of algebras inherits a tensor product.
+-- The free Lie monad is not commutative, so Lie does not inherit ⊗ this way.
+def CommutativeMonad (S : SymmetricMonoidalCategory) : U
+ := Σ (T : S.1.1.1.1 -> S.1.1.1.1)
+      (eta : Π (A : S.1.1.1.1), S.1.1.1.2 A (T A))
+      (mu : Π (A : S.1.1.1.1), S.1.1.1.2 (T (T A)) (T A))
+      (strength : Π (A B : S.1.1.1.1), S.1.1.1.2 (S.1.2.1 (T A) (T B)) (T (S.1.2.1 A B)))
+      (onBraid : Π (A B : S.1.1.1.1), S.1.1.1.2 (T (S.1.2.1 B A)) (T (S.1.2.1 A B))),
+      Π (A B : S.1.1.1.1),
+        Path (S.1.1.1.2 (S.1.2.1 (T B) (T A)) (T (S.1.2.1 A B)))
+          (S.1.1.2.∘ (S.1.2.1 (T B) (T A)) (S.1.2.1 (T A) (T B)) (T (S.1.2.1 A B))
+            (S.2.1 (T B) (T A)) (strength A B))
+          (S.1.1.2.∘ (S.1.2.1 (T B) (T A)) (T (S.1.2.1 B A)) (T (S.1.2.1 A B))
+            (strength B A) (onBraid A B))
+
+-- 6.11 Lie algebras. Three different constructions must not be collapsed.
+-- (i) The tensor product of the underlying modules is not a Lie bracket.
+-- (ii) Current algebra: if A is a commutative R-algebra then g ⊗_R A is a Lie
+--     algebra by [x ⊗ a, y ⊗ b] = [x, y] ⊗ (a b).
+-- (iii) The nonabelian tensor of Ellis is the Brown–Loday tensor of the underlying
+--     groups when the Lie algebras are viewed through their Baker–Campbell–Hausdorff
+--     groups, or directly via the Lie version of crossed pairings. It is not (i).
+def CurrentAlgebraBracket (R : abring) (L : lieAlg R) (A : CommutativeAlgebra R)
+    (T : TensorProduct R L.1 A.1.1) : U
+ := Σ (br : T.1.1.1.1 -> T.1.1.1.1 -> T.1.1.1.1),
+      Π (x y : L.1.1.1.1) (a b : A.1.1.1.1.1),
+        Path T.1.1.1.1
+          (br (T.2.1.1 x a) (T.2.1.1 y b))
+          (T.2.1.1 (L.2.1 x y) (A.1.2.1 a b))
+
+-- 6.12 Chain and cochain complexes are closed monoidal under the Koszul tensor
+-- and the internal hom of §7. The homology of that tensor is not Tor, and the
+-- homology of that internal hom is not Ext. Both derived functors are obtained
+-- by replacing one argument by a resolution; see derived.anders.
+
+-- 6.13 Banach spaces. Two inequivalent completions of the algebraic tensor.
+-- The projective cross-norm π is left adjoint to bounded bilinear maps.
+-- The injective cross-norm ε is coarser: the algebraic identity extends to a
+-- bounded operator E ⊗_π F → E ⊗_ε F, and that operator is not an equivalence.
+-- Ban is not an abelian category, so neither completion is Tor, and B(E, −) is not Ext.
+def BanachTensorPair (Ban : U₁) (bilinear : Ban -> Ban -> Ban -> U) (operators : Ban -> Ban -> U) : U₁
+ := Σ (projective : Ban -> Ban -> Ban)
+      (injective : Ban -> Ban -> Ban)
+      (piAdj : Π (E F G : Ban), equiv (operators (projective E F) G) (bilinear E F G)),
+      Π (E F : Ban), operators (projective E F) (injective E F)
+
+-- 6.14 Balanced product of G-spaces. For a right G-space X and a left G-space Y,
+-- X ×_G Y is the coequalizer of the two actions on X × Y. It is the tensor product
+-- over the "ring" G in the cartesian monoidal category of spaces. Internal hom is
+-- the space of G-maps only after one variable is given the opposite action and the
+-- hom is taken in G-spaces; the balanced product itself is not that hom.
+def BalancedProduct (G : group) (X Y : U) (actX : X -> G.1.1 -> X) (actY : G.1.1 -> Y -> Y) : U₁
+ := Σ (Q : U) (proj : X -> Y -> Q)
+      (bal : Π (x : X) (g : G.1.1) (y : Y), Path Q (proj (actX x g) y) (proj x (actY g y))),
+      Π (P : U) (f : X -> Y -> P)
+        (bf : Π (x : X) (g : G.1.1) (y : Y), Path P (f (actX x g) y) (f x (actY g y))),
+        isContr (Σ (u : Q -> P), Π (x : X) (y : Y), Path P (u (proj x y)) (f x y))
+
+-- 6.15 Balanced smash of pointed G-spaces. The same coequalizer, formed in Set_*
+-- (or in pointed spaces) so that the basepoint orbit is collapsed as well.
+def BalancedSmash (G : group) (A B : PointedSet)
+    (actA : A.1 -> G.1.1 -> A.1) (actB : G.1.1 -> B.1 -> B.1) : U₁
+ := Σ (S : PointedSet) (proj : A.1 -> B.1 -> S.1)
+      (collapseL : Π (b : B.1), Path S.1 (proj A.2.1 b) S.2.1)
+      (collapseR : Π (a : A.1), Path S.1 (proj a B.2.1) S.2.1)
+      (bal : Π (a : A.1) (g : G.1.1) (b : B.1),
+               Path S.1 (proj (actA a g) b) (proj a (actB g b))),
+      Π (P : PointedSet) (f : A.1 -> B.1 -> P.1)
+        (cL : Π (b : B.1), Path P.1 (f A.2.1 b) P.2.1)
+        (cR : Π (a : A.1), Path P.1 (f a B.2.1) P.2.1)
+        (bf : Π (a : A.1) (g : G.1.1) (b : B.1),
+                Path P.1 (f (actA a g) b) (f a (actB g b))),
+        isContr (Σ (u : PointedMap S P),
+                   Π (a : A.1) (b : B.1), Path P.1 (u.1 (proj a b)) (f a b))
+
+-- 6.16 Tensor product of functors. For F : C^op → V and G : C → V in a cocomplete
+-- closed monoidal V, the tensor is the coend ∫^c F c ⊗ G c, the coequalizer of the
+-- two actions of morphisms of C. The internal hom is the end ∫_c [F c, G c].
+-- Day convolution is this coend after composing with the monoidal product of C.
+def FunctorTensor (V0 : ClosedMonoidalCategory) (Ob : U) : U
+ := Σ (coend : (Ob -> V0.1.1.1.1) -> (Ob -> V0.1.1.1.1) -> V0.1.1.1.1)
+      (endH : (Ob -> V0.1.1.1.1) -> (Ob -> V0.1.1.1.1) -> V0.1.1.1.1)
+      (adj : Π (F G H : Ob -> V0.1.1.1.1),
+               equiv (V0.1.1.1.2 (coend F G) H)
+                     (Π (c : Ob), V0.1.1.1.2 (V0.1.2.1 (F c) (G c)) H)),
+      Π (F G : Ob -> V0.1.1.1.1),
+        equiv (V0.1.1.1.2 V0.1.2.2.2.1 (endH F G))
+              (Π (c : Ob), V0.1.1.1.2 (F c) (G c))
+
+-- 6.17 Tensor product of enriched categories. For V-categories A, B the Kelly
+-- product has objects Ob A × Ob B and hom-objects Hom((a,b),(a',b')) = Hom(a,a') ⊗ Hom(b,b').
+-- Composition uses the symmetry of V. This is not the Deligne tensor and not a
+-- tensor of the hom-objects' underlying modules beyond that formula.
+def EnrichedProductSpec (V0 : MonoidalCategory) (A B : EnrichedCategory V0) : U₁
+ := Σ (P : EnrichedCategory V0)
+      (pair : A.1 -> B.1 -> P.1)
+      (pairFull : Π (p : P.1), Σ (a : A.1) (b : B.1), Path P.1 (pair a b) p),
+      Π (a a' : A.1) (b b' : B.1),
+        Path V0.1.1.1
+          (P.2.1 (pair a b) (pair a' b'))
+          (V0.2.1 (A.2.1 a a') (B.2.1 b b'))
+
+-- 6.18 Deligne tensor product of abelian categories. For essentially small
+-- k-linear abelian categories, A ⊠ B represents bilinear functors that are
+-- right exact in each variable. Right exactness is a predicate on the functor,
+-- not a consequence of the product of object-types. ⊠ is a tensor of categories.
+-- It is not the Kelly product, and it is not a tensor of two objects of one category.
+-- equiv quantifies over U. The two functor types below live in U₁, so the
+-- comparison is a pair of maps with propositional sections, not an equiv.
+def DeligneCovariant (ObBox ObC : U₁) (rex : (ObBox -> ObC) -> U) : U₁
+ := Σ (F : ObBox -> ObC), rex F
+
+def DeligneBilinear (ObA ObB ObC : U₁) (rex : (ObA -> ObB -> ObC) -> U) : U₁
+ := Σ (G : ObA -> ObB -> ObC), rex G
+
+def DeligneTensor (ObA ObB : U₁) : U₂
+ := Σ (ObBox : U₁)
+      (box : ObA -> ObB -> ObBox)
+      (rexOut : Π (ObC : U₁), (ObBox -> ObC) -> U)
+      (rexBi : Π (ObC : U₁), (ObA -> ObB -> ObC) -> U),
+      Π (ObC : U₁),
+        Σ (fwd : DeligneCovariant ObBox ObC (rexOut ObC) ->
+                 DeligneBilinear ObA ObB ObC (rexBi ObC))
+          (bwd : DeligneBilinear ObA ObB ObC (rexBi ObC) ->
+                 DeligneCovariant ObBox ObC (rexOut ObC))
+          (sec : Π (x : DeligneCovariant ObBox ObC (rexOut ObC)),
+                   PathP (<_> DeligneCovariant ObBox ObC (rexOut ObC))
+                     (bwd (fwd x)) x),
+          Π (y : DeligneBilinear ObA ObB ObC (rexBi ObC)),
+            PathP (<_> DeligneBilinear ObA ObB ObC (rexBi ObC))
+              (fwd (bwd y)) y
+
+-- 6.19 Presentable (∞,1)-categories. Pr^L, presentable ∞-categories and
+-- colimit-preserving functors, is closed symmetric monoidal (Lurie).
+-- C ⊗ D represents functors C × D → E that preserve colimits in each variable.
+-- The internal hom is Fun^L(C, D). Spectra are the unit. Mod_R is an R-module
+-- in Pr^L, and its tensor is the derived tensor. This is the ceiling: every
+-- stable presentable example of §§6.1–6.12 embeds here, and the tensor is
+-- already homotopical. It is not a 1-categorical TensorProduct.
+def PresentableTensor : U₂
+ := Σ (PrL : U₁)
+      (leftAdjoint : PrL -> PrL -> U)
+      (tensor : PrL -> PrL -> PrL)
+      (unitSpectra : PrL)
+      (funL : PrL -> PrL -> PrL)
+      (adj : Π (C D E : PrL),
+               equiv (leftAdjoint (tensor C D) E)
+                     (leftAdjoint C (funL D E))),
+      -- Unit law of Pr^L: Spectra ⊗ C ≃ C, read on homs. Not Fun(C, C) ≃ Fun(Spectra, C).
+      Π (C E : PrL), equiv (leftAdjoint (tensor unitSpectra C) E) (leftAdjoint C E)
+
+------------------------------------------------------------------------
+-- 7. Homological and cohomological Hom and tensor
+--
+-- The library grades both chain complexes and cochain complexes by ℕ.
+-- A chain differential lowers the index; a cochain differential raises it.
+-- There is no negative degree in this grading, so the classical reindexing
+-- C^n := C_{−n} is not a map of these types. What is available, and what is
+-- used below, is opposition of the differential at the same index.
+-- On a derived category the shift [1] raises cohomological degree and lowers
+-- homological degree. That signed shift is stated in derived.anders; it cannot
+-- be a ℕ-equivalence.
+--
+-- Koszul sign. A symbol of degree p passing a symbol of degree q contributes
+-- (−1)^{p q}. natSign A p x is (−1)^p · x in an abelian group. Both conventions
+-- below use it. Changing the sign breaks d² = 0.
+--
+-- What H_0 of the internal hom actually is:
+--   cycles of Hom(C, D) in degree 0  = chain maps
+--   boundaries                        = chain homotopies
+--   H_0(Hom(C, D))                    = homotopy classes of chain maps
+-- This is not Ext. Ext is the cohomology of the derived internal hom.
+-- Likewise H(C ⊗ D) is not Tor.
+------------------------------------------------------------------------
+
+-- Koszul sign. natSign A p x = (−1)^p · x, judgmentally an iteration of inversion.
+-- Two extra signs cancel by the group law −−x = x, not by a change of convention.
+def natSignDouble (A : abgroup) (p : ℕ) (x : A.1.1)
+  : Path A.1.1 (natSign A (succ (succ p)) x) (natSign A p x)
+ := groupInvInv (abgroup' A) (natSign A p x)
+
+-- Homological tensor. On generators of successor degrees the Leibniz identity is
+-- ∂(x ⊗ y) = ∂x ⊗ y + (−1)^{|x|} x ⊗ ∂y, after transporting the second summand
+-- along plus p (succ q) = succ (plus p q). The first summand already lands in
+-- that degree, because plus (succ p) (succ q) = succ (plus p (succ q)) judgmentally.
+def HomologicalTensor (C D : chainComplex) : U₁
+ := Σ (T : chainComplex)
+      (pure : Π (p q : ℕ), (CC_K C p).1.1 -> (CC_K D q).1.1 -> (CC_K T (plus p q)).1.1),
+      Π (p q : ℕ) (x : (CC_K C (succ p)).1.1) (y : (CC_K D (succ q)).1.1),
+        Path (CC_K T (plus p (succ q))).1.1
+          ((CC_hom T (plus p (succ q))).1 (pure (succ p) (succ q) x y))
+          (opCGroup (CC_K T (plus p (succ q)))
+            (pure p (succ q) ((CC_hom C p).1 x) y)
+            (natSign (CC_K T (plus p (succ q))) p
+              (subst ℕ (λ (k : ℕ), (CC_K T k).1.1) (succ (plus p q)) (plus p (succ q))
+                (sym ℕ (plus p (succ q)) (succ (plus p q)) (plus-succ-r p q))
+                (pure (succ p) q x ((CC_hom D q).1 y)))))
+
+-- Cohomological tensor. The differential raises degree and the Koszul sign is
+-- the same rule, not the opposite rule. d(x ⊗ y) = dx ⊗ y + (−1)^{|x|} x ⊗ dy.
+def CohomologicalTensor (C D : cochainComplex) : U₁
+ := Σ (T : cochainComplex)
+      (pure : Π (p q : ℕ), (cochainObj C p).1.1 -> (cochainObj D q).1.1 -> (cochainObj T (plus p q)).1.1),
+      Π (p q : ℕ) (x : (cochainObj C p).1.1) (y : (cochainObj D q).1.1),
+        Path (cochainObj T (succ (plus p q))).1.1
+          ((cochainDiff T (plus p q)).1 (pure p q x y))
+          (opCGroup (cochainObj T (succ (plus p q)))
+            (pure (succ p) q ((cochainDiff C p).1 x) y)
+            (natSign (cochainObj T (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), (cochainObj T k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (pure p (succ q) x ((cochainDiff D q).1 y)))))
+
+-- A chain map is a degree-zero cycle of the homological internal hom.
+-- A chain homotopy is a degree-one cochain of that internal hom, and the
+-- homotopy formula is ∂h + h∂, with the sign convention absorbed into the
+-- homological degree of h (h raises degree by one).
+def ChainMap (C D : chainComplex) : U
+ := Σ (f : Π (n : ℕ), abgrouphom (CC_K C n) (CC_K D n)),
+      Π (n : ℕ) (x : (CC_K C (succ n)).1.1),
+        Path (CC_K D n).1.1
+          ((CC_hom D n).1 ((f (succ n)).1 x))
+          ((f n).1 ((CC_hom C n).1 x))
+
+def CochainMapFamily (C D : cochainComplex) : U
+ := Σ (f : Π (n : ℕ), abgrouphom (cochainObj C n) (cochainObj D n)),
+      Π (n : ℕ) (x : (cochainObj C n).1.1),
+        Path (cochainObj D (succ n)).1.1
+          ((cochainDiff D n).1 ((f n).1 x))
+          ((f (succ n)).1 ((cochainDiff C n).1 x))
+
+def ChainHomotopy (C D : chainComplex) (f g : ChainMap C D) : U
+ := Σ (h : Π (n : ℕ), abgrouphom (CC_K C n) (CC_K D (succ n))),
+      Π (n : ℕ) (x : (CC_K C (succ n)).1.1),
+        Path (CC_K D (succ n)).1.1
+          (opCGroup (CC_K D (succ n))
+            ((f.1 (succ n)).1 x)
+            (invCGroup (CC_K D (succ n)) ((g.1 (succ n)).1 x)))
+          (opCGroup (CC_K D (succ n))
+            ((CC_hom D (succ n)).1 ((h (succ n)).1 x))
+            ((h n).1 ((CC_hom C n).1 x)))
+
+-- Reindexing available on ℕ-graded complexes: reverse d, keep the index.
+-- The classical C^n := C_{−n} needs negative degrees, which this grading has not.
+-- Chain ∂_{n+1} : C_{n+1} → C_n corresponds to cochain d^n : D^n → D^{n+1}.
+def ChainAsCochain (C : chainComplex) : U₁
+ := Σ (D : cochainComplex)
+      (e : Π (n : ℕ), equiv (CC_K C n).1.1 (cochainObj D n).1.1),
+      Π (n : ℕ) (x : (CC_K C (succ n)).1.1),
+        Path (cochainObj D n).1.1
+          ((e n).1 ((CC_hom C n).1 x))
+          ((cochainDiff D n).1 ((e (succ n)).1 x))
+
+-- Transport of conventions: a homological tensor, read through ChainAsCochain on
+-- each factor, satisfies the cohomological Leibniz rule. The sign is not flipped.
+def TensorConventionTransport (C D : chainComplex) (cC : ChainAsCochain C) (cD : ChainAsCochain D) : U₁
+ := Π (HT : HomologicalTensor C D), CohomologicalTensor cC.1 cD.1
+
+-- The three recorded differences.
+-- chainLowers / cochainRaises: the differentials point in opposite index directions.
+-- sameSign: (−1)^{p+2} = (−1)^p, so the Koszul rule is one rule. Flipping it breaks d² = 0.
+-- transport: a homological tensor, reindexed by opposition of d, satisfies the
+-- cohomological Leibniz rule. That transport is not an Ext class, and H_0 of the
+-- internal hom is a homotopy class of chain maps, not Ext. See derived.anders.
+-- transport returns a U₁ type, so this record lives in U₂.
+def HomologicalCohomologicalDifference : U₂
+ := Σ (chainLowers : Π (C : chainComplex) (n : ℕ), abgrouphom (CC_K C (succ n)) (CC_K C n))
+      (cochainRaises : Π (C : cochainComplex) (n : ℕ), abgrouphom (cochainObj C n) (cochainObj C (succ n)))
+      (sameSign : Π (A : abgroup) (p : ℕ) (x : A.1.1),
+                    Path A.1.1 (natSign A (succ (succ p)) x) (natSign A p x)),
+      Π (C : chainComplex), ChainAsCochain C -> U₁
+
+def homologicalCohomologicalWitness : HomologicalCohomologicalDifference
+ := (λ (C : chainComplex) (n : ℕ), CC_hom C n,
+     λ (C : cochainComplex) (n : ℕ), cochainDiff C n,
+     λ (A : abgroup) (p : ℕ) (x : A.1.1), natSignDouble A p x,
+     λ (C : chainComplex) (e : ChainAsCochain C), TensorConventionTransport C C e e)

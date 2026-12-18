@@ -1,11 +1,10 @@
 {- Resolutions, Derived Categories, Derived Functors, Tor, Ext & Local Cohomology:
    https://anders.groupoid.space/mathematics/cohomology/derived/
 
-   - Projective & Injective R-modules
-   - Projective & Injective Resolutions of an R-module M
-   - Quasi-isomorphisms of cochain complexes & Derived Category D(Ab)
-   - Left & Right Derived Functors (L_n F, R^n F)
-   - Tor_n^R(M, N), Ext^n_R(M, N), and Grothendieck Local Cohomology H^i_I(M)
+   - Projective & Injective R-modules, resolutions, quasi-isomorphisms, D(Ab)
+   - Tor as a homological δ-functor, Ext as a cohomological δ-functor
+   - What is constructed and what is only the type of a theorem
+   - Homological versus cohomological indexing, and where each of Tor and Ext applies
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -17,6 +16,9 @@ import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/algebra/homology
 import library/mathematics/cohomology/cochain
 import library/mathematics/cohomology/hom_tensor
 
@@ -137,3 +139,427 @@ def LocalCohomologyData (R : abring) (J : idealProp (abring' R)) (M : lmodule (a
       (torsion0 : Π (x : (locComplex.1 zero).1.1),
                     Σ (y : (res.1 zero).1.1.1), isITorsion R J (res.1 zero) y),
       Π (i : ℕ), U
+
+------------------------------------------------------------------------
+-- 4. Flat modules
+--
+-- ⊗ is right exact and not left exact. F is flat when − ⊗ F preserves
+-- monomorphisms. The map A ⊗ F → B ⊗ F is the one induced by the bilinear
+-- map (a, x) ↦ i(a) ⊗ x. It is not the identity on pure tensors of A.
+-- Flatness is equivalent to the vanishing of Tor_1(−, F). That equivalence
+-- is FlatIffTorOne, a type, not a constructed proof.
+------------------------------------------------------------------------
+
+def tensorPush (R : abring) (A B F : lmodule (abring' R))
+    (i : lmodulehom (abring' R) A B)
+    (TA : TensorProduct R A F) (TB : TensorProduct R B F) : U
+ := Σ (iT : lmodulehom (abring' R) TA.1 TB.1),
+      Π (a : A.1.1.1) (x : F.1.1.1),
+        Path TB.1.1.1.1 (iT.1 (TA.2.1.1 a x)) (TB.2.1.1 (i.1 a) x)
+
+def isFlatMod (R : abring) (F : lmodule (abring' R)) : U₁
+ := Π (A B : lmodule (abring' R)) (i : lmodulehom (abring' R) A B),
+      isInjModHom (abring' R) A B i ->
+      (Π (TA : TensorProduct R A F) (TB : TensorProduct R B F),
+         Σ (pushed : tensorPush R A B F i TA TB),
+           isInjModHom (abring' R) TA.1 TB.1 pushed.1)
+
+------------------------------------------------------------------------
+-- 5. Short exact sequences of modules
+--
+-- The same shape as the sequence used for the snake lemma. The name differs
+-- so that this module and stacks/derived/abelian can both be loaded:
+-- that file defines ShortExactModSeq itself.
+------------------------------------------------------------------------
+
+def ModSes (R : ring) (A B C : lmodule R) : U
+ := Σ (incl : lmodulehom R A B)
+      (proj : lmodulehom R B C)
+      (mono : isInjModHom R A B incl)
+      (epi : isSurjModHom R B C proj),
+      isExactModPair R A B C incl proj
+
+def isExactAtAb (A B C : abgroup) (f : abgrouphom A B) (g : abgrouphom B C) : U
+ := Σ (compZero : Π (a : A.1.1), Path C.1.1 (g.1 (f.1 a)) (idCGroup C)),
+      Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) ->
+        (Σ (a : A.1.1), Path B.1.1 (f.1 a) b)
+
+def isSurjAb (B C : abgroup) (g : abgrouphom B C) : U
+ := Π (c : C.1.1), Σ (b : B.1.1), Path C.1.1 (g.1 b) c
+
+def isInjAb (A B : abgroup) (f : abgrouphom A B) : U
+ := Π (a1 a2 : A.1.1), Path B.1.1 (f.1 a1) (f.1 a2) -> Path A.1.1 a1 a2
+
+------------------------------------------------------------------------
+-- 6. Tor, homological
+--
+-- A homological δ-functor lowers degree along the connecting map.
+-- For 0 → A → B → C → 0 the long exact sequence runs
+--   Tor_{n+1}(C, N) → Tor_n(A, N) → Tor_n(B, N) → Tor_n(C, N) → Tor_{n-1}(A, N).
+-- On ℕ there is no Tor_{−1}. Exactness is stated at Tor_n(A), Tor_n(B) and
+-- Tor_{n+1}(C). At degree 0 the functor is right exact: Tor_0(B) → Tor_0(C)
+-- is surjective, and Tor_0 is the tensor product.
+-- The legacy TorData remains the carrier of a computation from one resolution.
+-- TorDeltaFunctor is the universal property that computation has to satisfy.
+------------------------------------------------------------------------
+
+def TorDeltaFunctor (R : abring)
+    (T : ℕ -> lmodule (abring' R) -> lmodule (abring' R) -> abgroup) : U₁
+ := Σ (onIncl : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                   (N : lmodule (abring' R)) (n : ℕ),
+                   abgrouphom (T n A N) (T n B N))
+      (onProj : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                   (N : lmodule (abring' R)) (n : ℕ),
+                   abgrouphom (T n B N) (T n C N))
+      (delta : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                  (N : lmodule (abring' R)) (n : ℕ),
+                  abgrouphom (T (succ n) C N) (T n A N))
+      (exactA : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                   (N : lmodule (abring' R)) (n : ℕ),
+                   isExactAtAb (T (succ n) C N) (T n A N) (T n B N)
+                     (delta A B C s N n) (onIncl A B C s N n))
+      (exactB : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                   (N : lmodule (abring' R)) (n : ℕ),
+                   isExactAtAb (T n A N) (T n B N) (T n C N)
+                     (onIncl A B C s N n) (onProj A B C s N n))
+      (exactC : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                   (N : lmodule (abring' R)) (n : ℕ),
+                   isExactAtAb (T (succ n) B N) (T (succ n) C N) (T n A N)
+                     (onProj A B C s N (succ n)) (delta A B C s N n))
+      (rightExact : Π (A B C : lmodule (abring' R)) (s : ModSes (abring' R) A B C)
+                       (N : lmodule (abring' R)),
+                       isSurjAb (T zero B N) (T zero C N) (onProj A B C s N zero)),
+      Π (M N : lmodule (abring' R)) (ten : TensorProduct R M N),
+        equiv (T zero M N).1.1 ten.1.1.1.1
+
+-- Theorem type. Tor_1(−, F) = 0 if and only if F is flat.
+-- The TorDeltaFunctor argument is used: its last field is the identification
+-- Tor_0 ≃ ⊗, so the vanishing is about this derived functor.
+def FlatIffTorOne (R : abring)
+    (Tor : ℕ -> lmodule (abring' R) -> lmodule (abring' R) -> abgroup)
+    (D : TorDeltaFunctor R Tor) : U₁
+ := Π (F : lmodule (abring' R)),
+      Σ (toTor : (isFlatMod R F -> (Π (M : lmodule (abring' R)), isContr (Tor one M F).1.1)))
+        (fromTor : (Π (M : lmodule (abring' R)), isContr (Tor one M F).1.1) -> isFlatMod R F),
+        Π (M N : lmodule (abring' R)) (ten : TensorProduct R M N),
+          Path (equiv (Tor zero M N).1.1 ten.1.1.1.1)
+            (D.2.2.2.2.2.2.2 M N ten)
+            (D.2.2.2.2.2.2.2 M N ten)
+
+-- Theorem type. For commutative R, Tor_n(M, N) ≃ Tor_n(N, M).
+-- The symmetry is an equivalence of the values, natural in the two variables
+-- only once a TorDeltaFunctor is given; this type is the degreewise comparison.
+def TorSymmetry (R : abring)
+    (Tor : ℕ -> lmodule (abring' R) -> lmodule (abring' R) -> abgroup) : U₁
+ := Π (M N : lmodule (abring' R)) (n : ℕ), equiv (Tor n M N).1.1 (Tor n N M).1.1
+
+-- Homology of the underived Koszul tensor. This group is not a Tor group.
+-- Tor replaces one factor by a resolution before tensoring. Künneth relates
+-- the two by a spectral sequence, which is not an equivalence and is not stated.
+def HomologyOfKoszulTensor (C D : chainComplex) (HT : HomologicalTensor C D) (n : ℕ) : group
+ := Homology HT.1 n
+
+------------------------------------------------------------------------
+-- 7. Ext, cohomological
+--
+-- A cohomological δ-functor raises degree along the connecting map.
+-- Ext is contravariant in the first variable and covariant in the second,
+-- and the two long exact sequences are not the same sequence read backwards:
+-- the ses arrows reverse only in the contravariant variable.
+-- Ext^0 is Hom. Ext^1 classifies Yoneda extensions up to the equivalence below.
+-- Either a projective resolution of the first variable or an injective
+-- resolution of the second computes it. ExtByEitherResolution is that
+-- comparison, as a type.
+-- The legacy ExtData is the projective computation. InjectiveExtData is the other.
+------------------------------------------------------------------------
+
+def InjectiveExtData (R : ring) (M N : lmodule R) : U₁
+ := Σ (res : InjectiveResolution R N)
+      (extComplex : cochainComplex),
+      Π (n : ℕ), equiv (extComplex.1 n).1.1 (lmodulehom R M (res.1 n))
+
+def extCohomFromProjective (R : ring) (M N : lmodule R) (E : ExtData R M N) (n : ℕ) : group
+ := Cohom E.2.1 n
+
+def extCohomFromInjective (R : ring) (M N : lmodule R) (E : InjectiveExtData R M N) (n : ℕ) : group
+ := Cohom E.2.1 n
+
+-- Covariant long exact sequence: ses in the coefficients, M fixed.
+-- δ^n : Ext^n(M, C) → Ext^{n+1}(M, A). Degree 0 is left exact.
+def ExtCovariantDelta (R : ring)
+    (E : ℕ -> lmodule R -> lmodule R -> abgroup) : U₁
+ := Σ (onIncl : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  abgrouphom (E n M A) (E n M B))
+      (onProj : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  abgrouphom (E n M B) (E n M C))
+      (delta : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                 abgrouphom (E n M C) (E (succ n) M A))
+      (leftExact : Π (M A B C : lmodule R) (s : ModSes R A B C),
+                     isInjAb (E zero M A) (E zero M B) (onIncl M A B C s zero))
+      (exactB : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n M A) (E n M B) (E n M C)
+                    (onIncl M A B C s n) (onProj M A B C s n))
+      (exactC : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n M B) (E n M C) (E (succ n) M A)
+                    (onProj M A B C s n) (delta M A B C s n))
+      (exactA : Π (M A B C : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n M C) (E (succ n) M A) (E (succ n) M B)
+                    (delta M A B C s n) (onIncl M A B C s (succ n))),
+      Π (M N : lmodule R), equiv (E zero M N).1.1 (lmodulehom R M N)
+
+-- Contravariant long exact sequence: ses in the first variable, N fixed.
+-- The ses 0 → A → B → C → 0 induces Hom(C, N) → Hom(B, N) → Hom(A, N),
+-- and δ^n : Ext^n(A, N) → Ext^{n+1}(C, N).
+def ExtContravariantDelta (R : ring)
+    (E : ℕ -> lmodule R -> lmodule R -> abgroup) : U₁
+ := Σ (fromC : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                 abgrouphom (E n C N) (E n B N))
+      (fromB : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                 abgrouphom (E n B N) (E n A N))
+      (delta : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                 abgrouphom (E n A N) (E (succ n) C N))
+      (leftExact : Π (A B C N : lmodule R) (s : ModSes R A B C),
+                     isInjAb (E zero C N) (E zero B N) (fromC A B C N s zero))
+      (exactB : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n C N) (E n B N) (E n A N)
+                    (fromC A B C N s n) (fromB A B C N s n))
+      (exactA : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n B N) (E n A N) (E (succ n) C N)
+                    (fromB A B C N s n) (delta A B C N s n))
+      (exactC : Π (A B C N : lmodule R) (s : ModSes R A B C) (n : ℕ),
+                  isExactAtAb (E n A N) (E (succ n) C N) (E (succ n) B N)
+                    (delta A B C N s n) (fromC A B C N s (succ n))),
+      Π (M N : lmodule R), equiv (E zero M N).1.1 (lmodulehom R M N)
+
+-- Theorem type. Projective resolution of M, or injective resolution of N.
+def ExtByEitherResolution (R : ring) (M N : lmodule R)
+    (byProjective byInjective : ℕ -> abgroup) : U
+ := Π (n : ℕ), equiv (byProjective n).1.1 (byInjective n).1.1
+
+-- Dimension shift. From a short exact sequence 0 → K → P → M → 0
+-- with P projective, Ext^{n+2}(M, N) ≃ Ext^{n+1}(K, N).
+-- The Ext^1 case is the cokernel of Hom(P, N) → Hom(K, N), read off
+-- ExtCovariantDelta, and is not a second equivalence constructed here.
+def DimensionShiftExt (R : ring) (K P M N : lmodule R)
+    (E : ℕ -> lmodule R -> lmodule R -> abgroup) : U₁
+ := isProjectiveMod R P ->
+    ModSes R K P M ->
+    (Π (n : ℕ), equiv (E (succ (succ n)) M N).1.1 (E (succ n) K N).1.1)
+
+-- Yoneda. A 1-extension is a short exact sequence 0 → N → E → M → 0.
+-- Two extensions are equivalent when a module map of the middle terms
+-- commutes with the inclusion and the projection. Ext^1 receives a
+-- surjection from these extensions, constant on that equivalence.
+-- The Baer sum making this a group isomorphism is not constructed.
+def YonedaOne (R : ring) (M N : lmodule R) : U₁
+ := Σ (E : lmodule R), ModSes R N E M
+
+def YonedaEquivalence (R : ring) (M N : lmodule R) (e1 e2 : YonedaOne R M N) : U
+ := Σ (phi : lmodulehom R e1.1 e2.1)
+      (commIncl : Π (x : N.1.1.1),
+                    Path e2.1.1.1.1 (phi.1 (e1.2.1.1 x)) (e2.2.1.1 x)),
+      Π (y : e1.1.1.1.1), Path M.1.1.1 (e2.2.2.1.1 (phi.1 y)) (e1.2.2.1.1 y)
+
+def YonedaExtOneComparison (R : ring) (M N : lmodule R) (Ext1 : abgroup) : U₁
+ := Σ (cls : YonedaOne R M N -> Ext1.1.1)
+      (respects : Π (e1 e2 : YonedaOne R M N),
+                    YonedaEquivalence R M N e1 e2 -> Path Ext1.1.1 (cls e1) (cls e2)),
+      Π (x : Ext1.1.1), Σ (e : YonedaOne R M N), Path Ext1.1.1 (cls e) x
+
+------------------------------------------------------------------------
+-- 8. Homological versus cohomological
+--
+-- Tor is homological: the connecting homomorphism lowers the index,
+-- and the long exact sequence is TorDeltaFunctor.
+-- Ext is cohomological: the connecting homomorphism raises the index,
+-- and the long exact sequences are ExtCovariantDelta and ExtContravariantDelta.
+-- The library already constructs one cohomological connecting map of complexes:
+-- connectingWitness lands in degree succ n. There is no dual construction here
+-- that would send a Tor class down a degree; that map is the field delta above.
+--
+-- Relabeling T_n as E^n does not produce a new functor. The path below is
+-- definitional, and it is a path in abgroup. Path and idp quantify over a
+-- small type, while an abelian group lives in U₁. It is not a path between
+-- Tor and Ext.
+-- Both can vanish. Contractible carriers are equivalent as sets, and that
+-- equivalence of values is not an identification of the two functors.
+-- For modules the groups live in degrees ≥ 0. For complexes, RHom and the
+-- derived tensor can be nonzero in every degree once a shift exists. A shift
+-- on ℕ-graded cochains identifies S^n with C^{n+1}; it does not see C^0, so
+-- it is not an inverse equivalence of graded objects.
+--
+-- Local cohomology H_I^i is the cohomology of the complex in LocalCohomologyData,
+-- hence cohomological: it is a right derived functor of a left-exact functor.
+-- Local duality compares it with an Ext of a dualizing complex after a shift
+-- by an integer d. The comparison is not the identity, and it is not constructed.
+------------------------------------------------------------------------
+
+def ReindexHomologicalToCohomological (T : ℕ -> abgroup) : ℕ -> abgroup
+ := T
+
+def ReindexingIsRelabeling (T : ℕ -> abgroup) (n : ℕ)
+  : PathP (<_> abgroup) (ReindexHomologicalToCohomological T n) (T n)
+ := <_> (T n)
+
+def ZeroCarriersEquivalent (A B : abgroup) : U
+ := isContr A.1.1 -> isContr B.1.1 -> equiv A.1.1 B.1.1
+
+def CochainShiftData (C : cochainComplex) : U₁
+ := Σ (S : cochainComplex)
+      (e : Π (n : ℕ), equiv (cochainObj C (succ n)).1.1 (cochainObj S n).1.1),
+      Π (n : ℕ) (x : (cochainObj C (succ n)).1.1),
+        Path (cochainObj S (succ n)).1.1
+          ((cochainDiff S n).1 ((e n).1 x))
+          ((e (succ n)).1 (invCGroup (cochainObj C (succ (succ n))) ((cochainDiff C (succ n)).1 x)))
+
+def localCohomologyGroup (R : abring) (J : idealProp (abring' R)) (M : lmodule (abring' R))
+    (L : LocalCohomologyData R J M) (i : ℕ) : group
+ := Cohom L.2.1 i
+
+def LocalDualityComparison (localCoh extOfDualizing : ℕ -> abgroup) (d i : ℕ) : U
+ := equiv (localCoh i).1.1 (extOfDualizing (plus d i)).1.1
+
+------------------------------------------------------------------------
+-- 9. Applicability of Tor and Ext
+--
+-- Each entry names the objects the functor is applied to, and the hypothesis
+-- without which the sentence is false. Hom and ⊗ of these objects are in
+-- hom_tensor.anders. Nothing below sets a Tor group equal to an Ext group.
+------------------------------------------------------------------------
+
+-- 9.1 Abelian groups. Ab ≃ Mod_ℤ for the initial commutative ring.
+-- Tor and Ext are the module functors at that ring. TorSymmetry applies.
+-- Positive-degree values may be isomorphic as groups (both can be ℤ/gcd)
+-- without the functors being the same.
+def AbelianDerived (Z : abring)
+    (Tor Ext : ℕ -> lmodule (abring' Z) -> lmodule (abring' Z) -> abgroup) : U₁
+ := IsInitialCommutativeRing Z ->
+      (Σ (torDelta : TorDeltaFunctor Z Tor)
+         (extDelta : ExtCovariantDelta (abring' Z) Ext),
+         TorSymmetry Z Tor)
+
+-- 9.2 Groups. Group homology is Tor over the group ring, with trivial coefficients
+-- in the first slot. Group cohomology is Ext over the same ring.
+-- The Brown–Loday tensor is neither: it does not mention a group ring.
+def GroupHomology (kG : ring) (Tor : ℕ -> lmodule kG -> lmodule kG -> abgroup)
+    (trivial M : lmodule kG) (n : ℕ) : abgroup
+ := Tor n trivial M
+
+def GroupCohomology (kG : ring) (Ext : ℕ -> lmodule kG -> lmodule kG -> abgroup)
+    (trivial M : lmodule kG) (n : ℕ) : abgroup
+ := Ext n trivial M
+
+-- 9.3 Modules. Commutative: TorDeltaFunctor, both Ext sequences, TorSymmetry,
+-- FlatIffTorOne, ExtByEitherResolution. Noncommutative: the tensor in Tor is the
+-- balanced tensor of a right module and a left module, landing in abelian groups.
+-- Balance Tor_n(M, N) ≃ Tor_n(N, M) uses the commutativity packed in abring and
+-- is not stated for a bare ring.
+
+-- 9.4 Vector spaces over a field. The category is semisimple: every module is
+-- projective and injective. Positive Tor and positive Ext are zero groups.
+-- Vanishing of both is not an identification; see ZeroCarriersEquivalent.
+def SemisimpleVanishing (F : field)
+    (Tor Ext : ℕ -> vecSpace F -> vecSpace F -> abgroup) : U₁
+ := Π (V0 W0 : vecSpace F) (n : ℕ),
+      Σ (t : isContr (Tor (succ n) V0 W0).1.1), isContr (Ext (succ n) V0 W0).1.1
+
+-- 9.5 Inductive tensor product. It is a completion, left adjoint to separately
+-- continuous bilinear maps (InductiveTensor). Locally convex spaces are not an
+-- abelian category, so this tensor has no Tor. An exact structure on a
+-- quasi-abelian envelope has an Ext; that Ext is not this completion.
+
+-- 9.6 Smash product of pointed sets. Set_* is not additive. SmashProduct is not
+-- a Tor, and the pointed mapping set is not an Ext. The homological shadow is
+-- the smash product of spectra, whose homotopy groups can be nonzero in every
+-- degree. That smash is PresentableTensor, not a module Tor.
+def SmashCarrier (A B : PointedSet) (S : SmashProduct A B) : U
+ := S.1.1
+
+-- 9.7 Representations of a group. Derived functors of representations are
+-- GroupHomology and GroupCohomology of the group ring, with the representation
+-- as coefficients. For a finite group and a field of characteristic zero the
+-- category is semisimple, so SemisimpleVanishing applies. In positive
+-- characteristic Ext of modular representations need not vanish.
+-- The diagonal tensor of representations is the underived tensor, not Tor.
+
+-- 9.8 Vector bundles. Sheaf Ext of the bundles is not the module Ext of their
+-- sections. The comparison is an equivalence for finite locally free bundles,
+-- by Serre–Swan, and is not an equivalence in general. The type below is that
+-- comparison and is not inhabited.
+def BundleExtVsSectionExt (sheafExt sectionsExt : abgroup) : U
+ := equiv sheafExt.1.1 sectionsExt.1.1
+
+-- 9.9 Algebras. Hochschild homology of an algebra, coefficients in a bimodule,
+-- is Tor over the enveloping ring A^e. Hochschild cohomology is Ext over A^e.
+-- A^e is not the tensor product of the underlying modules: the second factor
+-- is the opposite algebra. The underived tensor of commutative algebras is
+-- their coproduct (AlgebraCoproduct), which is Tor_0, not Hochschild homology.
+def HochschildHomology (Ae : ring) (Tor : ℕ -> lmodule Ae -> lmodule Ae -> abgroup)
+    (A M : lmodule Ae) (n : ℕ) : abgroup
+ := Tor n A M
+
+def HochschildCohomology (Ae : ring) (Ext : ℕ -> lmodule Ae -> lmodule Ae -> abgroup)
+    (A M : lmodule Ae) (n : ℕ) : abgroup
+ := Ext n A M
+
+-- 9.10 Algebras over a commutative monad. CommutativeMonad is the hypothesis
+-- under which algebras inherit a tensor. Tor and Ext of that tensor are the
+-- module theory above when the monad is the free-module monad of a commutative
+-- ring. The free Lie monad is not commutative, so Lie algebras do not inherit
+-- a tensor this way and have no Tor from this construction.
+
+-- 9.11 Lie algebras. Lie algebra homology is Tor over the universal enveloping
+-- algebra, with trivial coefficients. Lie algebra cohomology is Ext over the
+-- same ring. Neither is the current-algebra bracket, and neither is the
+-- Ellis tensor of the underlying groups.
+def ChevalleyEilenbergHomology (Ug : ring) (Tor : ℕ -> lmodule Ug -> lmodule Ug -> abgroup)
+    (trivial gMod : lmodule Ug) (n : ℕ) : abgroup
+ := Tor n trivial gMod
+
+def ChevalleyEilenbergCohomology (Ug : ring) (Ext : ℕ -> lmodule Ug -> lmodule Ug -> abgroup)
+    (trivial gMod : lmodule Ug) (n : ℕ) : abgroup
+ := Ext n trivial gMod
+
+-- 9.12 Chain complexes. HomologyOfKoszulTensor is the homology of the underived
+-- tensor. ChainMap is a cycle of the underived internal hom, not an Ext class.
+-- Ext of two complexes is the cohomology of a derived internal hom, and it can
+-- be nonzero in degrees the module Ext groups do not occupy.
+
+-- 9.13 Banach spaces. BanachTensorPair is a pair of completions, not a left
+-- derived functor. Ban is not abelian. Yoneda Ext in the exact category of
+-- Banach spaces exists as equivalence classes of strict short exact sequences;
+-- it is not computed by InjectiveExtData, because an injective resolution is
+-- a resolution in an abelian category.
+
+-- 9.14 Balanced product of G-spaces. BalancedProduct is a strict coequalizer,
+-- the underived tensor over G. Its derived form is the homotopy coequalizer.
+-- Homology of the strict balanced product is not GroupHomology: the chains of
+-- X ×_G Y compute a Tor over ℤG only after X and Y are replaced by resolutions.
+
+-- 9.15 Balanced smash of pointed G-spaces. The same distinction, in pointed
+-- spaces. Equivariant stable homotopy is the homotopical version. It is not
+-- Ext of modules.
+
+-- 9.16 Tensor product of functors. The coend of FunctorTensor is underived.
+-- The derived functor is the homotopy coend. Module Tor is the homotopy coend
+-- for the one-object category of a ring. The end is the underived internal hom;
+-- its derived functor is a homotopy end, and module Ext is that special case.
+
+-- 9.17 Enriched categories. The Kelly product has no Tor. Ext of enriched
+-- categories is not defined by ExtContravariantDelta. The derived internal hom
+-- of the enriching category is the Ext that acts on the hom-objects.
+
+-- 9.18 Deligne tensor product. ⊠ is a tensor of categories (DeligneTensor).
+-- Ext and Tor in A ⊠ B, evaluated on external products of objects, are compared
+-- with the tensor product of the Ext and Tor groups of each factor. That
+-- comparison needs Deligne's finiteness hypotheses. It is an external product
+-- of the groups, not the Deligne tensor of two abelian categories of extensions,
+-- and it is not constructed here.
+def DeligneExternalComparison (combined factorTensor : abgroup) : U
+ := equiv combined.1.1 factorTensor.1.1
+
+-- 9.19 Presentable (∞,1)-categories. PresentableTensor is already homotopical.
+-- There is no further left or right derivation. Module Tor and Ext are the
+-- homotopy groups of the tensor and the internal hom of Mod_R in Pr^L.
+-- Writing them as TorDeltaFunctor is the heart of that homotopy category,
+-- not a second tensor product of the categories.

@@ -90,3 +90,194 @@ def BocksteinOperation (G : abgroup) : U₁
         Path (EMCohom X G (succ (succ n)))
           ((beta (succ n)).1 X ((beta n).1 X c))
           (EMCohomZero X G (succ (succ n)))
+
+-- Each Sq^i is a stable operation of degree i.
+def steenrodStable
+    (cupZ2 : Π (X : U) (p q : ℕ),
+       EMCohom X Z2AbGroup p -> EMCohom X Z2AbGroup q ->
+       EMCohom X Z2AbGroup (plus p q))
+    (S : SteenrodSquares cupZ2) (i : ℕ)
+  : StableCohomOperation Z2AbGroup Z2AbGroup i
+ := S.1 i
+
+-- plus n 1 = succ n, so Sq^1 and β share a degree.
+def plusOneSucc (n : ℕ) : Path ℕ (plus n one) (succ n)
+ := pcomp ℕ (plus n one) (succ (plus n zero)) (succ n)
+      (plus-succ-r n zero)
+      (<i> succ (plus-zero-r n @ i))
+
+-- Sq^1, carried along plus n 1 = succ n, is the mod-2 Bockstein.
+def SqOneIsBockstein
+    (sq : Π (i n : ℕ),
+       CohomOperation Z2AbGroup Z2AbGroup n (plus n i))
+    (beta : Π (n : ℕ),
+       CohomOperation Z2AbGroup Z2AbGroup n (succ n)) : U₁
+ := Π (X : U) (n : ℕ) (c : EMCohom X Z2AbGroup n),
+      Path (EMCohom X Z2AbGroup (succ n))
+        (subst ℕ (EMCohom X Z2AbGroup) (plus n one) (succ n)
+          (plusOneSucc n) ((sq one n).1 X c))
+        ((beta n).1 X c)
+
+-- Binomial coefficient mod 2, by the Pascal recurrence.
+def binom2 (n k : ℕ) : 𝟐
+ := ℕ-rec (ℕ → 𝟐)
+      (λ (k : ℕ), ℕ-rec 𝟐 1₂ (λ (_ : ℕ) (_ : 𝟐), 0₂) k)
+      (λ (_ : ℕ) (ih : ℕ → 𝟐) (k : ℕ),
+        ℕ-rec 𝟐 1₂ (λ (j : ℕ) (_ : 𝟐), xor2 (ih (succ j)) (ih j)) k)
+      n k
+
+def binom2-1-0 : Path 𝟐 (binom2 one zero) 1₂ := <_> 1₂
+def binom2-2-1 : Path 𝟐 (binom2 two one) 0₂ := <_> 0₂
+def binom2-3-1 : Path 𝟐 (binom2 three one) 1₂ := <_> 1₂
+
+-- Truncated subtraction: a ∸ b.
+def natMonus (a b : ℕ) : ℕ
+ := ind-nat (λ (_ : ℕ), ℕ → ℕ) (λ (_ : ℕ), zero)
+      (λ (_ : ℕ) (prev : ℕ → ℕ) (b : ℕ),
+        ind-nat (λ (_ : ℕ), ℕ) (succ (prev zero))
+          (λ (k : ℕ) (_ : ℕ), prev k) b)
+      a b
+
+-- If n is zero return yes, otherwise no.
+def natIfZero (n : ℕ) (yes no : 𝟐) : 𝟐
+ := ℕ-rec 𝟐 yes (λ (_ : ℕ) (_ : 𝟐), no) n
+
+-- Adem coefficient binom(j − t − 1, i − 2t) mod 2, and 0 when 2t > i.
+def ademCoeff (i j t : ℕ) : 𝟐
+ := natIfZero (natMonus (mult two t) i)
+      (binom2 (natMonus j (succ t)) (natMonus i (mult two t)))
+      0₂
+
+def scaleZ2 (X : U) (n : ℕ) (b : 𝟐) (c : EMCohom X Z2AbGroup n)
+  : EMCohom X Z2AbGroup n
+ := ind₂ (λ (_ : 𝟐), EMCohom X Z2AbGroup n) (EMCohomZero X Z2AbGroup n) c b
+
+-- (a + b) + c = (a + c) + b.
+def plusRot (a b c : ℕ)
+  : Path ℕ (plus (plus a b) c) (plus (plus a c) b)
+ := pcomp ℕ (plus (plus a b) c) (plus a (plus b c))
+      (plus (plus a c) b)
+      (sym ℕ (plus a (plus b c)) (plus (plus a b) c)
+        (plus-assoc a b c))
+      (pcomp ℕ (plus a (plus b c)) (plus a (plus c b))
+        (plus (plus a c) b)
+        (cong ℕ ℕ (plus a) (plus b c) (plus c b) (plus-comm b c))
+        (plus-assoc a c b))
+
+-- Degree of Sq^0(x) ⌣ Sq^k(y) inside H^{p+q+k}.
+def cartanDeg0 (p q k : ℕ)
+  : Path ℕ (plus (plus p zero) (plus q k)) (plus (plus p q) k)
+ := pcomp ℕ (plus (plus p zero) (plus q k)) (plus p (plus q k))
+      (plus (plus p q) k)
+      (sym ℕ (plus p (plus zero (plus q k)))
+        (plus (plus p zero) (plus q k))
+        (plus-assoc p zero (plus q k)))
+      (plus-assoc p q k)
+
+-- Degree of Sq^{t+1}(x) ⌣ Sq^d(y) when (t+1) + d = k.
+def cartanStep (p q k t d : ℕ) (eq : Path ℕ (plus (succ t) d) k)
+  : Path ℕ (plus (plus p (succ t)) (plus q d)) (plus (plus p q) k)
+ := pcomp ℕ (plus (plus p (succ t)) (plus q d))
+      (plus (plus (plus p (succ t)) q) d) (plus (plus p q) k)
+      (plus-assoc (plus p (succ t)) q d)
+      (pcomp ℕ (plus (plus (plus p (succ t)) q) d)
+        (plus (plus (plus p q) (succ t)) d) (plus (plus p q) k)
+        (cong ℕ ℕ (λ (w : ℕ), plus w d)
+          (plus (plus p (succ t)) q) (plus (plus p q) (succ t))
+          (plusRot p (succ t) q))
+        (pcomp ℕ (plus (plus (plus p q) (succ t)) d)
+          (plus (plus p q) (plus (succ t) d)) (plus (plus p q) k)
+          (sym ℕ (plus (plus p q) (plus (succ t) d))
+            (plus (plus (plus p q) (succ t)) d)
+            (plus-assoc (plus p q) (succ t) d))
+          (cong ℕ ℕ (plus (plus p q)) (plus (succ t) d) k eq)))
+
+-- Cartan: Sq^k(x ⌣ y) = Σ_i Sq^i(x) ⌣ Sq^{k−i}(y), summed in one degree.
+def SteenrodCartan
+    (cupZ2 : Π (X : U) (p q : ℕ),
+       EMCohom X Z2AbGroup p -> EMCohom X Z2AbGroup q ->
+       EMCohom X Z2AbGroup (plus p q))
+    (sq : Π (i n : ℕ),
+       CohomOperation Z2AbGroup Z2AbGroup n (plus n i)) : U₁
+ := Σ (add : Π (X : U) (m : ℕ),
+         EMCohom X Z2AbGroup m -> EMCohom X Z2AbGroup m ->
+         EMCohom X Z2AbGroup m)
+      (conv : Π (X : U) (k p q t : ℕ),
+         EMCohom X Z2AbGroup p -> EMCohom X Z2AbGroup q ->
+         EMCohom X Z2AbGroup (plus (plus p q) k))
+      (c0 : Π (X : U) (k p q : ℕ)
+             (x : EMCohom X Z2AbGroup p)
+             (y : EMCohom X Z2AbGroup q),
+         Path (EMCohom X Z2AbGroup (plus (plus p q) k))
+           (conv X k p q zero x y)
+           (subst ℕ (EMCohom X Z2AbGroup)
+             (plus (plus p zero) (plus q k)) (plus (plus p q) k)
+             (cartanDeg0 p q k)
+             (cupZ2 X (plus p zero) (plus q k)
+               ((sq zero p).1 X x) ((sq k q).1 X y))))
+      (cS : Π (X : U) (k p q t : ℕ) (bound : le (succ t) k)
+             (x : EMCohom X Z2AbGroup p)
+             (y : EMCohom X Z2AbGroup q),
+         Path (EMCohom X Z2AbGroup (plus (plus p q) k))
+           (conv X k p q (succ t) x y)
+           (add X (plus (plus p q) k) (conv X k p q t x y)
+             (subst ℕ (EMCohom X Z2AbGroup)
+               (plus (plus p (succ t)) (plus q bound.1))
+               (plus (plus p q) k)
+               (cartanStep p q k t bound.1 bound.2)
+               (cupZ2 X (plus p (succ t)) (plus q bound.1)
+                 ((sq (succ t) p).1 X x)
+                 ((sq bound.1 q).1 X y))))),
+      Π (X : U) (k p q : ℕ)
+        (x : EMCohom X Z2AbGroup p)
+        (y : EMCohom X Z2AbGroup q),
+        Path (EMCohom X Z2AbGroup (plus (plus p q) k))
+          ((sq k (plus p q)).1 X (cupZ2 X p q x y))
+          (conv X k p q k x y)
+
+-- zero ≤ n, witnessed by n itself.
+def leZero (n : ℕ) : le zero n := (n, <_> n)
+
+-- Adem: if i < 2j then Sq^i Sq^j is Σ_t ademCoeff(i,j,t) · Sq^{i+j−t} Sq^t.
+def SteenrodAdem
+    (sq : Π (i n : ℕ),
+       CohomOperation Z2AbGroup Z2AbGroup n (plus n i)) : U₁
+ := Σ (add : Π (X : U) (m : ℕ),
+         EMCohom X Z2AbGroup m -> EMCohom X Z2AbGroup m ->
+         EMCohom X Z2AbGroup m)
+      (deg : Π (i j t n : ℕ) (b : le t (plus i j)),
+         Path ℕ (plus (plus n t) (natMonus (plus i j) t))
+           (plus (plus n j) i))
+      (acc : Π (i j n : ℕ) (X : U) (c : EMCohom X Z2AbGroup n)
+              (t : ℕ),
+         EMCohom X Z2AbGroup (plus (plus n j) i))
+      (a0 : Π (i j n : ℕ) (X : U) (c : EMCohom X Z2AbGroup n),
+         Path (EMCohom X Z2AbGroup (plus (plus n j) i))
+           (acc i j n X c zero)
+           (scaleZ2 X (plus (plus n j) i) (ademCoeff i j zero)
+             (subst ℕ (EMCohom X Z2AbGroup)
+               (plus (plus n zero) (natMonus (plus i j) zero))
+               (plus (plus n j) i)
+               (deg i j zero n (leZero (plus i j)))
+               ((sq (natMonus (plus i j) zero) (plus n zero)).1 X
+                 ((sq zero n).1 X c)))))
+      (aS : Π (i j n t : ℕ) (b : le (succ t) (plus i j))
+             (X : U) (c : EMCohom X Z2AbGroup n),
+         Path (EMCohom X Z2AbGroup (plus (plus n j) i))
+           (acc i j n X c (succ t))
+           (add X (plus (plus n j) i) (acc i j n X c t)
+             (scaleZ2 X (plus (plus n j) i)
+               (ademCoeff i j (succ t))
+               (subst ℕ (EMCohom X Z2AbGroup)
+                 (plus (plus n (succ t))
+                   (natMonus (plus i j) (succ t)))
+                 (plus (plus n j) i)
+                 (deg i j (succ t) n b)
+                 ((sq (natMonus (plus i j) (succ t))
+                     (plus n (succ t))).1 X
+                   ((sq (succ t) n).1 X c)))))),
+      Π (i j : ℕ) (low : le (succ i) (mult two j))
+        (n : ℕ) (X : U) (c : EMCohom X Z2AbGroup n),
+        Path (EMCohom X Z2AbGroup (plus (plus n j) i))
+          ((sq i (plus n j)).1 X ((sq j n).1 X c))
+          (acc i j n X c i)

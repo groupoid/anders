@@ -1,0 +1,143 @@
+{- CHERN CLASSES:
+   https://anders.groupoid.space/mathematics/cohomology/chern/
+
+   Total Chern class of rank at most 2 · axioms · splitting ·
+   Leray-Hirsch · Euler class · Gysin · Thom class
+   [Husemoller, Fibre Bundles, Chapter 17]
+
+   The rank-2 product and its sample values are checked.
+   The classical theorems are statement types.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module chern where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- A total Chern class  c0 + c1 t + c2 t^2, truncated at degree 2.
+def ChernTrip : U := prod ℕ (prod ℕ ℕ)
+
+def chernC0 (t : ChernTrip) : ℕ := t.1
+def chernC1 (t : ChernTrip) : ℕ := t.2.1
+def chernC2 (t : ChernTrip) : ℕ := t.2.2
+
+def chernLine (x : ℕ) : ChernTrip := (one, (x, zero))
+def chernTrivial : ChernTrip := (one, (zero, zero))
+
+def chernPair (A B : U) (a1 a2 : A) (b1 b2 : B)
+    (p : Path A a1 a2) (q : Path B b1 b2)
+  : Path (prod A B) (a1, b1) (a2, b2)
+ := <i> (p @ i, q @ i)
+
+-- (c0 + c1 t + c2 t^2)(d0 + d1 t + d2 t^2), degrees above 2 dropped.
+def chernMul (s t : ChernTrip) : ChernTrip
+ := (mult s.1 t.1,
+     (plus (mult s.1 t.2.1) (mult s.2.1 t.1),
+      plus (plus (mult s.1 t.2.2) (mult s.2.1 t.2.1))
+           (mult s.2.2 t.1)))
+
+-- Two lines with root one: c1 = 2 and c2 = 1.
+def chernSampleC1
+  : Path ℕ (chernC1 (chernMul (chernLine one) (chernLine one))) two
+ := <_> two
+
+def chernSampleC2
+  : Path ℕ (chernC2 (chernMul (chernLine one) (chernLine one))) one
+ := <_> one
+
+-- c(ε ⊕ L) = c(L). The degree-0 and degree-2 slots compute;
+-- the degree-1 slot uses plus-zero-r.
+def chernStable (x : ℕ)
+  : Path ChernTrip (chernMul chernTrivial (chernLine x)) (chernLine x)
+ := chernPair ℕ (prod ℕ ℕ)
+      one one
+      (plus (mult one x) (mult zero one),
+       plus (plus (mult one zero) (mult zero x)) (mult zero one))
+      (x, zero)
+      (<_> one)
+      (chernPair ℕ ℕ
+        (plus (mult one x) (mult zero one)) x
+        (plus (plus (mult one zero) (mult zero x)) (mult zero one))
+        zero
+        (pcomp ℕ
+          (plus (mult one x) (mult zero one))
+          (mult one x) x
+          (plus-zero-r (mult one x))
+          (plus-zero-r x))
+        (<_> zero))
+
+-- The four axioms. Naturality is intertwining with a pullback
+-- acting on the coefficient ring. The last field is c(γ) = 1 + x.
+def chernAxioms (R : abring) : U
+ := Σ (c : R.1.1 → R.1.1)
+      (eps : R.1.1)
+      (gamma : R.1.1)
+      (x : R.1.1)
+      (nat : Π (f : R.1.1 → R.1.1) (a : R.1.1),
+         Path R.1.1 (f (c a)) (c (f a)))
+      (triv : Path R.1.1 (c eps) (ringOne (abring' R)))
+      (sum : Π (a b : R.1.1),
+         Path R.1.1 (c (ringAdd (abring' R) a b))
+           (ringMul (abring' R) (c a) (c b))),
+      Path R.1.1 (c gamma)
+        (ringAdd (abring' R) (ringOne (abring' R)) x)
+
+-- Cohomology splitting: pullback along a flag map is injective,
+-- and the pulled class factors as a product of line classes.
+def flagSplit (R S : abring) : U
+ := Σ (pull : ringhom (abring' R) (abring' S))
+      (factor : Π (a : R.1.1),
+         (Σ (x : S.1.1) (y : S.1.1),
+            Path S.1.1 (pull.1 a)
+              (ringMul (abring' S)
+                (ringAdd (abring' S) (ringOne (abring' S)) x)
+                (ringAdd (abring' S) (ringOne (abring' S)) y)))),
+      Π (a b : R.1.1),
+        Path S.1.1 (pull.1 a) (pull.1 b) → Path R.1.1 a b
+
+-- Leray-Hirsch: the projective-bundle comparison is an equivalence.
+def lerayHirsch (Poly E : U) (proj : Poly → E) : U
+ := isEquiv Poly E proj
+
+-- Existence: a generator x, classes c1 and c2, the rank-2 relation,
+-- and the section that sends x to c1 on the tautological line.
+def chernExists (R : abring) : U
+ := Σ (x : R.1.1)
+      (c1 : R.1.1)
+      (c2 : R.1.1)
+      (rel : Path R.1.1
+         (ringMul (abring' R) x x)
+         (ringAdd (abring' R)
+           (ringMul (abring' R) c1 x) c2)),
+      Path R.1.1 c1 x
+
+-- The Euler class of an oriented bundle, and its Whitney product.
+def eulerClass (R : abring) : U := R.1.1 → R.1.1
+
+def eulerMul (R : abring) (e : eulerClass R) : U
+ := Π (a b : R.1.1),
+      Path R.1.1 (e (ringAdd (abring' R) a b))
+        (ringMul (abring' R) (e a) (e b))
+
+-- Cohomology Gysin sequence in one degree: cup with e, pullback,
+-- shriek, and the three vanishing paths. Exactness data is supplied.
+def cohomGysin (HB HE : abgroup) : U
+ := Σ (e : HB.1.1)
+      (cup : HB.1.1 → HB.1.1)
+      (pStar : HB.1.1 → HE.1.1)
+      (pShriek : HE.1.1 → HB.1.1)
+      (kill : Path HE.1.1 (pStar e) (idCGroup HE))
+      (shStar : Π (x : HB.1.1),
+         Path HB.1.1 (pShriek (pStar x)) (idCGroup HB))
+      (cupSh : Π (y : HE.1.1),
+         Path HB.1.1 (cup (pShriek y)) (idCGroup HB)),
+      Π (x : HB.1.1),
+        Path HE.1.1 (pStar (cup x)) (idCGroup HE)
+
+-- A Thom class whose cup product is an equivalence.
+def thomClass (HX HV : abgroup) (cup : HX.1.1 → HV.1.1) : U
+ := Σ (u : HV.1.1), isEquiv HX.1.1 HV.1.1 cup

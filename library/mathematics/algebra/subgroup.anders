@@ -3,9 +3,12 @@
 
 module subgroup where
 import library/foundations/mltt/sigma
+import library/foundations/mltt/list
+import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/mathematics/homotopy/setquot
+import library/mathematics/homotopy/truncation
 import library/mathematics/algebra/group
 
 -- 4. Subgroups (Axiom-Free)
@@ -369,6 +372,1015 @@ def factorUniversal (G H : group) (P : normalSubgroupProp G) (phi : grouphom G H
          (λ (b : factor G P), Path H.1.1
            (factorUniversalMap G H P phi vanish (opFactor G P a b))
            (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))
-         (λ (b : factor G P), H.1.2
-           (factorUniversalMap G H P phi vanish (opFactor G P a b))
-           (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))))
+           (λ (b : factor G P), H.1.2
+             (factorUniversalMap G H P phi vanish (opFactor G P a b))
+             (opGroup H (factorUniversalMap G H P phi vanish a) (factorUniversalMap G H P phi vanish b)))))
+
+-- 6. Normal closure of a finite list of relators
+
+def listCat (A : U) (u v : List A) : List A
+ := List-rec A (List A) v (λ (x : A) (_ : List A) (acc : List A), cons A x acc) u
+
+def groupProd (G : group) : List G.1.1 → G.1.1
+ := List-rec G.1.1 G.1.1 (idGroup G)
+      (λ (x : G.1.1) (_ : List G.1.1) (acc : G.1.1), opGroup G x acc)
+
+def groupProdCat (G : group) (u v : List G.1.1)
+  : Path G.1.1 (groupProd G (listCat G.1.1 u v))
+      (opGroup G (groupProd G u) (groupProd G v))
+ := List-ind G.1.1
+      (λ (t : List G.1.1),
+        Path G.1.1 (groupProd G (listCat G.1.1 t v))
+          (opGroup G (groupProd G t) (groupProd G v)))
+      (sym G.1.1 (opGroup G (idGroup G) (groupProd G v)) (groupProd G v)
+        ((hasIdGroup G).1 (groupProd G v)))
+      (λ (x : G.1.1) (xs : List G.1.1)
+         (ih : Path G.1.1 (groupProd G (listCat G.1.1 xs v))
+           (opGroup G (groupProd G xs) (groupProd G v))),
+        pcomp G.1.1
+          (opGroup G x (groupProd G (listCat G.1.1 xs v)))
+          (opGroup G x (opGroup G (groupProd G xs) (groupProd G v)))
+          (opGroup G (groupProd G (cons G.1.1 x xs)) (groupProd G v))
+          (cong G.1.1 G.1.1 (opGroup G x)
+            (groupProd G (listCat G.1.1 xs v))
+            (opGroup G (groupProd G xs) (groupProd G v)) ih)
+          (assocGroup G x (groupProd G xs) (groupProd G v)))
+      u
+
+def relHit (G : group) (rels : List G.1.1) (r : G.1.1) : U
+ := ‖_‖₋₁ (Σ (pre : List G.1.1), Σ (suf : List G.1.1),
+      Path (List G.1.1) rels (listCat G.1.1 pre (cons G.1.1 r suf)))
+
+def NormSyl (G : group) (rels : List G.1.1) : U
+ := Σ (g : G.1.1), Σ (r : G.1.1),
+      prod (relHit G rels r)
+        (+ (Path G.1.1 (conjugateG G g r) (conjugateG G g r))
+           (Path G.1.1 (conjugateG G g (invGroup G r)) (conjugateG G g (invGroup G r))))
+
+def sylVal (G : group) (rels : List G.1.1) (s : NormSyl G rels) : G.1.1
+ := +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      G.1.1
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        conjugateG G s.1 s.2.1)
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        conjugateG G s.1 (invGroup G s.2.1))
+      s.2.2.2
+
+def normEval (G : group) (rels : List G.1.1) : List (NormSyl G rels) → G.1.1
+ := List-rec (NormSyl G rels) G.1.1 (idGroup G)
+      (λ (s : NormSyl G rels) (_ : List (NormSyl G rels)) (acc : G.1.1),
+        opGroup G (sylVal G rels s) acc)
+
+def inNormalClosure (G : group) (rels : List G.1.1) (x : G.1.1) : U
+ := ‖_‖₋₁ (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x)
+
+def normalClosureId (G : group) (rels : List G.1.1)
+  : inNormalClosure G rels (idGroup G)
+ := trunc₁ (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) (idGroup G))
+      zero (nil (NormSyl G rels), <_> idGroup G)
+
+def normEvalCat (G : group) (rels : List G.1.1)
+    (u v : List (NormSyl G rels))
+  : Path G.1.1 (normEval G rels (listCat (NormSyl G rels) u v))
+      (opGroup G (normEval G rels u) (normEval G rels v))
+ := List-ind (NormSyl G rels)
+      (λ (t : List (NormSyl G rels)),
+        Path G.1.1 (normEval G rels (listCat (NormSyl G rels) t v))
+          (opGroup G (normEval G rels t) (normEval G rels v)))
+      (sym G.1.1 (opGroup G (idGroup G) (normEval G rels v)) (normEval G rels v)
+        ((hasIdGroup G).1 (normEval G rels v)))
+      (λ (s : NormSyl G rels) (xs : List (NormSyl G rels))
+         (ih : Path G.1.1 (normEval G rels (listCat (NormSyl G rels) xs v))
+           (opGroup G (normEval G rels xs) (normEval G rels v))),
+        pcomp G.1.1
+          (opGroup G (sylVal G rels s) (normEval G rels (listCat (NormSyl G rels) xs v)))
+          (opGroup G (sylVal G rels s)
+            (opGroup G (normEval G rels xs) (normEval G rels v)))
+          (opGroup G (normEval G rels (cons (NormSyl G rels) s xs)) (normEval G rels v))
+          (cong G.1.1 G.1.1 (opGroup G (sylVal G rels s))
+            (normEval G rels (listCat (NormSyl G rels) xs v))
+            (opGroup G (normEval G rels xs) (normEval G rels v)) ih)
+          (assocGroup G (sylVal G rels s) (normEval G rels xs) (normEval G rels v)))
+      u
+
+def normalClosureOp (G : group) (rels : List G.1.1) (x y : G.1.1)
+    (hx : inNormalClosure G rels x) (hy : inNormalClosure G rels y)
+  : inNormalClosure G rels (opGroup G x y)
+ := truncProp-rec
+      (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x)
+      (inNormalClosure G rels (opGroup G x y))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) (opGroup G x y)))
+      (λ (wx : Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x),
+        truncProp-rec
+          (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) y)
+          (inNormalClosure G rels (opGroup G x y))
+          (isProp-trunc-neg1
+            (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) (opGroup G x y)))
+          (λ (wy : Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) y),
+            trunc₁ (Σ (w : List (NormSyl G rels)),
+                Path G.1.1 (normEval G rels w) (opGroup G x y))
+              zero
+              (listCat (NormSyl G rels) wx.1 wy.1,
+               pcomp G.1.1
+                 (normEval G rels (listCat (NormSyl G rels) wx.1 wy.1))
+                 (opGroup G (normEval G rels wx.1) (normEval G rels wy.1))
+                 (opGroup G x y)
+                 (normEvalCat G rels wx.1 wy.1)
+                 (<i> opGroup G (wx.2 @ i) (wy.2 @ i))))
+          hy)
+      hx
+
+def conjInv (G : group) (g r : G.1.1)
+  : Path G.1.1 (invGroup G (conjugateG G g r)) (conjugateG G g (invGroup G r))
+ := pcomp G.1.1
+      (invGroup G (opGroup G (opGroup G g r) (invGroup G g)))
+      (opGroup G (invGroup G (invGroup G g)) (invGroup G (opGroup G g r)))
+      (conjugateG G g (invGroup G r))
+      (groupInvOp G (opGroup G g r) (invGroup G g))
+      (pcomp G.1.1
+        (opGroup G (invGroup G (invGroup G g)) (invGroup G (opGroup G g r)))
+        (opGroup G g (invGroup G (opGroup G g r)))
+        (conjugateG G g (invGroup G r))
+        (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G (opGroup G g r)))
+          (invGroup G (invGroup G g)) g (groupInvInv G g))
+        (pcomp G.1.1
+          (opGroup G g (invGroup G (opGroup G g r)))
+          (opGroup G g (opGroup G (invGroup G r) (invGroup G g)))
+          (conjugateG G g (invGroup G r))
+          (cong G.1.1 G.1.1 (opGroup G g)
+            (invGroup G (opGroup G g r))
+            (opGroup G (invGroup G r) (invGroup G g))
+            (groupInvOp G g r))
+          (assocGroup G g (invGroup G r) (invGroup G g))))
+
+def sylInv (G : group) (rels : List G.1.1) (s : NormSyl G rels) : NormSyl G rels
+ := (s.1, (s.2.1, (s.2.2.1,
+      +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+        (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1)))
+        (+ (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+           (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+             (conjugateG G s.1 (invGroup G s.2.1))))
+        (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+          inr (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+            (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+              (conjugateG G s.1 (invGroup G s.2.1)))
+            (<_> conjugateG G s.1 (invGroup G s.2.1)))
+        (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1))),
+          inl (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+            (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+              (conjugateG G s.1 (invGroup G s.2.1)))
+            (<_> conjugateG G s.1 s.2.1))
+        s.2.2.2)))
+
+def sylInvVal (G : group) (rels : List G.1.1) (s : NormSyl G rels)
+  : Path G.1.1 (sylVal G rels (sylInv G rels s)) (invGroup G (sylVal G rels s))
+ := +-ind
+      (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      (λ (side : + (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+                   (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+                     (conjugateG G s.1 (invGroup G s.2.1)))),
+        Path G.1.1
+          (sylVal G rels (sylInv G rels (s.1, (s.2.1, (s.2.2.1, side)))))
+          (invGroup G (sylVal G rels (s.1, (s.2.1, (s.2.2.1, side))))))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        sym G.1.1 (invGroup G (conjugateG G s.1 s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1))
+          (conjInv G s.1 s.2.1))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        pcomp G.1.1
+          (conjugateG G s.1 s.2.1)
+          (conjugateG G s.1 (invGroup G (invGroup G s.2.1)))
+          (invGroup G (conjugateG G s.1 (invGroup G s.2.1)))
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), conjugateG G s.1 z)
+            s.2.1 (invGroup G (invGroup G s.2.1))
+            (sym G.1.1 (invGroup G (invGroup G s.2.1)) s.2.1 (groupInvInv G s.2.1)))
+          (sym G.1.1
+            (invGroup G (conjugateG G s.1 (invGroup G s.2.1)))
+            (conjugateG G s.1 (invGroup G (invGroup G s.2.1)))
+            (conjInv G s.1 (invGroup G s.2.1))))
+      s.2.2.2
+
+def normInvWord (G : group) (rels : List G.1.1)
+  : List (NormSyl G rels) → List (NormSyl G rels)
+ := List-rec (NormSyl G rels) (List (NormSyl G rels)) (nil (NormSyl G rels))
+      (λ (s : NormSyl G rels) (_ : List (NormSyl G rels))
+         (acc : List (NormSyl G rels)),
+        listCat (NormSyl G rels) acc
+          (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels))))
+
+def normEvalSing (G : group) (rels : List G.1.1) (s : NormSyl G rels)
+  : Path G.1.1
+      (normEval G rels (cons (NormSyl G rels) s (nil (NormSyl G rels))))
+      (sylVal G rels s)
+ := (hasIdGroup G).2 (sylVal G rels s)
+
+def normEvalInv (G : group) (rels : List G.1.1) (w : List (NormSyl G rels))
+  : Path G.1.1 (normEval G rels (normInvWord G rels w))
+      (invGroup G (normEval G rels w))
+ := List-ind (NormSyl G rels)
+      (λ (t : List (NormSyl G rels)),
+        Path G.1.1 (normEval G rels (normInvWord G rels t))
+          (invGroup G (normEval G rels t)))
+      (sym G.1.1 (invGroup G (idGroup G)) (idGroup G) (groupInvId G))
+      (λ (s : NormSyl G rels) (xs : List (NormSyl G rels))
+         (ih : Path G.1.1 (normEval G rels (normInvWord G rels xs))
+           (invGroup G (normEval G rels xs))),
+        pcomp G.1.1
+          (normEval G rels
+            (listCat (NormSyl G rels) (normInvWord G rels xs)
+              (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels)))))
+          (opGroup G (normEval G rels (normInvWord G rels xs))
+            (sylVal G rels (sylInv G rels s)))
+          (invGroup G (opGroup G (sylVal G rels s) (normEval G rels xs)))
+          (pcomp G.1.1
+            (normEval G rels
+              (listCat (NormSyl G rels) (normInvWord G rels xs)
+                (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels)))))
+            (opGroup G (normEval G rels (normInvWord G rels xs))
+              (normEval G rels
+                (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels)))))
+            (opGroup G (normEval G rels (normInvWord G rels xs))
+              (sylVal G rels (sylInv G rels s)))
+            (normEvalCat G rels (normInvWord G rels xs)
+              (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels))))
+            (cong G.1.1 G.1.1 (opGroup G (normEval G rels (normInvWord G rels xs)))
+              (normEval G rels
+                (cons (NormSyl G rels) (sylInv G rels s) (nil (NormSyl G rels))))
+              (sylVal G rels (sylInv G rels s))
+              (normEvalSing G rels (sylInv G rels s))))
+          (pcomp G.1.1
+            (opGroup G (normEval G rels (normInvWord G rels xs))
+              (sylVal G rels (sylInv G rels s)))
+            (opGroup G (invGroup G (normEval G rels xs))
+              (invGroup G (sylVal G rels s)))
+            (invGroup G (opGroup G (sylVal G rels s) (normEval G rels xs)))
+            (<i> opGroup G (ih @ i) (sylInvVal G rels s @ i))
+            (sym G.1.1
+              (invGroup G (opGroup G (sylVal G rels s) (normEval G rels xs)))
+              (opGroup G (invGroup G (normEval G rels xs))
+                (invGroup G (sylVal G rels s)))
+              (groupInvOp G (sylVal G rels s) (normEval G rels xs)))))
+      w
+
+def normalClosureInv (G : group) (rels : List G.1.1) (x : G.1.1)
+    (hx : inNormalClosure G rels x)
+  : inNormalClosure G rels (invGroup G x)
+ := truncProp-rec
+      (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x)
+      (inNormalClosure G rels (invGroup G x))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSyl G rels)),
+          Path G.1.1 (normEval G rels w) (invGroup G x)))
+      (λ (wx : Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x),
+        trunc₁ (Σ (w : List (NormSyl G rels)),
+            Path G.1.1 (normEval G rels w) (invGroup G x))
+          zero
+          (normInvWord G rels wx.1,
+           pcomp G.1.1
+             (normEval G rels (normInvWord G rels wx.1))
+             (invGroup G (normEval G rels wx.1))
+             (invGroup G x)
+             (normEvalInv G rels wx.1)
+             (cong G.1.1 G.1.1 (invGroup G) (normEval G rels wx.1) x wx.2)))
+      hx
+
+def conjInner (G : group) (g r : G.1.1)
+  : Path G.1.1 (opGroup G (opGroup G g r) (invGroup G g))
+      (opGroup G g (opGroup G r (invGroup G g)))
+ := sym G.1.1
+      (opGroup G g (opGroup G r (invGroup G g)))
+      (opGroup G (opGroup G g r) (invGroup G g))
+      (assocGroup G g r (invGroup G g))
+
+def conjMulA (G : group) (h g r : G.1.1)
+  : Path G.1.1 (conjugateG G h (conjugateG G g r))
+      (opGroup G (opGroup G h (opGroup G g (opGroup G r (invGroup G g)))) (invGroup G h))
+ := cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G h z) (invGroup G h))
+      (conjugateG G g r)
+      (opGroup G g (opGroup G r (invGroup G g)))
+      (conjInner G g r)
+
+def conjMulB (G : group) (h g r : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h (opGroup G g (opGroup G r (invGroup G g)))) (invGroup G h))
+      (opGroup G (opGroup G (opGroup G h g) (opGroup G r (invGroup G g))) (invGroup G h))
+ := cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G h))
+      (opGroup G h (opGroup G g (opGroup G r (invGroup G g))))
+      (opGroup G (opGroup G h g) (opGroup G r (invGroup G g)))
+      (assocGroup G h g (opGroup G r (invGroup G g)))
+
+def conjMulC (G : group) (h g r : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G (opGroup G h g) (opGroup G r (invGroup G g))) (invGroup G h))
+      (opGroup G (opGroup G h g) (opGroup G (opGroup G r (invGroup G g)) (invGroup G h)))
+ := sym G.1.1
+      (opGroup G (opGroup G h g) (opGroup G (opGroup G r (invGroup G g)) (invGroup G h)))
+      (opGroup G (opGroup G (opGroup G h g) (opGroup G r (invGroup G g))) (invGroup G h))
+      (assocGroup G (opGroup G h g) (opGroup G r (invGroup G g)) (invGroup G h))
+
+def conjMulD (G : group) (h g r : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h g) (opGroup G (opGroup G r (invGroup G g)) (invGroup G h)))
+      (opGroup G (opGroup G h g) (opGroup G r (opGroup G (invGroup G g) (invGroup G h))))
+ := cong G.1.1 G.1.1 (opGroup G (opGroup G h g))
+      (opGroup G (opGroup G r (invGroup G g)) (invGroup G h))
+      (opGroup G r (opGroup G (invGroup G g) (invGroup G h)))
+      (sym G.1.1
+        (opGroup G r (opGroup G (invGroup G g) (invGroup G h)))
+        (opGroup G (opGroup G r (invGroup G g)) (invGroup G h))
+        (assocGroup G r (invGroup G g) (invGroup G h)))
+
+def conjMulE (G : group) (h g r : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h g) (opGroup G r (opGroup G (invGroup G g) (invGroup G h))))
+      (opGroup G (opGroup G h g) (opGroup G r (invGroup G (opGroup G h g))))
+ := cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G h g) (opGroup G r z))
+      (opGroup G (invGroup G g) (invGroup G h))
+      (invGroup G (opGroup G h g))
+      (sym G.1.1
+        (invGroup G (opGroup G h g))
+        (opGroup G (invGroup G g) (invGroup G h))
+        (groupInvOp G h g))
+
+def conjMulF (G : group) (h g r : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h g) (opGroup G r (invGroup G (opGroup G h g))))
+      (conjugateG G (opGroup G h g) r)
+ := assocGroup G (opGroup G h g) r (invGroup G (opGroup G h g))
+
+def conjMul (G : group) (h g r : G.1.1)
+  : Path G.1.1 (conjugateG G h (conjugateG G g r)) (conjugateG G (opGroup G h g) r)
+ := pcomp G.1.1
+      (conjugateG G h (conjugateG G g r))
+      (opGroup G (opGroup G h (opGroup G g (opGroup G r (invGroup G g)))) (invGroup G h))
+      (conjugateG G (opGroup G h g) r)
+      (conjMulA G h g r)
+      (pcomp G.1.1
+        (opGroup G (opGroup G h (opGroup G g (opGroup G r (invGroup G g)))) (invGroup G h))
+        (opGroup G (opGroup G (opGroup G h g) (opGroup G r (invGroup G g))) (invGroup G h))
+        (conjugateG G (opGroup G h g) r)
+        (conjMulB G h g r)
+        (pcomp G.1.1
+          (opGroup G (opGroup G (opGroup G h g) (opGroup G r (invGroup G g))) (invGroup G h))
+          (opGroup G (opGroup G h g) (opGroup G (opGroup G r (invGroup G g)) (invGroup G h)))
+          (conjugateG G (opGroup G h g) r)
+          (conjMulC G h g r)
+          (pcomp G.1.1
+            (opGroup G (opGroup G h g) (opGroup G (opGroup G r (invGroup G g)) (invGroup G h)))
+            (opGroup G (opGroup G h g) (opGroup G r (opGroup G (invGroup G g) (invGroup G h))))
+            (conjugateG G (opGroup G h g) r)
+            (conjMulD G h g r)
+            (pcomp G.1.1
+              (opGroup G (opGroup G h g) (opGroup G r (opGroup G (invGroup G g) (invGroup G h))))
+              (opGroup G (opGroup G h g) (opGroup G r (invGroup G (opGroup G h g))))
+              (conjugateG G (opGroup G h g) r)
+              (conjMulE G h g r)
+              (conjMulF G h g r)))))
+
+def sylConj (G : group) (rels : List G.1.1) (h : G.1.1) (s : NormSyl G rels)
+  : NormSyl G rels
+ := (opGroup G h s.1,
+     (s.2.1,
+      (s.2.2.1,
+       +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+         (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+           (conjugateG G s.1 (invGroup G s.2.1)))
+         (+ (Path G.1.1
+               (conjugateG G (opGroup G h s.1) s.2.1)
+               (conjugateG G (opGroup G h s.1) s.2.1))
+            (Path G.1.1
+               (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+               (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))))
+         (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+           inl (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) s.2.1)
+                  (conjugateG G (opGroup G h s.1) s.2.1))
+             (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+             (<_> conjugateG G (opGroup G h s.1) s.2.1))
+         (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+           (conjugateG G s.1 (invGroup G s.2.1))),
+           inr (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) s.2.1)
+                  (conjugateG G (opGroup G h s.1) s.2.1))
+             (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+             (<_> conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+         s.2.2.2)))
+
+def sylConjVal (G : group) (rels : List G.1.1) (h : G.1.1) (s : NormSyl G rels)
+  : Path G.1.1 (sylVal G rels (sylConj G rels h s))
+      (conjugateG G h (sylVal G rels s))
+ := +-ind
+      (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      (λ (side : + (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+                   (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+                     (conjugateG G s.1 (invGroup G s.2.1)))),
+        Path G.1.1
+          (sylVal G rels (sylConj G rels h (s.1, (s.2.1, (s.2.2.1, side)))))
+          (conjugateG G h (sylVal G rels (s.1, (s.2.1, (s.2.2.1, side))))))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        sym G.1.1
+          (conjugateG G h (conjugateG G s.1 s.2.1))
+          (conjugateG G (opGroup G h s.1) s.2.1)
+          (conjMul G h s.1 s.2.1))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        sym G.1.1
+          (conjugateG G h (conjugateG G s.1 (invGroup G s.2.1)))
+          (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+          (conjMul G h s.1 (invGroup G s.2.1)))
+      s.2.2.2
+
+def normConjWord (G : group) (rels : List G.1.1) (h : G.1.1)
+  : List (NormSyl G rels) → List (NormSyl G rels)
+ := listMap (NormSyl G rels) (NormSyl G rels) (sylConj G rels h)
+
+def conjOpA (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+ := sym G.1.1
+      (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (assocGroup G (opGroup G h a) (invGroup G h) (conjugateG G h b))
+
+def conjOp1 (G : group) (h a b : G.1.1)
+  : Path G.1.1 (conjugateG G h (opGroup G a b))
+      (opGroup G h (opGroup G (opGroup G a b) (invGroup G h)))
+ := sym G.1.1
+      (opGroup G h (opGroup G (opGroup G a b) (invGroup G h)))
+      (opGroup G (opGroup G h (opGroup G a b)) (invGroup G h))
+      (assocGroup G h (opGroup G a b) (invGroup G h))
+
+def conjOp2 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G h (opGroup G (opGroup G a b) (invGroup G h)))
+      (opGroup G h (opGroup G a (opGroup G b (invGroup G h))))
+ := cong G.1.1 G.1.1 (opGroup G h)
+      (opGroup G (opGroup G a b) (invGroup G h))
+      (opGroup G a (opGroup G b (invGroup G h)))
+      (sym G.1.1
+        (opGroup G a (opGroup G b (invGroup G h)))
+        (opGroup G (opGroup G a b) (invGroup G h))
+        (assocGroup G a b (invGroup G h)))
+
+def conjBack1 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+ := conjOpA G h a b
+
+def conjBack2 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+      (opGroup G (opGroup G h a)
+        (opGroup G (invGroup G h) (opGroup G (opGroup G h b) (invGroup G h))))
+ := <_> opGroup G (opGroup G h a)
+      (opGroup G (invGroup G h) (conjugateG G h b))
+
+def conjBack3 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h a)
+        (opGroup G (invGroup G h) (opGroup G (opGroup G h b) (invGroup G h))))
+      (opGroup G (opGroup G h a)
+        (opGroup G (opGroup G (invGroup G h) (opGroup G h b)) (invGroup G h)))
+ := cong G.1.1 G.1.1 (opGroup G (opGroup G h a))
+      (opGroup G (invGroup G h) (opGroup G (opGroup G h b) (invGroup G h)))
+      (opGroup G (opGroup G (invGroup G h) (opGroup G h b)) (invGroup G h))
+      (assocGroup G (invGroup G h) (opGroup G h b) (invGroup G h))
+
+def conjBack4 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h a)
+        (opGroup G (opGroup G (invGroup G h) (opGroup G h b)) (invGroup G h)))
+      (opGroup G (opGroup G h a)
+        (opGroup G (opGroup G (opGroup G (invGroup G h) h) b) (invGroup G h)))
+ := cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G h a) (opGroup G z (invGroup G h)))
+      (opGroup G (invGroup G h) (opGroup G h b))
+      (opGroup G (opGroup G (invGroup G h) h) b)
+      (assocGroup G (invGroup G h) h b)
+
+def conjBack5 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h a)
+        (opGroup G (opGroup G (opGroup G (invGroup G h) h) b) (invGroup G h)))
+      (opGroup G (opGroup G h a) (opGroup G (opGroup G (idGroup G) b) (invGroup G h)))
+ := cong G.1.1 G.1.1
+      (λ (z : G.1.1), opGroup G (opGroup G h a) (opGroup G (opGroup G z b) (invGroup G h)))
+      (opGroup G (invGroup G h) h) (idGroup G) ((hasInvGroup G).1 h)
+
+def conjBack6 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (opGroup G h a) (opGroup G (opGroup G (idGroup G) b) (invGroup G h)))
+      (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+ := cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G h a) (opGroup G z (invGroup G h)))
+      (opGroup G (idGroup G) b) b ((hasIdGroup G).1 b)
+
+def conjBack (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+ := pcomp G.1.1
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+      (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+      (conjBack1 G h a b)
+      (pcomp G.1.1
+        (opGroup G (opGroup G h a) (opGroup G (invGroup G h) (conjugateG G h b)))
+        (opGroup G (opGroup G h a)
+          (opGroup G (invGroup G h) (opGroup G (opGroup G h b) (invGroup G h))))
+        (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+        (conjBack2 G h a b)
+        (pcomp G.1.1
+          (opGroup G (opGroup G h a)
+            (opGroup G (invGroup G h) (opGroup G (opGroup G h b) (invGroup G h))))
+          (opGroup G (opGroup G h a)
+            (opGroup G (opGroup G (invGroup G h) (opGroup G h b)) (invGroup G h)))
+          (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+          (conjBack3 G h a b)
+          (pcomp G.1.1
+            (opGroup G (opGroup G h a)
+              (opGroup G (opGroup G (invGroup G h) (opGroup G h b)) (invGroup G h)))
+            (opGroup G (opGroup G h a)
+              (opGroup G (opGroup G (opGroup G (invGroup G h) h) b) (invGroup G h)))
+            (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+            (conjBack4 G h a b)
+            (pcomp G.1.1
+              (opGroup G (opGroup G h a)
+                (opGroup G (opGroup G (opGroup G (invGroup G h) h) b) (invGroup G h)))
+              (opGroup G (opGroup G h a)
+                (opGroup G (opGroup G (idGroup G) b) (invGroup G h)))
+              (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+              (conjBack5 G h a b)
+              (conjBack6 G h a b)))))
+
+def conjOp3 (G : group) (h a b : G.1.1)
+  : Path G.1.1
+      (opGroup G h (opGroup G a (opGroup G b (invGroup G h))))
+      (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+ := assocGroup G h a (opGroup G b (invGroup G h))
+
+def conjOp (G : group) (h a b : G.1.1)
+  : Path G.1.1 (conjugateG G h (opGroup G a b))
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+ := pcomp G.1.1
+      (conjugateG G h (opGroup G a b))
+      (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+      (opGroup G (conjugateG G h a) (conjugateG G h b))
+      (pcomp G.1.1
+        (conjugateG G h (opGroup G a b))
+        (opGroup G h (opGroup G a (opGroup G b (invGroup G h))))
+        (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+        (pcomp G.1.1
+          (conjugateG G h (opGroup G a b))
+          (opGroup G h (opGroup G (opGroup G a b) (invGroup G h)))
+          (opGroup G h (opGroup G a (opGroup G b (invGroup G h))))
+          (conjOp1 G h a b)
+          (conjOp2 G h a b))
+        (conjOp3 G h a b))
+      (sym G.1.1
+        (opGroup G (conjugateG G h a) (conjugateG G h b))
+        (opGroup G (opGroup G h a) (opGroup G b (invGroup G h)))
+        (conjBack G h a b))
+
+def normEvalConjNil (G : group) (rels : List G.1.1) (h : G.1.1)
+  : Path G.1.1 (normEval G rels (normConjWord G rels h (nil (NormSyl G rels))))
+      (conjugateG G h (normEval G rels (nil (NormSyl G rels))))
+ := pcomp G.1.1 (idGroup G) (opGroup G h (invGroup G h)) (conjugateG G h (idGroup G))
+      (sym G.1.1 (opGroup G h (invGroup G h)) (idGroup G) ((hasInvGroup G).2 h))
+      (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G h))
+        h (opGroup G h (idGroup G))
+        (sym G.1.1 (opGroup G h (idGroup G)) h ((hasIdGroup G).2 h)))
+
+def normEvalConj (G : group) (rels : List G.1.1) (h : G.1.1)
+    (w : List (NormSyl G rels))
+  : Path G.1.1 (normEval G rels (normConjWord G rels h w))
+      (conjugateG G h (normEval G rels w))
+ := List-ind (NormSyl G rels)
+      (λ (t : List (NormSyl G rels)),
+        Path G.1.1 (normEval G rels (normConjWord G rels h t))
+          (conjugateG G h (normEval G rels t)))
+      (normEvalConjNil G rels h)
+      (λ (s : NormSyl G rels) (xs : List (NormSyl G rels))
+         (ih : Path G.1.1 (normEval G rels (normConjWord G rels h xs))
+           (conjugateG G h (normEval G rels xs))),
+        pcomp G.1.1
+          (opGroup G (sylVal G rels (sylConj G rels h s))
+            (normEval G rels (normConjWord G rels h xs)))
+          (opGroup G (conjugateG G h (sylVal G rels s))
+            (conjugateG G h (normEval G rels xs)))
+          (conjugateG G h (opGroup G (sylVal G rels s) (normEval G rels xs)))
+          (<i> opGroup G (sylConjVal G rels h s @ i) (ih @ i))
+          (sym G.1.1
+            (conjugateG G h (opGroup G (sylVal G rels s) (normEval G rels xs)))
+            (opGroup G (conjugateG G h (sylVal G rels s))
+              (conjugateG G h (normEval G rels xs)))
+            (conjOp G h (sylVal G rels s) (normEval G rels xs))))
+      w
+
+def normalClosureConj (G : group) (rels : List G.1.1) (h x : G.1.1)
+    (hx : inNormalClosure G rels x)
+  : inNormalClosure G rels (conjugateG G h x)
+ := truncProp-rec
+      (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x)
+      (inNormalClosure G rels (conjugateG G h x))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSyl G rels)),
+          Path G.1.1 (normEval G rels w) (conjugateG G h x)))
+      (λ (wx : Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x),
+        trunc₁ (Σ (w : List (NormSyl G rels)),
+            Path G.1.1 (normEval G rels w) (conjugateG G h x))
+          zero
+          (normConjWord G rels h wx.1,
+           pcomp G.1.1
+             (normEval G rels (normConjWord G rels h wx.1))
+             (conjugateG G h (normEval G rels wx.1))
+             (conjugateG G h x)
+             (normEvalConj G rels h wx.1)
+             (cong G.1.1 G.1.1 (conjugateG G h) (normEval G rels wx.1) x wx.2)))
+      hx
+
+def normalClosureProp (G : group) (rels : List G.1.1) : subgroupProp G
+ := (inNormalClosure G rels,
+     (λ (x : G.1.1), isProp-trunc-neg1
+        (Σ (w : List (NormSyl G rels)), Path G.1.1 (normEval G rels w) x),
+      (normalClosureId G rels,
+       (normalClosureInv G rels,
+        (normalClosureOp G rels, ★)))))
+
+def normalClosureNormal (G : group) (rels : List G.1.1)
+  : normalSubgroupProp G
+ := (normalClosureProp G rels, normalClosureConj G rels)
+
+def normalClosureQuotient (G : group) (rels : List G.1.1) : group
+ := factorGroup G (normalClosureNormal G rels)
+
+-- 7. Normal closure of a relator predicate
+
+def NormSylP (G : group) (R : G.1.1 → U) : U
+ := Σ (g : G.1.1), Σ (r : G.1.1),
+      prod (R r)
+        (+ (Path G.1.1 (conjugateG G g r) (conjugateG G g r))
+           (Path G.1.1 (conjugateG G g (invGroup G r)) (conjugateG G g (invGroup G r))))
+
+def sylValP (G : group) (R : G.1.1 → U) (s : NormSylP G R) : G.1.1
+ := +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      G.1.1
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        conjugateG G s.1 s.2.1)
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        conjugateG G s.1 (invGroup G s.2.1))
+      s.2.2.2
+
+def normEvalP (G : group) (R : G.1.1 → U) : List (NormSylP G R) → G.1.1
+ := List-rec (NormSylP G R) G.1.1 (idGroup G)
+      (λ (s : NormSylP G R) (_ : List (NormSylP G R)) (acc : G.1.1),
+        opGroup G (sylValP G R s) acc)
+
+def inNormalClosureP (G : group) (R : G.1.1 → U) (x : G.1.1) : U
+ := ‖_‖₋₁ (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x)
+
+def normalClosurePId (G : group) (R : G.1.1 → U)
+  : inNormalClosureP G R (idGroup G)
+ := trunc₁ (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) (idGroup G))
+      zero (nil (NormSylP G R), <_> idGroup G)
+
+def normEvalPCat (G : group) (R : G.1.1 → U)
+    (u v : List (NormSylP G R))
+  : Path G.1.1 (normEvalP G R (listCat (NormSylP G R) u v))
+      (opGroup G (normEvalP G R u) (normEvalP G R v))
+ := List-ind (NormSylP G R)
+      (λ (t : List (NormSylP G R)),
+        Path G.1.1 (normEvalP G R (listCat (NormSylP G R) t v))
+          (opGroup G (normEvalP G R t) (normEvalP G R v)))
+      (sym G.1.1 (opGroup G (idGroup G) (normEvalP G R v)) (normEvalP G R v)
+        ((hasIdGroup G).1 (normEvalP G R v)))
+      (λ (s : NormSylP G R) (xs : List (NormSylP G R))
+         (ih : Path G.1.1 (normEvalP G R (listCat (NormSylP G R) xs v))
+           (opGroup G (normEvalP G R xs) (normEvalP G R v))),
+        pcomp G.1.1
+          (opGroup G (sylValP G R s) (normEvalP G R (listCat (NormSylP G R) xs v)))
+          (opGroup G (sylValP G R s)
+            (opGroup G (normEvalP G R xs) (normEvalP G R v)))
+          (opGroup G (normEvalP G R (cons (NormSylP G R) s xs)) (normEvalP G R v))
+          (cong G.1.1 G.1.1 (opGroup G (sylValP G R s))
+            (normEvalP G R (listCat (NormSylP G R) xs v))
+            (opGroup G (normEvalP G R xs) (normEvalP G R v)) ih)
+          (assocGroup G (sylValP G R s) (normEvalP G R xs) (normEvalP G R v)))
+      u
+
+def normalClosurePOp (G : group) (R : G.1.1 → U) (x y : G.1.1)
+    (hx : inNormalClosureP G R x) (hy : inNormalClosureP G R y)
+  : inNormalClosureP G R (opGroup G x y)
+ := truncProp-rec
+      (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x)
+      (inNormalClosureP G R (opGroup G x y))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) (opGroup G x y)))
+      (λ (wx : Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x),
+        truncProp-rec
+          (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) y)
+          (inNormalClosureP G R (opGroup G x y))
+          (isProp-trunc-neg1
+            (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) (opGroup G x y)))
+          (λ (wy : Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) y),
+            trunc₁ (Σ (w : List (NormSylP G R)),
+                Path G.1.1 (normEvalP G R w) (opGroup G x y))
+              zero
+              (listCat (NormSylP G R) wx.1 wy.1,
+               pcomp G.1.1
+                 (normEvalP G R (listCat (NormSylP G R) wx.1 wy.1))
+                 (opGroup G (normEvalP G R wx.1) (normEvalP G R wy.1))
+                 (opGroup G x y)
+                 (normEvalPCat G R wx.1 wy.1)
+                 (<i> opGroup G (wx.2 @ i) (wy.2 @ i))))
+          hy)
+      hx
+
+def sylInvP (G : group) (R : G.1.1 → U) (s : NormSylP G R) : NormSylP G R
+ := (s.1, (s.2.1, (s.2.2.1,
+      +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+        (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1)))
+        (+ (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+           (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+             (conjugateG G s.1 (invGroup G s.2.1))))
+        (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+          inr (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+            (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+              (conjugateG G s.1 (invGroup G s.2.1)))
+            (<_> conjugateG G s.1 (invGroup G s.2.1)))
+        (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1))),
+          inl (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+            (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+              (conjugateG G s.1 (invGroup G s.2.1)))
+            (<_> conjugateG G s.1 s.2.1))
+        s.2.2.2)))
+
+def sylInvPVal (G : group) (R : G.1.1 → U) (s : NormSylP G R)
+  : Path G.1.1 (sylValP G R (sylInvP G R s)) (invGroup G (sylValP G R s))
+ := +-ind
+      (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      (λ (side : + (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+                   (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+                     (conjugateG G s.1 (invGroup G s.2.1)))),
+        Path G.1.1
+          (sylValP G R (sylInvP G R (s.1, (s.2.1, (s.2.2.1, side)))))
+          (invGroup G (sylValP G R (s.1, (s.2.1, (s.2.2.1, side))))))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        sym G.1.1 (invGroup G (conjugateG G s.1 s.2.1))
+          (conjugateG G s.1 (invGroup G s.2.1))
+          (conjInv G s.1 s.2.1))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        pcomp G.1.1
+          (conjugateG G s.1 s.2.1)
+          (conjugateG G s.1 (invGroup G (invGroup G s.2.1)))
+          (invGroup G (conjugateG G s.1 (invGroup G s.2.1)))
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), conjugateG G s.1 z)
+            s.2.1 (invGroup G (invGroup G s.2.1))
+            (sym G.1.1 (invGroup G (invGroup G s.2.1)) s.2.1 (groupInvInv G s.2.1)))
+          (sym G.1.1
+            (invGroup G (conjugateG G s.1 (invGroup G s.2.1)))
+            (conjugateG G s.1 (invGroup G (invGroup G s.2.1)))
+            (conjInv G s.1 (invGroup G s.2.1))))
+      s.2.2.2
+
+def normInvWordP (G : group) (R : G.1.1 → U)
+  : List (NormSylP G R) → List (NormSylP G R)
+ := List-rec (NormSylP G R) (List (NormSylP G R)) (nil (NormSylP G R))
+      (λ (s : NormSylP G R) (_ : List (NormSylP G R))
+         (acc : List (NormSylP G R)),
+        listCat (NormSylP G R) acc
+          (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R))))
+
+def normEvalPSing (G : group) (R : G.1.1 → U) (s : NormSylP G R)
+  : Path G.1.1
+      (normEvalP G R (cons (NormSylP G R) s (nil (NormSylP G R))))
+      (sylValP G R s)
+ := (hasIdGroup G).2 (sylValP G R s)
+
+def normEvalPInv (G : group) (R : G.1.1 → U) (w : List (NormSylP G R))
+  : Path G.1.1 (normEvalP G R (normInvWordP G R w))
+      (invGroup G (normEvalP G R w))
+ := List-ind (NormSylP G R)
+      (λ (t : List (NormSylP G R)),
+        Path G.1.1 (normEvalP G R (normInvWordP G R t))
+          (invGroup G (normEvalP G R t)))
+      (sym G.1.1 (invGroup G (idGroup G)) (idGroup G) (groupInvId G))
+      (λ (s : NormSylP G R) (xs : List (NormSylP G R))
+         (ih : Path G.1.1 (normEvalP G R (normInvWordP G R xs))
+           (invGroup G (normEvalP G R xs))),
+        pcomp G.1.1
+          (normEvalP G R
+            (listCat (NormSylP G R) (normInvWordP G R xs)
+              (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R)))))
+          (opGroup G (normEvalP G R (normInvWordP G R xs))
+            (sylValP G R (sylInvP G R s)))
+          (invGroup G (opGroup G (sylValP G R s) (normEvalP G R xs)))
+          (pcomp G.1.1
+            (normEvalP G R
+              (listCat (NormSylP G R) (normInvWordP G R xs)
+                (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R)))))
+            (opGroup G (normEvalP G R (normInvWordP G R xs))
+              (normEvalP G R
+                (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R)))))
+            (opGroup G (normEvalP G R (normInvWordP G R xs))
+              (sylValP G R (sylInvP G R s)))
+            (normEvalPCat G R (normInvWordP G R xs)
+              (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R))))
+            (cong G.1.1 G.1.1 (opGroup G (normEvalP G R (normInvWordP G R xs)))
+              (normEvalP G R
+                (cons (NormSylP G R) (sylInvP G R s) (nil (NormSylP G R))))
+              (sylValP G R (sylInvP G R s))
+              (normEvalPSing G R (sylInvP G R s))))
+          (pcomp G.1.1
+            (opGroup G (normEvalP G R (normInvWordP G R xs))
+              (sylValP G R (sylInvP G R s)))
+            (opGroup G (invGroup G (normEvalP G R xs))
+              (invGroup G (sylValP G R s)))
+            (invGroup G (opGroup G (sylValP G R s) (normEvalP G R xs)))
+            (<i> opGroup G (ih @ i) (sylInvPVal G R s @ i))
+            (sym G.1.1
+              (invGroup G (opGroup G (sylValP G R s) (normEvalP G R xs)))
+              (opGroup G (invGroup G (normEvalP G R xs))
+                (invGroup G (sylValP G R s)))
+              (groupInvOp G (sylValP G R s) (normEvalP G R xs)))))
+      w
+
+def normalClosurePInv (G : group) (R : G.1.1 → U) (x : G.1.1)
+    (hx : inNormalClosureP G R x)
+  : inNormalClosureP G R (invGroup G x)
+ := truncProp-rec
+      (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x)
+      (inNormalClosureP G R (invGroup G x))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSylP G R)),
+          Path G.1.1 (normEvalP G R w) (invGroup G x)))
+      (λ (wx : Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x),
+        trunc₁ (Σ (w : List (NormSylP G R)),
+            Path G.1.1 (normEvalP G R w) (invGroup G x))
+          zero
+          (normInvWordP G R wx.1,
+           pcomp G.1.1
+             (normEvalP G R (normInvWordP G R wx.1))
+             (invGroup G (normEvalP G R wx.1))
+             (invGroup G x)
+             (normEvalPInv G R wx.1)
+             (cong G.1.1 G.1.1 (invGroup G) (normEvalP G R wx.1) x wx.2)))
+      hx
+
+def sylConjP (G : group) (R : G.1.1 → U) (h : G.1.1) (s : NormSylP G R)
+  : NormSylP G R
+ := (opGroup G h s.1,
+     (s.2.1,
+      (s.2.2.1,
+       +-rec (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+         (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+           (conjugateG G s.1 (invGroup G s.2.1)))
+         (+ (Path G.1.1
+               (conjugateG G (opGroup G h s.1) s.2.1)
+               (conjugateG G (opGroup G h s.1) s.2.1))
+            (Path G.1.1
+               (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+               (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))))
+         (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+           inl (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) s.2.1)
+                  (conjugateG G (opGroup G h s.1) s.2.1))
+             (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+             (<_> conjugateG G (opGroup G h s.1) s.2.1))
+         (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+           (conjugateG G s.1 (invGroup G s.2.1))),
+           inr (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) s.2.1)
+                  (conjugateG G (opGroup G h s.1) s.2.1))
+             (Path G.1.1
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+                  (conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+             (<_> conjugateG G (opGroup G h s.1) (invGroup G s.2.1)))
+         s.2.2.2)))
+
+def sylConjPVal (G : group) (R : G.1.1 → U) (h : G.1.1) (s : NormSylP G R)
+  : Path G.1.1 (sylValP G R (sylConjP G R h s))
+      (conjugateG G h (sylValP G R s))
+ := +-ind
+      (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+      (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1)))
+      (λ (side : + (Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1))
+                   (Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+                     (conjugateG G s.1 (invGroup G s.2.1)))),
+        Path G.1.1
+          (sylValP G R (sylConjP G R h (s.1, (s.2.1, (s.2.2.1, side)))))
+          (conjugateG G h (sylValP G R (s.1, (s.2.1, (s.2.2.1, side))))))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 s.2.1) (conjugateG G s.1 s.2.1)),
+        sym G.1.1
+          (conjugateG G h (conjugateG G s.1 s.2.1))
+          (conjugateG G (opGroup G h s.1) s.2.1)
+          (conjMul G h s.1 s.2.1))
+      (λ (_ : Path G.1.1 (conjugateG G s.1 (invGroup G s.2.1))
+        (conjugateG G s.1 (invGroup G s.2.1))),
+        sym G.1.1
+          (conjugateG G h (conjugateG G s.1 (invGroup G s.2.1)))
+          (conjugateG G (opGroup G h s.1) (invGroup G s.2.1))
+          (conjMul G h s.1 (invGroup G s.2.1)))
+      s.2.2.2
+
+def normConjWordP (G : group) (R : G.1.1 → U) (h : G.1.1)
+  : List (NormSylP G R) → List (NormSylP G R)
+ := listMap (NormSylP G R) (NormSylP G R) (sylConjP G R h)
+
+def normEvalPConjNil (G : group) (R : G.1.1 → U) (h : G.1.1)
+  : Path G.1.1 (normEvalP G R (normConjWordP G R h (nil (NormSylP G R))))
+      (conjugateG G h (normEvalP G R (nil (NormSylP G R))))
+ := pcomp G.1.1 (idGroup G) (opGroup G h (invGroup G h)) (conjugateG G h (idGroup G))
+      (sym G.1.1 (opGroup G h (invGroup G h)) (idGroup G) ((hasInvGroup G).2 h))
+      (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G h))
+        h (opGroup G h (idGroup G))
+        (sym G.1.1 (opGroup G h (idGroup G)) h ((hasIdGroup G).2 h)))
+
+def normEvalPConj (G : group) (R : G.1.1 → U) (h : G.1.1)
+    (w : List (NormSylP G R))
+  : Path G.1.1 (normEvalP G R (normConjWordP G R h w))
+      (conjugateG G h (normEvalP G R w))
+ := List-ind (NormSylP G R)
+      (λ (t : List (NormSylP G R)),
+        Path G.1.1 (normEvalP G R (normConjWordP G R h t))
+          (conjugateG G h (normEvalP G R t)))
+      (normEvalPConjNil G R h)
+      (λ (s : NormSylP G R) (xs : List (NormSylP G R))
+         (ih : Path G.1.1 (normEvalP G R (normConjWordP G R h xs))
+           (conjugateG G h (normEvalP G R xs))),
+        pcomp G.1.1
+          (opGroup G (sylValP G R (sylConjP G R h s))
+            (normEvalP G R (normConjWordP G R h xs)))
+          (opGroup G (conjugateG G h (sylValP G R s))
+            (conjugateG G h (normEvalP G R xs)))
+          (conjugateG G h (opGroup G (sylValP G R s) (normEvalP G R xs)))
+          (<i> opGroup G (sylConjPVal G R h s @ i) (ih @ i))
+          (sym G.1.1
+            (conjugateG G h (opGroup G (sylValP G R s) (normEvalP G R xs)))
+            (opGroup G (conjugateG G h (sylValP G R s))
+              (conjugateG G h (normEvalP G R xs)))
+            (conjOp G h (sylValP G R s) (normEvalP G R xs))))
+      w
+
+def normalClosurePConj (G : group) (R : G.1.1 → U) (h x : G.1.1)
+    (hx : inNormalClosureP G R x)
+  : inNormalClosureP G R (conjugateG G h x)
+ := truncProp-rec
+      (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x)
+      (inNormalClosureP G R (conjugateG G h x))
+      (isProp-trunc-neg1
+        (Σ (w : List (NormSylP G R)),
+          Path G.1.1 (normEvalP G R w) (conjugateG G h x)))
+      (λ (wx : Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x),
+        trunc₁ (Σ (w : List (NormSylP G R)),
+            Path G.1.1 (normEvalP G R w) (conjugateG G h x))
+          zero
+          (normConjWordP G R h wx.1,
+           pcomp G.1.1
+             (normEvalP G R (normConjWordP G R h wx.1))
+             (conjugateG G h (normEvalP G R wx.1))
+             (conjugateG G h x)
+             (normEvalPConj G R h wx.1)
+             (cong G.1.1 G.1.1 (conjugateG G h) (normEvalP G R wx.1) x wx.2)))
+      hx
+
+def normalClosurePProp (G : group) (R : G.1.1 → U) : subgroupProp G
+ := (inNormalClosureP G R,
+     (λ (x : G.1.1), isProp-trunc-neg1
+        (Σ (w : List (NormSylP G R)), Path G.1.1 (normEvalP G R w) x),
+      (normalClosurePId G R,
+       (normalClosurePInv G R,
+        (normalClosurePOp G R, ★)))))
+
+def normalClosurePNormal (G : group) (R : G.1.1 → U)
+  : normalSubgroupProp G
+ := (normalClosurePProp G R, normalClosurePConj G R)
+
+def normalClosurePQuotient (G : group) (R : G.1.1 → U) : group
+ := factorGroup G (normalClosurePNormal G R)

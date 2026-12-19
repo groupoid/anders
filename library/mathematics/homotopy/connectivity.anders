@@ -11,11 +11,18 @@
 
 module connectivity where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
 import library/foundations/mltt/sigma
+import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/extensionality
 import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/free
+import library/mathematics/homotopy/setquot
 import library/mathematics/homotopy/truncation
 import library/mathematics/homotopy/pullback
 import library/mathematics/homotopy/pushout
@@ -120,3 +127,2527 @@ def torusVanKampen (piA piB piC piPO : group)
             piA piB piC piPO piF piG amalg)
   : group
  := vanKampenGroup piA piB piC piF piG amalg
+
+------------------------------------------------------------------------
+-- 4. Free products of groups
+------------------------------------------------------------------------
+
+def FPLetter (G H : group) : U := + G.1.1 H.1.1
+
+def FPWord (G H : group) : U := List (FPLetter G H)
+
+def fpNil (G H : group) : FPWord G H := nil (FPLetter G H)
+
+def fpCons (G H : group) (x : FPLetter G H) (w : FPWord G H) : FPWord G H
+ := cons (FPLetter G H) x w
+
+def fpCat (G H : group) (u v : FPWord G H) : FPWord G H
+ := List-rec (FPLetter G H) (FPWord G H) v
+      (λ (x : FPLetter G H) (_ : FPWord G H) (acc : FPWord G H),
+        fpCons G H x acc) u
+
+def fpCatNil (G H : group) (v : FPWord G H)
+  : Path (FPWord G H) (fpCat G H (fpNil G H) v) v
+ := <_> v
+
+def fpCatCons (G H : group) (x : FPLetter G H) (u v : FPWord G H)
+  : Path (FPWord G H) (fpCat G H (fpCons G H x u) v) (fpCons G H x (fpCat G H u v))
+ := <_> fpCons G H x (fpCat G H u v)
+
+def fpCatNilR (G H : group) (u : FPWord G H)
+  : Path (FPWord G H) (fpCat G H u (fpNil G H)) u
+ := List-ind (FPLetter G H)
+      (λ (w : FPWord G H), Path (FPWord G H) (fpCat G H w (fpNil G H)) w)
+      (<_> fpNil G H)
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path (FPWord G H) (fpCat G H xs (fpNil G H)) xs),
+        <i> fpCons G H x (ih @ i))
+      u
+
+def fpCatAssoc (G H : group) (u v w : FPWord G H)
+  : Path (FPWord G H) (fpCat G H (fpCat G H u v) w) (fpCat G H u (fpCat G H v w))
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H),
+        Path (FPWord G H) (fpCat G H (fpCat G H t v) w) (fpCat G H t (fpCat G H v w)))
+      (<_> fpCat G H v w)
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path (FPWord G H) (fpCat G H (fpCat G H xs v) w)
+           (fpCat G H xs (fpCat G H v w))),
+        <i> fpCons G H x (ih @ i))
+      u
+
+def fpSing (G H : group) (x : FPLetter G H) : FPWord G H
+ := fpCons G H x (fpNil G H)
+
+def fpInvLetter (G H : group) : FPLetter G H → FPLetter G H
+ := +-rec G.1.1 H.1.1 (FPLetter G H)
+      (λ (g : G.1.1), inl G.1.1 H.1.1 (invGroup G g))
+      (λ (h : H.1.1), inr G.1.1 H.1.1 (invGroup H h))
+
+def fpInv (G H : group) : FPWord G H → FPWord G H
+ := List-rec (FPLetter G H) (FPWord G H) (fpNil G H)
+      (λ (x : FPLetter G H) (_ : FPWord G H) (acc : FPWord G H),
+        fpCat G H acc (fpSing G H (fpInvLetter G H x)))
+
+def fpInvNil (G H : group)
+  : Path (FPWord G H) (fpInv G H (fpNil G H)) (fpNil G H)
+ := <_> fpNil G H
+
+def fpInvCons (G H : group) (x : FPLetter G H) (w : FPWord G H)
+  : Path (FPWord G H) (fpInv G H (fpCons G H x w))
+      (fpCat G H (fpInv G H w) (fpSing G H (fpInvLetter G H x)))
+ := <_> fpCat G H (fpInv G H w) (fpSing G H (fpInvLetter G H x))
+
+def fpDropL (G H : group) (u v : FPWord G H) : U
+ := Σ (pre : FPWord G H), Σ (suf : FPWord G H),
+      prod (Path (FPWord G H) u
+              (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf)))
+           (Path (FPWord G H) v (fpCat G H pre suf))
+
+def fpDropR (G H : group) (u v : FPWord G H) : U
+ := Σ (pre : FPWord G H), Σ (suf : FPWord G H),
+      prod (Path (FPWord G H) u
+              (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf)))
+           (Path (FPWord G H) v (fpCat G H pre suf))
+
+def fpMergeL (G H : group) (u v : FPWord G H) : U
+ := Σ (pre : FPWord G H), Σ (suf : FPWord G H), Σ (a : G.1.1), Σ (b : G.1.1),
+      prod (Path (FPWord G H) u
+              (fpCat G H pre
+                (fpCons G H (inl G.1.1 H.1.1 a)
+                  (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+           (Path (FPWord G H) v
+              (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+
+def fpMergeR (G H : group) (u v : FPWord G H) : U
+ := Σ (pre : FPWord G H), Σ (suf : FPWord G H), Σ (a : H.1.1), Σ (b : H.1.1),
+      prod (Path (FPWord G H) u
+              (fpCat G H pre
+                (fpCons G H (inr G.1.1 H.1.1 a)
+                  (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+           (Path (FPWord G H) v
+              (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+
+def fpStep (G H : group) (u v : FPWord G H) : U
+ := + (fpDropL G H u v)
+      (+ (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v)))
+
+def fpRel (G H : group) (u v : FPWord G H) : U
+ := + (Path (FPWord G H) u v) (+ (fpStep G H u v) (fpStep G H v u))
+
+def fpRelRefl (G H : group) (u : FPWord G H) : fpRel G H u u
+ := inl (Path (FPWord G H) u u) (+ (fpStep G H u u) (fpStep G H u u)) (<_> u)
+
+def FPCar (G H : group) : U := setQuot (FPWord G H) (fpRel G H)
+
+def fpQuot (G H : group) (w : FPWord G H) : FPCar G H
+ := quotient (FPWord G H) (fpRel G H) w
+
+def fpIsSet (G H : group) : isSet (FPCar G H)
+ := setQuotIsSet (FPWord G H) (fpRel G H)
+
+def fpPath (G H : group) (u v : FPWord G H) (p : Path (FPWord G H) u v)
+  : Path (FPCar G H) (fpQuot G H u) (fpQuot G H v)
+ := <i> fpQuot G H (p @ i)
+
+def fpRelPath (G H : group) (u v : FPWord G H) (r : fpRel G H u v)
+  : Path (FPCar G H) (fpQuot G H u) (fpQuot G H v)
+ := setQuotId (FPWord G H) (fpRel G H) u v r
+
+def fpPrefixPath (G H : group) (w u v : FPWord G H) (p : Path (FPWord G H) u v)
+  : Path (FPWord G H) (fpCat G H w u) (fpCat G H w v)
+ := <i> fpCat G H w (p @ i)
+
+def fpDropLCatL (G H : group) (w u v : FPWord G H) (c : fpDropL G H u v)
+  : fpDropL G H (fpCat G H w u) (fpCat G H w v)
+ := (fpCat G H w c.1,
+     (c.2.1,
+      (pcomp (FPWord G H)
+         (fpCat G H w u)
+         (fpCat G H w (fpCat G H c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1)))
+         (fpCat G H (fpCat G H w c.1) (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1))
+         (fpPrefixPath G H w u
+           (fpCat G H c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1))
+           c.2.2.1)
+         (sym (FPWord G H)
+           (fpCat G H (fpCat G H w c.1) (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1))
+           (fpCat G H w (fpCat G H c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1)))
+           (fpCatAssoc G H w c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1))),
+       pcomp (FPWord G H)
+         (fpCat G H w v)
+         (fpCat G H w (fpCat G H c.1 c.2.1))
+         (fpCat G H (fpCat G H w c.1) c.2.1)
+         (fpPrefixPath G H w v (fpCat G H c.1 c.2.1) c.2.2.2)
+         (sym (FPWord G H)
+           (fpCat G H (fpCat G H w c.1) c.2.1)
+           (fpCat G H w (fpCat G H c.1 c.2.1))
+           (fpCatAssoc G H w c.1 c.2.1)))))
+
+def fpDropRCatL (G H : group) (w u v : FPWord G H) (c : fpDropR G H u v)
+  : fpDropR G H (fpCat G H w u) (fpCat G H w v)
+ := (fpCat G H w c.1,
+     (c.2.1,
+      (pcomp (FPWord G H)
+         (fpCat G H w u)
+         (fpCat G H w (fpCat G H c.1 (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1)))
+         (fpCat G H (fpCat G H w c.1) (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1))
+         (fpPrefixPath G H w u
+           (fpCat G H c.1 (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1))
+           c.2.2.1)
+         (sym (FPWord G H)
+           (fpCat G H (fpCat G H w c.1) (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1))
+           (fpCat G H w (fpCat G H c.1 (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1)))
+           (fpCatAssoc G H w c.1 (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1))),
+       pcomp (FPWord G H)
+         (fpCat G H w v)
+         (fpCat G H w (fpCat G H c.1 c.2.1))
+         (fpCat G H (fpCat G H w c.1) c.2.1)
+         (fpPrefixPath G H w v (fpCat G H c.1 c.2.1) c.2.2.2)
+         (sym (FPWord G H)
+           (fpCat G H (fpCat G H w c.1) c.2.1)
+           (fpCat G H w (fpCat G H c.1 c.2.1))
+           (fpCatAssoc G H w c.1 c.2.1)))))
+
+def fpMergeLCatL (G H : group) (w u v : FPWord G H) (c : fpMergeL G H u v)
+  : fpMergeL G H (fpCat G H w u) (fpCat G H w v)
+ := (fpCat G H w c.1,
+     (c.2.1,
+      (c.2.2.1,
+       (c.2.2.2.1,
+        (pcomp (FPWord G H)
+           (fpCat G H w u)
+           (fpCat G H w
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+           (fpCat G H (fpCat G H w c.1)
+             (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+           (fpPrefixPath G H w u
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             c.2.2.2.2.1)
+           (sym (FPWord G H)
+             (fpCat G H (fpCat G H w c.1)
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             (fpCat G H w
+               (fpCat G H c.1
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                   (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+             (fpCatAssoc G H w c.1
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)))),
+         pcomp (FPWord G H)
+           (fpCat G H w v)
+           (fpCat G H w
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1)))
+           (fpCat G H (fpCat G H w c.1)
+             (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1))
+           (fpPrefixPath G H w v
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1))
+             c.2.2.2.2.2)
+           (sym (FPWord G H)
+             (fpCat G H (fpCat G H w c.1)
+               (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1))
+             (fpCat G H w
+               (fpCat G H c.1
+                 (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1)))
+             (fpCatAssoc G H w c.1
+               (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1)) c.2.1))))))))
+
+def fpMergeRCatL (G H : group) (w u v : FPWord G H) (c : fpMergeR G H u v)
+  : fpMergeR G H (fpCat G H w u) (fpCat G H w v)
+ := (fpCat G H w c.1,
+     (c.2.1,
+      (c.2.2.1,
+       (c.2.2.2.1,
+        (pcomp (FPWord G H)
+           (fpCat G H w u)
+           (fpCat G H w
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+           (fpCat G H (fpCat G H w c.1)
+             (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+           (fpPrefixPath G H w u
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             c.2.2.2.2.1)
+           (sym (FPWord G H)
+             (fpCat G H (fpCat G H w c.1)
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             (fpCat G H w
+               (fpCat G H c.1
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                   (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+             (fpCatAssoc G H w c.1
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)))),
+         pcomp (FPWord G H)
+           (fpCat G H w v)
+           (fpCat G H w
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1)))
+           (fpCat G H (fpCat G H w c.1)
+             (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1))
+           (fpPrefixPath G H w v
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1))
+             c.2.2.2.2.2)
+           (sym (FPWord G H)
+             (fpCat G H (fpCat G H w c.1)
+               (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1))
+             (fpCat G H w
+               (fpCat G H c.1
+                 (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1)))
+             (fpCatAssoc G H w c.1
+               (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1)) c.2.1))))))))
+
+def fpStepCatL (G H : group) (w u v : FPWord G H) (s : fpStep G H u v)
+  : fpStep G H (fpCat G H w u) (fpCat G H w v)
+ := +-rec (fpDropL G H u v)
+      (+ (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v)))
+      (fpStep G H (fpCat G H w u) (fpCat G H w v))
+      (λ (c : fpDropL G H u v),
+        inl (fpDropL G H (fpCat G H w u) (fpCat G H w v))
+          (+ (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+             (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                (fpMergeR G H (fpCat G H w u) (fpCat G H w v))))
+          (fpDropLCatL G H w u v c))
+      (λ (s1 : + (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))),
+        +-rec (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))
+          (fpStep G H (fpCat G H w u) (fpCat G H w v))
+          (λ (c : fpDropR G H u v),
+            inr (fpDropL G H (fpCat G H w u) (fpCat G H w v))
+              (+ (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                 (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                    (fpMergeR G H (fpCat G H w u) (fpCat G H w v))))
+              (inl (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                   (fpMergeR G H (fpCat G H w u) (fpCat G H w v)))
+                (fpDropRCatL G H w u v c)))
+          (λ (s2 : + (fpMergeL G H u v) (fpMergeR G H u v)),
+            +-rec (fpMergeL G H u v) (fpMergeR G H u v)
+              (fpStep G H (fpCat G H w u) (fpCat G H w v))
+              (λ (c : fpMergeL G H u v),
+                inr (fpDropL G H (fpCat G H w u) (fpCat G H w v))
+                  (+ (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                     (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                        (fpMergeR G H (fpCat G H w u) (fpCat G H w v))))
+                  (inr (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                    (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                       (fpMergeR G H (fpCat G H w u) (fpCat G H w v)))
+                    (inl (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                      (fpMergeR G H (fpCat G H w u) (fpCat G H w v))
+                      (fpMergeLCatL G H w u v c))))
+              (λ (c : fpMergeR G H u v),
+                inr (fpDropL G H (fpCat G H w u) (fpCat G H w v))
+                  (+ (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                     (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                        (fpMergeR G H (fpCat G H w u) (fpCat G H w v))))
+                  (inr (fpDropR G H (fpCat G H w u) (fpCat G H w v))
+                    (+ (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                       (fpMergeR G H (fpCat G H w u) (fpCat G H w v)))
+                    (inr (fpMergeL G H (fpCat G H w u) (fpCat G H w v))
+                      (fpMergeR G H (fpCat G H w u) (fpCat G H w v))
+                      (fpMergeRCatL G H w u v c))))
+              s2)
+          s1)
+      s
+
+def fpSuffixPath (G H : group) (u v w : FPWord G H) (p : Path (FPWord G H) u v)
+  : Path (FPWord G H) (fpCat G H u w) (fpCat G H v w)
+ := <i> fpCat G H (p @ i) w
+
+def fpDropLCatR (G H : group) (u v w : FPWord G H) (c : fpDropL G H u v)
+  : fpDropL G H (fpCat G H u w) (fpCat G H v w)
+ := (c.1,
+     (fpCat G H c.2.1 w,
+      (pcomp (FPWord G H)
+         (fpCat G H u w)
+         (fpCat G H (fpCat G H c.1
+           (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1)) w)
+         (fpCat G H c.1
+           (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) (fpCat G H c.2.1 w)))
+         (fpSuffixPath G H u
+           (fpCat G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1))
+           w c.2.2.1)
+         (fpCatAssoc G H c.1
+           (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1) w),
+       pcomp (FPWord G H)
+         (fpCat G H v w)
+         (fpCat G H (fpCat G H c.1 c.2.1) w)
+         (fpCat G H c.1 (fpCat G H c.2.1 w))
+         (fpSuffixPath G H v (fpCat G H c.1 c.2.1) w c.2.2.2)
+         (fpCatAssoc G H c.1 c.2.1 w))))
+
+def fpDropRCatR (G H : group) (u v w : FPWord G H) (c : fpDropR G H u v)
+  : fpDropR G H (fpCat G H u w) (fpCat G H v w)
+ := (c.1,
+     (fpCat G H c.2.1 w,
+      (pcomp (FPWord G H)
+         (fpCat G H u w)
+         (fpCat G H (fpCat G H c.1
+           (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1)) w)
+         (fpCat G H c.1
+           (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) (fpCat G H c.2.1 w)))
+         (fpSuffixPath G H u
+           (fpCat G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1))
+           w c.2.2.1)
+         (fpCatAssoc G H c.1
+           (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1) w),
+       pcomp (FPWord G H)
+         (fpCat G H v w)
+         (fpCat G H (fpCat G H c.1 c.2.1) w)
+         (fpCat G H c.1 (fpCat G H c.2.1 w))
+         (fpSuffixPath G H v (fpCat G H c.1 c.2.1) w c.2.2.2)
+         (fpCatAssoc G H c.1 c.2.1 w))))
+
+def fpMergeLCatR (G H : group) (u v w : FPWord G H) (c : fpMergeL G H u v)
+  : fpMergeL G H (fpCat G H u w) (fpCat G H v w)
+ := (c.1,
+     (fpCat G H c.2.1 w,
+      (c.2.2.1,
+       (c.2.2.2.1,
+        (pcomp (FPWord G H)
+           (fpCat G H u w)
+           (fpCat G H (fpCat G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1))) w)
+           (fpCat G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1)
+                 (fpCat G H c.2.1 w))))
+           (fpSuffixPath G H u
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             w c.2.2.2.2.1)
+           (fpCatAssoc G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1)) w),
+         pcomp (FPWord G H)
+           (fpCat G H v w)
+           (fpCat G H (fpCat G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1))
+               c.2.1)) w)
+           (fpCat G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1))
+               (fpCat G H c.2.1 w)))
+           (fpSuffixPath G H v
+             (fpCat G H c.1
+               (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1))
+                 c.2.1))
+             w c.2.2.2.2.2)
+           (fpCatAssoc G H c.1
+             (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1))
+               c.2.1) w))))))
+
+def fpMergeRCatR (G H : group) (u v w : FPWord G H) (c : fpMergeR G H u v)
+  : fpMergeR G H (fpCat G H u w) (fpCat G H v w)
+ := (c.1,
+     (fpCat G H c.2.1 w,
+      (c.2.2.1,
+       (c.2.2.2.1,
+        (pcomp (FPWord G H)
+           (fpCat G H u w)
+           (fpCat G H (fpCat G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1))) w)
+           (fpCat G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1)
+                 (fpCat G H c.2.1 w))))
+           (fpSuffixPath G H u
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                 (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)))
+             w c.2.2.2.2.1)
+           (fpCatAssoc G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1)) w),
+         pcomp (FPWord G H)
+           (fpCat G H v w)
+           (fpCat G H (fpCat G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1))
+               c.2.1)) w)
+           (fpCat G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1))
+               (fpCat G H c.2.1 w)))
+           (fpSuffixPath G H v
+             (fpCat G H c.1
+               (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1))
+                 c.2.1))
+             w c.2.2.2.2.2)
+           (fpCatAssoc G H c.1
+             (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1))
+               c.2.1) w))))))
+
+def fpStepCatR (G H : group) (u v w : FPWord G H) (s : fpStep G H u v)
+  : fpStep G H (fpCat G H u w) (fpCat G H v w)
+ := +-rec (fpDropL G H u v)
+      (+ (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v)))
+      (fpStep G H (fpCat G H u w) (fpCat G H v w))
+      (λ (c : fpDropL G H u v),
+        inl (fpDropL G H (fpCat G H u w) (fpCat G H v w))
+          (+ (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+             (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                (fpMergeR G H (fpCat G H u w) (fpCat G H v w))))
+          (fpDropLCatR G H u v w c))
+      (λ (s1 : + (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))),
+        +-rec (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))
+          (fpStep G H (fpCat G H u w) (fpCat G H v w))
+          (λ (c : fpDropR G H u v),
+            inr (fpDropL G H (fpCat G H u w) (fpCat G H v w))
+              (+ (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                 (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                    (fpMergeR G H (fpCat G H u w) (fpCat G H v w))))
+              (inl (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                   (fpMergeR G H (fpCat G H u w) (fpCat G H v w)))
+                (fpDropRCatR G H u v w c)))
+          (λ (s2 : + (fpMergeL G H u v) (fpMergeR G H u v)),
+            +-rec (fpMergeL G H u v) (fpMergeR G H u v)
+              (fpStep G H (fpCat G H u w) (fpCat G H v w))
+              (λ (c : fpMergeL G H u v),
+                inr (fpDropL G H (fpCat G H u w) (fpCat G H v w))
+                  (+ (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                     (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                        (fpMergeR G H (fpCat G H u w) (fpCat G H v w))))
+                  (inr (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                    (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                       (fpMergeR G H (fpCat G H u w) (fpCat G H v w)))
+                    (inl (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                      (fpMergeR G H (fpCat G H u w) (fpCat G H v w))
+                      (fpMergeLCatR G H u v w c))))
+              (λ (c : fpMergeR G H u v),
+                inr (fpDropL G H (fpCat G H u w) (fpCat G H v w))
+                  (+ (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                     (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                        (fpMergeR G H (fpCat G H u w) (fpCat G H v w))))
+                  (inr (fpDropR G H (fpCat G H u w) (fpCat G H v w))
+                    (+ (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                       (fpMergeR G H (fpCat G H u w) (fpCat G H v w)))
+                    (inr (fpMergeL G H (fpCat G H u w) (fpCat G H v w))
+                      (fpMergeR G H (fpCat G H u w) (fpCat G H v w))
+                      (fpMergeRCatR G H u v w c))))
+              s2)
+          s1)
+      s
+
+def fpCatRespL (G H : group) (u u' v : FPWord G H) (r : fpRel G H u u')
+  : Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u' v))
+ := +-ind (Path (FPWord G H) u u')
+      (+ (fpStep G H u u') (fpStep G H u' u))
+      (λ (_ : fpRel G H u u'),
+        Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u' v)))
+      (λ (p : Path (FPWord G H) u u'),
+        fpPath G H (fpCat G H u v) (fpCat G H u' v) (<i> fpCat G H (p @ i) v))
+      (λ (s : + (fpStep G H u u') (fpStep G H u' u)),
+        +-ind (fpStep G H u u') (fpStep G H u' u)
+          (λ (_ : + (fpStep G H u u') (fpStep G H u' u)),
+            Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u' v)))
+          (λ (c : fpStep G H u u'),
+            fpRelPath G H (fpCat G H u v) (fpCat G H u' v)
+              (inr (Path (FPWord G H) (fpCat G H u v) (fpCat G H u' v))
+                   (+ (fpStep G H (fpCat G H u v) (fpCat G H u' v))
+                      (fpStep G H (fpCat G H u' v) (fpCat G H u v)))
+                   (inl (fpStep G H (fpCat G H u v) (fpCat G H u' v))
+                        (fpStep G H (fpCat G H u' v) (fpCat G H u v))
+                        (fpStepCatR G H u u' v c))))
+          (λ (c : fpStep G H u' u),
+            fpRelPath G H (fpCat G H u v) (fpCat G H u' v)
+              (inr (Path (FPWord G H) (fpCat G H u v) (fpCat G H u' v))
+                   (+ (fpStep G H (fpCat G H u v) (fpCat G H u' v))
+                      (fpStep G H (fpCat G H u' v) (fpCat G H u v)))
+                   (inr (fpStep G H (fpCat G H u v) (fpCat G H u' v))
+                        (fpStep G H (fpCat G H u' v) (fpCat G H u v))
+                        (fpStepCatR G H u' u v c))))
+          s)
+      r
+
+def fpCatRespR (G H : group) (u v v' : FPWord G H) (r : fpRel G H v v')
+  : Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u v'))
+ := +-ind (Path (FPWord G H) v v')
+      (+ (fpStep G H v v') (fpStep G H v' v))
+      (λ (_ : fpRel G H v v'),
+        Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u v')))
+      (λ (p : Path (FPWord G H) v v'),
+        fpPath G H (fpCat G H u v) (fpCat G H u v') (fpPrefixPath G H u v v' p))
+      (λ (s : + (fpStep G H v v') (fpStep G H v' v)),
+        +-ind (fpStep G H v v') (fpStep G H v' v)
+          (λ (_ : + (fpStep G H v v') (fpStep G H v' v)),
+            Path (FPCar G H) (fpQuot G H (fpCat G H u v)) (fpQuot G H (fpCat G H u v')))
+          (λ (c : fpStep G H v v'),
+            fpRelPath G H (fpCat G H u v) (fpCat G H u v')
+              (inr (Path (FPWord G H) (fpCat G H u v) (fpCat G H u v'))
+                   (+ (fpStep G H (fpCat G H u v) (fpCat G H u v'))
+                      (fpStep G H (fpCat G H u v') (fpCat G H u v)))
+                   (inl (fpStep G H (fpCat G H u v) (fpCat G H u v'))
+                        (fpStep G H (fpCat G H u v') (fpCat G H u v))
+                        (fpStepCatL G H u v v' c))))
+          (λ (c : fpStep G H v' v),
+            fpRelPath G H (fpCat G H u v) (fpCat G H u v')
+              (inr (Path (FPWord G H) (fpCat G H u v) (fpCat G H u v'))
+                   (+ (fpStep G H (fpCat G H u v) (fpCat G H u v'))
+                      (fpStep G H (fpCat G H u v') (fpCat G H u v)))
+                   (inr (fpStep G H (fpCat G H u v) (fpCat G H u v'))
+                        (fpStep G H (fpCat G H u v') (fpCat G H u v))
+                        (fpStepCatL G H u v' v c))))
+          s)
+      r
+
+def opFP (G H : group) : FPCar G H → FPCar G H → FPCar G H
+ := setQuotLift2' (FPWord G H) (FPWord G H) (FPCar G H) (fpRel G H) (fpRel G H) (fpIsSet G H)
+      (λ (u v : FPWord G H), fpQuot G H (fpCat G H u v))
+      (λ (u u' v v' : FPWord G H) (r1 : fpRel G H u u') (r2 : fpRel G H v v'),
+        pcomp (FPCar G H)
+          (fpQuot G H (fpCat G H u v))
+          (fpQuot G H (fpCat G H u' v))
+          (fpQuot G H (fpCat G H u' v'))
+          (fpCatRespL G H u u' v r1)
+          (fpCatRespR G H u' v v' r2))
+      (fpRelRefl G H) (fpRelRefl G H)
+
+def idFP (G H : group) : FPCar G H := fpQuot G H (fpNil G H)
+
+def fpAssoc (G H : group) : isAssoc (FPCar G H) (opFP G H)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Π (b c : FPCar G H),
+        Path (FPCar G H) (opFP G H a (opFP G H b c)) (opFP G H (opFP G H a b) c))
+      (λ (u : FPWord G H),
+        setQuotIndProp (FPWord G H) (fpRel G H)
+          (λ (b : FPCar G H), Π (c : FPCar G H),
+            Path (FPCar G H)
+              (opFP G H (fpQuot G H u) (opFP G H b c))
+              (opFP G H (opFP G H (fpQuot G H u) b) c))
+          (λ (v : FPWord G H),
+            setQuotIndProp (FPWord G H) (fpRel G H)
+              (λ (c : FPCar G H),
+                Path (FPCar G H)
+                  (opFP G H (fpQuot G H u) (opFP G H (fpQuot G H v) c))
+                  (opFP G H (opFP G H (fpQuot G H u) (fpQuot G H v)) c))
+              (λ (w : FPWord G H),
+                fpPath G H
+                  (fpCat G H u (fpCat G H v w))
+                  (fpCat G H (fpCat G H u v) w)
+                  (sym (FPWord G H)
+                    (fpCat G H (fpCat G H u v) w)
+                    (fpCat G H u (fpCat G H v w))
+                    (fpCatAssoc G H u v w)))
+              (λ (c : FPCar G H),
+                fpIsSet G H
+                  (opFP G H (fpQuot G H u) (opFP G H (fpQuot G H v) c))
+                  (opFP G H (opFP G H (fpQuot G H u) (fpQuot G H v)) c)))
+          (λ (b : FPCar G H),
+            propPi (FPCar G H)
+              (λ (c : FPCar G H),
+                Path (FPCar G H)
+                  (opFP G H (fpQuot G H u) (opFP G H b c))
+                  (opFP G H (opFP G H (fpQuot G H u) b) c))
+              (λ (c : FPCar G H),
+                fpIsSet G H
+                  (opFP G H (fpQuot G H u) (opFP G H b c))
+                  (opFP G H (opFP G H (fpQuot G H u) b) c))))
+      (λ (a : FPCar G H),
+        propPi (FPCar G H)
+          (λ (b : FPCar G H), Π (c : FPCar G H),
+            Path (FPCar G H) (opFP G H a (opFP G H b c)) (opFP G H (opFP G H a b) c))
+          (λ (b : FPCar G H),
+            propPi (FPCar G H)
+              (λ (c : FPCar G H),
+                Path (FPCar G H) (opFP G H a (opFP G H b c)) (opFP G H (opFP G H a b) c))
+              (λ (c : FPCar G H),
+                fpIsSet G H (opFP G H a (opFP G H b c)) (opFP G H (opFP G H a b) c))))
+
+def fpLId (G H : group) : hasLId (FPCar G H) (opFP G H) (idFP G H)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Path (FPCar G H) (opFP G H (idFP G H) a) a)
+      (λ (w : FPWord G H), fpPath G H (fpCat G H (fpNil G H) w) w (fpCatNil G H w))
+      (λ (a : FPCar G H), fpIsSet G H (opFP G H (idFP G H) a) a)
+
+def fpRId (G H : group) : hasRId (FPCar G H) (opFP G H) (idFP G H)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Path (FPCar G H) (opFP G H a (idFP G H)) a)
+      (λ (w : FPWord G H), fpPath G H (fpCat G H w (fpNil G H)) w (fpCatNilR G H w))
+      (λ (a : FPCar G H), fpIsSet G H (opFP G H a (idFP G H)) a)
+
+def fpCatQuot (G H : group) (u v : FPWord G H)
+  : Path (FPCar G H) (opFP G H (fpQuot G H u) (fpQuot G H v))
+      (fpQuot G H (fpCat G H u v))
+ := <_> fpQuot G H (fpCat G H u v)
+
+def fpConsPath (G H : group) (x : FPLetter G H) (u v : FPWord G H)
+    (p : Path (FPCar G H) (fpQuot G H u) (fpQuot G H v))
+  : Path (FPCar G H) (fpQuot G H (fpCons G H x u)) (fpQuot G H (fpCons G H x v))
+ := pcomp (FPCar G H)
+      (fpQuot G H (fpCons G H x u))
+      (opFP G H (fpQuot G H (fpSing G H x)) (fpQuot G H u))
+      (fpQuot G H (fpCons G H x v))
+      (sym (FPCar G H)
+        (opFP G H (fpQuot G H (fpSing G H x)) (fpQuot G H u))
+        (fpQuot G H (fpCons G H x u))
+        (fpPath G H (fpCat G H (fpSing G H x) u) (fpCons G H x u)
+          (fpCatCons G H x (fpNil G H) u)))
+      (pcomp (FPCar G H)
+        (opFP G H (fpQuot G H (fpSing G H x)) (fpQuot G H u))
+        (opFP G H (fpQuot G H (fpSing G H x)) (fpQuot G H v))
+        (fpQuot G H (fpCons G H x v))
+        (cong (FPCar G H) (FPCar G H)
+          (opFP G H (fpQuot G H (fpSing G H x)))
+          (fpQuot G H u) (fpQuot G H v) p)
+        (fpPath G H (fpCat G H (fpSing G H x) v) (fpCons G H x v)
+          (fpCatCons G H x (fpNil G H) v)))
+
+def fpStepRel (G H : group) (u v : FPWord G H) (s : fpStep G H u v)
+  : fpRel G H u v
+ := inr (Path (FPWord G H) u v) (+ (fpStep G H u v) (fpStep G H v u))
+      (inl (fpStep G H u v) (fpStep G H v u) s)
+
+def fpDropLHere (G H : group) (pre suf : FPWord G H)
+  : fpDropL G H
+      (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+      (fpCat G H pre suf)
+ := (pre, (suf,
+      ((<_> fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf)),
+       (<_> fpCat G H pre suf))))
+
+def fpDropRHere (G H : group) (pre suf : FPWord G H)
+  : fpDropR G H
+      (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+      (fpCat G H pre suf)
+ := (pre, (suf,
+      ((<_> fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf)),
+       (<_> fpCat G H pre suf))))
+
+def fpMergeLHere (G H : group) (pre suf : FPWord G H) (a b : G.1.1)
+  : fpMergeL G H
+      (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+      (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf))
+ := (pre, (suf, (a, (b,
+      ((<_> fpCat G H pre
+          (fpCons G H (inl G.1.1 H.1.1 a)
+            (fpCons G H (inl G.1.1 H.1.1 b) suf))),
+       (<_> fpCat G H pre
+          (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))))))
+
+def fpMergeRHere (G H : group) (pre suf : FPWord G H) (a b : H.1.1)
+  : fpMergeR G H
+      (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+      (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf))
+ := (pre, (suf, (a, (b,
+      ((<_> fpCat G H pre
+          (fpCons G H (inr G.1.1 H.1.1 a)
+            (fpCons G H (inr G.1.1 H.1.1 b) suf))),
+       (<_> fpCat G H pre
+          (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))))))
+
+def fpDropLPath (G H : group) (pre suf : FPWord G H)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf)))
+      (fpQuot G H (fpCat G H pre suf))
+ := fpRelPath G H
+      (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+      (fpCat G H pre suf)
+      (fpStepRel G H
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+        (fpCat G H pre suf)
+        (inl (fpDropL G H
+               (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+               (fpCat G H pre suf))
+          (+ (fpDropR G H
+               (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+               (fpCat G H pre suf))
+             (+ (fpMergeL G H
+                  (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+                  (fpCat G H pre suf))
+                (fpMergeR G H
+                  (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+                  (fpCat G H pre suf))))
+          (fpDropLHere G H pre suf)))
+
+def fpDropRPath (G H : group) (pre suf : FPWord G H)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf)))
+      (fpQuot G H (fpCat G H pre suf))
+ := fpRelPath G H
+      (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+      (fpCat G H pre suf)
+      (fpStepRel G H
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+        (fpCat G H pre suf)
+        (inr (fpDropL G H
+               (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+               (fpCat G H pre suf))
+          (+ (fpDropR G H
+               (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+               (fpCat G H pre suf))
+             (+ (fpMergeL G H
+                  (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+                  (fpCat G H pre suf))
+                (fpMergeR G H
+                  (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+                  (fpCat G H pre suf))))
+          (inl (fpDropR G H
+                 (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+                 (fpCat G H pre suf))
+            (+ (fpMergeL G H
+                 (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+                 (fpCat G H pre suf))
+               (fpMergeR G H
+                 (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+                 (fpCat G H pre suf)))
+            (fpDropRHere G H pre suf))))
+
+def fpMergeLPath (G H : group) (pre suf : FPWord G H) (a b : G.1.1)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+ := fpRelPath G H
+      (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+      (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf))
+      (fpStepRel G H
+        (fpCat G H pre
+          (fpCons G H (inl G.1.1 H.1.1 a)
+            (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf))
+        (inr (fpDropL G H
+               (fpCat G H pre
+                 (fpCons G H (inl G.1.1 H.1.1 a)
+                   (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+               (fpCat G H pre
+                 (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+          (+ (fpDropR G H
+               (fpCat G H pre
+                 (fpCons G H (inl G.1.1 H.1.1 a)
+                   (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+               (fpCat G H pre
+                 (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+             (+ (fpMergeL G H
+                  (fpCat G H pre
+                    (fpCons G H (inl G.1.1 H.1.1 a)
+                      (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                  (fpCat G H pre
+                    (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+                (fpMergeR G H
+                  (fpCat G H pre
+                    (fpCons G H (inl G.1.1 H.1.1 a)
+                      (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                  (fpCat G H pre
+                    (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))))
+          (inr (fpDropR G H
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 a)
+                     (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+            (+ (fpMergeL G H
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 a)
+                     (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+               (fpMergeR G H
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 a)
+                     (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf))))
+            (inl (fpMergeL G H
+                   (fpCat G H pre
+                     (fpCons G H (inl G.1.1 H.1.1 a)
+                       (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                   (fpCat G H pre
+                     (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+              (fpMergeR G H
+                (fpCat G H pre
+                  (fpCons G H (inl G.1.1 H.1.1 a)
+                    (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+                (fpCat G H pre
+                  (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+              (fpMergeLHere G H pre suf a b)))))
+
+def fpMergeRPath (G H : group) (pre suf : FPWord G H) (a b : H.1.1)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+ := fpRelPath G H
+      (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+      (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf))
+      (fpStepRel G H
+        (fpCat G H pre
+          (fpCons G H (inr G.1.1 H.1.1 a)
+            (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf))
+        (inr (fpDropL G H
+               (fpCat G H pre
+                 (fpCons G H (inr G.1.1 H.1.1 a)
+                   (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+               (fpCat G H pre
+                 (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+          (+ (fpDropR G H
+               (fpCat G H pre
+                 (fpCons G H (inr G.1.1 H.1.1 a)
+                   (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+               (fpCat G H pre
+                 (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+             (+ (fpMergeL G H
+                  (fpCat G H pre
+                    (fpCons G H (inr G.1.1 H.1.1 a)
+                      (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                  (fpCat G H pre
+                    (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+                (fpMergeR G H
+                  (fpCat G H pre
+                    (fpCons G H (inr G.1.1 H.1.1 a)
+                      (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                  (fpCat G H pre
+                    (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))))
+          (inr (fpDropR G H
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 a)
+                     (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+            (+ (fpMergeL G H
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 a)
+                     (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+               (fpMergeR G H
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 a)
+                     (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                 (fpCat G H pre
+                   (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf))))
+            (inr (fpMergeL G H
+                   (fpCat G H pre
+                     (fpCons G H (inr G.1.1 H.1.1 a)
+                       (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                   (fpCat G H pre
+                     (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+              (fpMergeR G H
+                (fpCat G H pre
+                  (fpCons G H (inr G.1.1 H.1.1 a)
+                    (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+                (fpCat G H pre
+                  (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+              (fpMergeRHere G H pre suf a b)))))
+
+def fpLetterPath (G H : group) (x y : FPLetter G H)
+    (p : Path (FPLetter G H) x y) (suf : FPWord G H)
+  : Path (FPWord G H) (fpCons G H x suf) (fpCons G H y suf)
+ := <i> fpCons G H (p @ i) suf
+
+def fpCancelLetter (G H : group) (x : FPLetter G H)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCons G H x (fpSing G H (fpInvLetter G H x))))
+      (idFP G H)
+ := +-ind G.1.1 H.1.1
+      (λ (y : FPLetter G H),
+        Path (FPCar G H)
+          (fpQuot G H (fpCons G H y (fpSing G H (fpInvLetter G H y))))
+          (idFP G H))
+      (λ (g : G.1.1),
+        pcomp (FPCar G H)
+          (fpQuot G H
+            (fpCons G H (inl G.1.1 H.1.1 g)
+              (fpSing G H (inl G.1.1 H.1.1 (invGroup G g)))))
+          (fpQuot G H
+            (fpCons G H (inl G.1.1 H.1.1 (opGroup G g (invGroup G g)))
+              (fpNil G H)))
+          (idFP G H)
+          (fpMergeLPath G H (fpNil G H) (fpNil G H) g (invGroup G g))
+          (pcomp (FPCar G H)
+            (fpQuot G H
+              (fpCons G H (inl G.1.1 H.1.1 (opGroup G g (invGroup G g)))
+                (fpNil G H)))
+            (fpQuot G H
+              (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) (fpNil G H)))
+            (idFP G H)
+            (fpPath G H
+              (fpCons G H (inl G.1.1 H.1.1 (opGroup G g (invGroup G g)))
+                (fpNil G H))
+              (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) (fpNil G H))
+              (fpLetterPath G H
+                (inl G.1.1 H.1.1 (opGroup G g (invGroup G g)))
+                (inl G.1.1 H.1.1 (idGroup G))
+                (<i> inl G.1.1 H.1.1 ((hasInvGroup G).2 g @ i))
+                (fpNil G H)))
+            (fpDropLPath G H (fpNil G H) (fpNil G H))))
+      (λ (h : H.1.1),
+        pcomp (FPCar G H)
+          (fpQuot G H
+            (fpCons G H (inr G.1.1 H.1.1 h)
+              (fpSing G H (inr G.1.1 H.1.1 (invGroup H h)))))
+          (fpQuot G H
+            (fpCons G H (inr G.1.1 H.1.1 (opGroup H h (invGroup H h)))
+              (fpNil G H)))
+          (idFP G H)
+          (fpMergeRPath G H (fpNil G H) (fpNil G H) h (invGroup H h))
+          (pcomp (FPCar G H)
+            (fpQuot G H
+              (fpCons G H (inr G.1.1 H.1.1 (opGroup H h (invGroup H h)))
+                (fpNil G H)))
+            (fpQuot G H
+              (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) (fpNil G H)))
+            (idFP G H)
+            (fpPath G H
+              (fpCons G H (inr G.1.1 H.1.1 (opGroup H h (invGroup H h)))
+                (fpNil G H))
+              (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) (fpNil G H))
+              (fpLetterPath G H
+                (inr G.1.1 H.1.1 (opGroup H h (invGroup H h)))
+                (inr G.1.1 H.1.1 (idGroup H))
+                (<i> inr G.1.1 H.1.1 ((hasInvGroup H).2 h @ i))
+                (fpNil G H)))
+            (fpDropRPath G H (fpNil G H) (fpNil G H))))
+      x
+
+def fpInvCat (G H : group) (u v : FPWord G H)
+  : Path (FPWord G H) (fpInv G H (fpCat G H u v))
+      (fpCat G H (fpInv G H v) (fpInv G H u))
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H),
+        Path (FPWord G H) (fpInv G H (fpCat G H t v))
+          (fpCat G H (fpInv G H v) (fpInv G H t)))
+      (sym (FPWord G H)
+        (fpCat G H (fpInv G H v) (fpNil G H))
+        (fpInv G H v)
+        (fpCatNilR G H (fpInv G H v)))
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path (FPWord G H) (fpInv G H (fpCat G H xs v))
+           (fpCat G H (fpInv G H v) (fpInv G H xs))),
+        pcomp (FPWord G H)
+          (fpInv G H (fpCat G H (fpCons G H x xs) v))
+          (fpCat G H (fpCat G H (fpInv G H v) (fpInv G H xs))
+            (fpSing G H (fpInvLetter G H x)))
+          (fpCat G H (fpInv G H v) (fpInv G H (fpCons G H x xs)))
+          (<i> fpCat G H (ih @ i) (fpSing G H (fpInvLetter G H x)))
+          (fpCatAssoc G H (fpInv G H v) (fpInv G H xs)
+            (fpSing G H (fpInvLetter G H x))))
+      u
+
+def fpInvLetterInv (G H : group) (x : FPLetter G H)
+  : Path (FPLetter G H) (fpInvLetter G H (fpInvLetter G H x)) x
+ := +-ind G.1.1 H.1.1
+      (λ (y : FPLetter G H),
+        Path (FPLetter G H) (fpInvLetter G H (fpInvLetter G H y)) y)
+      (λ (g : G.1.1), <i> inl G.1.1 H.1.1 (groupInvInv G g @ i))
+      (λ (h : H.1.1), <i> inr G.1.1 H.1.1 (groupInvInv H h @ i))
+      x
+
+def fpInvSing (G H : group) (x : FPLetter G H)
+  : Path (FPWord G H) (fpInv G H (fpSing G H x))
+      (fpSing G H (fpInvLetter G H x))
+ := fpCatNil G H (fpSing G H (fpInvLetter G H x))
+
+def fpInvInv (G H : group) (w : FPWord G H)
+  : Path (FPWord G H) (fpInv G H (fpInv G H w)) w
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H), Path (FPWord G H) (fpInv G H (fpInv G H t)) t)
+      (<_> fpNil G H)
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path (FPWord G H) (fpInv G H (fpInv G H xs)) xs),
+        pcomp (FPWord G H)
+          (fpInv G H (fpCat G H (fpInv G H xs) (fpSing G H (fpInvLetter G H x))))
+          (fpCat G H (fpSing G H x) (fpInv G H (fpInv G H xs)))
+          (fpCons G H x xs)
+          (pcomp (FPWord G H)
+            (fpInv G H (fpCat G H (fpInv G H xs)
+              (fpSing G H (fpInvLetter G H x))))
+            (fpCat G H (fpInv G H (fpSing G H (fpInvLetter G H x)))
+              (fpInv G H (fpInv G H xs)))
+            (fpCat G H (fpSing G H x) (fpInv G H (fpInv G H xs)))
+            (fpInvCat G H (fpInv G H xs) (fpSing G H (fpInvLetter G H x)))
+            (pcomp (FPWord G H)
+              (fpCat G H (fpInv G H (fpSing G H (fpInvLetter G H x)))
+                (fpInv G H (fpInv G H xs)))
+              (fpCat G H (fpSing G H (fpInvLetter G H (fpInvLetter G H x)))
+                (fpInv G H (fpInv G H xs)))
+              (fpCat G H (fpSing G H x) (fpInv G H (fpInv G H xs)))
+              (<i> fpCat G H (fpInvSing G H (fpInvLetter G H x) @ i)
+                (fpInv G H (fpInv G H xs)))
+              (<i> fpCat G H
+                (fpSing G H (fpInvLetterInv G H x @ i))
+                (fpInv G H (fpInv G H xs)))))
+          (pcomp (FPWord G H)
+            (fpCat G H (fpSing G H x) (fpInv G H (fpInv G H xs)))
+            (fpCat G H (fpSing G H x) xs)
+            (fpCons G H x xs)
+            (<i> fpCat G H (fpSing G H x) (ih @ i))
+            (fpCatCons G H x (fpNil G H) xs)))
+      w
+
+def fpRInvWord (G H : group) (w : FPWord G H)
+  : Path (FPCar G H) (fpQuot G H (fpCat G H w (fpInv G H w))) (idFP G H)
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H),
+        Path (FPCar G H) (fpQuot G H (fpCat G H t (fpInv G H t))) (idFP G H))
+      (<_> idFP G H)
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path (FPCar G H)
+           (fpQuot G H (fpCat G H xs (fpInv G H xs))) (idFP G H)),
+        pcomp (FPCar G H)
+          (fpQuot G H (fpCat G H (fpCons G H x xs) (fpInv G H (fpCons G H x xs))))
+          (fpQuot G H
+            (fpCons G H x
+              (fpCat G H (fpCat G H xs (fpInv G H xs))
+                (fpSing G H (fpInvLetter G H x)))))
+          (idFP G H)
+          (fpPath G H
+            (fpCons G H x
+              (fpCat G H xs
+                (fpCat G H (fpInv G H xs) (fpSing G H (fpInvLetter G H x)))))
+            (fpCons G H x
+              (fpCat G H (fpCat G H xs (fpInv G H xs))
+                (fpSing G H (fpInvLetter G H x))))
+            (<i> fpCons G H x
+              (sym (FPWord G H)
+                (fpCat G H (fpCat G H xs (fpInv G H xs))
+                  (fpSing G H (fpInvLetter G H x)))
+                (fpCat G H xs
+                  (fpCat G H (fpInv G H xs) (fpSing G H (fpInvLetter G H x))))
+                (fpCatAssoc G H xs (fpInv G H xs)
+                  (fpSing G H (fpInvLetter G H x)))
+                @ i)))
+          (pcomp (FPCar G H)
+            (fpQuot G H
+              (fpCons G H x
+                (fpCat G H (fpCat G H xs (fpInv G H xs))
+                  (fpSing G H (fpInvLetter G H x)))))
+            (fpQuot G H (fpCons G H x (fpSing G H (fpInvLetter G H x))))
+            (idFP G H)
+            (fpConsPath G H x
+              (fpCat G H (fpCat G H xs (fpInv G H xs))
+                (fpSing G H (fpInvLetter G H x)))
+              (fpSing G H (fpInvLetter G H x))
+              (pcomp (FPCar G H)
+                (fpQuot G H
+                  (fpCat G H (fpCat G H xs (fpInv G H xs))
+                    (fpSing G H (fpInvLetter G H x))))
+                (opFP G H (fpQuot G H (fpCat G H xs (fpInv G H xs)))
+                  (fpQuot G H (fpSing G H (fpInvLetter G H x))))
+                (fpQuot G H (fpSing G H (fpInvLetter G H x)))
+                (sym (FPCar G H)
+                  (opFP G H (fpQuot G H (fpCat G H xs (fpInv G H xs)))
+                    (fpQuot G H (fpSing G H (fpInvLetter G H x))))
+                  (fpQuot G H
+                    (fpCat G H (fpCat G H xs (fpInv G H xs))
+                      (fpSing G H (fpInvLetter G H x))))
+                  (fpCatQuot G H (fpCat G H xs (fpInv G H xs))
+                    (fpSing G H (fpInvLetter G H x))))
+                (pcomp (FPCar G H)
+                  (opFP G H (fpQuot G H (fpCat G H xs (fpInv G H xs)))
+                    (fpQuot G H (fpSing G H (fpInvLetter G H x))))
+                  (opFP G H (idFP G H)
+                    (fpQuot G H (fpSing G H (fpInvLetter G H x))))
+                  (fpQuot G H (fpSing G H (fpInvLetter G H x)))
+                  (cong (FPCar G H) (FPCar G H)
+                    (λ (z : FPCar G H),
+                      opFP G H z (fpQuot G H (fpSing G H (fpInvLetter G H x))))
+                    (fpQuot G H (fpCat G H xs (fpInv G H xs)))
+                    (idFP G H) ih)
+                  (fpLId G H (fpQuot G H (fpSing G H (fpInvLetter G H x)))))))
+            (fpCancelLetter G H x)))
+      w
+
+def fpLInvWord (G H : group) (w : FPWord G H)
+  : Path (FPCar G H) (fpQuot G H (fpCat G H (fpInv G H w) w)) (idFP G H)
+ := pcomp (FPCar G H)
+      (fpQuot G H (fpCat G H (fpInv G H w) w))
+      (fpQuot G H (fpCat G H (fpInv G H w) (fpInv G H (fpInv G H w))))
+      (idFP G H)
+      (fpPath G H
+        (fpCat G H (fpInv G H w) w)
+        (fpCat G H (fpInv G H w) (fpInv G H (fpInv G H w)))
+        (<i> fpCat G H (fpInv G H w) (sym (FPWord G H)
+          (fpInv G H (fpInv G H w)) w (fpInvInv G H w) @ i)))
+      (fpRInvWord G H (fpInv G H w))
+
+def fpInvResp (G H : group) (u v : FPWord G H) (r : fpRel G H u v)
+  : Path (FPCar G H) (fpQuot G H (fpInv G H u)) (fpQuot G H (fpInv G H v))
+ := pcomp (FPCar G H)
+      (fpQuot G H (fpInv G H u))
+      (opFP G H (fpQuot G H (fpInv G H u))
+        (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v))))
+      (fpQuot G H (fpInv G H v))
+      (pcomp (FPCar G H)
+        (fpQuot G H (fpInv G H u))
+        (opFP G H (fpQuot G H (fpInv G H u)) (idFP G H))
+        (opFP G H (fpQuot G H (fpInv G H u))
+          (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v))))
+        (sym (FPCar G H)
+          (opFP G H (fpQuot G H (fpInv G H u)) (idFP G H))
+          (fpQuot G H (fpInv G H u))
+          (fpRId G H (fpQuot G H (fpInv G H u))))
+        (cong (FPCar G H) (FPCar G H)
+          (opFP G H (fpQuot G H (fpInv G H u)))
+          (idFP G H)
+          (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v)))
+          (sym (FPCar G H)
+            (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v)))
+            (idFP G H)
+            (pcomp (FPCar G H)
+              (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v)))
+              (fpQuot G H (fpCat G H v (fpInv G H v)))
+              (idFP G H)
+              (fpCatQuot G H v (fpInv G H v))
+              (fpRInvWord G H v)))))
+      (pcomp (FPCar G H)
+        (opFP G H (fpQuot G H (fpInv G H u))
+          (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v))))
+        (opFP G H
+          (opFP G H (fpQuot G H (fpInv G H u)) (fpQuot G H u))
+          (fpQuot G H (fpInv G H v)))
+        (fpQuot G H (fpInv G H v))
+        (pcomp (FPCar G H)
+          (opFP G H (fpQuot G H (fpInv G H u))
+            (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v))))
+          (opFP G H (fpQuot G H (fpInv G H u))
+            (opFP G H (fpQuot G H u) (fpQuot G H (fpInv G H v))))
+          (opFP G H
+            (opFP G H (fpQuot G H (fpInv G H u)) (fpQuot G H u))
+            (fpQuot G H (fpInv G H v)))
+          (cong (FPCar G H) (FPCar G H)
+            (opFP G H (fpQuot G H (fpInv G H u)))
+            (opFP G H (fpQuot G H v) (fpQuot G H (fpInv G H v)))
+            (opFP G H (fpQuot G H u) (fpQuot G H (fpInv G H v)))
+            (cong (FPCar G H) (FPCar G H)
+              (λ (z : FPCar G H), opFP G H z (fpQuot G H (fpInv G H v)))
+              (fpQuot G H v) (fpQuot G H u)
+              (sym (FPCar G H) (fpQuot G H u) (fpQuot G H v)
+                (fpRelPath G H u v r))))
+          (fpAssoc G H (fpQuot G H (fpInv G H u)) (fpQuot G H u)
+            (fpQuot G H (fpInv G H v))))
+        (pcomp (FPCar G H)
+          (opFP G H
+            (opFP G H (fpQuot G H (fpInv G H u)) (fpQuot G H u))
+            (fpQuot G H (fpInv G H v)))
+          (opFP G H (idFP G H) (fpQuot G H (fpInv G H v)))
+          (fpQuot G H (fpInv G H v))
+          (cong (FPCar G H) (FPCar G H)
+            (λ (z : FPCar G H), opFP G H z (fpQuot G H (fpInv G H v)))
+            (opFP G H (fpQuot G H (fpInv G H u)) (fpQuot G H u))
+            (idFP G H)
+            (pcomp (FPCar G H)
+              (opFP G H (fpQuot G H (fpInv G H u)) (fpQuot G H u))
+              (fpQuot G H (fpCat G H (fpInv G H u) u))
+              (idFP G H)
+              (fpCatQuot G H (fpInv G H u) u)
+              (fpLInvWord G H u)))
+          (fpLId G H (fpQuot G H (fpInv G H v)))))
+
+def invFP (G H : group) : FPCar G H → FPCar G H
+ := setQuotLift (FPWord G H) (FPCar G H) (fpRel G H) (fpIsSet G H)
+      (λ (w : FPWord G H), fpQuot G H (fpInv G H w))
+      (fpInvResp G H)
+
+def fpLInv (G H : group) : hasLInv (FPCar G H) (opFP G H) (idFP G H) (invFP G H)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Path (FPCar G H) (opFP G H (invFP G H a) a) (idFP G H))
+      (λ (w : FPWord G H), fpLInvWord G H w)
+      (λ (a : FPCar G H), fpIsSet G H (opFP G H (invFP G H a) a) (idFP G H))
+
+def fpRInv (G H : group) : hasRInv (FPCar G H) (opFP G H) (idFP G H) (invFP G H)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Path (FPCar G H) (opFP G H a (invFP G H a)) (idFP G H))
+      (λ (w : FPWord G H), fpRInvWord G H w)
+      (λ (a : FPCar G H), fpIsSet G H (opFP G H a (invFP G H a)) (idFP G H))
+
+def fpGroup (G H : group) : group
+ := ( (FPCar G H, fpIsSet G H)
+    , ( (opFP G H, fpAssoc G H, idFP G H, (fpLId G H, fpRId G H))
+      , (invFP G H, (fpLInv G H, fpRInv G H)) ) )
+
+def fpInclLMap (G H : group) (g : G.1.1) : FPCar G H
+ := fpQuot G H (fpSing G H (inl G.1.1 H.1.1 g))
+
+def fpInclRMap (G H : group) (h : H.1.1) : FPCar G H
+ := fpQuot G H (fpSing G H (inr G.1.1 H.1.1 h))
+
+def fpMergeLRev (G H : group) (pre suf : FPWord G H) (a b : G.1.1)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+ := sym (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+      (fpMergeLPath G H pre suf a b)
+
+def fpMergeRRev (G H : group) (pre suf : FPWord G H) (a b : H.1.1)
+  : Path (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+ := sym (FPCar G H)
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+      (fpQuot G H (fpCat G H pre
+        (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+      (fpMergeRPath G H pre suf a b)
+
+def fpInclLHom (G H : group) : isGroupHom G (fpGroup G H) (fpInclLMap G H)
+ := λ (a b : G.1.1),
+      pcomp (FPCar G H)
+        (fpInclLMap G H (opGroup G a b))
+        (fpQuot G H
+          (fpCons G H (inl G.1.1 H.1.1 a)
+            (fpSing G H (inl G.1.1 H.1.1 b))))
+        (opFP G H (fpInclLMap G H a) (fpInclLMap G H b))
+        (fpMergeLRev G H (fpNil G H) (fpNil G H) a b)
+        (pcomp (FPCar G H)
+          (fpQuot G H
+            (fpCons G H (inl G.1.1 H.1.1 a)
+              (fpSing G H (inl G.1.1 H.1.1 b))))
+          (fpQuot G H
+            (fpCat G H (fpSing G H (inl G.1.1 H.1.1 a))
+              (fpSing G H (inl G.1.1 H.1.1 b))))
+          (opFP G H (fpInclLMap G H a) (fpInclLMap G H b))
+          (fpPath G H
+            (fpCons G H (inl G.1.1 H.1.1 a)
+              (fpSing G H (inl G.1.1 H.1.1 b)))
+            (fpCat G H (fpSing G H (inl G.1.1 H.1.1 a))
+              (fpSing G H (inl G.1.1 H.1.1 b)))
+            (sym (FPWord G H)
+              (fpCat G H (fpSing G H (inl G.1.1 H.1.1 a))
+                (fpSing G H (inl G.1.1 H.1.1 b)))
+              (fpCons G H (inl G.1.1 H.1.1 a)
+                (fpSing G H (inl G.1.1 H.1.1 b)))
+              (fpCatCons G H (inl G.1.1 H.1.1 a) (fpNil G H)
+                (fpSing G H (inl G.1.1 H.1.1 b)))))
+          (sym (FPCar G H)
+            (opFP G H (fpInclLMap G H a) (fpInclLMap G H b))
+            (fpQuot G H
+              (fpCat G H (fpSing G H (inl G.1.1 H.1.1 a))
+                (fpSing G H (inl G.1.1 H.1.1 b))))
+            (fpCatQuot G H (fpSing G H (inl G.1.1 H.1.1 a))
+              (fpSing G H (inl G.1.1 H.1.1 b)))))
+
+def fpInclRHom (G H : group) : isGroupHom H (fpGroup G H) (fpInclRMap G H)
+ := λ (a b : H.1.1),
+      pcomp (FPCar G H)
+        (fpInclRMap G H (opGroup H a b))
+        (fpQuot G H
+          (fpCons G H (inr G.1.1 H.1.1 a)
+            (fpSing G H (inr G.1.1 H.1.1 b))))
+        (opFP G H (fpInclRMap G H a) (fpInclRMap G H b))
+        (fpMergeRRev G H (fpNil G H) (fpNil G H) a b)
+        (pcomp (FPCar G H)
+          (fpQuot G H
+            (fpCons G H (inr G.1.1 H.1.1 a)
+              (fpSing G H (inr G.1.1 H.1.1 b))))
+          (fpQuot G H
+            (fpCat G H (fpSing G H (inr G.1.1 H.1.1 a))
+              (fpSing G H (inr G.1.1 H.1.1 b))))
+          (opFP G H (fpInclRMap G H a) (fpInclRMap G H b))
+          (fpPath G H
+            (fpCons G H (inr G.1.1 H.1.1 a)
+              (fpSing G H (inr G.1.1 H.1.1 b)))
+            (fpCat G H (fpSing G H (inr G.1.1 H.1.1 a))
+              (fpSing G H (inr G.1.1 H.1.1 b)))
+            (sym (FPWord G H)
+              (fpCat G H (fpSing G H (inr G.1.1 H.1.1 a))
+                (fpSing G H (inr G.1.1 H.1.1 b)))
+              (fpCons G H (inr G.1.1 H.1.1 a)
+                (fpSing G H (inr G.1.1 H.1.1 b)))
+              (fpCatCons G H (inr G.1.1 H.1.1 a) (fpNil G H)
+                (fpSing G H (inr G.1.1 H.1.1 b)))))
+          (sym (FPCar G H)
+            (opFP G H (fpInclRMap G H a) (fpInclRMap G H b))
+            (fpQuot G H
+              (fpCat G H (fpSing G H (inr G.1.1 H.1.1 a))
+                (fpSing G H (inr G.1.1 H.1.1 b))))
+            (fpCatQuot G H (fpSing G H (inr G.1.1 H.1.1 a))
+              (fpSing G H (inr G.1.1 H.1.1 b)))))
+
+def fpInclL (G H : group) : grouphom G (fpGroup G H)
+ := (fpInclLMap G H, fpInclLHom G H)
+
+def fpInclR (G H : group) : grouphom H (fpGroup G H)
+ := (fpInclRMap G H, fpInclRHom G H)
+
+def fpLetterEval (G H K : group) (f : grouphom G K) (g : grouphom H K)
+  : FPLetter G H → K.1.1
+ := +-rec G.1.1 H.1.1 K.1.1 f.1 g.1
+
+def fpWordEval (G H K : group) (f : grouphom G K) (g : grouphom H K)
+  : FPWord G H → K.1.1
+ := List-rec (FPLetter G H) K.1.1 (idGroup K)
+      (λ (x : FPLetter G H) (_ : FPWord G H) (acc : K.1.1),
+        opGroup K (fpLetterEval G H K f g x) acc)
+
+def fpWordEvalCat (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (u v : FPWord G H)
+  : Path K.1.1 (fpWordEval G H K f g (fpCat G H u v))
+      (opGroup K (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H),
+        Path K.1.1 (fpWordEval G H K f g (fpCat G H t v))
+          (opGroup K (fpWordEval G H K f g t) (fpWordEval G H K f g v)))
+      (sym K.1.1
+        (opGroup K (idGroup K) (fpWordEval G H K f g v))
+        (fpWordEval G H K f g v)
+        ((hasIdGroup K).1 (fpWordEval G H K f g v)))
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path K.1.1 (fpWordEval G H K f g (fpCat G H xs v))
+           (opGroup K (fpWordEval G H K f g xs) (fpWordEval G H K f g v))),
+        pcomp K.1.1
+          (opGroup K (fpLetterEval G H K f g x)
+            (fpWordEval G H K f g (fpCat G H xs v)))
+          (opGroup K (fpLetterEval G H K f g x)
+            (opGroup K (fpWordEval G H K f g xs) (fpWordEval G H K f g v)))
+          (opGroup K (fpWordEval G H K f g (fpCons G H x xs))
+            (fpWordEval G H K f g v))
+          (cong K.1.1 K.1.1 (opGroup K (fpLetterEval G H K f g x))
+            (fpWordEval G H K f g (fpCat G H xs v))
+            (opGroup K (fpWordEval G H K f g xs) (fpWordEval G H K f g v)) ih)
+          (assocGroup K (fpLetterEval G H K f g x)
+            (fpWordEval G H K f g xs) (fpWordEval G H K f g v)))
+      u
+
+def fpEvalDropL (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (pre suf : FPWord G H)
+  : Path K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf)))
+      (fpWordEval G H K f g (fpCat G H pre suf))
+ := pcomp K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf)))
+      (opGroup K (fpWordEval G H K f g pre)
+        (opGroup K (f.1 (idGroup G)) (fpWordEval G H K f g suf)))
+      (fpWordEval G H K f g (fpCat G H pre suf))
+      (fpWordEvalCat G H K f g pre
+        (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) suf))
+      (pcomp K.1.1
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (f.1 (idGroup G)) (fpWordEval G H K f g suf)))
+        (opGroup K (fpWordEval G H K f g pre) (fpWordEval G H K f g suf))
+        (fpWordEval G H K f g (fpCat G H pre suf))
+        (cong K.1.1 K.1.1 (opGroup K (fpWordEval G H K f g pre))
+          (opGroup K (f.1 (idGroup G)) (fpWordEval G H K f g suf))
+          (fpWordEval G H K f g suf)
+          (pcomp K.1.1
+            (opGroup K (f.1 (idGroup G)) (fpWordEval G H K f g suf))
+            (opGroup K (idGroup K) (fpWordEval G H K f g suf))
+            (fpWordEval G H K f g suf)
+            (cong K.1.1 K.1.1 (λ (z : K.1.1), opGroup K z (fpWordEval G H K f g suf))
+              (f.1 (idGroup G)) (idGroup K) (grouphomPresId G K f))
+            ((hasIdGroup K).1 (fpWordEval G H K f g suf))))
+        (sym K.1.1
+          (fpWordEval G H K f g (fpCat G H pre suf))
+          (opGroup K (fpWordEval G H K f g pre) (fpWordEval G H K f g suf))
+          (fpWordEvalCat G H K f g pre suf)))
+
+def fpEvalDropR (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (pre suf : FPWord G H)
+  : Path K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf)))
+      (fpWordEval G H K f g (fpCat G H pre suf))
+ := pcomp K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf)))
+      (opGroup K (fpWordEval G H K f g pre)
+        (opGroup K (g.1 (idGroup H)) (fpWordEval G H K f g suf)))
+      (fpWordEval G H K f g (fpCat G H pre suf))
+      (fpWordEvalCat G H K f g pre
+        (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) suf))
+      (pcomp K.1.1
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (g.1 (idGroup H)) (fpWordEval G H K f g suf)))
+        (opGroup K (fpWordEval G H K f g pre) (fpWordEval G H K f g suf))
+        (fpWordEval G H K f g (fpCat G H pre suf))
+        (cong K.1.1 K.1.1 (opGroup K (fpWordEval G H K f g pre))
+          (opGroup K (g.1 (idGroup H)) (fpWordEval G H K f g suf))
+          (fpWordEval G H K f g suf)
+          (pcomp K.1.1
+            (opGroup K (g.1 (idGroup H)) (fpWordEval G H K f g suf))
+            (opGroup K (idGroup K) (fpWordEval G H K f g suf))
+            (fpWordEval G H K f g suf)
+            (cong K.1.1 K.1.1 (λ (z : K.1.1), opGroup K z (fpWordEval G H K f g suf))
+              (g.1 (idGroup H)) (idGroup K) (grouphomPresId H K g))
+            ((hasIdGroup K).1 (fpWordEval G H K f g suf))))
+        (sym K.1.1
+          (fpWordEval G H K f g (fpCat G H pre suf))
+          (opGroup K (fpWordEval G H K f g pre) (fpWordEval G H K f g suf))
+          (fpWordEvalCat G H K f g pre suf)))
+
+def fpEvalMergeL (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (pre suf : FPWord G H) (a b : G.1.1)
+  : Path K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre
+          (fpCons G H (inl G.1.1 H.1.1 a)
+            (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+ := pcomp K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre
+          (fpCons G H (inl G.1.1 H.1.1 a)
+            (fpCons G H (inl G.1.1 H.1.1 b) suf))))
+      (opGroup K (fpWordEval G H K f g pre)
+        (opGroup K (f.1 a) (opGroup K (f.1 b) (fpWordEval G H K f g suf))))
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+      (fpWordEvalCat G H K f g pre
+        (fpCons G H (inl G.1.1 H.1.1 a)
+          (fpCons G H (inl G.1.1 H.1.1 b) suf)))
+      (pcomp K.1.1
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (f.1 a) (opGroup K (f.1 b) (fpWordEval G H K f g suf))))
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (f.1 (opGroup G a b)) (fpWordEval G H K f g suf)))
+        (fpWordEval G H K f g
+          (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+        (cong K.1.1 K.1.1 (opGroup K (fpWordEval G H K f g pre))
+          (opGroup K (f.1 a) (opGroup K (f.1 b) (fpWordEval G H K f g suf)))
+          (opGroup K (f.1 (opGroup G a b)) (fpWordEval G H K f g suf))
+          (pcomp K.1.1
+            (opGroup K (f.1 a) (opGroup K (f.1 b) (fpWordEval G H K f g suf)))
+            (opGroup K (opGroup K (f.1 a) (f.1 b)) (fpWordEval G H K f g suf))
+            (opGroup K (f.1 (opGroup G a b)) (fpWordEval G H K f g suf))
+            (assocGroup K (f.1 a) (f.1 b) (fpWordEval G H K f g suf))
+            (cong K.1.1 K.1.1 (λ (z : K.1.1), opGroup K z (fpWordEval G H K f g suf))
+              (opGroup K (f.1 a) (f.1 b)) (f.1 (opGroup G a b))
+              (sym K.1.1 (f.1 (opGroup G a b)) (opGroup K (f.1 a) (f.1 b))
+                (f.2 a b)))))
+        (sym K.1.1
+          (fpWordEval G H K f g
+            (fpCat G H pre (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf)))
+          (opGroup K (fpWordEval G H K f g pre)
+            (opGroup K (f.1 (opGroup G a b)) (fpWordEval G H K f g suf)))
+          (fpWordEvalCat G H K f g pre
+            (fpCons G H (inl G.1.1 H.1.1 (opGroup G a b)) suf))))
+
+def fpEvalMergeR (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (pre suf : FPWord G H) (a b : H.1.1)
+  : Path K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre
+          (fpCons G H (inr G.1.1 H.1.1 a)
+            (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+ := pcomp K.1.1
+      (fpWordEval G H K f g
+        (fpCat G H pre
+          (fpCons G H (inr G.1.1 H.1.1 a)
+            (fpCons G H (inr G.1.1 H.1.1 b) suf))))
+      (opGroup K (fpWordEval G H K f g pre)
+        (opGroup K (g.1 a) (opGroup K (g.1 b) (fpWordEval G H K f g suf))))
+      (fpWordEval G H K f g
+        (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+      (fpWordEvalCat G H K f g pre
+        (fpCons G H (inr G.1.1 H.1.1 a)
+          (fpCons G H (inr G.1.1 H.1.1 b) suf)))
+      (pcomp K.1.1
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (g.1 a) (opGroup K (g.1 b) (fpWordEval G H K f g suf))))
+        (opGroup K (fpWordEval G H K f g pre)
+          (opGroup K (g.1 (opGroup H a b)) (fpWordEval G H K f g suf)))
+        (fpWordEval G H K f g
+          (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+        (cong K.1.1 K.1.1 (opGroup K (fpWordEval G H K f g pre))
+          (opGroup K (g.1 a) (opGroup K (g.1 b) (fpWordEval G H K f g suf)))
+          (opGroup K (g.1 (opGroup H a b)) (fpWordEval G H K f g suf))
+          (pcomp K.1.1
+            (opGroup K (g.1 a) (opGroup K (g.1 b) (fpWordEval G H K f g suf)))
+            (opGroup K (opGroup K (g.1 a) (g.1 b)) (fpWordEval G H K f g suf))
+            (opGroup K (g.1 (opGroup H a b)) (fpWordEval G H K f g suf))
+            (assocGroup K (g.1 a) (g.1 b) (fpWordEval G H K f g suf))
+            (cong K.1.1 K.1.1 (λ (z : K.1.1), opGroup K z (fpWordEval G H K f g suf))
+              (opGroup K (g.1 a) (g.1 b)) (g.1 (opGroup H a b))
+              (sym K.1.1 (g.1 (opGroup H a b)) (opGroup K (g.1 a) (g.1 b))
+                (g.2 a b)))))
+        (sym K.1.1
+          (fpWordEval G H K f g
+            (fpCat G H pre (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf)))
+          (opGroup K (fpWordEval G H K f g pre)
+            (opGroup K (g.1 (opGroup H a b)) (fpWordEval G H K f g suf)))
+          (fpWordEvalCat G H K f g pre
+            (fpCons G H (inr G.1.1 H.1.1 (opGroup H a b)) suf))))
+
+def fpEvalStep (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (u v : FPWord G H) (s : fpStep G H u v)
+  : Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v)
+ := +-ind (fpDropL G H u v)
+      (+ (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v)))
+      (λ (_ : fpStep G H u v),
+        Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+      (λ (c : fpDropL G H u v),
+        pcomp K.1.1
+          (fpWordEval G H K f g u)
+          (fpWordEval G H K f g
+            (fpCat G H c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1)))
+          (fpWordEval G H K f g v)
+          (<i> fpWordEval G H K f g (c.2.2.1 @ i))
+          (pcomp K.1.1
+            (fpWordEval G H K f g
+              (fpCat G H c.1 (fpCons G H (inl G.1.1 H.1.1 (idGroup G)) c.2.1)))
+            (fpWordEval G H K f g (fpCat G H c.1 c.2.1))
+            (fpWordEval G H K f g v)
+            (fpEvalDropL G H K f g c.1 c.2.1)
+            (<i> fpWordEval G H K f g (c.2.2.2 @ -i))))
+      (λ (s1 : + (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))),
+        +-ind (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))
+          (λ (_ : + (fpDropR G H u v) (+ (fpMergeL G H u v) (fpMergeR G H u v))),
+            Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+          (λ (c : fpDropR G H u v),
+            pcomp K.1.1
+              (fpWordEval G H K f g u)
+              (fpWordEval G H K f g
+                (fpCat G H c.1
+                  (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1)))
+              (fpWordEval G H K f g v)
+              (<i> fpWordEval G H K f g (c.2.2.1 @ i))
+              (pcomp K.1.1
+                (fpWordEval G H K f g
+                  (fpCat G H c.1
+                    (fpCons G H (inr G.1.1 H.1.1 (idGroup H)) c.2.1)))
+                (fpWordEval G H K f g (fpCat G H c.1 c.2.1))
+                (fpWordEval G H K f g v)
+                (fpEvalDropR G H K f g c.1 c.2.1)
+                (<i> fpWordEval G H K f g (c.2.2.2 @ -i))))
+          (λ (s2 : + (fpMergeL G H u v) (fpMergeR G H u v)),
+            +-ind (fpMergeL G H u v) (fpMergeR G H u v)
+              (λ (_ : + (fpMergeL G H u v) (fpMergeR G H u v)),
+                Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+              (λ (c : fpMergeL G H u v),
+                pcomp K.1.1
+                  (fpWordEval G H K f g u)
+                  (fpWordEval G H K f g
+                    (fpCat G H c.1
+                      (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                        (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+                  (fpWordEval G H K f g v)
+                  (<i> fpWordEval G H K f g (c.2.2.2.2.1 @ i))
+                  (pcomp K.1.1
+                    (fpWordEval G H K f g
+                      (fpCat G H c.1
+                        (fpCons G H (inl G.1.1 H.1.1 c.2.2.1)
+                          (fpCons G H (inl G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+                    (fpWordEval G H K f g
+                      (fpCat G H c.1
+                        (fpCons G H (inl G.1.1 H.1.1 (opGroup G c.2.2.1 c.2.2.2.1))
+                          c.2.1)))
+                    (fpWordEval G H K f g v)
+                    (fpEvalMergeL G H K f g c.1 c.2.1 c.2.2.1 c.2.2.2.1)
+                    (<i> fpWordEval G H K f g (c.2.2.2.2.2 @ -i))))
+              (λ (c : fpMergeR G H u v),
+                pcomp K.1.1
+                  (fpWordEval G H K f g u)
+                  (fpWordEval G H K f g
+                    (fpCat G H c.1
+                      (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                        (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+                  (fpWordEval G H K f g v)
+                  (<i> fpWordEval G H K f g (c.2.2.2.2.1 @ i))
+                  (pcomp K.1.1
+                    (fpWordEval G H K f g
+                      (fpCat G H c.1
+                        (fpCons G H (inr G.1.1 H.1.1 c.2.2.1)
+                          (fpCons G H (inr G.1.1 H.1.1 c.2.2.2.1) c.2.1))))
+                    (fpWordEval G H K f g
+                      (fpCat G H c.1
+                        (fpCons G H (inr G.1.1 H.1.1 (opGroup H c.2.2.1 c.2.2.2.1))
+                          c.2.1)))
+                    (fpWordEval G H K f g v)
+                    (fpEvalMergeR G H K f g c.1 c.2.1 c.2.2.1 c.2.2.2.1)
+                    (<i> fpWordEval G H K f g (c.2.2.2.2.2 @ -i))))
+              s2)
+          s1)
+      s
+
+def fpWordEvalResp (G H K : group) (f : grouphom G K) (g : grouphom H K)
+    (u v : FPWord G H) (r : fpRel G H u v)
+  : Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v)
+ := +-ind (Path (FPWord G H) u v) (+ (fpStep G H u v) (fpStep G H v u))
+      (λ (_ : fpRel G H u v),
+        Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+      (λ (p : Path (FPWord G H) u v), <i> fpWordEval G H K f g (p @ i))
+      (λ (s : + (fpStep G H u v) (fpStep G H v u)),
+        +-ind (fpStep G H u v) (fpStep G H v u)
+          (λ (_ : + (fpStep G H u v) (fpStep G H v u)),
+            Path K.1.1 (fpWordEval G H K f g u) (fpWordEval G H K f g v))
+          (λ (c : fpStep G H u v), fpEvalStep G H K f g u v c)
+          (λ (c : fpStep G H v u),
+            sym K.1.1 (fpWordEval G H K f g v) (fpWordEval G H K f g u)
+              (fpEvalStep G H K f g v u c))
+          s)
+      r
+
+def fpExtendMap (G H K : group) (f : grouphom G K) (g : grouphom H K)
+  : FPCar G H → K.1.1
+ := setQuotLift (FPWord G H) K.1.1 (fpRel G H) K.1.2
+      (fpWordEval G H K f g) (fpWordEvalResp G H K f g)
+
+def fpExtendHom (G H K : group) (f : grouphom G K) (g : grouphom H K)
+  : isGroupHom (fpGroup G H) K (fpExtendMap G H K f g)
+ := setQuotIndProp (FPWord G H) (fpRel G H)
+      (λ (a : FPCar G H), Π (b : FPCar G H),
+        Path K.1.1 (fpExtendMap G H K f g (opFP G H a b))
+          (opGroup K (fpExtendMap G H K f g a) (fpExtendMap G H K f g b)))
+      (λ (u : FPWord G H),
+        setQuotIndProp (FPWord G H) (fpRel G H)
+          (λ (b : FPCar G H),
+            Path K.1.1 (fpExtendMap G H K f g (opFP G H (fpQuot G H u) b))
+              (opGroup K (fpExtendMap G H K f g (fpQuot G H u))
+                (fpExtendMap G H K f g b)))
+          (λ (v : FPWord G H), fpWordEvalCat G H K f g u v)
+          (λ (b : FPCar G H),
+            K.1.2 (fpExtendMap G H K f g (opFP G H (fpQuot G H u) b))
+              (opGroup K (fpExtendMap G H K f g (fpQuot G H u))
+                (fpExtendMap G H K f g b))))
+      (λ (a : FPCar G H),
+        propPi (FPCar G H)
+          (λ (b : FPCar G H),
+            Path K.1.1 (fpExtendMap G H K f g (opFP G H a b))
+              (opGroup K (fpExtendMap G H K f g a) (fpExtendMap G H K f g b)))
+          (λ (b : FPCar G H),
+            K.1.2 (fpExtendMap G H K f g (opFP G H a b))
+              (opGroup K (fpExtendMap G H K f g a) (fpExtendMap G H K f g b))))
+
+def fpExtend (G H K : group) (f : grouphom G K) (g : grouphom H K)
+  : grouphom (fpGroup G H) K
+ := (fpExtendMap G H K f g, fpExtendHom G H K f g)
+
+def fpExtendL (G H K : group) (f : grouphom G K) (g : grouphom H K) (x : G.1.1)
+  : Path K.1.1 (fpExtendMap G H K f g (fpInclLMap G H x)) (f.1 x)
+ := (hasIdGroup K).2 (f.1 x)
+
+def fpExtendR (G H K : group) (f : grouphom G K) (g : grouphom H K) (y : H.1.1)
+  : Path K.1.1 (fpExtendMap G H K f g (fpInclRMap G H y)) (g.1 y)
+ := (hasIdGroup K).2 (g.1 y)
+
+def freeProdFn (G : group) (n : ℕ) : group
+ := fpGroup G (freeGroup (Fin n))
+
+def conjIdFP (G H : group) (r : FPCar G H)
+  : Path (FPCar G H) (conjugateG (fpGroup G H) (idFP G H) r) r
+ := pcomp (FPCar G H)
+      (opFP G H (opFP G H (idFP G H) r) (invFP G H (idFP G H)))
+      (opFP G H r (invFP G H (idFP G H)))
+      r
+      (cong (FPCar G H) (FPCar G H)
+        (λ (z : FPCar G H), opFP G H z (invFP G H (idFP G H)))
+        (opFP G H (idFP G H) r) r (fpLId G H r))
+      (pcomp (FPCar G H)
+        (opFP G H r (invFP G H (idFP G H)))
+        (opFP G H r (idFP G H))
+        r
+        (cong (FPCar G H) (FPCar G H) (opFP G H r)
+          (invFP G H (idFP G H)) (idFP G H)
+          (groupInvId (fpGroup G H)))
+        (fpRId G H r))
+
+def amalgPred (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (x : FPCar G H) : U
+ := ‖_‖₋₁ (Σ (k : K0.1.1),
+      Path (FPCar G H) x
+        (opFP G H (fpInclLMap G H (f.1 k))
+          (invFP G H (fpInclRMap G H (g.1 k)))))
+
+def amalgRel (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (k : K0.1.1) : FPCar G H
+ := opFP G H (fpInclLMap G H (f.1 k))
+      (invFP G H (fpInclRMap G H (g.1 k)))
+
+def amalgPredHit (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (k : K0.1.1) : amalgPred G H K0 f g (amalgRel G H K0 f g k)
+ := trunc₁ (Σ (k0 : K0.1.1),
+      Path (FPCar G H) (amalgRel G H K0 f g k) (amalgRel G H K0 f g k0))
+      zero (k, <_> amalgRel G H K0 f g k)
+
+def amalgSyl (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (k : K0.1.1)
+  : NormSylP (fpGroup G H) (amalgPred G H K0 f g)
+ := (idFP G H,
+     (amalgRel G H K0 f g k,
+      (amalgPredHit G H K0 f g k,
+       inl (Path (FPCar G H)
+              (conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k))
+              (conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k)))
+         (Path (FPCar G H)
+           (conjugateG (fpGroup G H) (idFP G H)
+             (invFP G H (amalgRel G H K0 f g k)))
+           (conjugateG (fpGroup G H) (idFP G H)
+             (invFP G H (amalgRel G H K0 f g k))))
+         (<_> conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k)))))
+
+def amalgIn (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (k : K0.1.1)
+  : inNormalClosureP (fpGroup G H) (amalgPred G H K0 f g)
+      (amalgRel G H K0 f g k)
+ := trunc₁ (Σ (w : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g))),
+      Path (FPCar G H)
+        (normEvalP (fpGroup G H) (amalgPred G H K0 f g) w)
+        (amalgRel G H K0 f g k))
+      zero
+      (cons (NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+        (amalgSyl G H K0 f g k)
+        (nil (NormSylP (fpGroup G H) (amalgPred G H K0 f g))),
+       pcomp (FPCar G H)
+         (opFP G H
+           (conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k))
+           (idFP G H))
+         (conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k))
+         (amalgRel G H K0 f g k)
+         (fpRId G H
+           (conjugateG (fpGroup G H) (idFP G H) (amalgRel G H K0 f g k)))
+         (conjIdFP G H (amalgRel G H K0 f g k)))
+
+def amalgGroup (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H) : group
+ := normalClosurePQuotient (fpGroup G H) (amalgPred G H K0 f g)
+
+def amalgLeft (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+  : grouphom G (amalgGroup G H K0 f g)
+ := grouphomComp G (fpGroup G H) (amalgGroup G H K0 f g)
+      (fpInclL G H)
+      (factorProj (fpGroup G H)
+        (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+
+def amalgRight (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+  : grouphom H (amalgGroup G H K0 f g)
+ := grouphomComp H (fpGroup G H) (amalgGroup G H K0 f g)
+      (fpInclR G H)
+      (factorProj (fpGroup G H)
+        (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+
+def amalgSquare (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (k : K0.1.1)
+  : Path (amalgGroup G H K0 f g).1.1
+      ((amalgLeft G H K0 f g).1 (f.1 k))
+      ((amalgRight G H K0 f g).1 (g.1 k))
+ := setQuotId (FPCar G H)
+      (factorProp (fpGroup G H)
+        (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+      (fpInclLMap G H (f.1 k))
+      (fpInclRMap G H (g.1 k))
+      (amalgIn G H K0 f g k)
+
+def amalgAgree (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) : U
+ := Π (k : K0.1.1), Path Q.1.1 (u.1 (f.1 k)) (v.1 (g.1 k))
+
+def fpExtendRel (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (k : K0.1.1)
+  : Path Q.1.1 (fpExtendMap G H Q u v (amalgRel G H K0 f g k)) (idGroup Q)
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v (amalgRel G H K0 f g k))
+      (opGroup Q (u.1 (f.1 k)) (invGroup Q (v.1 (g.1 k))))
+      (idGroup Q)
+      (pcomp Q.1.1
+        (fpExtendMap G H Q u v
+          (opFP G H (fpInclLMap G H (f.1 k))
+            (invFP G H (fpInclRMap G H (g.1 k)))))
+        (opGroup Q
+          (fpExtendMap G H Q u v (fpInclLMap G H (f.1 k)))
+          (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k)))))
+        (opGroup Q (u.1 (f.1 k)) (invGroup Q (v.1 (g.1 k))))
+        (fpExtendHom G H Q u v
+          (fpInclLMap G H (f.1 k))
+          (invFP G H (fpInclRMap G H (g.1 k))))
+        (pcomp Q.1.1
+          (opGroup Q
+            (fpExtendMap G H Q u v (fpInclLMap G H (f.1 k)))
+            (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k)))))
+          (opGroup Q (u.1 (f.1 k))
+            (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k)))))
+          (opGroup Q (u.1 (f.1 k)) (invGroup Q (v.1 (g.1 k))))
+          (cong Q.1.1 Q.1.1 (λ (z : Q.1.1),
+              opGroup Q z
+                (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k)))))
+            (fpExtendMap G H Q u v (fpInclLMap G H (f.1 k)))
+            (u.1 (f.1 k))
+            (fpExtendL G H Q u v (f.1 k)))
+          (cong Q.1.1 Q.1.1 (opGroup Q (u.1 (f.1 k)))
+            (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k))))
+            (invGroup Q (v.1 (g.1 k)))
+            (pcomp Q.1.1
+              (fpExtendMap G H Q u v (invFP G H (fpInclRMap G H (g.1 k))))
+              (invGroup Q (fpExtendMap G H Q u v (fpInclRMap G H (g.1 k))))
+              (invGroup Q (v.1 (g.1 k)))
+              (grouphomPresInv (fpGroup G H) Q (fpExtend G H Q u v)
+                (fpInclRMap G H (g.1 k)))
+              (cong Q.1.1 Q.1.1 (invGroup Q)
+                (fpExtendMap G H Q u v (fpInclRMap G H (g.1 k)))
+                (v.1 (g.1 k))
+                (fpExtendR G H Q u v (g.1 k)))))))
+      (pcomp Q.1.1
+        (opGroup Q (u.1 (f.1 k)) (invGroup Q (v.1 (g.1 k))))
+        (opGroup Q (v.1 (g.1 k)) (invGroup Q (v.1 (g.1 k))))
+        (idGroup Q)
+        (cong Q.1.1 Q.1.1 (λ (z : Q.1.1), opGroup Q z (invGroup Q (v.1 (g.1 k))))
+          (u.1 (f.1 k)) (v.1 (g.1 k)) (agree k))
+        ((hasInvGroup Q).2 (v.1 (g.1 k))))
+
+def fpExtendPred (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (r : FPCar G H) (hr : amalgPred G H K0 f g r)
+  : Path Q.1.1 (fpExtendMap G H Q u v r) (idGroup Q)
+ := truncProp-rec
+      (Σ (k : K0.1.1), Path (FPCar G H) r (amalgRel G H K0 f g k))
+      (Path Q.1.1 (fpExtendMap G H Q u v r) (idGroup Q))
+      (Q.1.2 (fpExtendMap G H Q u v r) (idGroup Q))
+      (λ (w : Σ (k : K0.1.1), Path (FPCar G H) r (amalgRel G H K0 f g k)),
+        pcomp Q.1.1
+          (fpExtendMap G H Q u v r)
+          (fpExtendMap G H Q u v (amalgRel G H K0 f g w.1))
+          (idGroup Q)
+          (<i> fpExtendMap G H Q u v (w.2 @ i))
+          (fpExtendRel G H K0 Q f g u v agree w.1))
+      hr
+
+def fpExtendConjId (Q : group) (z : Q.1.1)
+    (p : Path Q.1.1 z (idGroup Q))
+  : Path Q.1.1 (conjugateG Q (idGroup Q) z) (idGroup Q)
+ := pcomp Q.1.1
+      (conjugateG Q (idGroup Q) z)
+      (conjugateG Q (idGroup Q) (idGroup Q))
+      (idGroup Q)
+      (<i> conjugateG Q (idGroup Q) (p @ i))
+      (pcomp Q.1.1
+        (opGroup Q (opGroup Q (idGroup Q) (idGroup Q)) (invGroup Q (idGroup Q)))
+        (opGroup Q (idGroup Q) (invGroup Q (idGroup Q)))
+        (idGroup Q)
+        (cong Q.1.1 Q.1.1 (λ (t : Q.1.1), opGroup Q t (invGroup Q (idGroup Q)))
+          (opGroup Q (idGroup Q) (idGroup Q)) (idGroup Q)
+          ((hasIdGroup Q).1 (idGroup Q)))
+        (pcomp Q.1.1
+          (opGroup Q (idGroup Q) (invGroup Q (idGroup Q)))
+          (opGroup Q (idGroup Q) (idGroup Q))
+          (idGroup Q)
+          (cong Q.1.1 Q.1.1 (opGroup Q (idGroup Q))
+            (invGroup Q (idGroup Q)) (idGroup Q) (groupInvId Q))
+          ((hasIdGroup Q).1 (idGroup Q))))
+
+def fpExtendConj (G H Q : group) (u : grouphom G Q) (v : grouphom H Q)
+    (a b : FPCar G H)
+  : Path Q.1.1
+      (fpExtendMap G H Q u v (conjugateG (fpGroup G H) a b))
+      (conjugateG Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b))
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v
+        (opFP G H (opFP G H a b) (invFP G H a)))
+      (opGroup Q
+        (fpExtendMap G H Q u v (opFP G H a b))
+        (fpExtendMap G H Q u v (invFP G H a)))
+      (conjugateG Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b))
+      (fpExtendHom G H Q u v (opFP G H a b) (invFP G H a))
+      (pcomp Q.1.1
+        (opGroup Q
+          (fpExtendMap G H Q u v (opFP G H a b))
+          (fpExtendMap G H Q u v (invFP G H a)))
+        (opGroup Q
+          (opGroup Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b))
+          (fpExtendMap G H Q u v (invFP G H a)))
+        (conjugateG Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b))
+        (cong Q.1.1 Q.1.1
+          (λ (z : Q.1.1), opGroup Q z (fpExtendMap G H Q u v (invFP G H a)))
+          (fpExtendMap G H Q u v (opFP G H a b))
+          (opGroup Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b))
+          (fpExtendHom G H Q u v a b))
+        (cong Q.1.1 Q.1.1
+          (opGroup Q
+            (opGroup Q (fpExtendMap G H Q u v a) (fpExtendMap G H Q u v b)))
+          (fpExtendMap G H Q u v (invFP G H a))
+          (invGroup Q (fpExtendMap G H Q u v a))
+          (grouphomPresInv (fpGroup G H) Q (fpExtend G H Q u v) a)))
+
+def fpExtendOneConj (Q : group) (c z : Q.1.1) (p : Path Q.1.1 z (idGroup Q))
+  : Path Q.1.1 (conjugateG Q c z) (idGroup Q)
+ := pcomp Q.1.1
+      (conjugateG Q c z)
+      (conjugateG Q c (idGroup Q))
+      (idGroup Q)
+      (<i> conjugateG Q c (p @ i))
+      (pcomp Q.1.1
+        (opGroup Q (opGroup Q c (idGroup Q)) (invGroup Q c))
+        (opGroup Q c (invGroup Q c))
+        (idGroup Q)
+        (cong Q.1.1 Q.1.1 (λ (t : Q.1.1), opGroup Q t (invGroup Q c))
+          (opGroup Q c (idGroup Q)) c ((hasIdGroup Q).2 c))
+        ((hasInvGroup Q).2 c))
+
+def fpExtendInvOne (G H Q : group) (u : grouphom G Q) (v : grouphom H Q)
+    (r : FPCar G H) (p : Path Q.1.1 (fpExtendMap G H Q u v r) (idGroup Q))
+  : Path Q.1.1 (fpExtendMap G H Q u v (invFP G H r)) (idGroup Q)
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v (invFP G H r))
+      (invGroup Q (fpExtendMap G H Q u v r))
+      (idGroup Q)
+      (grouphomPresInv (fpGroup G H) Q (fpExtend G H Q u v) r)
+      (pcomp Q.1.1
+        (invGroup Q (fpExtendMap G H Q u v r))
+        (invGroup Q (idGroup Q))
+        (idGroup Q)
+        (<i> invGroup Q (p @ i))
+        (groupInvId Q))
+
+def fpSylSide (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (s : NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+  : Path (FPCar G H)
+      (sylValP (fpGroup G H) (amalgPred G H K0 f g) s)
+      (+-rec
+        (Path (FPCar G H)
+          (conjugateG (fpGroup G H) s.1 s.2.1)
+          (conjugateG (fpGroup G H) s.1 s.2.1))
+        (Path (FPCar G H)
+          (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+          (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1)))
+        (FPCar G H)
+        (λ (_ : Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 s.2.1)
+            (conjugateG (fpGroup G H) s.1 s.2.1)),
+          conjugateG (fpGroup G H) s.1 s.2.1)
+        (λ (_ : Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))),
+          conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+        s.2.2.2)
+ := <_> sylValP (fpGroup G H) (amalgPred G H K0 f g) s
+
+def fpExtendSylPos (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (s : NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+  : Path Q.1.1
+      (fpExtendMap G H Q u v (conjugateG (fpGroup G H) s.1 s.2.1))
+      (idGroup Q)
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v (conjugateG (fpGroup G H) s.1 s.2.1))
+      (conjugateG Q (fpExtendMap G H Q u v s.1) (fpExtendMap G H Q u v s.2.1))
+      (idGroup Q)
+      (fpExtendConj G H Q u v s.1 s.2.1)
+      (fpExtendOneConj Q (fpExtendMap G H Q u v s.1)
+        (fpExtendMap G H Q u v s.2.1)
+        (fpExtendPred G H K0 Q f g u v agree s.2.1 s.2.2.1))
+
+def fpExtendSylNeg (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (s : NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+  : Path Q.1.1
+      (fpExtendMap G H Q u v
+        (conjugateG (fpGroup G H) s.1 (invFP G H s.2.1)))
+      (idGroup Q)
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v
+        (conjugateG (fpGroup G H) s.1 (invFP G H s.2.1)))
+      (conjugateG Q (fpExtendMap G H Q u v s.1)
+        (fpExtendMap G H Q u v (invFP G H s.2.1)))
+      (idGroup Q)
+      (fpExtendConj G H Q u v s.1 (invFP G H s.2.1))
+      (fpExtendOneConj Q (fpExtendMap G H Q u v s.1)
+        (fpExtendMap G H Q u v (invFP G H s.2.1))
+        (fpExtendInvOne G H Q u v s.2.1
+          (fpExtendPred G H K0 Q f g u v agree s.2.1 s.2.2.1)))
+
+def fpExtendSyl (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (s : NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+  : Path Q.1.1
+      (fpExtendMap G H Q u v (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+      (idGroup Q)
+ := pcomp Q.1.1
+      (fpExtendMap G H Q u v (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+      (fpExtendMap G H Q u v
+        (+-rec
+          (Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 s.2.1)
+            (conjugateG (fpGroup G H) s.1 s.2.1))
+          (Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1)))
+          (FPCar G H)
+          (λ (_ : Path (FPCar G H)
+              (conjugateG (fpGroup G H) s.1 s.2.1)
+              (conjugateG (fpGroup G H) s.1 s.2.1)),
+            conjugateG (fpGroup G H) s.1 s.2.1)
+          (λ (_ : Path (FPCar G H)
+              (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+              (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))),
+            conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+          s.2.2.2))
+      (idGroup Q)
+      (<i> fpExtendMap G H Q u v (fpSylSide G H K0 f g s @ i))
+      (+-ind
+        (Path (FPCar G H)
+          (conjugateG (fpGroup G H) s.1 s.2.1)
+          (conjugateG (fpGroup G H) s.1 s.2.1))
+        (Path (FPCar G H)
+          (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+          (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1)))
+        (λ (side : + (Path (FPCar G H)
+                        (conjugateG (fpGroup G H) s.1 s.2.1)
+                        (conjugateG (fpGroup G H) s.1 s.2.1))
+                      (Path (FPCar G H)
+                        (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+                        (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1)))),
+          Path Q.1.1
+            (fpExtendMap G H Q u v
+              (+-rec
+                (Path (FPCar G H)
+                  (conjugateG (fpGroup G H) s.1 s.2.1)
+                  (conjugateG (fpGroup G H) s.1 s.2.1))
+                (Path (FPCar G H)
+                  (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+                  (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1)))
+                (FPCar G H)
+                (λ (_ : Path (FPCar G H)
+                    (conjugateG (fpGroup G H) s.1 s.2.1)
+                    (conjugateG (fpGroup G H) s.1 s.2.1)),
+                  conjugateG (fpGroup G H) s.1 s.2.1)
+                (λ (_ : Path (FPCar G H)
+                    (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+                    (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))),
+                  conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+                side))
+            (idGroup Q))
+        (λ (_ : Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 s.2.1)
+            (conjugateG (fpGroup G H) s.1 s.2.1)),
+          fpExtendSylPos G H K0 Q f g u v agree s)
+        (λ (_ : Path (FPCar G H)
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))
+            (conjugateG (fpGroup G H) s.1 (invGroup (fpGroup G H) s.2.1))),
+          fpExtendSylNeg G H K0 Q f g u v agree s)
+        s.2.2.2)
+
+def fpExtendNorm (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (w : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g)))
+  : Path Q.1.1
+      (fpExtendMap G H Q u v
+        (normEvalP (fpGroup G H) (amalgPred G H K0 f g) w))
+      (idGroup Q)
+ := List-ind (NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+      (λ (t : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g))),
+        Path Q.1.1
+          (fpExtendMap G H Q u v
+            (normEvalP (fpGroup G H) (amalgPred G H K0 f g) t))
+          (idGroup Q))
+      (grouphomPresId (fpGroup G H) Q (fpExtend G H Q u v))
+      (λ (s : NormSylP (fpGroup G H) (amalgPred G H K0 f g))
+         (xs : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g)))
+         (ih : Path Q.1.1
+           (fpExtendMap G H Q u v
+             (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs))
+           (idGroup Q)),
+        pcomp Q.1.1
+          (fpExtendMap G H Q u v
+            (opFP G H
+              (sylValP (fpGroup G H) (amalgPred G H K0 f g) s)
+              (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+          (opGroup Q
+            (fpExtendMap G H Q u v
+              (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+            (fpExtendMap G H Q u v
+              (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+          (idGroup Q)
+          (fpExtendHom G H Q u v
+            (sylValP (fpGroup G H) (amalgPred G H K0 f g) s)
+            (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs))
+          (pcomp Q.1.1
+            (opGroup Q
+              (fpExtendMap G H Q u v
+                (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+              (fpExtendMap G H Q u v
+                (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+            (opGroup Q (idGroup Q) (idGroup Q))
+            (idGroup Q)
+            (pcomp Q.1.1
+              (opGroup Q
+                (fpExtendMap G H Q u v
+                  (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+                (fpExtendMap G H Q u v
+                  (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+              (opGroup Q (idGroup Q)
+                (fpExtendMap G H Q u v
+                  (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+              (opGroup Q (idGroup Q) (idGroup Q))
+              (cong Q.1.1 Q.1.1
+                (λ (z : Q.1.1),
+                  opGroup Q z
+                    (fpExtendMap G H Q u v
+                      (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs)))
+                (fpExtendMap G H Q u v
+                  (sylValP (fpGroup G H) (amalgPred G H K0 f g) s))
+                (idGroup Q)
+                (fpExtendSyl G H K0 Q f g u v agree s))
+              (cong Q.1.1 Q.1.1 (opGroup Q (idGroup Q))
+                (fpExtendMap G H Q u v
+                  (normEvalP (fpGroup G H) (amalgPred G H K0 f g) xs))
+                (idGroup Q) ih))
+            ((hasIdGroup Q).1 (idGroup Q))))
+      w
+
+def amalgVanish (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (n : FPCar G H)
+    (hn : inNormalClosureP (fpGroup G H) (amalgPred G H K0 f g) n)
+  : Path Q.1.1 (fpExtendMap G H Q u v n) (idGroup Q)
+ := truncProp-rec
+      (Σ (w : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g))),
+        Path (FPCar G H)
+          (normEvalP (fpGroup G H) (amalgPred G H K0 f g) w) n)
+      (Path Q.1.1 (fpExtendMap G H Q u v n) (idGroup Q))
+      (Q.1.2 (fpExtendMap G H Q u v n) (idGroup Q))
+      (λ (wit : Σ (w : List (NormSylP (fpGroup G H) (amalgPred G H K0 f g))),
+           Path (FPCar G H)
+             (normEvalP (fpGroup G H) (amalgPred G H K0 f g) w) n),
+        pcomp Q.1.1
+          (fpExtendMap G H Q u v n)
+          (fpExtendMap G H Q u v
+            (normEvalP (fpGroup G H) (amalgPred G H K0 f g) wit.1))
+          (idGroup Q)
+          (<i> fpExtendMap G H Q u v (wit.2 @ -i))
+          (fpExtendNorm G H K0 Q f g u v agree wit.1))
+      hn
+
+def amalgMap (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+  : grouphom (amalgGroup G H K0 f g) Q
+ := factorUniversal (fpGroup G H) Q
+      (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g))
+      (fpExtend G H Q u v)
+      (amalgVanish G H K0 Q f g u v agree)
+
+def amalgMapL (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (x : G.1.1)
+  : Path Q.1.1 ((amalgMap G H K0 Q f g u v agree).1 ((amalgLeft G H K0 f g).1 x))
+      (u.1 x)
+ := fpExtendL G H Q u v x
+
+def amalgMapR (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (y : H.1.1)
+  : Path Q.1.1 ((amalgMap G H K0 Q f g u v agree).1 ((amalgRight G H K0 f g).1 y))
+      (v.1 y)
+ := fpExtendR G H Q u v y
+
+def amalgHomProp (P Q : group) (h : grouphom P Q) : isProp (isGroupHom P Q h.1)
+ := propPi P.1.1
+      (λ (a : P.1.1), Π (b : P.1.1),
+        Path Q.1.1 (h.1 (opGroup P a b)) (opGroup Q (h.1 a) (h.1 b)))
+      (λ (a : P.1.1),
+        propPi P.1.1
+          (λ (b : P.1.1),
+            Path Q.1.1 (h.1 (opGroup P a b)) (opGroup Q (h.1 a) (h.1 b)))
+          (λ (b : P.1.1),
+            Q.1.2 (h.1 (opGroup P a b)) (opGroup Q (h.1 a) (h.1 b))))
+
+def amalgAgreeProp (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q)
+    (h : grouphom (amalgGroup G H K0 f g) Q) : U
+ := prod (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+         (Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+
+def amalgWordUnique (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q)
+    (h : grouphom (amalgGroup G H K0 f g) Q)
+    (hl : Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+    (hr : Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+    (w : FPWord G H)
+  : Path Q.1.1
+      (h.1 (quotient (FPCar G H)
+        (factorProp (fpGroup G H)
+          (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+        (fpQuot G H w)))
+      (fpWordEval G H Q u v w)
+ := List-ind (FPLetter G H)
+      (λ (t : FPWord G H),
+        Path Q.1.1
+          (h.1 (quotient (FPCar G H)
+            (factorProp (fpGroup G H)
+              (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+            (fpQuot G H t)))
+          (fpWordEval G H Q u v t))
+      (grouphomPresId (amalgGroup G H K0 f g) Q h)
+      (λ (x : FPLetter G H) (xs : FPWord G H)
+         (ih : Path Q.1.1
+           (h.1 (quotient (FPCar G H)
+             (factorProp (fpGroup G H)
+               (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+             (fpQuot G H xs)))
+           (fpWordEval G H Q u v xs)),
+        pcomp Q.1.1
+          (h.1 (quotient (FPCar G H)
+            (factorProp (fpGroup G H)
+              (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+            (fpQuot G H (fpCons G H x xs))))
+          (opGroup Q
+            (h.1 (quotient (FPCar G H)
+              (factorProp (fpGroup G H)
+                (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+              (fpQuot G H (fpSing G H x))))
+            (h.1 (quotient (FPCar G H)
+              (factorProp (fpGroup G H)
+                (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+              (fpQuot G H xs))))
+          (fpWordEval G H Q u v (fpCons G H x xs))
+          (pcomp Q.1.1
+            (h.1 (quotient (FPCar G H)
+              (factorProp (fpGroup G H)
+                (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+              (fpQuot G H (fpCons G H x xs))))
+            (h.1 (opGroup (amalgGroup G H K0 f g)
+              (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H (fpSing G H x)))
+              (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H xs))))
+            (opGroup Q
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H (fpSing G H x))))
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H xs))))
+            (<i> h.1 (quotient (FPCar G H)
+              (factorProp (fpGroup G H)
+                (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+              (fpPath G H (fpCons G H x xs)
+                (fpCat G H (fpSing G H x) xs)
+                (sym (FPWord G H)
+                  (fpCat G H (fpSing G H x) xs)
+                  (fpCons G H x xs)
+                  (fpCatCons G H x (fpNil G H) xs)) @ i)))
+            (h.2
+              (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H (fpSing G H x)))
+              (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H xs))))
+          (pcomp Q.1.1
+            (opGroup Q
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H (fpSing G H x))))
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                (fpQuot G H xs))))
+            (opGroup Q (fpLetterEval G H Q u v x) (fpWordEval G H Q u v xs))
+            (fpWordEval G H Q u v (fpCons G H x xs))
+            (pcomp Q.1.1
+              (opGroup Q
+                (h.1 (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  (fpQuot G H (fpSing G H x))))
+                (h.1 (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  (fpQuot G H xs))))
+              (opGroup Q (fpLetterEval G H Q u v x)
+                (h.1 (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  (fpQuot G H xs))))
+              (opGroup Q (fpLetterEval G H Q u v x) (fpWordEval G H Q u v xs))
+              (cong Q.1.1 Q.1.1
+                (λ (z : Q.1.1),
+                  opGroup Q z
+                    (h.1 (quotient (FPCar G H)
+                      (factorProp (fpGroup G H)
+                        (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                      (fpQuot G H xs))))
+                (h.1 (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  (fpQuot G H (fpSing G H x))))
+                (fpLetterEval G H Q u v x)
+                (+-ind G.1.1 H.1.1
+                  (λ (y : FPLetter G H),
+                    Path Q.1.1
+                      (h.1 (quotient (FPCar G H)
+                        (factorProp (fpGroup G H)
+                          (normalClosurePNormal (fpGroup G H)
+                            (amalgPred G H K0 f g)))
+                        (fpQuot G H (fpSing G H y))))
+                      (fpLetterEval G H Q u v y))
+                  (λ (a : G.1.1), hl a)
+                  (λ (b : H.1.1), hr b)
+                  x))
+              (cong Q.1.1 Q.1.1 (opGroup Q (fpLetterEval G H Q u v x))
+                (h.1 (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  (fpQuot G H xs)))
+                (fpWordEval G H Q u v xs) ih))
+            (<_> fpWordEval G H Q u v (fpCons G H x xs))))
+      w
+
+def amalgUniqueMap (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (h : grouphom (amalgGroup G H K0 f g) Q)
+    (hl : Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+    (hr : Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+    (z : (amalgGroup G H K0 f g).1.1)
+  : Path Q.1.1 (h.1 z) ((amalgMap G H K0 Q f g u v agree).1 z)
+ := setQuotIndProp (FPCar G H)
+      (factorProp (fpGroup G H)
+        (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+      (λ (z0 : (amalgGroup G H K0 f g).1.1),
+        Path Q.1.1 (h.1 z0) ((amalgMap G H K0 Q f g u v agree).1 z0))
+      (λ (a : FPCar G H),
+        setQuotIndProp (FPWord G H) (fpRel G H)
+          (λ (a0 : FPCar G H),
+            Path Q.1.1
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                a0))
+              ((amalgMap G H K0 Q f g u v agree).1
+                (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  a0)))
+          (λ (w : FPWord G H),
+            amalgWordUnique G H K0 Q f g u v h hl hr w)
+          (λ (a0 : FPCar G H),
+            Q.1.2
+              (h.1 (quotient (FPCar G H)
+                (factorProp (fpGroup G H)
+                  (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                a0))
+              ((amalgMap G H K0 Q f g u v agree).1
+                (quotient (FPCar G H)
+                  (factorProp (fpGroup G H)
+                    (normalClosurePNormal (fpGroup G H) (amalgPred G H K0 f g)))
+                  a0)))
+          a)
+      (λ (z0 : (amalgGroup G H K0 f g).1.1),
+        Q.1.2 (h.1 z0) ((amalgMap G H K0 Q f g u v agree).1 z0))
+      z
+
+def amalgFiber (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) : U
+ := Σ (h : grouphom (amalgGroup G H K0 f g) Q),
+      prod (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+           (Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+
+def amalgCenter (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+  : amalgFiber G H K0 Q f g u v
+ := (amalgMap G H K0 Q f g u v agree,
+     (amalgMapL G H K0 Q f g u v agree, amalgMapR G H K0 Q f g u v agree))
+
+def isGroupHomProp (P Q : group) (f : P.1.1 → Q.1.1) : isProp (isGroupHom P Q f)
+ := propPi2 P.1.1
+      (λ (a b : P.1.1), Path Q.1.1 (f (opGroup P a b)) (opGroup Q (f a) (f b)))
+      (λ (a b : P.1.1), Q.1.2 (f (opGroup P a b)) (opGroup Q (f a) (f b)))
+
+def amalgHomPath (P Q : group) (h k : grouphom P Q)
+    (p : Π (x : P.1.1), Path Q.1.1 (h.1 x) (k.1 x))
+  : Path (grouphom P Q) h k
+ := lemSig (P.1.1 → Q.1.1) (isGroupHom P Q) (isGroupHomProp P Q) h k
+      (funext P.1.1 Q.1.1 h.1 k.1 p)
+
+def propProd (A B : U) (pA : isProp A) (pB : isProp B) : isProp (prod A B)
+ := λ (u v : prod A B), <i> (pA u.1 v.1 @ i, pB u.2 v.2 @ i)
+
+def amalgLeftAgreeProp (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (h : grouphom (amalgGroup G H K0 f g) Q)
+  : isProp (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+ := propPi G.1.1
+      (λ (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+      (λ (x : G.1.1), Q.1.2 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+
+def amalgRightAgreeProp (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (v : grouphom H Q) (h : grouphom (amalgGroup G H K0 f g) Q)
+  : isProp (Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+ := propPi H.1.1
+      (λ (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+      (λ (y : H.1.1), Q.1.2 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+
+def amalgAgreeFiberProp (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q)
+    (h : grouphom (amalgGroup G H K0 f g) Q)
+  : isProp (prod
+      (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+      (Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y)))
+ := propProd
+      (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+      (Π (y : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y)) (v.1 y))
+      (amalgLeftAgreeProp G H K0 Q f g u h)
+      (amalgRightAgreeProp G H K0 Q f g v h)
+
+def amalgFiberPath (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+    (y : amalgFiber G H K0 Q f g u v)
+  : Path (amalgFiber G H K0 Q f g u v) y (amalgCenter G H K0 Q f g u v agree)
+ := lemSig (grouphom (amalgGroup G H K0 f g) Q)
+      (λ (h : grouphom (amalgGroup G H K0 f g) Q),
+        prod (Π (x : G.1.1), Path Q.1.1 (h.1 ((amalgLeft G H K0 f g).1 x)) (u.1 x))
+             (Π (y0 : H.1.1), Path Q.1.1 (h.1 ((amalgRight G H K0 f g).1 y0)) (v.1 y0)))
+      (amalgAgreeFiberProp G H K0 Q f g u v)
+      y (amalgCenter G H K0 Q f g u v agree)
+      (amalgHomPath (amalgGroup G H K0 f g) Q y.1
+        (amalgMap G H K0 Q f g u v agree)
+        (amalgUniqueMap G H K0 Q f g u v agree y.1 y.2.1 y.2.2))
+
+def amalgContr (G H K0 Q : group) (f : grouphom K0 G) (g : grouphom K0 H)
+    (u : grouphom G Q) (v : grouphom H Q) (agree : amalgAgree G H K0 Q f g u v)
+  : isContr (amalgFiber G H K0 Q f g u v)
+ := (amalgCenter G H K0 Q f g u v agree,
+     λ (y : amalgFiber G H K0 Q f g u v),
+       sym (amalgFiber G H K0 Q f g u v) y
+         (amalgCenter G H K0 Q f g u v agree)
+         (amalgFiberPath G H K0 Q f g u v agree y))
+
+def amalgConstruct (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
+  : AmalgamatedFreeProduct G H K0 f g
+ := (amalgGroup G H K0 f g,
+     (amalgLeft G H K0 f g,
+      (amalgRight G H K0 f g,
+       (amalgSquare G H K0 f g,
+        λ (Q : group) (u : grouphom G Q) (v : grouphom H Q)
+          (agree : amalgAgree G H K0 Q f g u v),
+          amalgContr G H K0 Q f g u v agree))))

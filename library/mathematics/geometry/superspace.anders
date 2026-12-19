@@ -13,11 +13,12 @@
    [Cherubini, Cartan Geometry in Modal Homotopy Type Theory]
 
    Products of coordinates, the comparisons with R^{0|1},
-   R^{0|2}, and R^{1|0}, the zero bracket of R^{0|N}, and
+   R^{0|2}, and R^{1|0}, the zero bracket of R^{0|N},
+   supercommutativity of the superpoint algebra, and
    the round trips of O ⊣ Spec on R^{0|1} and R^{0|2} are
    checked. Supercommutativity for general rank, the
-   adjunction for general rank, the spinor pairing in
-   dimensions 3, 4, 6, 10, and 11, and the maximal
+   adjunction for general rank, the nonzero spinor pairing
+   in dimensions 3, 4, 6, 10, and 11, and the maximal
    invariant extension are statement types.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
@@ -960,12 +961,25 @@ def superMink (R : abring) (d : ℕ) (Odd Lor : U) : U
     Σ (L : lorentzAct R d Odd Lor),
       bracketInv R d Odd Lor T L
 
-def spinorPairDim (R : abring) (Odd : U) : U
- := Σ (pair3 : superTrans R three Odd),
-    Σ (pair4 : superTrans R four Odd),
-    Σ (pair6 : superTrans R six Odd),
-    Σ (pair10 : superTrans R ten Odd),
-      superTrans R (succ ten) Odd
+-- A nonzero pairing is a supertranslation together with
+-- one value equal to the ring unit. The zero bracket
+-- lands on zero, so it does not inhabit this type.
+def spinorPairNonzero (R : abring) (d : ℕ) (Odd : U) : U
+ := Σ (pair : superTrans R d Odd),
+    Σ (ψ : Odd),
+    Σ (φ : Odd),
+    Σ (i : Fin d),
+      Path R.1.1
+        (pair.1 ψ φ i)
+        (ringOne (abring' R))
+
+def spinorPairDim (R : abring)
+    (Odd3 Odd4 Odd6 Odd10 Odd11 : U) : U
+ := Σ (pair3 : spinorPairNonzero R three Odd3),
+    Σ (pair4 : spinorPairNonzero R four Odd4),
+    Σ (pair6 : spinorPairNonzero R six Odd6),
+    Σ (pair10 : spinorPairNonzero R ten Odd10),
+      spinorPairNonzero R (succ ten) Odd11
 
 -- 5. Synthetic roots
 
@@ -992,20 +1006,24 @@ def syn01 (R : abring) : synRoot R 𝟏 ★
 
 def synBody10 (R : abring) : U := R.1.1
 
+-- The synthetic root of R^{1|0} has body the even line,
+-- and its de Rham map is the unit of that body.
 def syn10Statement (R : abring) : U₁
- := Σ (body : U)
-      (e : body)
-      (discEq : Π (x : body),
-         equiv (𝔻 body x) (𝔻 body e)),
-      synBody10 R → ℑ (synBody10 R)
+ := Σ (X : synRoot R (synBody10 R)
+              (ringZero (abring' R))),
+    Σ (bodyEq : PathP (<_> U) X.1 (synBody10 R)),
+      Π (x : X.1),
+        Path (ℑ X.1) (X.2.2.2.2 x) (ι X.1 x)
 
+-- The synthetic root of R^{p|q} has body the bosonic
+-- points, a supercommutative function algebra, and the
+-- de Rham unit of that body.
 def synAffineStatement (R : abring) (p q : ℕ) : U₁
- := Σ (body : U)
-      (e : body)
-      (discEq : Π (x : body),
-         equiv (𝔻 body x) (𝔻 body e))
-      (funAlg : superAlg R),
-      body → ℑ body
+ := Σ (X : synRoot R (ssBosonPt R p)
+              (λ (_ : Fin p), ringZero (abring' R))),
+    Σ (bodyEq : PathP (<_> U) X.1 (ssBosonPt R p)),
+      Π (x : X.1),
+        Path (ℑ X.1) (X.2.2.2.2 x) (ι X.1 x)
 
 def synTransRoot (R : abring) (d : ℕ) (Odd : U) : U₁
  := Σ (alg : superTrans R d Odd),
@@ -1153,18 +1171,47 @@ def roundAlg02 (R : abring)
       (ssEven02 R)
  := <_> ssEven02 R
 
+-- The adjunction at general rank asks for inverse maps
+-- between Spec and the S-points of R^{p|q}.
 def adjunctionStatement (R : abring) (p q : ℕ) : U₁
  := Σ (A : superAlg R),
     Σ (unitA : Π (S : superAlg R),
          specPt R A S → ssSPoint R p q S),
-      Π (S : superAlg R),
-        ssSPoint R p q S → specPt R A S
+    Σ (counitA : Π (S : superAlg R),
+         ssSPoint R p q S → specPt R A S),
+    Σ (fwd : Π (S : superAlg R) (pt : specPt R A S),
+         Path (specPt R A S)
+           (counitA S (unitA S pt)) pt),
+      Π (S : superAlg R) (pt : ssSPoint R p q S),
+        Path (ssSPoint R p q S)
+          (unitA S (counitA S pt)) pt
 
-def superCommStatement (R : abring) (p q : ℕ)
-    (A : superAlg R) : U
- := isSuperComm R A
+-- Supercommutativity at general rank asks for a function
+-- algebra whose even and odd carriers are the normal-form
+-- functions of R^{p|q}.
+def ssAlgRank (R : abring) (p q : ℕ) : U₁
+ := Σ (A : superAlg R),
+    Σ (evenCar : PathP (<_> U)
+         (superCarrier R A.1 0₂) (ssEvenFun R p q)),
+      PathP (<_> U)
+        (superCarrier R A.1 1₂) (ssOddFun R p q)
 
-def maxInvStatement (Odd Even Ext : U) : U
+def superCommStatement (R : abring) (p q : ℕ) : U₁
+ := Σ (A : ssAlgRank R p q),
+      isSuperComm R A.1
+
+def superComm01 (R : abring)
+  : isSuperComm R (ssAlg01 R)
+ := ssAlg01Comm R
+
+-- A maximal extension has a symmetric cocycle, two
+-- inclusions, and one cocycle value equal to the unit.
+def maxInvStatement (Odd Even Ext : U) (oneEven : Even) : U
  := Σ (cocycle : Odd → Odd → Even),
+    Σ (symm : Π (ψ φ : Odd),
+         Path Even (cocycle ψ φ) (cocycle φ ψ)),
     Σ (inclOdd : Odd → Ext),
-      Even → Ext
+    Σ (inclEven : Even → Ext),
+    Σ (ψ : Odd),
+    Σ (φ : Odd),
+      Path Even (cocycle ψ φ) oneEven

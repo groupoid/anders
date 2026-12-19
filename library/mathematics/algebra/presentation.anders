@@ -1,0 +1,169 @@
+{- Group Presentations, Equations & Exponent Matrices:
+   https://anders.groupoid.space/mathematics/algebra/presentation/
+
+   An equation over a group G in n unknowns is a word in the
+   coefficients and the signed unknowns. Its value lies in the free
+   product G * F_n. The exponent sum of each unknown is the
+   corresponding entry of the exponent matrix. A finite system
+   determines the quotient of G * F_n by the normal closure of the
+   equations, and the coefficient map from G into that quotient.
+
+   The identity matrix is the case in which the i-th equation has
+   exponent sum 1 for the i-th unknown and exponent sum 0 for every
+   other unknown. Injectivity of the coefficient map in that case is
+   recorded as identityCoefficientStatement. The equations module
+   proves the empty system and the generator case.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module presentation where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/hedberg
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/free
+import library/mathematics/homotopy/connectivity
+
+-- 1. Equation words
+
+def EqLetter (G : group) (n : ℕ) : U := + G.1.1 (Letter (Fin n))
+
+def EqWord (G : group) (n : ℕ) : U := List (EqLetter G n)
+
+def eqNil (G : group) (n : ℕ) : EqWord G n := nil (EqLetter G n)
+
+def eqCons (G : group) (n : ℕ) (x : EqLetter G n) (w : EqWord G n) : EqWord G n
+ := cons (EqLetter G n) x w
+
+def coeffLetter (G : group) (n : ℕ) (g : G.1.1) : EqLetter G n
+ := inl G.1.1 (Letter (Fin n)) g
+
+def genLetter (G : group) (n : ℕ) (x : Letter (Fin n)) : EqLetter G n
+ := inr G.1.1 (Letter (Fin n)) x
+
+-- 2. Exponent sums
+
+def eqLetterExp (G : group) (n : ℕ) (k : Fin n) (x : EqLetter G n) : ℤ
+ := +-rec G.1.1 (Letter (Fin n)) ℤ
+      (λ (_ : G.1.1), zeroZ)
+      (letterExp n k)
+      x
+
+def eqExpSum (G : group) (n : ℕ) (k : Fin n) : EqWord G n → ℤ
+ := List-rec (EqLetter G n) ℤ zeroZ
+      (λ (x : EqLetter G n) (_ : EqWord G n) (acc : ℤ),
+        expAdd (eqLetterExp G n k x) acc)
+
+def intEqB (x y : ℤ) : + 𝟏 𝟏
+ := +-rec (Path ℤ x y) (Path ℤ x y → 𝟎) (+ 𝟏 𝟏)
+      (λ (_ : Path ℤ x y), inl 𝟏 𝟏 ★)
+      (λ (_ : Path ℤ x y → 𝟎), inr 𝟏 𝟏 ★)
+      (orDisc ℕ ℕ natDec natDec x y)
+
+def expTarget (n : ℕ) (i k : Fin n) : ℤ
+ := finPick n ℤ oneZ zeroZ i k
+
+def rowIdentityB (G : group) (n : ℕ) (i : Fin n) (w : EqWord G n) (k : Fin n)
+  : + 𝟏 𝟏
+ := intEqB (eqExpSum G n k w) (expTarget n i k)
+
+def finAllB (n : ℕ) (P : Fin n → + 𝟏 𝟏) : + 𝟏 𝟏
+ := ℕ-ind (λ (m : ℕ), (Fin m → + 𝟏 𝟏) → + 𝟏 𝟏)
+      (λ (_ : Fin zero → + 𝟏 𝟏), inl 𝟏 𝟏 ★)
+      (λ (m : ℕ) (ih : (Fin m → + 𝟏 𝟏) → + 𝟏 𝟏) (Q : Fin (succ m) → + 𝟏 𝟏),
+        +-rec 𝟏 𝟏 (+ 𝟏 𝟏)
+          (λ (_ : 𝟏), ih (λ (k : Fin m), Q (fsucc m k)))
+          (λ (_ : 𝟏), inr 𝟏 𝟏 ★)
+          (Q (fzero m)))
+      n P
+
+def systemIdentityB (G : group) (n : ℕ) (w : Fin n → EqWord G n) : + 𝟏 𝟏
+ := finAllB n (λ (i : Fin n), finAllB n (rowIdentityB G n i (w i)))
+
+-- 3. Evaluation in the free product G * F_n
+
+def coeffGroup (G : group) (n : ℕ) : group := freeProdFn G n
+
+def coeffIncl (G : group) (n : ℕ) : grouphom G (coeffGroup G n)
+ := fpInclL G (freeGroup (Fin n))
+
+def unknownIncl (G : group) (n : ℕ) (k : Fin n) : (coeffGroup G n).1.1
+ := fpInclRMap G (freeGroup (Fin n)) (freeGen (Fin n) k)
+
+def eqLetterVal (G : group) (n : ℕ) : EqLetter G n → (coeffGroup G n).1.1
+ := +-rec G.1.1 (Letter (Fin n)) (coeffGroup G n).1.1
+      (fpInclLMap G (freeGroup (Fin n)))
+      (λ (x : Letter (Fin n)),
+        +-rec (Fin n) (Fin n) (coeffGroup G n).1.1
+          (unknownIncl G n)
+          (λ (k : Fin n), invGroup (coeffGroup G n) (unknownIncl G n k))
+          x)
+
+def eqWordEval (G : group) (n : ℕ) : EqWord G n → (coeffGroup G n).1.1
+ := List-rec (EqLetter G n) (coeffGroup G n).1.1 (idGroup (coeffGroup G n))
+      (λ (x : EqLetter G n) (_ : EqWord G n) (acc : (coeffGroup G n).1.1),
+        opGroup (coeffGroup G n) (eqLetterVal G n x) acc)
+
+-- 4. Finite systems and the coefficient map
+
+def finFold (A C : U) (z : C) (s : A → C → C) (n : ℕ) (f : Fin n → A) : C
+ := ℕ-ind (λ (m : ℕ), (Fin m → A) → C)
+      (λ (_ : Fin zero → A), z)
+      (λ (m : ℕ) (ih : (Fin m → A) → C) (g : Fin (succ m) → A),
+        s (g (fzero m)) (ih (λ (k : Fin m), g (fsucc m k))))
+      n f
+
+def systemList (G : group) (n : ℕ) (w : Fin n → EqWord G n)
+  : List (coeffGroup G n).1.1
+ := finFold (EqWord G n) (List (coeffGroup G n).1.1)
+      (nil (coeffGroup G n).1.1)
+      (λ (word : EqWord G n) (acc : List (coeffGroup G n).1.1),
+        cons (coeffGroup G n).1.1 (eqWordEval G n word) acc)
+      n w
+
+def systemQuotient (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1) : group
+ := normalClosureQuotient (coeffGroup G n) rels
+
+def systemProj (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+  : grouphom (coeffGroup G n) (systemQuotient G n rels)
+ := factorProj (coeffGroup G n)
+      (normalClosureNormal (coeffGroup G n) rels)
+
+def coefficientMap (G : group) (n : ℕ) (w : Fin n → EqWord G n)
+  : grouphom G (systemQuotient G n (systemList G n w))
+ := grouphomComp G (coeffGroup G n)
+      (systemQuotient G n (systemList G n w))
+      (coeffIncl G n)
+      (systemProj G n (systemList G n w))
+
+def coefficientInjective (G : group) (n : ℕ) (w : Fin n → EqWord G n) : U
+ := Π (x y : G.1.1),
+      Path (systemQuotient G n (systemList G n w)).1.1
+        ((coefficientMap G n w).1 x)
+        ((coefficientMap G n w).1 y)
+      → Path G.1.1 x y
+
+def identityCoefficientStatement (G : group) (n : ℕ) (w : Fin n → EqWord G n)
+  : U
+ := Path (+ 𝟏 𝟏) (systemIdentityB G n w) (inl 𝟏 𝟏 ★)
+    → coefficientInjective G n w
+
+-- 5. The empty system
+
+def emptySystem (G : group) : Fin zero → EqWord G zero
+ := λ (i : Fin zero), ind₀ (EqWord G zero) i
+
+def emptySystemIdentity (G : group)
+  : Path (+ 𝟏 𝟏) (systemIdentityB G zero (emptySystem G)) (inl 𝟏 𝟏 ★)
+ := <_> inl 𝟏 𝟏 ★
+
+def emptyCoefficientMap (G : group)
+  : grouphom G (systemQuotient G zero (systemList G zero (emptySystem G)))
+ := coefficientMap G zero (emptySystem G)

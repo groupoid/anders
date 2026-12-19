@@ -1,0 +1,170 @@
+{- Finite Graphs, Walks, Cut Vertices & Orders:
+   https://anders.groupoid.space/mathematics/homotopy/graph/
+
+   A finite graph is an adjacency test on Fin n. A walk is a list of
+   vertices with consecutive adjacency. Connectedness is the
+   truncation of a walk. A cut vertex is a vertex whose deletion
+   disconnects two remaining vertices that were previously joined.
+   Darts are the two ends of an edge. The simultaneous order of
+   Lemmas 5.1 and 5.2 is the order used by the turn graphs of a
+   minimal counterexample.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module graph where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/homotopy/truncation
+
+-- 1. Finite graphs
+
+def Adj (n : ℕ) : U := Fin n → Fin n → + 𝟏 𝟏
+
+def Graph : U := Σ (n : ℕ), Adj n
+
+def graphSize (G : Graph) : ℕ := G.1
+
+def graphAdj (G : Graph) : Adj G.1 := G.2
+
+def yesB : + 𝟏 𝟏 := inl 𝟏 𝟏 ★
+def noB : + 𝟏 𝟏 := inr 𝟏 𝟏 ★
+
+def andB (x y : + 𝟏 𝟏) : + 𝟏 𝟏
+ := +-rec 𝟏 𝟏 (+ 𝟏 𝟏) (λ (_ : 𝟏), y) (λ (_ : 𝟏), noB) x
+
+def orB (x y : + 𝟏 𝟏) : + 𝟏 𝟏
+ := +-rec 𝟏 𝟏 (+ 𝟏 𝟏) (λ (_ : 𝟏), yesB) (λ (_ : 𝟏), y) x
+
+def notB (x : + 𝟏 𝟏) : + 𝟏 𝟏
+ := +-rec 𝟏 𝟏 (+ 𝟏 𝟏) (λ (_ : 𝟏), noB) (λ (_ : 𝟏), yesB) x
+
+def finPickG (n : ℕ) (C : U) (yes no : C) (a b : Fin n) : C
+ := Fin-ind (λ (m : ℕ) (_ : Fin m), Fin m → C)
+      (λ (m : ℕ),
+        +-ind 𝟏 (Fin m) (λ (_ : Fin (succ m)), C)
+          (λ (_ : 𝟏), yes) (λ (_ : Fin m), no))
+      (λ (m : ℕ) (k : Fin m) (ih : Fin m → C),
+        +-ind 𝟏 (Fin m) (λ (_ : Fin (succ m)), C)
+          (λ (_ : 𝟏), no) ih)
+      n a b
+
+def finEqG (n : ℕ) (a b : Fin n) : + 𝟏 𝟏
+ := finPickG n (+ 𝟏 𝟏) yesB noB a b
+
+def finDistinctB (n : ℕ) (a b : Fin n) : + 𝟏 𝟏
+ := notB (finEqG n a b)
+
+def isYes (x : + 𝟏 𝟏) : U
+ := Path (+ 𝟏 𝟏) x yesB
+
+def adjacent (n : ℕ) (adj : Adj n) (a b : Fin n) : U
+ := isYes (adj a b)
+
+-- 2. Walks
+
+def walkOk (n : ℕ) (adj : Adj n) : List (Fin n) → + 𝟏 𝟏
+ := List-rec (Fin n) (+ 𝟏 𝟏) yesB
+      (λ (x : Fin n) (xs : List (Fin n)) (acc : + 𝟏 𝟏),
+        List-case (Fin n) (+ 𝟏 𝟏) yesB
+          (λ (y : Fin n), andB (adj x y) acc)
+          xs)
+
+def walkLast (n : ℕ) (a : Fin n) : List (Fin n) → Fin n
+ := List-rec (Fin n) (Fin n) a
+      (λ (x : Fin n) (xs : List (Fin n)) (acc : Fin n),
+        List-case (Fin n) (Fin n) x (λ (_ : Fin n), acc) xs)
+
+def Walk (n : ℕ) (adj : Adj n) (a b : Fin n) : U
+ := Σ (xs : List (Fin n)),
+      prod (isYes (walkOk n adj (cons (Fin n) a xs)))
+           (Path (Fin n) (walkLast n a xs) b)
+
+def walkNil (n : ℕ) (adj : Adj n) (v : Fin n) : Walk n adj v v
+ := (nil (Fin n), (<_> yesB, <_> v))
+
+def joined (n : ℕ) (adj : Adj n) (a b : Fin n) : U
+ := ‖_‖₋₁ (Walk n adj a b)
+
+def joinedRefl (n : ℕ) (adj : Adj n) (v : Fin n) : joined n adj v v
+ := trunc₁ (Walk n adj v v) zero (walkNil n adj v)
+
+def joinedProp (n : ℕ) (adj : Adj n) (a b : Fin n) : isProp (joined n adj a b)
+ := isProp-trunc-neg1 (Walk n adj a b)
+
+-- 3. Deletion and cut vertices
+
+def adjWithout (n : ℕ) (adj : Adj n) (v : Fin n) : Adj n
+ := λ (a b : Fin n),
+      andB (adj a b) (andB (finDistinctB n a v) (finDistinctB n b v))
+
+def cutVertex (n : ℕ) (adj : Adj n) (v : Fin n) : U
+ := Σ (a : Fin n) (b : Fin n),
+      prod (isYes (finDistinctB n a v))
+        (prod (isYes (finDistinctB n b v))
+          (prod (joined n adj a b)
+                (¬ (joined n (adjWithout n adj v) a b))))
+
+def noCutVertex (n : ℕ) (adj : Adj n) : U
+ := Π (v : Fin n), ¬ (cutVertex n adj v)
+
+-- 4. Darts
+
+def Dart (e : ℕ) : U := + (Fin e) (Fin e)
+
+def dartNeg (e : ℕ) (x : Fin e) : Dart e := inl (Fin e) (Fin e) x
+def dartPos (e : ℕ) (x : Fin e) : Dart e := inr (Fin e) (Fin e) x
+
+def dartOpp (e : ℕ) : Dart e → Dart e
+ := +-rec (Fin e) (Fin e) (Dart e) (dartPos e) (dartNeg e)
+
+def dartOppOpp (e : ℕ) (d : Dart e)
+  : Path (Dart e) (dartOpp e (dartOpp e d)) d
+ := +-ind (Fin e) (Fin e)
+      (λ (x : Dart e), Path (Dart e) (dartOpp e (dartOpp e x)) x)
+      (λ (x : Fin e), <_> dartNeg e x)
+      (λ (x : Fin e), <_> dartPos e x)
+      d
+
+def dartCount (e : ℕ) : ℕ := plus e e
+
+-- 5. Orders
+
+def natLessB (a b : ℕ) : + 𝟏 𝟏
+ := ℕ-ind (λ (m : ℕ), ℕ → + 𝟏 𝟏)
+      (λ (k : ℕ), ℕ-rec (+ 𝟏 𝟏) noB (λ (_ : ℕ) (_ : + 𝟏 𝟏), yesB) k)
+      (λ (m : ℕ) (ih : ℕ → + 𝟏 𝟏) (k : ℕ),
+        ℕ-rec (+ 𝟏 𝟏) noB (λ (j : ℕ) (_ : + 𝟏 𝟏), ih j) k)
+      a b
+
+def earlier (n : ℕ) (rank : Fin n → ℕ) (a b : Fin n) : U
+ := isYes (natLessB (rank a) (rank b))
+
+def hasEarlierNeighbour (n : ℕ) (rank : Fin n → ℕ) (adj : Adj n) (v : Fin n) : U
+ := Σ (u : Fin n), prod (adjacent n adj v u) (earlier n rank u v)
+
+def hasLaterNeighbour (n : ℕ) (rank : Fin n → ℕ) (adj : Adj n) (v : Fin n) : U
+ := Σ (w : Fin n), prod (adjacent n adj v w) (earlier n rank v w)
+
+def firstInLevel (n : ℕ) (rank : Fin n → ℕ) (adj : Adj n) (v : Fin n) : U
+ := Π (u : Fin n), joined n adj v u → ¬ (earlier n rank u v)
+
+def lastInLevel (n : ℕ) (rank : Fin n → ℕ) (adj : Adj n) (v : Fin n) : U
+ := Π (u : Fin n), joined n adj v u → ¬ (earlier n rank v u)
+
+def SimultaneousOrder (n : ℕ) (levels : ℕ → Adj n) : U
+ := Σ (rank : Fin n → ℕ),
+      Π (d : ℕ) (v : Fin n),
+        prod
+          ((¬ (firstInLevel n rank (levels d) v))
+            → hasEarlierNeighbour n rank (levels d) v)
+          ((¬ (lastInLevel n rank (levels d) v))
+            → hasLaterNeighbour n rank (levels d) v)
+
+def orderHypothesis (n : ℕ) (levels : ℕ → Adj n) : U
+ := Π (d : ℕ) (v : Fin n), ¬ (cutVertex n (levels d) v)

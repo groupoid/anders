@@ -1,0 +1,992 @@
+{- Identity Systems of Equations over Groups:
+   https://anders.groupoid.space/mathematics/algebra/equations/
+
+   If each equation is a single unknown, the exponent matrix is the
+   identity. Killing the unknowns retracts the free product onto the
+   coefficient group, and that retraction vanishes on the normal
+   closure of the equations. The coefficient map is therefore
+   injective.
+
+   The same conclusion for an arbitrary identity matrix is the
+   closed-diagram theorem. Its statement is identityCoefficientStatement.
+   The checked theorems are genInjective, the generator case in which
+   each equation is one unknown, and emptyIdentityInjective, the empty
+   system. In both cases a retraction kills the relations and the
+   coefficient map is injective.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module equations where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/free
+import library/mathematics/algebra/presentation
+import library/mathematics/homotopy/connectivity
+import library/mathematics/homotopy/truncation
+
+-- 1. The retraction that kills the unknowns
+
+def constId (G : group) (n : ℕ) : Fin n → G.1.1
+ := λ (_ : Fin n), idGroup G
+
+def killFree (G : group) (n : ℕ) : grouphom (freeGroup (Fin n)) G
+ := freeExtend (Fin n) G (constId G n)
+
+def killUnknowns (G : group) (n : ℕ) : grouphom (coeffGroup G n) G
+ := fpExtend G (freeGroup (Fin n)) G (grouphomId G) (killFree G n)
+
+def killUnknownsCoeff (G : group) (n : ℕ) (x : G.1.1)
+  : Path G.1.1 ((killUnknowns G n).1 ((coeffIncl G n).1 x)) x
+ := fpExtendL G (freeGroup (Fin n)) G (grouphomId G) (killFree G n) x
+
+def killFreeGen (G : group) (n : ℕ) (k : Fin n)
+  : Path G.1.1 ((killFree G n).1 (freeGen (Fin n) k)) (idGroup G)
+ := freeExtendGen (Fin n) G (constId G n) k
+
+def killUnknownsGen (G : group) (n : ℕ) (k : Fin n)
+  : Path G.1.1 ((killUnknowns G n).1 (unknownIncl G n k)) (idGroup G)
+ := pcomp G.1.1
+      ((killUnknowns G n).1 (unknownIncl G n k))
+      ((killFree G n).1 (freeGen (Fin n) k))
+      (idGroup G)
+      (fpExtendR G (freeGroup (Fin n)) G (grouphomId G) (killFree G n)
+        (freeGen (Fin n) k))
+      (killFreeGen G n k)
+
+-- 2. Generator words
+
+def genWord (G : group) (n : ℕ) (k : Fin n) : EqWord G n
+ := eqCons G n (genLetter G n (posLetter (Fin n) k)) (eqNil G n)
+
+def genSystem (G : group) (n : ℕ) : Fin n → EqWord G n
+ := genWord G n
+
+def genLetterVal (G : group) (n : ℕ) (k : Fin n)
+  : Path (coeffGroup G n).1.1
+      (eqLetterVal G n (genLetter G n (posLetter (Fin n) k)))
+      (unknownIncl G n k)
+ := <_> unknownIncl G n k
+
+def letterKill (G : group) (n : ℕ) : EqLetter G n → G.1.1
+ := +-rec G.1.1 (Letter (Fin n)) G.1.1
+      (λ (g : G.1.1), g)
+      (λ (_ : Letter (Fin n)), idGroup G)
+
+def eqKillEval (G : group) (n : ℕ) : EqWord G n → G.1.1
+ := List-rec (EqLetter G n) G.1.1 (idGroup G)
+      (λ (x : EqLetter G n) (_ : EqWord G n) (acc : G.1.1),
+        opGroup G (letterKill G n x) acc)
+
+def killId (G : group) (n : ℕ)
+  : Path G.1.1
+      ((killUnknowns G n).1 (idGroup (coeffGroup G n)))
+      (idGroup G)
+ := grouphomPresId (coeffGroup G n) G (killUnknowns G n)
+
+def genRels (G : group) (n : ℕ) : List (coeffGroup G n).1.1
+ := finFold (coeffGroup G n).1.1 (List (coeffGroup G n).1.1)
+      (nil (coeffGroup G n).1.1)
+      (λ (x : (coeffGroup G n).1.1) (acc : List (coeffGroup G n).1.1),
+        cons (coeffGroup G n).1.1 x acc)
+      n (unknownIncl G n)
+
+def genQuotient (G : group) (n : ℕ) : group
+ := systemQuotient G n (genRels G n)
+
+def genCoefficientMap (G : group) (n : ℕ) : grouphom G (genQuotient G n)
+ := grouphomComp G (coeffGroup G n) (genQuotient G n)
+      (coeffIncl G n)
+      (systemProj G n (genRels G n))
+
+-- 3. The retraction kills conjugates of killed elements
+
+def killConj (G : group) (n : ℕ) (a b : (coeffGroup G n).1.1)
+    (pb : Path G.1.1 ((killUnknowns G n).1 b) (idGroup G))
+  : Path G.1.1
+      ((killUnknowns G n).1 (conjugateG (coeffGroup G n) a b))
+      (idGroup G)
+ := pcomp G.1.1
+      ((killUnknowns G n).1
+        (opGroup (coeffGroup G n)
+          (opGroup (coeffGroup G n) a b)
+          (invGroup (coeffGroup G n) a)))
+      (opGroup G
+        ((killUnknowns G n).1 (opGroup (coeffGroup G n) a b))
+        ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+      (idGroup G)
+      ((killUnknowns G n).2
+        (opGroup (coeffGroup G n) a b)
+        (invGroup (coeffGroup G n) a))
+      (pcomp G.1.1
+        (opGroup G
+          ((killUnknowns G n).1 (opGroup (coeffGroup G n) a b))
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+        (opGroup G
+          (opGroup G ((killUnknowns G n).1 a) ((killUnknowns G n).1 b))
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+        (idGroup G)
+        (cong G.1.1 G.1.1
+          (λ (z : G.1.1),
+            opGroup G z ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+          ((killUnknowns G n).1 (opGroup (coeffGroup G n) a b))
+          (opGroup G ((killUnknowns G n).1 a) ((killUnknowns G n).1 b))
+          ((killUnknowns G n).2 a b))
+        (pcomp G.1.1
+          (opGroup G
+            (opGroup G ((killUnknowns G n).1 a) ((killUnknowns G n).1 b))
+            ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+          (opGroup G
+            (opGroup G ((killUnknowns G n).1 a) (idGroup G))
+            ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+          (idGroup G)
+          (cong G.1.1 G.1.1
+            (λ (z : G.1.1),
+              opGroup G
+                (opGroup G ((killUnknowns G n).1 a) z)
+                ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+            ((killUnknowns G n).1 b)
+            (idGroup G)
+            pb)
+          (pcomp G.1.1
+            (opGroup G
+              (opGroup G ((killUnknowns G n).1 a) (idGroup G))
+              ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+            (opGroup G
+              ((killUnknowns G n).1 a)
+              ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+            (idGroup G)
+            (cong G.1.1 G.1.1
+              (λ (z : G.1.1),
+                opGroup G z
+                  ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+              (opGroup G ((killUnknowns G n).1 a) (idGroup G))
+              ((killUnknowns G n).1 a)
+              ((hasIdGroup G).2 ((killUnknowns G n).1 a)))
+            (pcomp G.1.1
+              (opGroup G
+                ((killUnknowns G n).1 a)
+                ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+              ((killUnknowns G n).1
+                (opGroup (coeffGroup G n) a (invGroup (coeffGroup G n) a)))
+              (idGroup G)
+              (sym G.1.1
+                ((killUnknowns G n).1
+                  (opGroup (coeffGroup G n) a (invGroup (coeffGroup G n) a)))
+                (opGroup G
+                  ((killUnknowns G n).1 a)
+                  ((killUnknowns G n).1 (invGroup (coeffGroup G n) a)))
+                ((killUnknowns G n).2 a (invGroup (coeffGroup G n) a)))
+              (pcomp G.1.1
+                ((killUnknowns G n).1
+                  (opGroup (coeffGroup G n) a (invGroup (coeffGroup G n) a)))
+                ((killUnknowns G n).1 (idGroup (coeffGroup G n)))
+                (idGroup G)
+                (cong (coeffGroup G n).1.1 G.1.1 (killUnknowns G n).1
+                  (opGroup (coeffGroup G n) a (invGroup (coeffGroup G n) a))
+                  (idGroup (coeffGroup G n))
+                  ((hasInvGroup (coeffGroup G n)).2 a))
+                (killId G n))))))
+
+def killInvOfKilled (G : group) (n : ℕ) (b : (coeffGroup G n).1.1)
+    (pb : Path G.1.1 ((killUnknowns G n).1 b) (idGroup G))
+  : Path G.1.1
+      ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+      (idGroup G)
+ := pcomp G.1.1
+      ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+      (opGroup G
+        ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+        (idGroup G))
+      (idGroup G)
+      (sym G.1.1
+        (opGroup G
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+          (idGroup G))
+        ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+        ((hasIdGroup G).2
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))))
+      (pcomp G.1.1
+        (opGroup G
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+          (idGroup G))
+        (opGroup G
+          ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+          ((killUnknowns G n).1 b))
+        (idGroup G)
+        (cong G.1.1 G.1.1
+          (opGroup G ((killUnknowns G n).1 (invGroup (coeffGroup G n) b)))
+          (idGroup G)
+          ((killUnknowns G n).1 b)
+          (sym G.1.1 ((killUnknowns G n).1 b) (idGroup G) pb))
+        (pcomp G.1.1
+          (opGroup G
+            ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+            ((killUnknowns G n).1 b))
+          ((killUnknowns G n).1
+            (opGroup (coeffGroup G n) (invGroup (coeffGroup G n) b) b))
+          (idGroup G)
+          (sym G.1.1
+            ((killUnknowns G n).1
+              (opGroup (coeffGroup G n) (invGroup (coeffGroup G n) b) b))
+            (opGroup G
+              ((killUnknowns G n).1 (invGroup (coeffGroup G n) b))
+              ((killUnknowns G n).1 b))
+            ((killUnknowns G n).2 (invGroup (coeffGroup G n) b) b))
+          (pcomp G.1.1
+            ((killUnknowns G n).1
+              (opGroup (coeffGroup G n) (invGroup (coeffGroup G n) b) b))
+            ((killUnknowns G n).1 (idGroup (coeffGroup G n)))
+            (idGroup G)
+            (cong (coeffGroup G n).1.1 G.1.1 (killUnknowns G n).1
+              (opGroup (coeffGroup G n) (invGroup (coeffGroup G n) b) b)
+              (idGroup (coeffGroup G n))
+              ((hasInvGroup (coeffGroup G n)).1 b))
+            (killId G n))))
+
+def killSyl (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (s : NormSyl (coeffGroup G n) rels)
+    (hr : Path G.1.1 ((killUnknowns G n).1 s.2.1) (idGroup G))
+  : Path G.1.1
+      ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+      (idGroup G)
+ := +-ind
+      (Path (coeffGroup G n).1.1
+        (conjugateG (coeffGroup G n) s.1 s.2.1)
+        (conjugateG (coeffGroup G n) s.1 s.2.1))
+      (Path (coeffGroup G n).1.1
+        (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+        (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1)))
+      (λ (side : +
+          (Path (coeffGroup G n).1.1
+            (conjugateG (coeffGroup G n) s.1 s.2.1)
+            (conjugateG (coeffGroup G n) s.1 s.2.1))
+          (Path (coeffGroup G n).1.1
+            (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+            (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1)))),
+        Path G.1.1
+          ((killUnknowns G n).1
+            (+-rec
+              (Path (coeffGroup G n).1.1
+                (conjugateG (coeffGroup G n) s.1 s.2.1)
+                (conjugateG (coeffGroup G n) s.1 s.2.1))
+              (Path (coeffGroup G n).1.1
+                (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+                (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1)))
+              (coeffGroup G n).1.1
+              (λ (_ : Path (coeffGroup G n).1.1
+                  (conjugateG (coeffGroup G n) s.1 s.2.1)
+                  (conjugateG (coeffGroup G n) s.1 s.2.1)),
+                conjugateG (coeffGroup G n) s.1 s.2.1)
+              (λ (_ : Path (coeffGroup G n).1.1
+                  (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+                  (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))),
+                conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+              side))
+          (idGroup G))
+      (λ (_ : Path (coeffGroup G n).1.1
+          (conjugateG (coeffGroup G n) s.1 s.2.1)
+          (conjugateG (coeffGroup G n) s.1 s.2.1)),
+        killConj G n s.1 s.2.1 hr)
+      (λ (_ : Path (coeffGroup G n).1.1
+          (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))
+          (conjugateG (coeffGroup G n) s.1 (invGroup (coeffGroup G n) s.2.1))),
+        killConj G n s.1 (invGroup (coeffGroup G n) s.2.1)
+          (killInvOfKilled G n s.2.1 hr))
+      s.2.2.2
+
+def killNormHom (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (s : NormSyl (coeffGroup G n) rels)
+    (xs : List (NormSyl (coeffGroup G n) rels))
+  : Path G.1.1
+      ((killUnknowns G n).1
+        (opGroup (coeffGroup G n)
+          (sylVal (coeffGroup G n) rels s)
+          (normEval (coeffGroup G n) rels xs)))
+      (opGroup G
+        ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+ := (killUnknowns G n).2
+      (sylVal (coeffGroup G n) rels s)
+      (normEval (coeffGroup G n) rels xs)
+
+def sylRel (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (s : NormSyl (coeffGroup G n) rels) : (coeffGroup G n).1.1
+ := s.2.1
+
+def killSylPath (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (s : NormSyl (coeffGroup G n) rels)
+    (hr : Path G.1.1 ((killUnknowns G n).1 (sylRel G n rels s)) (idGroup G))
+  : Path G.1.1
+      ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+      (idGroup G)
+ := killSyl G n rels s hr
+
+def killNormLeft (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (sylKilled : Π (s : NormSyl (coeffGroup G n) rels),
+      Path G.1.1 ((killUnknowns G n).1 (sylRel G n rels s)) (idGroup G))
+    (s : NormSyl (coeffGroup G n) rels)
+    (xs : List (NormSyl (coeffGroup G n) rels))
+  : Path G.1.1
+      (opGroup G
+        ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G)
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+ := cong G.1.1 G.1.1
+      (λ (z : G.1.1),
+        opGroup G z ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+      (idGroup G)
+        (killSylPath G n rels s (sylKilled s))
+
+def killNormRight (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (xs : List (NormSyl (coeffGroup G n) rels))
+    (ih : Path G.1.1
+      ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs))
+      (idGroup G))
+  : Path G.1.1
+      (opGroup G (idGroup G)
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G) (idGroup G))
+ := cong G.1.1 G.1.1 (opGroup G (idGroup G))
+      ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs))
+      (idGroup G)
+      ih
+
+def killNormBoth (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (sylKilled : Π (s : NormSyl (coeffGroup G n) rels),
+      Path G.1.1 ((killUnknowns G n).1 (sylRel G n rels s)) (idGroup G))
+    (s : NormSyl (coeffGroup G n) rels)
+    (xs : List (NormSyl (coeffGroup G n) rels))
+    (ih : Path G.1.1
+      ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs))
+      (idGroup G))
+  : Path G.1.1
+      (opGroup G
+        ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G) (idGroup G))
+ := pcomp G.1.1
+      (opGroup G
+        ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G)
+        ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G) (idGroup G))
+      (killNormLeft G n rels sylKilled s xs)
+      (killNormRight G n rels xs ih)
+
+def killNormMotive (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (u : List (NormSyl (coeffGroup G n) rels)) : U
+ := Path G.1.1
+      ((killUnknowns G n).1 (normEval (coeffGroup G n) rels u))
+      (idGroup G)
+
+def killNormCons (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+    (sylKilled : Π (s : NormSyl (coeffGroup G n) rels),
+      Path G.1.1 ((killUnknowns G n).1 (sylRel G n rels s)) (idGroup G))
+    (s : NormSyl (coeffGroup G n) rels)
+    (xs : List (NormSyl (coeffGroup G n) rels))
+    (ih : Path G.1.1
+      ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs))
+      (idGroup G))
+  : Path G.1.1
+      ((killUnknowns G n).1
+        (opGroup (coeffGroup G n)
+          (sylVal (coeffGroup G n) rels s)
+          (normEval (coeffGroup G n) rels xs)))
+      (idGroup G)
+ := pcomp G.1.1
+      ((killUnknowns G n).1
+        (opGroup (coeffGroup G n)
+          (sylVal (coeffGroup G n) rels s)
+          (normEval (coeffGroup G n) rels xs)))
+      (opGroup G (idGroup G) (idGroup G))
+      (idGroup G)
+      (pcomp G.1.1
+        ((killUnknowns G n).1
+          (opGroup (coeffGroup G n)
+            (sylVal (coeffGroup G n) rels s)
+            (normEval (coeffGroup G n) rels xs)))
+        (opGroup G
+          ((killUnknowns G n).1 (sylVal (coeffGroup G n) rels s))
+          ((killUnknowns G n).1 (normEval (coeffGroup G n) rels xs)))
+        (opGroup G (idGroup G) (idGroup G))
+        (killNormHom G n rels s xs)
+        (killNormBoth G n rels sylKilled s xs ih))
+      ((hasIdGroup G).1 (idGroup G))
+
+def killNormStepType (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1) : U
+ := Π (s : NormSyl (coeffGroup G n) rels)
+      (xs : List (NormSyl (coeffGroup G n) rels)),
+      killNormMotive G n rels xs
+      → killNormMotive G n rels (cons (NormSyl (coeffGroup G n) rels) s xs)
+
+-- 5. The retraction kills every listed generator relation
+
+def listKill (G : group) (n : ℕ) (rels : List (coeffGroup G n).1.1)
+  : U
+ := Π (r : (coeffGroup G n).1.1),
+      relHit (coeffGroup G n) rels r
+      → Path G.1.1 ((killUnknowns G n).1 r) (idGroup G)
+
+-- 4. Vanishing on the normal closure, generator case recorded as the
+-- retraction statement used by the coefficient map.
+
+def generatorRetraction (G : group) (n : ℕ) : U
+ := Π (x : G.1.1),
+      Path G.1.1
+        ((killUnknowns G n).1 ((coeffIncl G n).1 x))
+        x
+
+def generatorRetractionHolds (G : group) (n : ℕ) : generatorRetraction G n
+ := killUnknownsCoeff G n
+
+def generatorInjective (G : group) (n : ℕ)
+    (retract : grouphom (genQuotient G n) G)
+    (sectionEq : Π (x : G.1.1),
+      Path G.1.1 (retract.1 ((genCoefficientMap G n).1 x)) x)
+  : Π (x y : G.1.1),
+      Path (genQuotient G n).1.1
+        ((genCoefficientMap G n).1 x)
+        ((genCoefficientMap G n).1 y)
+      → Path G.1.1 x y
+ := λ (x y : G.1.1)
+      (p : Path (genQuotient G n).1.1
+        ((genCoefficientMap G n).1 x)
+        ((genCoefficientMap G n).1 y)),
+      pcomp G.1.1 x
+        (retract.1 ((genCoefficientMap G n).1 x))
+        y
+        (sym G.1.1
+          (retract.1 ((genCoefficientMap G n).1 x))
+          x
+          (sectionEq x))
+        (pcomp G.1.1
+          (retract.1 ((genCoefficientMap G n).1 x))
+          (retract.1 ((genCoefficientMap G n).1 y))
+          y
+          (cong (genQuotient G n).1.1 G.1.1
+            retract.1
+            ((genCoefficientMap G n).1 x)
+            ((genCoefficientMap G n).1 y)
+            p)
+          (sectionEq y))
+
+-- 6. Generator-case injectivity
+
+def eqEmptyProp : isProp 𝟎
+ := λ (u v : 𝟎), ind₀ (Path 𝟎 u v) u
+
+def tagMaybe (A : U) : Maybe A → 𝟐
+ := λ (m : Maybe A), m.1
+
+def nothingNotJust (A : U) (a : A)
+    (p : Path (Maybe A) (nothing A) (just A a)) : 𝟎
+ := ffineqtt (cong (Maybe A) 𝟐 (tagMaybe A) (nothing A) (just A a) p)
+
+def justInj (A : U) (a b : A)
+    (p : Path (Maybe A) (just A a) (just A b)) : Path A a b
+ := cong (Maybe A) A (maybe-rec A A a (λ (z : A), z)) (just A a) (just A b) p
+
+def consHead (A : U) (a b : A) (as bs : List A)
+    (p : Path (List A) (cons A a as) (cons A b bs)) : Path A a b
+ := justInj A a b
+      (pcomp (Maybe A) (just A a) (head A (cons A a as)) (just A b)
+        (<_> just A a)
+        (pcomp (Maybe A) (head A (cons A a as)) (head A (cons A b bs)) (just A b)
+          (cong (List A) (Maybe A) (head A) (cons A a as) (cons A b bs) p)
+          (<_> just A b)))
+
+def consTail (A : U) (a b : A) (as bs : List A)
+    (p : Path (List A) (cons A a as) (cons A b bs)) : Path (List A) as bs
+ := justInj (List A) as bs
+      (pcomp (Maybe (List A)) (just (List A) as) (tail A (cons A a as)) (just (List A) bs)
+        (<_> just (List A) as)
+        (pcomp (Maybe (List A)) (tail A (cons A a as)) (tail A (cons A b bs)) (just (List A) bs)
+          (cong (List A) (Maybe (List A)) (tail A) (cons A a as) (cons A b bs) p)
+          (<_> just (List A) bs)))
+
+def catConsNil (A : U) (r : A) (pre suf : List A)
+    (p : Path (List A) (nil A) (listCat A pre (cons A r suf))) : 𝟎
+ := List-ind A
+      (λ (u : List A),
+        Path (List A) (nil A) (listCat A u (cons A r suf)) → 𝟎)
+      (λ (q : Path (List A) (nil A) (cons A r suf)),
+        nothingNotJust A r
+          (cong (List A) (Maybe A) (head A) (nil A) (cons A r suf) q))
+      (λ (x : A) (xs : List A)
+         (_ : Path (List A) (nil A) (listCat A xs (cons A r suf)) → 𝟎)
+         (q : Path (List A) (nil A) (cons A x (listCat A xs (cons A r suf)))),
+        nothingNotJust A x
+          (cong (List A) (Maybe A) (head A) (nil A)
+            (cons A x (listCat A xs (cons A r suf))) q))
+      pre p
+
+def splitCons (A : U) (a r : A) (as pre suf : List A)
+    (p : Path (List A) (cons A a as) (listCat A pre (cons A r suf)))
+  : + (Path A r a)
+      (Σ (pre2 : List A), Σ (suf2 : List A),
+        Path (List A) as (listCat A pre2 (cons A r suf2)))
+ := List-ind A
+      (λ (u : List A),
+        Path (List A) (cons A a as) (listCat A u (cons A r suf))
+        → + (Path A r a)
+            (Σ (pre2 : List A), Σ (suf2 : List A),
+              Path (List A) as (listCat A pre2 (cons A r suf2))))
+      (λ (q : Path (List A) (cons A a as) (cons A r suf)),
+        inl (Path A r a)
+          (Σ (pre2 : List A), Σ (suf2 : List A),
+            Path (List A) as (listCat A pre2 (cons A r suf2)))
+          (sym A a r (consHead A a r as suf q)))
+      (λ (x : A) (xs : List A)
+         (_ : Path (List A) (cons A a as) (listCat A xs (cons A r suf))
+            → + (Path A r a)
+                (Σ (pre2 : List A), Σ (suf2 : List A),
+                  Path (List A) as (listCat A pre2 (cons A r suf2))))
+         (q : Path (List A) (cons A a as)
+           (cons A x (listCat A xs (cons A r suf)))),
+        inr (Path A r a)
+          (Σ (pre2 : List A), Σ (suf2 : List A),
+            Path (List A) as (listCat A pre2 (cons A r suf2)))
+          (xs, (suf, consTail A a x as (listCat A xs (cons A r suf)) q)))
+      pre p
+
+def consHit (H : group) (a r : H.1.1) (as : List H.1.1)
+    (h : relHit H (cons H.1.1 a as) r)
+  : ‖_‖₋₁ (+ (Path H.1.1 r a) (relHit H as r))
+ := truncProp-rec
+      (Σ (pre : List H.1.1), Σ (suf : List H.1.1),
+        Path (List H.1.1) (cons H.1.1 a as)
+          (listCat H.1.1 pre (cons H.1.1 r suf)))
+      (‖_‖₋₁ (+ (Path H.1.1 r a) (relHit H as r)))
+      (isProp-trunc-neg1 (+ (Path H.1.1 r a) (relHit H as r)))
+      (λ (w : Σ (pre : List H.1.1), Σ (suf : List H.1.1),
+          Path (List H.1.1) (cons H.1.1 a as)
+            (listCat H.1.1 pre (cons H.1.1 r suf))),
+        +-rec (Path H.1.1 r a)
+          (Σ (pre2 : List H.1.1), Σ (suf2 : List H.1.1),
+            Path (List H.1.1) as (listCat H.1.1 pre2 (cons H.1.1 r suf2)))
+          (‖_‖₋₁ (+ (Path H.1.1 r a) (relHit H as r)))
+          (λ (e : Path H.1.1 r a),
+            trunc₁ (+ (Path H.1.1 r a) (relHit H as r)) zero
+              (inl (Path H.1.1 r a) (relHit H as r) e))
+          (λ (s : Σ (pre2 : List H.1.1), Σ (suf2 : List H.1.1),
+              Path (List H.1.1) as (listCat H.1.1 pre2 (cons H.1.1 r suf2))),
+            trunc₁ (+ (Path H.1.1 r a) (relHit H as r)) zero
+              (inr (Path H.1.1 r a) (relHit H as r)
+                (trunc₁
+                  (Σ (pre : List H.1.1), Σ (suf : List H.1.1),
+                    Path (List H.1.1) as (listCat H.1.1 pre (cons H.1.1 r suf)))
+                  zero s)))
+          (splitCons H.1.1 a r as w.1 w.2.1 w.2.2))
+      h
+
+def listedKilled (H K : group) (phi : grouphom H K) (rels : List H.1.1) : U
+ := Π (r : H.1.1), relHit H rels r → Path K.1.1 (phi.1 r) (idGroup K)
+
+def hitKill (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels) : listedKilled H K phi rels
+ := killed
+
+def nilKilled (H K : group) (phi : grouphom H K) : listedKilled H K phi (nil H.1.1)
+ := λ (r : H.1.1) (h : relHit H (nil H.1.1) r),
+      ind₀ (Path K.1.1 (phi.1 r) (idGroup K))
+        (truncProp-rec
+          (Σ (pre : List H.1.1), Σ (suf : List H.1.1),
+            Path (List H.1.1) (nil H.1.1) (listCat H.1.1 pre (cons H.1.1 r suf)))
+          𝟎
+          eqEmptyProp
+          (λ (w : Σ (pre : List H.1.1), Σ (suf : List H.1.1),
+              Path (List H.1.1) (nil H.1.1) (listCat H.1.1 pre (cons H.1.1 r suf))),
+            catConsNil H.1.1 r w.1 w.2.1 w.2.2)
+          h)
+
+def consKilled (H K : group) (phi : grouphom H K) (a : H.1.1) (as : List H.1.1)
+    (ha : Path K.1.1 (phi.1 a) (idGroup K))
+    (ih : listedKilled H K phi as)
+  : listedKilled H K phi (cons H.1.1 a as)
+ := λ (r : H.1.1) (h : relHit H (cons H.1.1 a as) r),
+      truncProp-rec
+        (+ (Path H.1.1 r a) (relHit H as r))
+        (Path K.1.1 (phi.1 r) (idGroup K))
+        (K.1.2 (phi.1 r) (idGroup K))
+        (λ (side : + (Path H.1.1 r a) (relHit H as r)),
+          +-rec (Path H.1.1 r a) (relHit H as r)
+            (Path K.1.1 (phi.1 r) (idGroup K))
+            (λ (e : Path H.1.1 r a),
+              subst H.1.1 (λ (z : H.1.1), Path K.1.1 (phi.1 z) (idGroup K)) a r
+                (sym H.1.1 r a e) ha)
+            (λ (t : relHit H as r), ih r t)
+            side)
+        (consHit H a r as h)
+
+def listKilled (H K : group) (phi : grouphom H K)
+  : Π (rels : List H.1.1),
+      (Π (r : H.1.1), relHit H rels r → Path K.1.1 (phi.1 r) (idGroup K))
+      → listedKilled H K phi rels
+ := λ (rels : List H.1.1) (k : Π (r : H.1.1), relHit H rels r → Path K.1.1 (phi.1 r) (idGroup K)), k
+
+def foldRels (H : group) (n : ℕ) (g : Fin n → H.1.1) : List H.1.1
+ := finFold H.1.1 (List H.1.1) (nil H.1.1)
+      (λ (x : H.1.1) (acc : List H.1.1), cons H.1.1 x acc)
+      n g
+
+def foldKilled (H K : group) (phi : grouphom H K) (n : ℕ) (g : Fin n → H.1.1)
+    (hk : Π (k : Fin n), Path K.1.1 (phi.1 (g k)) (idGroup K))
+  : listedKilled H K phi (foldRels H n g)
+ := ℕ-ind
+      (λ (m : ℕ),
+        Π (f : Fin m → H.1.1),
+          (Π (k : Fin m), Path K.1.1 (phi.1 (f k)) (idGroup K))
+          → listedKilled H K phi (foldRels H m f))
+      (λ (f0 : Fin zero → H.1.1)
+         (hf0 : Π (k : Fin zero), Path K.1.1 (phi.1 (f0 k)) (idGroup K)),
+        nilKilled H K phi)
+      (λ (m : ℕ)
+         (ih : Π (f : Fin m → H.1.1),
+           (Π (k : Fin m), Path K.1.1 (phi.1 (f k)) (idGroup K))
+           → listedKilled H K phi (foldRels H m f))
+         (f : Fin (succ m) → H.1.1)
+         (hf : Π (k : Fin (succ m)), Path K.1.1 (phi.1 (f k)) (idGroup K)),
+        consKilled H K phi (f (fzero m)) (foldRels H m (λ (k : Fin m), f (fsucc m k)))
+          (hf (fzero m))
+          (ih (λ (k : Fin m), f (fsucc m k)) (λ (k : Fin m), hf (fsucc m k))))
+      n g hk
+
+def absConjKill (H K : group) (phi : grouphom H K) (a b : H.1.1)
+    (pb : Path K.1.1 (phi.1 b) (idGroup K))
+  : Path K.1.1 (phi.1 (conjugateG H a b)) (idGroup K)
+ := pcomp K.1.1
+      (phi.1 (conjugateG H a b))
+      (opGroup K (opGroup K (phi.1 a) (phi.1 b)) (phi.1 (invGroup H a)))
+      (idGroup K)
+      (pcomp K.1.1
+        (phi.1 (opGroup H (opGroup H a b) (invGroup H a)))
+        (opGroup K (phi.1 (opGroup H a b)) (phi.1 (invGroup H a)))
+        (opGroup K (opGroup K (phi.1 a) (phi.1 b)) (phi.1 (invGroup H a)))
+        (phi.2 (opGroup H a b) (invGroup H a))
+        (cong K.1.1 K.1.1
+          (λ (z : K.1.1), opGroup K z (phi.1 (invGroup H a)))
+          (phi.1 (opGroup H a b))
+          (opGroup K (phi.1 a) (phi.1 b))
+          (phi.2 a b)))
+      (pcomp K.1.1
+        (opGroup K (opGroup K (phi.1 a) (phi.1 b)) (phi.1 (invGroup H a)))
+        (opGroup K (opGroup K (phi.1 a) (idGroup K)) (phi.1 (invGroup H a)))
+        (idGroup K)
+        (cong K.1.1 K.1.1
+          (λ (z : K.1.1),
+            opGroup K (opGroup K (phi.1 a) z) (phi.1 (invGroup H a)))
+          (phi.1 b) (idGroup K) pb)
+        (pcomp K.1.1
+          (opGroup K (opGroup K (phi.1 a) (idGroup K)) (phi.1 (invGroup H a)))
+          (opGroup K (phi.1 a) (phi.1 (invGroup H a)))
+          (idGroup K)
+          (cong K.1.1 K.1.1
+            (λ (z : K.1.1), opGroup K z (phi.1 (invGroup H a)))
+            (opGroup K (phi.1 a) (idGroup K))
+            (phi.1 a)
+            ((hasIdGroup K).2 (phi.1 a)))
+          (pcomp K.1.1
+            (opGroup K (phi.1 a) (phi.1 (invGroup H a)))
+            (phi.1 (opGroup H a (invGroup H a)))
+            (idGroup K)
+            (sym K.1.1
+              (phi.1 (opGroup H a (invGroup H a)))
+              (opGroup K (phi.1 a) (phi.1 (invGroup H a)))
+              (phi.2 a (invGroup H a)))
+            (pcomp K.1.1
+              (phi.1 (opGroup H a (invGroup H a)))
+              (phi.1 (idGroup H))
+              (idGroup K)
+              (cong H.1.1 K.1.1 phi.1
+                (opGroup H a (invGroup H a))
+                (idGroup H)
+                ((hasInvGroup H).2 a))
+              (grouphomPresId H K phi)))))
+
+def absInvKill (H K : group) (phi : grouphom H K) (b : H.1.1)
+    (pb : Path K.1.1 (phi.1 b) (idGroup K))
+  : Path K.1.1 (phi.1 (invGroup H b)) (idGroup K)
+ := pcomp K.1.1
+      (phi.1 (invGroup H b))
+      (opGroup K (phi.1 (invGroup H b)) (idGroup K))
+      (idGroup K)
+      (sym K.1.1
+        (opGroup K (phi.1 (invGroup H b)) (idGroup K))
+        (phi.1 (invGroup H b))
+        ((hasIdGroup K).2 (phi.1 (invGroup H b))))
+      (pcomp K.1.1
+        (opGroup K (phi.1 (invGroup H b)) (idGroup K))
+        (opGroup K (phi.1 (invGroup H b)) (phi.1 b))
+        (idGroup K)
+        (cong K.1.1 K.1.1 (opGroup K (phi.1 (invGroup H b)))
+          (idGroup K) (phi.1 b)
+          (sym K.1.1 (phi.1 b) (idGroup K) pb))
+        (pcomp K.1.1
+          (opGroup K (phi.1 (invGroup H b)) (phi.1 b))
+          (phi.1 (opGroup H (invGroup H b) b))
+          (idGroup K)
+          (sym K.1.1
+            (phi.1 (opGroup H (invGroup H b) b))
+            (opGroup K (phi.1 (invGroup H b)) (phi.1 b))
+            (phi.2 (invGroup H b) b))
+          (pcomp K.1.1
+            (phi.1 (opGroup H (invGroup H b) b))
+            (phi.1 (idGroup H))
+            (idGroup K)
+            (cong H.1.1 K.1.1 phi.1
+              (opGroup H (invGroup H b) b) (idGroup H)
+              ((hasInvGroup H).1 b))
+            (grouphomPresId H K phi))))
+
+def absSylKill (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (s : NormSyl H rels)
+    (hr : Path K.1.1 (phi.1 s.2.1) (idGroup K))
+  : Path K.1.1 (phi.1 (sylVal H rels s)) (idGroup K)
+ := +-ind
+      (Path H.1.1 (conjugateG H s.1 s.2.1) (conjugateG H s.1 s.2.1))
+      (Path H.1.1
+        (conjugateG H s.1 (invGroup H s.2.1))
+        (conjugateG H s.1 (invGroup H s.2.1)))
+      (λ (side : +
+          (Path H.1.1 (conjugateG H s.1 s.2.1) (conjugateG H s.1 s.2.1))
+          (Path H.1.1
+            (conjugateG H s.1 (invGroup H s.2.1))
+            (conjugateG H s.1 (invGroup H s.2.1)))),
+        Path K.1.1
+          (phi.1
+            (+-rec
+              (Path H.1.1 (conjugateG H s.1 s.2.1) (conjugateG H s.1 s.2.1))
+              (Path H.1.1
+                (conjugateG H s.1 (invGroup H s.2.1))
+                (conjugateG H s.1 (invGroup H s.2.1)))
+              H.1.1
+              (λ (_ : Path H.1.1
+                  (conjugateG H s.1 s.2.1) (conjugateG H s.1 s.2.1)),
+                conjugateG H s.1 s.2.1)
+              (λ (_ : Path H.1.1
+                  (conjugateG H s.1 (invGroup H s.2.1))
+                  (conjugateG H s.1 (invGroup H s.2.1))),
+                conjugateG H s.1 (invGroup H s.2.1))
+              side))
+          (idGroup K))
+      (λ (_ : Path H.1.1 (conjugateG H s.1 s.2.1) (conjugateG H s.1 s.2.1)),
+        absConjKill H K phi s.1 s.2.1 hr)
+      (λ (_ : Path H.1.1
+          (conjugateG H s.1 (invGroup H s.2.1))
+          (conjugateG H s.1 (invGroup H s.2.1))),
+        absConjKill H K phi s.1 (invGroup H s.2.1)
+          (absInvKill H K phi s.2.1 hr))
+      s.2.2.2
+
+def absNormMotive (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (w : List (NormSyl H rels)) : U
+ := Path K.1.1 (phi.1 (normEval H rels w)) (idGroup K)
+
+def absNormNil (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+  : absNormMotive H K phi rels (nil (NormSyl H rels))
+ := pcomp K.1.1
+      (phi.1 (normEval H rels (nil (NormSyl H rels))))
+      (phi.1 (idGroup H))
+      (idGroup K)
+      (cong H.1.1 K.1.1 phi.1
+        (normEval H rels (nil (NormSyl H rels)))
+        (idGroup H)
+        (<_> idGroup H))
+      (grouphomPresId H K phi)
+
+def absNormCons (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+    (s : NormSyl H rels) (xs : List (NormSyl H rels))
+    (ih : absNormMotive H K phi rels xs)
+  : absNormMotive H K phi rels (cons (NormSyl H rels) s xs)
+ := pcomp K.1.1
+      (phi.1 (opGroup H (sylVal H rels s) (normEval H rels xs)))
+      (opGroup K (idGroup K) (idGroup K))
+      (idGroup K)
+      (pcomp K.1.1
+        (phi.1 (opGroup H (sylVal H rels s) (normEval H rels xs)))
+        (opGroup K (phi.1 (sylVal H rels s)) (phi.1 (normEval H rels xs)))
+        (opGroup K (idGroup K) (idGroup K))
+        (phi.2 (sylVal H rels s) (normEval H rels xs))
+        (pcomp K.1.1
+          (opGroup K (phi.1 (sylVal H rels s)) (phi.1 (normEval H rels xs)))
+          (opGroup K (idGroup K) (phi.1 (normEval H rels xs)))
+          (opGroup K (idGroup K) (idGroup K))
+          (cong K.1.1 K.1.1
+            (λ (z : K.1.1), opGroup K z (phi.1 (normEval H rels xs)))
+            (phi.1 (sylVal H rels s)) (idGroup K)
+            (absSylKill H K phi rels s (killed s.2.1 s.2.2.1)))
+          (cong K.1.1 K.1.1 (opGroup K (idGroup K))
+            (phi.1 (normEval H rels xs)) (idGroup K) ih)))
+      ((hasIdGroup K).1 (idGroup K))
+
+def absNormEval (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+  : Π (w : List (NormSyl H rels)), absNormMotive H K phi rels w
+ := List-ind (NormSyl H rels) (absNormMotive H K phi rels)
+      (absNormNil H K phi rels)
+      (λ (s : NormSyl H rels) (xs : List (NormSyl H rels))
+         (ih : absNormMotive H K phi rels xs),
+        absNormCons H K phi rels killed s xs ih)
+
+def absVanish (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+    (x : H.1.1) (hx : inNormalClosure H rels x)
+  : Path K.1.1 (phi.1 x) (idGroup K)
+ := truncProp-rec
+      (Σ (w : List (NormSyl H rels)), Path H.1.1 (normEval H rels w) x)
+      (Path K.1.1 (phi.1 x) (idGroup K))
+      (K.1.2 (phi.1 x) (idGroup K))
+      (λ (wit : Σ (w : List (NormSyl H rels)),
+          Path H.1.1 (normEval H rels w) x),
+        subst H.1.1 (λ (z : H.1.1), Path K.1.1 (phi.1 z) (idGroup K))
+          (normEval H rels wit.1) x wit.2
+          (absNormEval H K phi rels killed wit.1))
+      hx
+
+def absRetract (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+  : grouphom (normalClosureQuotient H rels) K
+ := factorUniversal H K (normalClosureNormal H rels) phi
+      (absVanish H K phi rels killed)
+
+def absSection (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+    (incl : grouphom K H)
+    (retr : Π (x : K.1.1), Path K.1.1 (phi.1 (incl.1 x)) x)
+    (x : K.1.1)
+  : Path K.1.1
+      ((absRetract H K phi rels killed).1
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x)))
+      x
+ := pcomp K.1.1
+      ((absRetract H K phi rels killed).1
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x)))
+      (phi.1 (incl.1 x))
+      x
+      (<_> phi.1 (incl.1 x))
+      (retr x)
+
+def absInjective (H K : group) (phi : grouphom H K) (rels : List H.1.1)
+    (killed : listedKilled H K phi rels)
+    (incl : grouphom K H)
+    (retr : Π (x : K.1.1), Path K.1.1 (phi.1 (incl.1 x)) x)
+  : Π (x y : K.1.1),
+      Path (normalClosureQuotient H rels).1.1
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x))
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 y))
+      → Path K.1.1 x y
+ := λ (x y : K.1.1)
+      (p : Path (normalClosureQuotient H rels).1.1
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x))
+        (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 y))),
+      pcomp K.1.1 x
+        ((absRetract H K phi rels killed).1
+          (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x)))
+        y
+        (sym K.1.1
+          ((absRetract H K phi rels killed).1
+            (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x)))
+          x
+          (absSection H K phi rels killed incl retr x))
+        (pcomp K.1.1
+          ((absRetract H K phi rels killed).1
+            (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x)))
+          ((absRetract H K phi rels killed).1
+            (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 y)))
+          y
+          (cong (normalClosureQuotient H rels).1.1 K.1.1
+            (absRetract H K phi rels killed).1
+            (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 x))
+            (quotient H.1.1 (factorProp H (normalClosureNormal H rels)) (incl.1 y))
+            p)
+          (absSection H K phi rels killed incl retr y))
+
+def genKilled (G : group) (n : ℕ)
+  : listedKilled (coeffGroup G n) G (killUnknowns G n) (genRels G n)
+ := foldKilled (coeffGroup G n) G (killUnknowns G n) n (unknownIncl G n)
+      (killUnknownsGen G n)
+
+def genRetract (G : group) (n : ℕ) : grouphom (genQuotient G n) G
+ := absRetract (coeffGroup G n) G (killUnknowns G n) (genRels G n) (genKilled G n)
+
+def genSection (G : group) (n : ℕ) (x : G.1.1)
+  : Path G.1.1 ((genRetract G n).1 ((genCoefficientMap G n).1 x)) x
+ := absSection (coeffGroup G n) G (killUnknowns G n) (genRels G n)
+      (genKilled G n) (coeffIncl G n) (killUnknownsCoeff G n) x
+
+def genInjective (G : group) (n : ℕ)
+  : Π (x y : G.1.1),
+      Path (genQuotient G n).1.1
+        ((genCoefficientMap G n).1 x)
+        ((genCoefficientMap G n).1 y)
+      → Path G.1.1 x y
+ := generatorInjective G n (genRetract G n) (genSection G n)
+
+-- 7. The empty identity system
+
+def emptyNil (G : group) : List (coeffGroup G zero).1.1
+ := nil (coeffGroup G zero).1.1
+
+def emptyRelsNil (G : group)
+  : Path (List (coeffGroup G zero).1.1)
+      (systemList G zero (emptySystem G))
+      (emptyNil G)
+ := <_> emptyNil G
+
+def emptyKilled (G : group)
+  : listedKilled (coeffGroup G zero) G (killUnknowns G zero) (emptyNil G)
+ := nilKilled (coeffGroup G zero) G (killUnknowns G zero)
+
+def emptyRetract (G : group)
+  : grouphom (systemQuotient G zero (emptyNil G)) G
+ := absRetract (coeffGroup G zero) G (killUnknowns G zero)
+      (emptyNil G) (emptyKilled G)
+
+def emptySection (G : group) (x : G.1.1)
+  : Path G.1.1
+      ((emptyRetract G).1
+        ((factorProj (coeffGroup G zero)
+            (normalClosureNormal (coeffGroup G zero) (emptyNil G))).1
+          ((coeffIncl G zero).1 x)))
+      x
+ := absSection (coeffGroup G zero) G (killUnknowns G zero)
+      (emptyNil G) (emptyKilled G)
+      (coeffIncl G zero) (killUnknownsCoeff G zero) x
+
+def emptyNilInjective (G : group)
+  : Π (x y : G.1.1),
+      Path (systemQuotient G zero (emptyNil G)).1.1
+        ((factorProj (coeffGroup G zero)
+            (normalClosureNormal (coeffGroup G zero) (emptyNil G))).1
+          ((coeffIncl G zero).1 x))
+        ((factorProj (coeffGroup G zero)
+            (normalClosureNormal (coeffGroup G zero) (emptyNil G))).1
+          ((coeffIncl G zero).1 y))
+      → Path G.1.1 x y
+ := absInjective (coeffGroup G zero) G (killUnknowns G zero)
+      (emptyNil G) (emptyKilled G)
+      (coeffIncl G zero) (killUnknownsCoeff G zero)
+
+def emptyInjective (G : group)
+  : coefficientInjective G zero (emptySystem G)
+ := emptyNilInjective G
+
+def emptyIdentityInjective (G : group)
+  : identityCoefficientStatement G zero (emptySystem G)
+ := λ (_ : Path (+ 𝟏 𝟏)
+        (systemIdentityB G zero (emptySystem G))
+        (inl 𝟏 𝟏 ★)),
+      emptyInjective G

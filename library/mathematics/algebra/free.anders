@@ -1,0 +1,960 @@
+{- Free Groups, Reduced Words & Exponent Sums:
+   https://anders.groupoid.space/mathematics/algebra/free/
+
+   The free group on a type A is the set quotient of words in
+   letters A + A by insertion and deletion of adjacent inverse
+   pairs. Reduced words and exponent sums are recorded for
+   discrete generating types, including Fin n.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module free where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/hedberg
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/setquot
+
+-- 1. Letters, words, concatenation, and inversion
+
+def Letter (A : U) : U := + A A
+
+def posLetter (A : U) (a : A) : Letter A := inl A A a
+def negLetter (A : U) (a : A) : Letter A := inr A A a
+
+def letterInv (A : U) : Letter A → Letter A
+ := +-rec A A (Letter A) (λ (a : A), negLetter A a) (λ (a : A), posLetter A a)
+
+def letterInvInv (A : U) (x : Letter A) : Path (Letter A) (letterInv A (letterInv A x)) x
+ := +-ind A A (λ (y : Letter A), Path (Letter A) (letterInv A (letterInv A y)) y)
+      (λ (a : A), <_> posLetter A a)
+      (λ (a : A), <_> negLetter A a)
+      x
+
+def Word (A : U) : U := List (Letter A)
+
+def wordNil (A : U) : Word A := nil (Letter A)
+def wordCons (A : U) (x : Letter A) (w : Word A) : Word A := cons (Letter A) x w
+
+def wordCat (A : U) (u v : Word A) : Word A
+ := List-rec (Letter A) (Word A) v
+      (λ (x : Letter A) (_ : Word A) (acc : Word A), wordCons A x acc) u
+
+def wordCatNil (A : U) (v : Word A) : Path (Word A) (wordCat A (wordNil A) v) v
+ := <_> v
+
+def wordCatCons (A : U) (x : Letter A) (u v : Word A)
+  : Path (Word A) (wordCat A (wordCons A x u) v) (wordCons A x (wordCat A u v))
+ := <_> wordCons A x (wordCat A u v)
+
+def wordCatNilR (A : U) (u : Word A) : Path (Word A) (wordCat A u (wordNil A)) u
+ := List-ind (Letter A)
+      (λ (w : Word A), Path (Word A) (wordCat A w (wordNil A)) w)
+      (<_> wordNil A)
+      (λ (x : Letter A) (xs : Word A) (ih : Path (Word A) (wordCat A xs (wordNil A)) xs),
+        <i> wordCons A x (ih @ i))
+      u
+
+def wordCatAssoc (A : U) (u v w : Word A)
+  : Path (Word A) (wordCat A (wordCat A u v) w) (wordCat A u (wordCat A v w))
+ := List-ind (Letter A)
+      (λ (t : Word A), Path (Word A) (wordCat A (wordCat A t v) w) (wordCat A t (wordCat A v w)))
+      (<_> wordCat A v w)
+      (λ (x : Letter A) (xs : Word A)
+         (ih : Path (Word A) (wordCat A (wordCat A xs v) w) (wordCat A xs (wordCat A v w))),
+        <i> wordCons A x (ih @ i))
+      u
+
+def wordSing (A : U) (x : Letter A) : Word A := wordCons A x (wordNil A)
+
+def wordInv (A : U) : Word A → Word A
+ := List-rec (Letter A) (Word A) (wordNil A)
+      (λ (x : Letter A) (_ : Word A) (acc : Word A),
+        wordCat A acc (wordSing A (letterInv A x)))
+
+def wordInvNil (A : U) : Path (Word A) (wordInv A (wordNil A)) (wordNil A)
+ := <_> wordNil A
+
+def wordInvCons (A : U) (x : Letter A) (w : Word A)
+  : Path (Word A) (wordInv A (wordCons A x w))
+      (wordCat A (wordInv A w) (wordSing A (letterInv A x)))
+ := <_> wordCat A (wordInv A w) (wordSing A (letterInv A x))
+
+def wordInvCat (A : U) (u v : Word A)
+  : Path (Word A) (wordInv A (wordCat A u v)) (wordCat A (wordInv A v) (wordInv A u))
+ := List-ind (Letter A)
+      (λ (t : Word A), Path (Word A) (wordInv A (wordCat A t v)) (wordCat A (wordInv A v) (wordInv A t)))
+      (sym (Word A) (wordCat A (wordInv A v) (wordInv A (wordNil A))) (wordInv A v)
+        (wordCatNilR A (wordInv A v)))
+      (λ (x : Letter A) (xs : Word A)
+         (ih : Path (Word A) (wordInv A (wordCat A xs v)) (wordCat A (wordInv A v) (wordInv A xs))),
+        pcomp (Word A)
+          (wordInv A (wordCat A (wordCons A x xs) v))
+          (wordCat A (wordCat A (wordInv A v) (wordInv A xs)) (wordSing A (letterInv A x)))
+          (wordCat A (wordInv A v) (wordInv A (wordCons A x xs)))
+          (<i> wordCat A (ih @ i) (wordSing A (letterInv A x)))
+          (wordCatAssoc A (wordInv A v) (wordInv A xs) (wordSing A (letterInv A x))))
+      u
+
+def wordInvSing (A : U) (x : Letter A)
+  : Path (Word A) (wordInv A (wordSing A x)) (wordSing A (letterInv A x))
+ := <_> wordSing A (letterInv A x)
+
+def wordInvInv (A : U) (w : Word A) : Path (Word A) (wordInv A (wordInv A w)) w
+ := List-ind (Letter A)
+      (λ (t : Word A), Path (Word A) (wordInv A (wordInv A t)) t)
+      (<_> wordNil A)
+      (λ (x : Letter A) (xs : Word A) (ih : Path (Word A) (wordInv A (wordInv A xs)) xs),
+        pcomp (Word A)
+          (wordInv A (wordInv A (wordCons A x xs)))
+          (wordCons A x (wordInv A (wordInv A xs)))
+          (wordCons A x xs)
+          (pcomp (Word A)
+            (wordInv A (wordCat A (wordInv A xs) (wordSing A (letterInv A x))))
+            (wordCat A (wordSing A x) (wordInv A (wordInv A xs)))
+            (wordCons A x (wordInv A (wordInv A xs)))
+            (pcomp (Word A)
+              (wordInv A (wordCat A (wordInv A xs) (wordSing A (letterInv A x))))
+              (wordCat A (wordInv A (wordSing A (letterInv A x))) (wordInv A (wordInv A xs)))
+              (wordCat A (wordSing A x) (wordInv A (wordInv A xs)))
+              (wordInvCat A (wordInv A xs) (wordSing A (letterInv A x)))
+              (<i> wordCat A (wordSing A (letterInvInv A x @ i)) (wordInv A (wordInv A xs))))
+            (<_> wordCons A x (wordInv A (wordInv A xs))))
+          (<i> wordCons A x (ih @ i)))
+      w
+
+def wordLen (A : U) : Word A → ℕ
+ := List-iter (Letter A) ℕ zero (λ (_ : Letter A) (n : ℕ), succ n)
+
+def wordInvCancelNil (A : U) (suf : Word A) (x : Letter A)
+  : Path (Word A)
+      (wordInv A (wordCons A x (wordCons A (letterInv A x) suf)))
+      (wordCat A (wordInv A suf)
+        (wordCons A x (wordCons A (letterInv A x) (wordNil A))))
+ := pcomp (Word A)
+      (wordCat A
+        (wordCat A (wordInv A suf) (wordSing A (letterInv A (letterInv A x))))
+        (wordSing A (letterInv A x)))
+      (wordCat A
+        (wordCat A (wordInv A suf) (wordSing A x))
+        (wordSing A (letterInv A x)))
+      (wordCat A (wordInv A suf)
+        (wordCons A x (wordCons A (letterInv A x) (wordNil A))))
+      (<i> wordCat A
+        (wordCat A (wordInv A suf) (wordSing A (letterInvInv A x @ i)))
+        (wordSing A (letterInv A x)))
+      (wordCatAssoc A (wordInv A suf) (wordSing A x) (wordSing A (letterInv A x)))
+
+def wordInvCancelForm (A : U) (pre suf : Word A) (x : Letter A)
+  : Path (Word A)
+      (wordInv A (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+      (wordCat A (wordInv A suf)
+        (wordCons A x (wordCons A (letterInv A x) (wordInv A pre))))
+ := List-ind (Letter A)
+      (λ (p : Word A),
+        Path (Word A)
+          (wordInv A (wordCat A p (wordCons A x (wordCons A (letterInv A x) suf))))
+          (wordCat A (wordInv A suf)
+            (wordCons A x (wordCons A (letterInv A x) (wordInv A p)))))
+      (wordInvCancelNil A suf x)
+      (λ (y : Letter A) (ys : Word A)
+         (ih : Path (Word A)
+           (wordInv A (wordCat A ys (wordCons A x (wordCons A (letterInv A x) suf))))
+           (wordCat A (wordInv A suf)
+             (wordCons A x (wordCons A (letterInv A x) (wordInv A ys))))),
+        pcomp (Word A)
+          (wordCat A
+            (wordInv A (wordCat A ys (wordCons A x (wordCons A (letterInv A x) suf))))
+            (wordSing A (letterInv A y)))
+          (wordCat A
+            (wordCat A (wordInv A suf)
+              (wordCons A x (wordCons A (letterInv A x) (wordInv A ys))))
+            (wordSing A (letterInv A y)))
+          (wordCat A (wordInv A suf)
+            (wordCons A x (wordCons A (letterInv A x)
+              (wordCat A (wordInv A ys) (wordSing A (letterInv A y))))))
+          (<i> wordCat A (ih @ i) (wordSing A (letterInv A y)))
+          (wordCatAssoc A (wordInv A suf)
+            (wordCons A x (wordCons A (letterInv A x) (wordInv A ys)))
+            (wordSing A (letterInv A y))))
+      pre
+
+-- 2. Cancellation, the free-group quotient, and the group laws
+
+def cancelStep (A : U) (u v : Word A) : U
+ := Σ (pre : Word A), Σ (suf : Word A), Σ (x : Letter A),
+      prod (Path (Word A) u
+              (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+           (Path (Word A) v (wordCat A pre suf))
+
+def freeRel (A : U) (u v : Word A) : U
+ := + (Path (Word A) u v) (+ (cancelStep A u v) (cancelStep A v u))
+
+def freeRelRefl (A : U) (u : Word A) : freeRel A u u
+ := inl (Path (Word A) u u) (+ (cancelStep A u u) (cancelStep A u u))
+      (<_> u)
+
+def FreeCar (A : U) : U := setQuot (Word A) (freeRel A)
+
+def freeQuot (A : U) (w : Word A) : FreeCar A
+ := quotient (Word A) (freeRel A) w
+
+def freeIsSet (A : U) : isSet (FreeCar A)
+ := setQuotIsSet (Word A) (freeRel A)
+
+def freePath (A : U) (u v : Word A) (p : Path (Word A) u v)
+  : Path (FreeCar A) (freeQuot A u) (freeQuot A v)
+ := <i> freeQuot A (p @ i)
+
+def freeRelPath (A : U) (u v : Word A) (r : freeRel A u v)
+  : Path (FreeCar A) (freeQuot A u) (freeQuot A v)
+ := setQuotId (Word A) (freeRel A) u v r
+
+def cancelPath (A : U) (pre suf : Word A) (x : Letter A)
+  : Path (FreeCar A)
+      (freeQuot A (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+      (freeQuot A (wordCat A pre suf))
+ := freeRelPath A
+      (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))
+      (wordCat A pre suf)
+      (inr (Path (Word A)
+              (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))
+              (wordCat A pre suf))
+           (+ (cancelStep A
+                (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))
+                (wordCat A pre suf))
+              (cancelStep A
+                (wordCat A pre suf)
+                (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))))
+           (inl (cancelStep A
+                   (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))
+                   (wordCat A pre suf))
+                (cancelStep A
+                   (wordCat A pre suf)
+                   (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+                (pre, (suf, (x, ((<_> wordCat A pre
+                    (wordCons A x (wordCons A (letterInv A x) suf))),
+                   (<_> wordCat A pre suf)))))))
+
+def catCancelPathL (A : U) (u w : Word A) (pre suf : Word A) (x : Letter A)
+    (p : Path (Word A) u (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+  : Path (Word A) (wordCat A u w)
+      (wordCat A pre (wordCons A x (wordCons A (letterInv A x) (wordCat A suf w))))
+ := pcomp (Word A)
+      (wordCat A u w)
+      (wordCat A (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))) w)
+      (wordCat A pre (wordCons A x (wordCons A (letterInv A x) (wordCat A suf w))))
+      (<i> wordCat A (p @ i) w)
+      (wordCatAssoc A pre (wordCons A x (wordCons A (letterInv A x) suf)) w)
+
+def catCancelPathL' (A : U) (v w : Word A) (pre suf : Word A)
+    (p : Path (Word A) v (wordCat A pre suf))
+  : Path (Word A) (wordCat A v w) (wordCat A pre (wordCat A suf w))
+ := pcomp (Word A)
+      (wordCat A v w)
+      (wordCat A (wordCat A pre suf) w)
+      (wordCat A pre (wordCat A suf w))
+      (<i> wordCat A (p @ i) w)
+      (wordCatAssoc A pre suf w)
+
+def cancelHere (A : U) (pre suf : Word A) (x : Letter A)
+  : cancelStep A
+      (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf)))
+      (wordCat A pre suf)
+ := (pre, (suf, (x, ((<_> wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))),
+                     (<_> wordCat A pre suf)))))
+
+def packCancel (A : U) (u v pre suf : Word A) (x : Letter A)
+    (p : Path (Word A) u (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+    (q : Path (Word A) v (wordCat A pre suf))
+  : cancelStep A u v
+ := (pre, (suf, (x, (p, q))))
+
+def catCancelStepL (A : U) (u v w : Word A) (c : cancelStep A u v)
+  : cancelStep A (wordCat A u w) (wordCat A v w)
+ := packCancel A (wordCat A u w) (wordCat A v w) c.1 (wordCat A c.2.1 w) c.2.2.1
+      (catCancelPathL A u w c.1 c.2.1 c.2.2.1 c.2.2.2.1)
+      (catCancelPathL' A v w c.1 c.2.1 c.2.2.2.2)
+
+def catCancelConsPath (A : U) (y : Letter A) (ys u pre suf : Word A) (x : Letter A)
+    (p : Path (Word A) (wordCat A ys u)
+      (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+  : Path (Word A) (wordCat A (wordCons A y ys) u)
+      (wordCat A (wordCons A y pre)
+        (wordCons A x (wordCons A (letterInv A x) suf)))
+ := pcomp (Word A)
+      (wordCat A (wordCons A y ys) u)
+      (wordCons A y (wordCat A ys u))
+      (wordCons A y (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+      (wordCatCons A y ys u)
+      (<i> wordCons A y (p @ i))
+
+def catCancelConsPath' (A : U) (y : Letter A) (ys v pre suf : Word A)
+    (p : Path (Word A) (wordCat A ys v) (wordCat A pre suf))
+  : Path (Word A) (wordCat A (wordCons A y ys) v)
+      (wordCat A (wordCons A y pre) suf)
+ := pcomp (Word A)
+      (wordCat A (wordCons A y ys) v)
+      (wordCons A y (wordCat A ys v))
+      (wordCons A y (wordCat A pre suf))
+      (wordCatCons A y ys v)
+      (<i> wordCons A y (p @ i))
+
+def catCancelStepR (A : U) (w u v : Word A) (c : cancelStep A u v)
+  : cancelStep A (wordCat A w u) (wordCat A w v)
+ := List-ind (Letter A)
+      (λ (t : Word A), cancelStep A (wordCat A t u) (wordCat A t v))
+      c
+      (λ (y : Letter A) (ys : Word A)
+         (ih : cancelStep A (wordCat A ys u) (wordCat A ys v)),
+        packCancel A (wordCat A (wordCons A y ys) u) (wordCat A (wordCons A y ys) v)
+          (wordCons A y ih.1) ih.2.1 ih.2.2.1
+          (catCancelConsPath A y ys u ih.1 ih.2.1 ih.2.2.1 ih.2.2.2.1)
+          (catCancelConsPath' A y ys v ih.1 ih.2.1 ih.2.2.2.2))
+      w
+
+def freeCatRespL (A : U) (u u' v : Word A) (r : freeRel A u u')
+  : Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u' v))
+ := +-ind (Path (Word A) u u')
+      (+ (cancelStep A u u') (cancelStep A u' u))
+      (λ (_ : freeRel A u u'),
+        Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u' v)))
+      (λ (p : Path (Word A) u u'),
+        freePath A (wordCat A u v) (wordCat A u' v)
+          (<i> wordCat A (p @ i) v))
+      (λ (s : + (cancelStep A u u') (cancelStep A u' u)),
+        +-ind (cancelStep A u u') (cancelStep A u' u)
+          (λ (_ : + (cancelStep A u u') (cancelStep A u' u)),
+            Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u' v)))
+          (λ (c : cancelStep A u u'),
+            freeRelPath A (wordCat A u v) (wordCat A u' v)
+              (inr (Path (Word A) (wordCat A u v) (wordCat A u' v))
+                   (+ (cancelStep A (wordCat A u v) (wordCat A u' v))
+                      (cancelStep A (wordCat A u' v) (wordCat A u v)))
+                   (inl (cancelStep A (wordCat A u v) (wordCat A u' v))
+                        (cancelStep A (wordCat A u' v) (wordCat A u v))
+                        (catCancelStepL A u u' v c))))
+          (λ (c : cancelStep A u' u),
+            freeRelPath A (wordCat A u v) (wordCat A u' v)
+              (inr (Path (Word A) (wordCat A u v) (wordCat A u' v))
+                   (+ (cancelStep A (wordCat A u v) (wordCat A u' v))
+                      (cancelStep A (wordCat A u' v) (wordCat A u v)))
+                   (inr (cancelStep A (wordCat A u v) (wordCat A u' v))
+                        (cancelStep A (wordCat A u' v) (wordCat A u v))
+                        (catCancelStepL A u' u v c))))
+          s)
+      r
+
+def freeCatRespR (A : U) (u v v' : Word A) (r : freeRel A v v')
+  : Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u v'))
+ := +-ind (Path (Word A) v v')
+      (+ (cancelStep A v v') (cancelStep A v' v))
+      (λ (_ : freeRel A v v'),
+        Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u v')))
+      (λ (p : Path (Word A) v v'),
+        freePath A (wordCat A u v) (wordCat A u v')
+          (<i> wordCat A u (p @ i)))
+      (λ (s : + (cancelStep A v v') (cancelStep A v' v)),
+        +-ind (cancelStep A v v') (cancelStep A v' v)
+          (λ (_ : + (cancelStep A v v') (cancelStep A v' v)),
+            Path (FreeCar A) (freeQuot A (wordCat A u v)) (freeQuot A (wordCat A u v')))
+          (λ (c : cancelStep A v v'),
+            freeRelPath A (wordCat A u v) (wordCat A u v')
+              (inr (Path (Word A) (wordCat A u v) (wordCat A u v'))
+                   (+ (cancelStep A (wordCat A u v) (wordCat A u v'))
+                      (cancelStep A (wordCat A u v') (wordCat A u v)))
+                   (inl (cancelStep A (wordCat A u v) (wordCat A u v'))
+                        (cancelStep A (wordCat A u v') (wordCat A u v))
+                        (catCancelStepR A u v v' c))))
+          (λ (c : cancelStep A v' v),
+            freeRelPath A (wordCat A u v) (wordCat A u v')
+              (inr (Path (Word A) (wordCat A u v) (wordCat A u v'))
+                   (+ (cancelStep A (wordCat A u v) (wordCat A u v'))
+                      (cancelStep A (wordCat A u v') (wordCat A u v)))
+                   (inr (cancelStep A (wordCat A u v) (wordCat A u v'))
+                        (cancelStep A (wordCat A u v') (wordCat A u v))
+                        (catCancelStepR A u v' v c))))
+          s)
+      r
+
+def opFree (A : U) : FreeCar A → FreeCar A → FreeCar A
+ := setQuotLift2' (Word A) (Word A) (FreeCar A) (freeRel A) (freeRel A) (freeIsSet A)
+      (λ (u v : Word A), freeQuot A (wordCat A u v))
+      (λ (u u' v v' : Word A) (r1 : freeRel A u u') (r2 : freeRel A v v'),
+        pcomp (FreeCar A)
+          (freeQuot A (wordCat A u v))
+          (freeQuot A (wordCat A u' v))
+          (freeQuot A (wordCat A u' v'))
+          (freeCatRespL A u u' v r1)
+          (freeCatRespR A u' v v' r2))
+      (freeRelRefl A) (freeRelRefl A)
+
+def invCancelStep (A : U) (u v : Word A) (c : cancelStep A u v)
+  : cancelStep A (wordInv A u) (wordInv A v)
+ := (wordInv A c.2.1,
+     (wordInv A c.1,
+      (c.2.2.1,
+       (pcomp (Word A)
+          (wordInv A u)
+          (wordInv A
+            (wordCat A c.1
+              (wordCons A c.2.2.1
+                (wordCons A (letterInv A c.2.2.1) c.2.1))))
+          (wordCat A (wordInv A c.2.1)
+            (wordCons A c.2.2.1
+              (wordCons A (letterInv A c.2.2.1) (wordInv A c.1))))
+          (<i> wordInv A (c.2.2.2.1 @ i))
+          (wordInvCancelForm A c.1 c.2.1 c.2.2.1)),
+        pcomp (Word A)
+          (wordInv A v)
+          (wordInv A (wordCat A c.1 c.2.1))
+          (wordCat A (wordInv A c.2.1) (wordInv A c.1))
+          (<i> wordInv A (c.2.2.2.2 @ i))
+          (wordInvCat A c.1 c.2.1))))
+
+def invFree (A : U) : FreeCar A → FreeCar A
+ := setQuotLift (Word A) (FreeCar A) (freeRel A) (freeIsSet A)
+      (λ (w : Word A), freeQuot A (wordInv A w))
+      (λ (u v : Word A) (r : freeRel A u v),
+        +-ind (Path (Word A) u v)
+          (+ (cancelStep A u v) (cancelStep A v u))
+          (λ (_ : freeRel A u v),
+            Path (FreeCar A) (freeQuot A (wordInv A u)) (freeQuot A (wordInv A v)))
+          (λ (p : Path (Word A) u v),
+            freePath A (wordInv A u) (wordInv A v) (<i> wordInv A (p @ i)))
+          (λ (s : + (cancelStep A u v) (cancelStep A v u)),
+            +-ind (cancelStep A u v) (cancelStep A v u)
+              (λ (_ : + (cancelStep A u v) (cancelStep A v u)),
+                Path (FreeCar A)
+                  (freeQuot A (wordInv A u)) (freeQuot A (wordInv A v)))
+              (λ (c : cancelStep A u v),
+                freeRelPath A (wordInv A u) (wordInv A v)
+                  (inr (Path (Word A) (wordInv A u) (wordInv A v))
+                       (+ (cancelStep A (wordInv A u) (wordInv A v))
+                          (cancelStep A (wordInv A v) (wordInv A u)))
+                       (inl (cancelStep A (wordInv A u) (wordInv A v))
+                            (cancelStep A (wordInv A v) (wordInv A u))
+                            (invCancelStep A u v c))))
+              (λ (c : cancelStep A v u),
+                freeRelPath A (wordInv A u) (wordInv A v)
+                  (inr (Path (Word A) (wordInv A u) (wordInv A v))
+                       (+ (cancelStep A (wordInv A u) (wordInv A v))
+                          (cancelStep A (wordInv A v) (wordInv A u)))
+                       (inr (cancelStep A (wordInv A u) (wordInv A v))
+                            (cancelStep A (wordInv A v) (wordInv A u))
+                            (invCancelStep A v u c))))
+              s)
+          r)
+
+def idFree (A : U) : FreeCar A := freeQuot A (wordNil A)
+
+def freeAssoc (A : U) : isAssoc (FreeCar A) (opFree A)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Π (b c : FreeCar A),
+        Path (FreeCar A) (opFree A a (opFree A b c)) (opFree A (opFree A a b) c))
+      (λ (u : Word A),
+        setQuotIndProp (Word A) (freeRel A)
+          (λ (b : FreeCar A), Π (c : FreeCar A),
+            Path (FreeCar A)
+              (opFree A (freeQuot A u) (opFree A b c))
+              (opFree A (opFree A (freeQuot A u) b) c))
+          (λ (v : Word A),
+            setQuotIndProp (Word A) (freeRel A)
+              (λ (c : FreeCar A),
+                Path (FreeCar A)
+                  (opFree A (freeQuot A u) (opFree A (freeQuot A v) c))
+                  (opFree A (opFree A (freeQuot A u) (freeQuot A v)) c))
+              (λ (w : Word A),
+                freePath A
+                  (wordCat A u (wordCat A v w))
+                  (wordCat A (wordCat A u v) w)
+                  (sym (Word A)
+                    (wordCat A (wordCat A u v) w)
+                    (wordCat A u (wordCat A v w))
+                    (wordCatAssoc A u v w)))
+              (λ (c : FreeCar A),
+                freeIsSet A
+                  (opFree A (freeQuot A u) (opFree A (freeQuot A v) c))
+                  (opFree A (opFree A (freeQuot A u) (freeQuot A v)) c)))
+          (λ (b : FreeCar A),
+            propPi (FreeCar A)
+              (λ (c : FreeCar A),
+                Path (FreeCar A)
+                  (opFree A (freeQuot A u) (opFree A b c))
+                  (opFree A (opFree A (freeQuot A u) b) c))
+              (λ (c : FreeCar A),
+                freeIsSet A
+                  (opFree A (freeQuot A u) (opFree A b c))
+                  (opFree A (opFree A (freeQuot A u) b) c))))
+      (λ (a : FreeCar A),
+        propPi (FreeCar A)
+          (λ (b : FreeCar A), Π (c : FreeCar A),
+            Path (FreeCar A) (opFree A a (opFree A b c)) (opFree A (opFree A a b) c))
+          (λ (b : FreeCar A),
+            propPi (FreeCar A)
+              (λ (c : FreeCar A),
+                Path (FreeCar A) (opFree A a (opFree A b c)) (opFree A (opFree A a b) c))
+              (λ (c : FreeCar A),
+                freeIsSet A (opFree A a (opFree A b c)) (opFree A (opFree A a b) c))))
+
+def freeLId (A : U) : hasLId (FreeCar A) (opFree A) (idFree A)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Path (FreeCar A) (opFree A (idFree A) a) a)
+      (λ (w : Word A), freePath A (wordCat A (wordNil A) w) w (wordCatNil A w))
+      (λ (a : FreeCar A), freeIsSet A (opFree A (idFree A) a) a)
+
+def freeRId (A : U) : hasRId (FreeCar A) (opFree A) (idFree A)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Path (FreeCar A) (opFree A a (idFree A)) a)
+      (λ (w : Word A), freePath A (wordCat A w (wordNil A)) w (wordCatNilR A w))
+      (λ (a : FreeCar A), freeIsSet A (opFree A a (idFree A)) a)
+
+def freeConsPath (A : U) (x : Letter A) (u v : Word A)
+    (p : Path (FreeCar A) (freeQuot A u) (freeQuot A v))
+  : Path (FreeCar A) (freeQuot A (wordCons A x u)) (freeQuot A (wordCons A x v))
+ := pcomp (FreeCar A)
+      (freeQuot A (wordCons A x u))
+      (opFree A (freeQuot A (wordSing A x)) (freeQuot A u))
+      (freeQuot A (wordCons A x v))
+      (sym (FreeCar A)
+        (opFree A (freeQuot A (wordSing A x)) (freeQuot A u))
+        (freeQuot A (wordCons A x u))
+        (freePath A (wordCat A (wordSing A x) u) (wordCons A x u)
+          (wordCatCons A x (wordNil A) u)))
+      (pcomp (FreeCar A)
+        (opFree A (freeQuot A (wordSing A x)) (freeQuot A u))
+        (opFree A (freeQuot A (wordSing A x)) (freeQuot A v))
+        (freeQuot A (wordCons A x v))
+        (cong (FreeCar A) (FreeCar A)
+          (opFree A (freeQuot A (wordSing A x)))
+          (freeQuot A u) (freeQuot A v) p)
+        (freePath A (wordCat A (wordSing A x) v) (wordCons A x v)
+          (wordCatCons A x (wordNil A) v)))
+
+def freeCatQuot (A : U) (u v : Word A)
+  : Path (FreeCar A) (opFree A (freeQuot A u) (freeQuot A v))
+      (freeQuot A (wordCat A u v))
+ := <_> freeQuot A (wordCat A u v)
+
+def wordRInv (A : U) (w : Word A)
+  : Path (FreeCar A) (freeQuot A (wordCat A w (wordInv A w))) (idFree A)
+ := List-ind (Letter A)
+      (λ (t : Word A),
+        Path (FreeCar A) (freeQuot A (wordCat A t (wordInv A t))) (idFree A))
+      (<_> idFree A)
+      (λ (x : Letter A) (xs : Word A)
+         (ih : Path (FreeCar A)
+           (freeQuot A (wordCat A xs (wordInv A xs))) (idFree A)),
+        pcomp (FreeCar A)
+          (freeQuot A (wordCat A (wordCons A x xs) (wordInv A (wordCons A x xs))))
+          (freeQuot A
+            (wordCons A x
+              (wordCat A (wordCat A xs (wordInv A xs))
+                (wordSing A (letterInv A x)))))
+          (idFree A)
+          (freePath A
+            (wordCons A x
+              (wordCat A xs
+                (wordCat A (wordInv A xs) (wordSing A (letterInv A x)))))
+            (wordCons A x
+              (wordCat A (wordCat A xs (wordInv A xs))
+                (wordSing A (letterInv A x))))
+            (<i> wordCons A x
+              (sym (Word A)
+                (wordCat A (wordCat A xs (wordInv A xs))
+                  (wordSing A (letterInv A x)))
+                (wordCat A xs
+                  (wordCat A (wordInv A xs) (wordSing A (letterInv A x))))
+                (wordCatAssoc A xs (wordInv A xs) (wordSing A (letterInv A x)))
+                @ i)))
+          (pcomp (FreeCar A)
+            (freeQuot A
+              (wordCons A x
+                (wordCat A (wordCat A xs (wordInv A xs))
+                  (wordSing A (letterInv A x)))))
+            (freeQuot A (wordCons A x (wordSing A (letterInv A x))))
+            (idFree A)
+            (freeConsPath A x
+              (wordCat A (wordCat A xs (wordInv A xs)) (wordSing A (letterInv A x)))
+              (wordSing A (letterInv A x))
+              (pcomp (FreeCar A)
+                (freeQuot A
+                  (wordCat A (wordCat A xs (wordInv A xs))
+                    (wordSing A (letterInv A x))))
+                (opFree A (freeQuot A (wordCat A xs (wordInv A xs)))
+                  (freeQuot A (wordSing A (letterInv A x))))
+                (freeQuot A (wordSing A (letterInv A x)))
+                (sym (FreeCar A)
+                  (opFree A (freeQuot A (wordCat A xs (wordInv A xs)))
+                    (freeQuot A (wordSing A (letterInv A x))))
+                  (freeQuot A
+                    (wordCat A (wordCat A xs (wordInv A xs))
+                      (wordSing A (letterInv A x))))
+                  (freeCatQuot A (wordCat A xs (wordInv A xs))
+                    (wordSing A (letterInv A x))))
+                (pcomp (FreeCar A)
+                  (opFree A (freeQuot A (wordCat A xs (wordInv A xs)))
+                    (freeQuot A (wordSing A (letterInv A x))))
+                  (opFree A (idFree A) (freeQuot A (wordSing A (letterInv A x))))
+                  (freeQuot A (wordSing A (letterInv A x)))
+                  (cong (FreeCar A) (FreeCar A)
+                    (λ (z : FreeCar A),
+                      opFree A z (freeQuot A (wordSing A (letterInv A x))))
+                    (freeQuot A (wordCat A xs (wordInv A xs)))
+                    (idFree A) ih)
+                  (freeLId A (freeQuot A (wordSing A (letterInv A x)))))))
+            (cancelPath A (wordNil A) (wordNil A) x)))
+      w
+
+def wordLInvUnfold (A : U) (x : Letter A) (xs : Word A)
+  : Path (FreeCar A)
+      (freeQuot A (wordCat A (wordInv A (wordCons A x xs)) (wordCons A x xs)))
+      (freeQuot A
+        (wordCat A (wordInv A xs)
+          (wordCons A (letterInv A x) (wordCons A x xs))))
+ := freePath A
+      (wordCat A
+        (wordCat A (wordInv A xs) (wordSing A (letterInv A x)))
+        (wordCons A x xs))
+      (wordCat A (wordInv A xs)
+        (wordCons A (letterInv A x) (wordCons A x xs)))
+      (wordCatAssoc A (wordInv A xs) (wordSing A (letterInv A x))
+        (wordCons A x xs))
+
+def wordLInvPair (A : U) (x : Letter A) (xs : Word A)
+  : Path (FreeCar A)
+      (freeQuot A
+        (wordCat A (wordInv A xs)
+          (wordCons A (letterInv A x) (wordCons A x xs))))
+      (freeQuot A
+        (wordCat A (wordInv A xs)
+          (wordCons A (letterInv A x)
+            (wordCons A (letterInv A (letterInv A x)) xs))))
+ := <i> freeQuot A
+      (wordCat A (wordInv A xs)
+        (wordCons A (letterInv A x)
+          (wordCons A (letterInvInv A x @ -i) xs)))
+
+def wordLInv (A : U) (w : Word A)
+  : Path (FreeCar A) (freeQuot A (wordCat A (wordInv A w) w)) (idFree A)
+ := List-ind (Letter A)
+      (λ (t : Word A),
+        Path (FreeCar A) (freeQuot A (wordCat A (wordInv A t) t)) (idFree A))
+      (<_> idFree A)
+      (λ (x : Letter A) (xs : Word A)
+         (ih : Path (FreeCar A)
+           (freeQuot A (wordCat A (wordInv A xs) xs)) (idFree A)),
+        pcomp (FreeCar A)
+          (freeQuot A (wordCat A (wordInv A (wordCons A x xs)) (wordCons A x xs)))
+          (freeQuot A
+            (wordCat A (wordInv A xs)
+              (wordCons A (letterInv A x)
+                (wordCons A (letterInv A (letterInv A x)) xs))))
+          (idFree A)
+          (pcomp (FreeCar A)
+            (freeQuot A (wordCat A (wordInv A (wordCons A x xs)) (wordCons A x xs)))
+            (freeQuot A
+              (wordCat A (wordInv A xs)
+                (wordCons A (letterInv A x) (wordCons A x xs))))
+            (freeQuot A
+              (wordCat A (wordInv A xs)
+                (wordCons A (letterInv A x)
+                  (wordCons A (letterInv A (letterInv A x)) xs))))
+            (wordLInvUnfold A x xs)
+            (wordLInvPair A x xs))
+          (pcomp (FreeCar A)
+            (freeQuot A
+              (wordCat A (wordInv A xs)
+                (wordCons A (letterInv A x)
+                  (wordCons A (letterInv A (letterInv A x)) xs))))
+            (freeQuot A (wordCat A (wordInv A xs) xs))
+            (idFree A)
+            (cancelPath A (wordInv A xs) xs (letterInv A x))
+            ih))
+      w
+
+def freeLInv (A : U) : hasLInv (FreeCar A) (opFree A) (idFree A) (invFree A)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Path (FreeCar A) (opFree A (invFree A a) a) (idFree A))
+      (λ (w : Word A), wordLInv A w)
+      (λ (a : FreeCar A), freeIsSet A (opFree A (invFree A a) a) (idFree A))
+
+def freeRInv (A : U) : hasRInv (FreeCar A) (opFree A) (idFree A) (invFree A)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Path (FreeCar A) (opFree A a (invFree A a)) (idFree A))
+      (λ (w : Word A), wordRInv A w)
+      (λ (a : FreeCar A), freeIsSet A (opFree A a (invFree A a)) (idFree A))
+
+def freeGroup (A : U) : group
+ := ( (FreeCar A, freeIsSet A)
+    , ( (opFree A, freeAssoc A, idFree A, (freeLId A, freeRId A))
+      , (invFree A, (freeLInv A, freeRInv A)) ) )
+
+-- 3. Universal property
+
+def letterVal (A : U) (G : group) (f : A → G.1.1) : Letter A → G.1.1
+ := +-rec A A G.1.1 f (λ (a : A), invGroup G (f a))
+
+def letterValInvPos (A : U) (G : group) (f : A → G.1.1) (a : A)
+  : Path G.1.1 (letterVal A G f (letterInv A (posLetter A a)))
+      (invGroup G (letterVal A G f (posLetter A a)))
+ := <_> invGroup G (f a)
+
+def letterValInvNeg (A : U) (G : group) (f : A → G.1.1) (a : A)
+  : Path G.1.1 (letterVal A G f (letterInv A (negLetter A a)))
+      (invGroup G (letterVal A G f (negLetter A a)))
+ := sym G.1.1 (invGroup G (invGroup G (f a))) (f a) (groupInvInv G (f a))
+
+def letterValInv (A : U) (G : group) (f : A → G.1.1) (x : Letter A)
+  : Path G.1.1 (letterVal A G f (letterInv A x)) (invGroup G (letterVal A G f x))
+ := +-ind A A
+      (λ (y : Letter A),
+        Path G.1.1 (letterVal A G f (letterInv A y)) (invGroup G (letterVal A G f y)))
+      (letterValInvPos A G f)
+      (letterValInvNeg A G f)
+      x
+
+def wordEval (A : U) (G : group) (f : A → G.1.1) : Word A → G.1.1
+ := List-rec (Letter A) G.1.1 (idGroup G)
+      (λ (x : Letter A) (_ : Word A) (acc : G.1.1),
+        opGroup G (letterVal A G f x) acc)
+
+def wordEvalCat (A : U) (G : group) (f : A → G.1.1) (u v : Word A)
+  : Path G.1.1 (wordEval A G f (wordCat A u v))
+      (opGroup G (wordEval A G f u) (wordEval A G f v))
+ := List-ind (Letter A)
+      (λ (t : Word A),
+        Path G.1.1 (wordEval A G f (wordCat A t v))
+          (opGroup G (wordEval A G f t) (wordEval A G f v)))
+      (sym G.1.1
+        (opGroup G (idGroup G) (wordEval A G f v))
+        (wordEval A G f v)
+        ((hasIdGroup G).1 (wordEval A G f v)))
+      (λ (x : Letter A) (xs : Word A)
+         (ih : Path G.1.1 (wordEval A G f (wordCat A xs v))
+           (opGroup G (wordEval A G f xs) (wordEval A G f v))),
+        pcomp G.1.1
+          (opGroup G (letterVal A G f x) (wordEval A G f (wordCat A xs v)))
+          (opGroup G (letterVal A G f x)
+            (opGroup G (wordEval A G f xs) (wordEval A G f v)))
+          (opGroup G (wordEval A G f (wordCons A x xs)) (wordEval A G f v))
+          (cong G.1.1 G.1.1 (opGroup G (letterVal A G f x))
+            (wordEval A G f (wordCat A xs v))
+            (opGroup G (wordEval A G f xs) (wordEval A G f v)) ih)
+          (assocGroup G (letterVal A G f x) (wordEval A G f xs) (wordEval A G f v)))
+      u
+
+def wordEvalCancel (A : U) (G : group) (f : A → G.1.1) (x : Letter A) (suf : Word A)
+  : Path G.1.1
+      (wordEval A G f (wordCons A x (wordCons A (letterInv A x) suf)))
+      (wordEval A G f suf)
+ := pcomp G.1.1
+      (opGroup G (letterVal A G f x)
+        (opGroup G (letterVal A G f (letterInv A x)) (wordEval A G f suf)))
+      (opGroup G (letterVal A G f x)
+        (opGroup G (invGroup G (letterVal A G f x)) (wordEval A G f suf)))
+      (wordEval A G f suf)
+      (cong G.1.1 G.1.1
+        (λ (z : G.1.1), opGroup G (letterVal A G f x) (opGroup G z (wordEval A G f suf)))
+        (letterVal A G f (letterInv A x))
+        (invGroup G (letterVal A G f x))
+        (letterValInv A G f x))
+      (pcomp G.1.1
+        (opGroup G (letterVal A G f x)
+          (opGroup G (invGroup G (letterVal A G f x)) (wordEval A G f suf)))
+        (opGroup G
+          (opGroup G (letterVal A G f x) (invGroup G (letterVal A G f x)))
+          (wordEval A G f suf))
+        (wordEval A G f suf)
+        (assocGroup G (letterVal A G f x)
+          (invGroup G (letterVal A G f x)) (wordEval A G f suf))
+        (pcomp G.1.1
+          (opGroup G
+            (opGroup G (letterVal A G f x) (invGroup G (letterVal A G f x)))
+            (wordEval A G f suf))
+          (opGroup G (idGroup G) (wordEval A G f suf))
+          (wordEval A G f suf)
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (wordEval A G f suf))
+            (opGroup G (letterVal A G f x) (invGroup G (letterVal A G f x)))
+            (idGroup G)
+            ((hasInvGroup G).2 (letterVal A G f x)))
+          ((hasIdGroup G).1 (wordEval A G f suf))))
+
+def wordEvalCancelAt (A : U) (G : group) (f : A → G.1.1)
+    (pre suf : Word A) (x : Letter A)
+  : Path G.1.1
+      (wordEval A G f
+        (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+      (wordEval A G f (wordCat A pre suf))
+ := pcomp G.1.1
+      (wordEval A G f
+        (wordCat A pre (wordCons A x (wordCons A (letterInv A x) suf))))
+      (opGroup G (wordEval A G f pre)
+        (wordEval A G f (wordCons A x (wordCons A (letterInv A x) suf))))
+      (wordEval A G f (wordCat A pre suf))
+      (wordEvalCat A G f pre (wordCons A x (wordCons A (letterInv A x) suf)))
+      (pcomp G.1.1
+        (opGroup G (wordEval A G f pre)
+          (wordEval A G f (wordCons A x (wordCons A (letterInv A x) suf))))
+        (opGroup G (wordEval A G f pre) (wordEval A G f suf))
+        (wordEval A G f (wordCat A pre suf))
+        (cong G.1.1 G.1.1 (opGroup G (wordEval A G f pre))
+          (wordEval A G f (wordCons A x (wordCons A (letterInv A x) suf)))
+          (wordEval A G f suf)
+          (wordEvalCancel A G f x suf))
+        (sym G.1.1
+          (wordEval A G f (wordCat A pre suf))
+          (opGroup G (wordEval A G f pre) (wordEval A G f suf))
+          (wordEvalCat A G f pre suf)))
+
+def wordEvalResp (A : U) (G : group) (f : A → G.1.1) (u v : Word A)
+    (r : freeRel A u v)
+  : Path G.1.1 (wordEval A G f u) (wordEval A G f v)
+ := +-ind (Path (Word A) u v) (+ (cancelStep A u v) (cancelStep A v u))
+      (λ (_ : freeRel A u v), Path G.1.1 (wordEval A G f u) (wordEval A G f v))
+      (λ (p : Path (Word A) u v), <i> wordEval A G f (p @ i))
+      (λ (s : + (cancelStep A u v) (cancelStep A v u)),
+        +-ind (cancelStep A u v) (cancelStep A v u)
+          (λ (_ : + (cancelStep A u v) (cancelStep A v u)),
+            Path G.1.1 (wordEval A G f u) (wordEval A G f v))
+          (λ (c : cancelStep A u v),
+            pcomp G.1.1 (wordEval A G f u)
+              (wordEval A G f
+                (wordCat A c.1
+                  (wordCons A c.2.2.1 (wordCons A (letterInv A c.2.2.1) c.2.1))))
+              (wordEval A G f v)
+              (<i> wordEval A G f (c.2.2.2.1 @ i))
+              (pcomp G.1.1
+                (wordEval A G f
+                  (wordCat A c.1
+                    (wordCons A c.2.2.1 (wordCons A (letterInv A c.2.2.1) c.2.1))))
+                (wordEval A G f (wordCat A c.1 c.2.1))
+                (wordEval A G f v)
+                (wordEvalCancelAt A G f c.1 c.2.1 c.2.2.1)
+                (<i> wordEval A G f (c.2.2.2.2 @ -i))))
+          (λ (c : cancelStep A v u),
+            pcomp G.1.1 (wordEval A G f u)
+              (wordEval A G f (wordCat A c.1 c.2.1))
+              (wordEval A G f v)
+              (<i> wordEval A G f (c.2.2.2.2 @ i))
+              (pcomp G.1.1
+                (wordEval A G f (wordCat A c.1 c.2.1))
+                (wordEval A G f
+                  (wordCat A c.1
+                    (wordCons A c.2.2.1 (wordCons A (letterInv A c.2.2.1) c.2.1))))
+                (wordEval A G f v)
+                (sym G.1.1
+                  (wordEval A G f
+                    (wordCat A c.1
+                      (wordCons A c.2.2.1 (wordCons A (letterInv A c.2.2.1) c.2.1))))
+                  (wordEval A G f (wordCat A c.1 c.2.1))
+                  (wordEvalCancelAt A G f c.1 c.2.1 c.2.2.1))
+                (<i> wordEval A G f (c.2.2.2.1 @ -i))))
+          s)
+      r
+
+def freeExtendMap (A : U) (G : group) (f : A → G.1.1) : FreeCar A → G.1.1
+ := setQuotLift (Word A) G.1.1 (freeRel A) G.1.2
+      (wordEval A G f) (wordEvalResp A G f)
+
+def freeExtendHom (A : U) (G : group) (f : A → G.1.1)
+  : isGroupHom (freeGroup A) G (freeExtendMap A G f)
+ := setQuotIndProp (Word A) (freeRel A)
+      (λ (a : FreeCar A), Π (b : FreeCar A),
+        Path G.1.1 (freeExtendMap A G f (opFree A a b))
+          (opGroup G (freeExtendMap A G f a) (freeExtendMap A G f b)))
+      (λ (u : Word A),
+        setQuotIndProp (Word A) (freeRel A)
+          (λ (b : FreeCar A),
+            Path G.1.1 (freeExtendMap A G f (opFree A (freeQuot A u) b))
+              (opGroup G (freeExtendMap A G f (freeQuot A u)) (freeExtendMap A G f b)))
+          (λ (v : Word A), wordEvalCat A G f u v)
+          (λ (b : FreeCar A),
+            G.1.2 (freeExtendMap A G f (opFree A (freeQuot A u) b))
+              (opGroup G (freeExtendMap A G f (freeQuot A u)) (freeExtendMap A G f b))))
+      (λ (a : FreeCar A),
+        propPi (FreeCar A)
+          (λ (b : FreeCar A),
+            Path G.1.1 (freeExtendMap A G f (opFree A a b))
+              (opGroup G (freeExtendMap A G f a) (freeExtendMap A G f b)))
+          (λ (b : FreeCar A),
+            G.1.2 (freeExtendMap A G f (opFree A a b))
+              (opGroup G (freeExtendMap A G f a) (freeExtendMap A G f b))))
+
+def freeExtend (A : U) (G : group) (f : A → G.1.1) : grouphom (freeGroup A) G
+ := (freeExtendMap A G f, freeExtendHom A G f)
+
+def freeGen (A : U) (a : A) : FreeCar A
+ := freeQuot A (wordSing A (posLetter A a))
+
+def freeExtendGen (A : U) (G : group) (f : A → G.1.1) (a : A)
+  : Path G.1.1 (freeExtendMap A G f (freeGen A a)) (f a)
+ := (hasIdGroup G).2 (f a)
+
+-- 4. Exponent sums and reduced words on Fin n
+
+def finPick (n : ℕ) (C : U) (yes no : C) (a b : Fin n) : C
+ := Fin-ind (λ (m : ℕ) (_ : Fin m), Fin m → C)
+      (λ (m : ℕ),
+        +-ind 𝟏 (Fin m) (λ (_ : Fin (succ m)), C)
+          (λ (_ : 𝟏), yes) (λ (_ : Fin m), no))
+      (λ (m : ℕ) (k : Fin m) (ih : Fin m → C),
+        +-ind 𝟏 (Fin m) (λ (_ : Fin (succ m)), C)
+          (λ (_ : 𝟏), no) ih)
+      n a b
+
+def oneZ : ℤ := sucZ zeroZ
+def negOneZ : ℤ := predZ zeroZ
+
+def letterExp (n : ℕ) (k : Fin n) (x : Letter (Fin n)) : ℤ
+ := +-rec (Fin n) (Fin n) ℤ
+      (λ (a : Fin n), finPick n ℤ oneZ zeroZ k a)
+      (λ (a : Fin n), finPick n ℤ negOneZ zeroZ k a)
+      x
+
+def expAdd (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (u : ℕ), ℕ-rec ℤ x (λ (_ : ℕ) (z : ℤ), sucZ z) u)
+      (λ (v : ℕ), ℕ-rec ℤ x (λ (_ : ℕ) (z : ℤ), predZ z) v)
+      y
+
+def expSum (n : ℕ) (k : Fin n) : Word (Fin n) → ℤ
+ := List-rec (Letter (Fin n)) ℤ zeroZ
+      (λ (x : Letter (Fin n)) (_ : Word (Fin n)) (acc : ℤ),
+        expAdd (letterExp n k x) acc)
+
+def finEqB (n : ℕ) (a b : Fin n) : + 𝟏 𝟏
+ := finPick n (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★) (inr 𝟏 𝟏 ★) a b
+
+def letterInvB (n : ℕ) (x y : Letter (Fin n)) : + 𝟏 𝟏
+ := +-rec (Fin n) (Fin n) (+ 𝟏 𝟏)
+      (λ (a : Fin n),
+        +-rec (Fin n) (Fin n) (+ 𝟏 𝟏)
+          (λ (_ : Fin n), inr 𝟏 𝟏 ★)
+          (λ (b : Fin n), finEqB n a b) y)
+      (λ (a : Fin n),
+        +-rec (Fin n) (Fin n) (+ 𝟏 𝟏)
+          (λ (b : Fin n), finEqB n a b)
+          (λ (_ : Fin n), inr 𝟏 𝟏 ★) y)
+      x
+
+def reducedTail (n : ℕ) (x : Letter (Fin n)) (w : Word (Fin n)) : + 𝟏 𝟏
+ := List-case (Letter (Fin n)) (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)
+      (λ (y : Letter (Fin n)),
+        +-rec 𝟏 𝟏 (+ 𝟏 𝟏) (λ (_ : 𝟏), inr 𝟏 𝟏 ★) (λ (_ : 𝟏), inl 𝟏 𝟏 ★)
+          (letterInvB n x y)) w
+
+def isReduced (n : ℕ) : Word (Fin n) → + 𝟏 𝟏
+ := List-rec (Letter (Fin n)) (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)
+      (λ (x : Letter (Fin n)) (w : Word (Fin n)) (acc : + 𝟏 𝟏),
+        +-rec 𝟏 𝟏 (+ 𝟏 𝟏)
+          (λ (_ : 𝟏), acc)
+          (λ (_ : 𝟏), inr 𝟏 𝟏 ★)
+          (reducedTail n x w))

@@ -1,0 +1,155 @@
+{- Combinatorial 2-Complexes:
+   https://anders.groupoid.space/mathematics/homotopy/complex/
+
+   A finite combinatorial 2-complex has vertices, edges, and faces.
+   Each face carries a boundary word in the signed edges. A dart is
+   an oriented end of an edge. A subcomplex is a choice of cells
+   closed under the boundaries that are recorded by the attaching
+   data. A combinatorial map sends cells to cells and preserves
+   boundary words. Collapsing removes a free face together with a
+   free edge. The class S consists of subcomplexes of complexes that
+   collapse to a vertex.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module complex where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/free
+import library/mathematics/homotopy/graph
+
+-- 1. Cells and boundary words
+
+def EdgeLetter (e : ℕ) : U := Letter (Fin e)
+
+def Complex2 : U
+ := Σ (v : ℕ) (e : ℕ) (f : ℕ)
+      (src : Fin e → Fin v)
+      (tgt : Fin e → Fin v)
+      (bd : Fin f → Word (Fin e)),
+      𝟏
+
+def cxVertices (X : Complex2) : ℕ := X.1
+def cxEdges (X : Complex2) : ℕ := X.2.1
+def cxFaces (X : Complex2) : ℕ := X.2.2.1
+def cxSrc (X : Complex2) : Fin (cxEdges X) → Fin (cxVertices X) := X.2.2.2.1
+def cxTgt (X : Complex2) : Fin (cxEdges X) → Fin (cxVertices X) := X.2.2.2.2.1
+def cxBoundary (X : Complex2) : Fin (cxFaces X) → Word (Fin (cxEdges X))
+ := X.2.2.2.2.2.1
+
+def cxDart (X : Complex2) : U := Dart (cxEdges X)
+
+def cxDartCount (X : Complex2) : ℕ := dartCount (cxEdges X)
+
+def cxDartCountVal (X : Complex2)
+  : Path ℕ (cxDartCount X) (plus (cxEdges X) (cxEdges X))
+ := <_> plus (cxEdges X) (cxEdges X)
+
+-- 2. Occurrence of an edge in a boundary word
+
+def letterHits (e : ℕ) (a : Fin e) : Letter (Fin e) → + 𝟏 𝟏
+ := +-rec (Fin e) (Fin e) (+ 𝟏 𝟏) (finEqG e a) (finEqG e a)
+
+def edgeOccurs (e : ℕ) (a : Fin e) : Word (Fin e) → + 𝟏 𝟏
+ := List-rec (Letter (Fin e)) (+ 𝟏 𝟏) noB
+      (λ (x : Letter (Fin e)) (_ : Word (Fin e)) (acc : + 𝟏 𝟏),
+        orB (letterHits e a x) acc)
+
+-- 3. Subcomplexes
+
+def Subcomplex (X : Complex2) : U
+ := Σ (keepV : Fin (cxVertices X) → + 𝟏 𝟏)
+      (keepE : Fin (cxEdges X) → + 𝟏 𝟏)
+      (keepF : Fin (cxFaces X) → + 𝟏 𝟏),
+      prod
+        (Π (a : Fin (cxEdges X)),
+          Path (+ 𝟏 𝟏) (keepE a) yesB
+          → prod (Path (+ 𝟏 𝟏) (keepV (cxSrc X a)) yesB)
+                 (Path (+ 𝟏 𝟏) (keepV (cxTgt X a)) yesB))
+        (Π (j : Fin (cxFaces X)),
+          Path (+ 𝟏 𝟏) (keepF j) yesB
+          → (Π (a : Fin (cxEdges X)),
+              Path (+ 𝟏 𝟏) (edgeOccurs (cxEdges X) a (cxBoundary X j)) yesB
+              → Path (+ 𝟏 𝟏) (keepE a) yesB))
+
+-- 3. Combinatorial maps
+
+def letterMap (X Y : Complex2)
+    (onE : Fin (cxEdges X) → Fin (cxEdges Y))
+  : Letter (Fin (cxEdges X)) → Letter (Fin (cxEdges Y))
+ := +-rec (Fin (cxEdges X)) (Fin (cxEdges X)) (Letter (Fin (cxEdges Y)))
+      (λ (a : Fin (cxEdges X)), posLetter (Fin (cxEdges Y)) (onE a))
+      (λ (a : Fin (cxEdges X)), negLetter (Fin (cxEdges Y)) (onE a))
+
+def mapWord (X Y : Complex2)
+    (onE : Fin (cxEdges X) → Fin (cxEdges Y))
+  : Word (Fin (cxEdges X)) → Word (Fin (cxEdges Y))
+ := List-rec (Letter (Fin (cxEdges X))) (Word (Fin (cxEdges Y)))
+      (wordNil (Fin (cxEdges Y)))
+      (λ (x : Letter (Fin (cxEdges X)))
+         (_ : Word (Fin (cxEdges X)))
+         (acc : Word (Fin (cxEdges Y))),
+        wordCons (Fin (cxEdges Y)) (letterMap X Y onE x) acc)
+
+def CombMap (X Y : Complex2) : U
+ := Σ (onV : Fin (cxVertices X) → Fin (cxVertices Y))
+      (onE : Fin (cxEdges X) → Fin (cxEdges Y))
+      (onF : Fin (cxFaces X) → Fin (cxFaces Y)),
+      Π (j : Fin (cxFaces X)),
+        Path (Word (Fin (cxEdges Y)))
+          (mapWord X Y onE (cxBoundary X j))
+          (cxBoundary Y (onF j))
+
+def fullSubcomplex (X : Complex2) : Subcomplex X
+ := (λ (v : Fin (cxVertices X)), yesB,
+     (λ (a : Fin (cxEdges X)), yesB,
+      (λ (j : Fin (cxFaces X)), yesB,
+       ((λ (a : Fin (cxEdges X)) (p : Path (+ 𝟏 𝟏) yesB yesB),
+          (<_> yesB, <_> yesB)),
+        λ (j : Fin (cxFaces X)) (p : Path (+ 𝟏 𝟏) yesB yesB)
+          (a : Fin (cxEdges X))
+          (q : Path (+ 𝟏 𝟏) (edgeOccurs (cxEdges X) a (cxBoundary X j)) yesB),
+          <_> yesB))))
+
+-- 4. Euler count on natural numbers
+
+def eulerSum (X : Complex2) : ℕ
+ := plus (cxVertices X) (cxFaces X)
+
+def eulerPositive (X : Complex2) : U
+ := Σ (k : ℕ), Path ℕ (eulerSum X) (plus (cxEdges X) (succ k))
+
+def dartEulerBound (X : Complex2) : U
+ := Σ (k : ℕ), Path ℕ (plus (cxEdges X) (cxEdges X))
+      (plus (plus (cxFaces X) (cxFaces X)) k)
+
+-- 5. Collapsing and the class S
+
+def predMaybe (n : ℕ) : ℕ
+ := ℕ-rec ℕ zero (λ (m : ℕ) (_ : ℕ), m) n
+
+def CollapseStep (X Y : Complex2) : U
+ := Σ (j : Fin (cxFaces X)) (a : Fin (cxEdges X)),
+      prod (Path ℕ (cxFaces Y) (predMaybe (cxFaces X)))
+           (Path ℕ (cxEdges Y) (predMaybe (cxEdges X)))
+
+def ContractibleCX (X : Complex2) : U
+ := Σ (Y : Complex2),
+      prod (CollapseStep X Y)
+        (prod (Path ℕ (cxVertices Y) (succ zero))
+              (Path ℕ (cxFaces Y) zero))
+
+def InClassS (Y : Complex2) : U
+ := Σ (L : Complex2), prod (ContractibleCX L) (CombMap Y L)
+
+def oneVertex (X : Complex2) : U
+ := Path ℕ (cxVertices X) (succ zero)
+
+def boundaryNonempty (X : Complex2) : U
+ := Π (j : Fin (cxFaces X)),
+      ¬ (Path (Word (Fin (cxEdges X))) (cxBoundary X j) (wordNil (Fin (cxEdges X))))

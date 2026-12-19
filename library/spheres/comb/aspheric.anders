@@ -1,0 +1,239 @@
+{- Whitehead Asphericity:
+   https://anders.groupoid.space/spheres/comb/aspheric/
+
+   Theorem A says that every map from a finite connected 2-complex
+   with vanishing first rational homology into a subcomplex of a
+   contractible 2-complex is nullhomotopic. Corollary B says that a
+   connected subcomplex of a contractible 2-complex is aspherical
+   and has locally indicable fundamental group. Corollary C says
+   that a subcomplex of an aspherical 2-complex is aspherical, and
+   that the kernel of the induced fundamental-group map is locally
+   indicable.
+
+   The dart count of a minimal counterexample gives 2V + 2F ≤ 2E,
+   while vanishing of H_1 forces V + F > E. The checked theorems
+   dartEulerLe and dartBoundContra turn the doubled count into that
+   arithmetic contradiction. Theorem A, the identity-matrix input,
+   and the two corollaries are recorded as statements. The recorded
+   conclusion of Theorem A is that the combinatorial map is constant
+   on vertices.
+
+   Sources: Bartholdi-Ionin-Kuzminskiy-Mikhailov, arXiv:2612.22493;
+   Whitehead 1941; Howie 1981; the Lean development
+   madoka-wizard/whitehead-conjecture.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module aspheric where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/complex
+import library/mathematics/homotopy/higher_groups
+import library/mathematics/algebra/presentation
+
+def natLe (a b : ℕ) : U := Σ (k : ℕ), Path ℕ b (plus a k)
+
+def plusSuccLeft (a b : ℕ) : Path ℕ (plus (succ a) b) (succ (plus a b))
+ := <_> succ (plus a b)
+
+def zeroNotSucc (n : ℕ) (p : Path ℕ zero (succ n)) : 𝟎
+ := znots n p
+
+def leSuccPred (m : ℕ) (h : natLe (succ (succ m)) (succ m))
+  : natLe (succ m) m
+ := (h.1,
+     prednat m (plus (succ m) h.1)
+       (pcomp ℕ (succ m) (plus (succ (succ m)) h.1) (succ (plus (succ m) h.1))
+         h.2
+         (plusSuccLeft (succ m) h.1)))
+
+def succNotLeSelf (n : ℕ) : ¬ (natLe (succ n) n)
+ := ℕ-ind (λ (m : ℕ), ¬ (natLe (succ m) m))
+      (λ (h : natLe (succ zero) zero),
+        zeroNotSucc (plus zero h.1)
+          (pcomp ℕ zero (plus (succ zero) h.1) (succ (plus zero h.1))
+            h.2
+            (plusSuccLeft zero h.1)))
+      (λ (m : ℕ) (ih : ¬ (natLe (succ m) m))
+         (h : natLe (succ (succ m)) (succ m)),
+        ih (leSuccPred m h))
+      n
+
+def noSuccShift (n j : ℕ) : ¬ (Path ℕ n (succ (plus n j)))
+ := ℕ-ind (λ (m : ℕ), ¬ (Path ℕ m (succ (plus m j))))
+      (λ (p : Path ℕ zero (succ (plus zero j))), znots (plus zero j) p)
+      (λ (m : ℕ) (ih : ¬ (Path ℕ m (succ (plus m j))))
+         (p : Path ℕ (succ m) (succ (plus (succ m) j))),
+        ih (prednat m (succ (plus m j)) p))
+      n
+
+def eulerShift (ne k m : ℕ)
+  : Path ℕ (plus (plus ne (succ k)) m) (succ (plus ne (plus k m)))
+ := pcomp ℕ (plus (plus ne (succ k)) m)
+      (plus ne (plus (succ k) m))
+      (succ (plus ne (plus k m)))
+      (sym ℕ (plus ne (plus (succ k) m)) (plus (plus ne (succ k)) m)
+        (plus-assoc ne (succ k) m))
+      (pcomp ℕ (plus ne (plus (succ k) m))
+        (plus ne (succ (plus k m)))
+        (succ (plus ne (plus k m)))
+        (cong ℕ ℕ (plus ne) (plus (succ k) m) (succ (plus k m))
+          (plusSuccLeft k m))
+        (plus-succ-r ne (plus k m)))
+
+def eulerBoundContra (nv ne nf k : ℕ)
+    (pos : Path ℕ (plus nv nf) (plus ne (succ k)))
+    (bound : natLe (plus nv nf) ne)
+  : 𝟎
+ := noSuccShift ne (plus k bound.1)
+      (pcomp ℕ ne
+        (plus (plus nv nf) bound.1)
+        (succ (plus ne (plus k bound.1)))
+        bound.2
+        (pcomp ℕ (plus (plus nv nf) bound.1)
+          (plus (plus ne (succ k)) bound.1)
+          (succ (plus ne (plus k bound.1)))
+          (cong ℕ ℕ (λ (z : ℕ), plus z bound.1)
+            (plus nv nf) (plus ne (succ k)) pos)
+          (eulerShift ne k bound.1)))
+
+def doubleSucc (n : ℕ)
+  : Path ℕ (plus (succ n) (succ n)) (succ (succ (plus n n)))
+ := cong ℕ ℕ succ (plus n (succ n)) (succ (plus n n)) (plus-succ-r n n)
+
+def leSucc (a b : ℕ) (h : natLe a b) : natLe (succ a) (succ b)
+ := (h.1, cong ℕ ℕ succ b (plus a h.1) h.2)
+
+def doubleLeZero (b : ℕ) (h : natLe (plus zero zero) (plus b b)) : natLe zero b
+ := (b, sym ℕ (plus zero b) b (<_> b))
+
+def doubleLeSuccZero (m : ℕ)
+    (h : natLe (plus (succ m) (succ m)) (plus zero zero))
+  : natLe (succ m) zero
+ := ind₀ (natLe (succ m) zero)
+      (zeroNotSucc (plus (plus m (succ m)) h.1)
+        (pcomp ℕ zero
+          (plus (plus (succ m) (succ m)) h.1)
+          (succ (plus (plus m (succ m)) h.1))
+          h.2
+          (<_> succ (plus (plus m (succ m)) h.1))))
+
+def doublePred (m b : ℕ)
+    (h : natLe (plus (succ m) (succ m)) (plus (succ b) (succ b)))
+  : natLe (plus m m) (plus b b)
+ := (h.1,
+     plus-cancel-l (succ (succ zero))
+       (plus b b)
+       (plus (plus m m) h.1)
+       (pcomp ℕ (succ (succ (plus b b)))
+         (plus (succ b) (succ b))
+         (succ (succ (plus (plus m m) h.1)))
+         (sym ℕ (plus (succ b) (succ b)) (succ (succ (plus b b)))
+           (doubleSucc b))
+         (pcomp ℕ (plus (succ b) (succ b))
+           (plus (plus (succ m) (succ m)) h.1)
+           (succ (succ (plus (plus m m) h.1)))
+           h.2
+           (pcomp ℕ (plus (plus (succ m) (succ m)) h.1)
+             (plus (succ (succ (plus m m))) h.1)
+             (succ (succ (plus (plus m m) h.1)))
+             (cong ℕ ℕ (λ (z : ℕ), plus z h.1)
+               (plus (succ m) (succ m))
+               (succ (succ (plus m m)))
+               (doubleSucc m))
+             (<_> succ (succ (plus (plus m m) h.1)))))))
+
+def doubleLeSucc (m : ℕ)
+    (ih : Π (c : ℕ), natLe (plus m m) (plus c c) → natLe m c)
+  : Π (c : ℕ),
+      natLe (plus (succ m) (succ m)) (plus c c) → natLe (succ m) c
+ := ℕ-ind
+      (λ (c : ℕ),
+        natLe (plus (succ m) (succ m)) (plus c c) → natLe (succ m) c)
+      (λ (h : natLe (plus (succ m) (succ m)) (plus zero zero)),
+        doubleLeSuccZero m h)
+      (λ (b : ℕ)
+         (_ : natLe (plus (succ m) (succ m)) (plus b b) → natLe (succ m) b)
+         (h : natLe (plus (succ m) (succ m)) (plus (succ b) (succ b))),
+        leSucc m b (ih b (doublePred m b h)))
+
+def doubleLe (a b : ℕ) : natLe (plus a a) (plus b b) → natLe a b
+ := ℕ-ind (λ (m : ℕ), Π (c : ℕ), natLe (plus m m) (plus c c) → natLe m c)
+      (λ (c : ℕ) (h : natLe (plus zero zero) (plus c c)), doubleLeZero c h)
+      (λ (m : ℕ)
+         (ih : Π (c : ℕ), natLe (plus m m) (plus c c) → natLe m c),
+        doubleLeSucc m ih)
+      a b
+
+def twiceSum (nv nf : ℕ)
+  : Path ℕ (plus (plus nv nf) (plus nv nf))
+      (plus (plus nv nv) (plus nf nf))
+ := pcomp ℕ (plus (plus nv nf) (plus nv nf))
+      (plus nv (plus nf (plus nv nf)))
+      (plus (plus nv nv) (plus nf nf))
+      (sym ℕ (plus nv (plus nf (plus nv nf)))
+        (plus (plus nv nf) (plus nv nf))
+        (plus-assoc nv nf (plus nv nf)))
+      (pcomp ℕ (plus nv (plus nf (plus nv nf)))
+        (plus nv (plus nv (plus nf nf)))
+        (plus (plus nv nv) (plus nf nf))
+        (cong ℕ ℕ (plus nv)
+          (plus nf (plus nv nf))
+          (plus nv (plus nf nf))
+          (pcomp ℕ (plus nf (plus nv nf))
+            (plus (plus nf nv) nf)
+            (plus nv (plus nf nf))
+            (plus-assoc nf nv nf)
+            (pcomp ℕ (plus (plus nf nv) nf)
+              (plus (plus nv nf) nf)
+              (plus nv (plus nf nf))
+              (cong ℕ ℕ (λ (z : ℕ), plus z nf)
+                (plus nf nv) (plus nv nf) (plus-comm nf nv))
+              (sym ℕ (plus nv (plus nf nf)) (plus (plus nv nf) nf)
+                (plus-assoc nv nf nf)))))
+        (plus-assoc nv nv (plus nf nf)))
+
+def dartEulerLe (nv ne nf : ℕ)
+    (h : natLe (plus (plus nv nv) (plus nf nf)) (plus ne ne))
+  : natLe (plus nv nf) ne
+ := doubleLe (plus nv nf) ne
+      (h.1,
+        pcomp ℕ (plus ne ne)
+          (plus (plus (plus nv nv) (plus nf nf)) h.1)
+          (plus (plus (plus nv nf) (plus nv nf)) h.1)
+          h.2
+          (cong ℕ ℕ (λ (z : ℕ), plus z h.1)
+            (plus (plus nv nv) (plus nf nf))
+            (plus (plus nv nf) (plus nv nf))
+            (sym ℕ (plus (plus nv nf) (plus nv nf))
+              (plus (plus nv nv) (plus nf nf))
+              (twiceSum nv nf))))
+
+def dartBoundContra (nv ne nf k : ℕ)
+    (pos : Path ℕ (plus nv nf) (plus ne (succ k)))
+    (bound : natLe (plus (plus nv nv) (plus nf nf)) (plus ne ne))
+  : 𝟎
+ := eulerBoundContra nv ne nf k pos (dartEulerLe nv ne nf bound)
+
+def vertexConstant (X Y : Complex2) (f : CombMap X Y) : U
+ := Σ (c : Fin (cxVertices Y)),
+      Π (v : Fin (cxVertices X)),
+        Path (Fin (cxVertices Y)) (f.1 v) c
+
+def theoremAStatement (X Y : Complex2) : U
+ := eulerPositive X
+    → InClassS Y
+    → (Π (f : CombMap X Y), vertexConstant X Y f)
+
+def corollaryBStatement (Y : Complex2) (pi : ℕ → group) : U
+ := InClassS Y → asphericalPi pi
+
+def corollaryCStatement (K L : Complex2) (piK piL : ℕ → group) : U
+ := asphericalPi piL → CombMap K L → asphericalPi piK
+
+def identityInput (G : group) (n : ℕ) (w : Fin n → EqWord G n) : U
+ := identityCoefficientStatement G n w

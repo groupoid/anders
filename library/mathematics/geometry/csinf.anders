@@ -1,4 +1,15 @@
-{- Infinity Chern-Simons, binary invariant polynomial: https://anders.groupoid.space/mathematics/geometry/csinf/
+{- Chern-Simons theory: https://anders.groupoid.space/mathematics/geometry/csinf/
+
+   Classical Chern-Simons theory begins with a binary invariant
+   pairing on a Lie algebra. The cubic cochain mu_3(x,y,z) = <x,[y,z]>
+   is the Chern-Simons element. On a simply connected group the
+   configuration is a Lie-algebra-valued 1-form, and the Lagrangian is
+   the Chern-Simons 3-form <A, dA> + (1/3)<A,[A,A]>. The Euler-Lagrange
+   equation is vanishing curvature. The covariant phase space carries
+   the presymplectic pairing of two variations. A Wilson line is the
+   traced holonomy of the connection. For a general group the
+   configuration is a bundle with connection. In the abelian case the
+   action is the integral of A cup A.
 
    The table of infinity-Chern-Simons theories built from a binary
    non-degenerate invariant polynomial has three inhabited rows. Rank 0
@@ -49,6 +60,12 @@
    https://ncatlab.org/nlab/show/symplectic+infinity-groupoid
 
    Founding papers:
+   Shiing-shen Chern, James Simons, Characteristic forms and geometric invariants,
+   Annals of Mathematics 99 (1974) 48-69.
+   Edward Witten, Quantum field theory and the Jones polynomial,
+   Communications in Mathematical Physics 121 (1989) 351-399.
+   Daniel Freed, Classical Chern-Simons theory, Part I,
+   Advances in Mathematics 113 (1995) 237-303, arXiv:hep-th/9206021.
    Alan Weinstein, Symplectic groupoids and Poisson manifolds,
    Bulletin of the American Mathematical Society (N.S.) 16 (1987) 101-104.
    Theodore James Courant, Dirac manifolds,
@@ -83,10 +100,21 @@ module csinf where
 import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/mltt/bool
 import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/lie
 import library/mathematics/geometry/disc
+import library/mathematics/geometry/cartan
+import library/mathematics/geometry/derham
+import library/mathematics/geometry/gauge
 import library/mathematics/geometry/symplectic
 import library/mathematics/geometry/smoothgrpd
+import library/mathematics/geometry/conformal
+import library/mathematics/geometry/lagrangian
+import library/mathematics/geometry/quantization
+import library/mathematics/cohomology/brst
 
 ------------------------------------------------------------------------
 -- 1. Poisson Lie algebroid. The zero fibre is one.
@@ -249,3 +277,629 @@ def csTableZero (X : U) (A : abgroup) (G : sgrpd) (H : sgrpd2) : csTable A
  := (X, symplZero X A,
      (csSymplZero A G, csPoissonZero (sgrpdOb G) A),
      (csSympl2Zero A H, csCourantZero (sgrpdOb (sgrpd2G H)) A))
+
+------------------------------------------------------------------------
+-- 6. The invariant pairing and the Chern-Simons element.
+------------------------------------------------------------------------
+
+def csAddZero (k : field)
+  : Path k.1.1.1 (fieldAdd k (fieldZero k) (fieldZero k)) (fieldZero k)
+ := (hasIdCGroup (ringAbGroup (fieldToRing k))).1 (fieldZero k)
+
+def csSelfMod (k : field) : lmodule (fieldToRing k)
+ := (ringAbGroup (fieldToRing k),
+     (fieldMul k,
+      ringLDistr (fieldToRing k),
+      λ (r s x : k.1.1.1), ringRDistr (fieldToRing k) x r s,
+      λ (r s x : k.1.1.1),
+        sym k.1.1.1
+          (fieldMul k r (fieldMul k s x))
+          (fieldMul k (fieldMul k r s) x)
+          (ringMulAssoc (fieldToRing k) r s x),
+      (ringMulId (fieldToRing k)).1))
+
+def csZeroBr (k : field) : k.1.1.1 → k.1.1.1 → k.1.1.1
+ := λ (_ _ : k.1.1.1), fieldZero k
+
+def csAbelianBilin (k : field)
+  : isModBilinear k.1 (csSelfMod k) (csZeroBr k)
+ := (λ (_ _ _ : k.1.1.1),
+       sym k.1.1.1
+         (fieldAdd k (fieldZero k) (fieldZero k))
+         (fieldZero k)
+         (csAddZero k),
+     λ (_ _ _ : k.1.1.1),
+       sym k.1.1.1
+         (fieldAdd k (fieldZero k) (fieldZero k))
+         (fieldZero k)
+         (csAddZero k),
+     λ (r _ _ : k.1.1.1),
+       sym k.1.1.1
+         (fieldMul k r (fieldZero k))
+         (fieldZero k)
+         (ringZeroMulR (fieldToRing k) r),
+     λ (r _ _ : k.1.1.1),
+       sym k.1.1.1
+         (fieldMul k r (fieldZero k))
+         (fieldZero k)
+         (ringZeroMulR (fieldToRing k) r))
+
+def csAbelianLie (k : field) : lieAlg k.1
+ := (csSelfMod k,
+     (csZeroBr k,
+      csAbelianBilin k,
+      λ (_ : k.1.1.1), idp k.1.1.1 (fieldZero k),
+      λ (_ _ : k.1.1.1),
+        sym k.1.1.1
+          (fieldNeg k (fieldZero k))
+          (fieldZero k)
+          (groupInvId (abgroup' (ringAbGroup (fieldToRing k)))),
+      λ (_ _ _ : k.1.1.1),
+        pcomp k.1.1.1
+          (fieldAdd k (fieldZero k)
+             (fieldAdd k (fieldZero k) (fieldZero k)))
+          (fieldAdd k (fieldZero k) (fieldZero k))
+          (fieldZero k)
+          (cong k.1.1.1 k.1.1.1
+             (fieldAdd k (fieldZero k))
+             (fieldAdd k (fieldZero k) (fieldZero k))
+             (fieldZero k)
+             (csAddZero k))
+          (csAddZero k),
+      λ (_ _ _ : k.1.1.1),
+        sym k.1.1.1
+          (fieldAdd k (fieldZero k) (fieldZero k))
+          (fieldZero k)
+          (csAddZero k)))
+
+def csLieCar (R : abring) (L : lieAlg R) : U := L.1.1.1.1
+
+def csLieAb (R : abring) (L : lieAlg R) : abgroup := L.1.1
+
+def csLieBr (R : abring) (L : lieAlg R)
+  : csLieCar R L → csLieCar R L → csLieCar R L
+ := L.2.1
+
+def csPairing (R : abring) (L : lieAlg R) : U
+ := Σ (pair : csLieCar R L → csLieCar R L → R.1.1)
+      (addL : Π (x y z : csLieCar R L),
+         Path R.1.1
+           (pair (modAdd (abring' R) L.1 x y) z)
+           (ringAdd (abring' R) (pair x z) (pair y z)))
+      (addR : Π (x y z : csLieCar R L),
+         Path R.1.1
+           (pair x (modAdd (abring' R) L.1 y z))
+           (ringAdd (abring' R) (pair x y) (pair x z)))
+      (symm : Π (x y : csLieCar R L),
+         Path R.1.1 (pair x y) (pair y x))
+      (inv : Π (x y z : csLieCar R L),
+         Path R.1.1
+           (pair x (csLieBr R L y z))
+           (ringAdd (abring' R)
+              (pair (csLieBr R L x y) z)
+              (pair y (csLieBr R L x z))))
+      (u v : csLieCar R L),
+      Path R.1.1 (pair u v) (ringZero (abring' R)) → 𝟎
+
+def csMulBilin (k : field)
+  : Σ (addL : Π (x y z : k.1.1.1),
+         Path k.1.1.1
+           (fieldMul k (fieldAdd k x y) z)
+           (fieldAdd k (fieldMul k x z) (fieldMul k y z)))
+      (addR : Π (x y z : k.1.1.1),
+         Path k.1.1.1
+           (fieldMul k x (fieldAdd k y z))
+           (fieldAdd k (fieldMul k x y) (fieldMul k x z))),
+      𝟏
+ := (λ (x y z : k.1.1.1), ringRDistr (fieldToRing k) z x y,
+     λ (x y z : k.1.1.1), ringLDistr (fieldToRing k) x y z,
+     ★)
+
+def csMulPair (k : field) : csPairing k.1 (csAbelianLie k)
+ := (fieldMul k,
+     (csMulBilin k).1,
+     (csMulBilin k).2.1,
+     λ (x y : k.1.1.1), abringMulComm k.1 x y,
+     λ (x y z : k.1.1.1),
+       pcomp k.1.1.1
+         (fieldMul k x (fieldZero k))
+         (fieldZero k)
+         (fieldAdd k
+            (fieldMul k (fieldZero k) z)
+            (fieldMul k y (fieldZero k)))
+         (ringZeroMulR (fieldToRing k) x)
+         (pcomp k.1.1.1
+            (fieldZero k)
+            (fieldAdd k (fieldZero k) (fieldZero k))
+            (fieldAdd k
+               (fieldMul k (fieldZero k) z)
+               (fieldMul k y (fieldZero k)))
+            (sym k.1.1.1
+               (fieldAdd k (fieldZero k) (fieldZero k))
+               (fieldZero k)
+               (csAddZero k))
+            (pcomp k.1.1.1
+               (fieldAdd k (fieldZero k) (fieldZero k))
+               (fieldAdd k (fieldMul k (fieldZero k) z)
+                  (fieldZero k))
+               (fieldAdd k
+                  (fieldMul k (fieldZero k) z)
+                  (fieldMul k y (fieldZero k)))
+               (cong k.1.1.1 k.1.1.1
+                  (λ (u : k.1.1.1), fieldAdd k u (fieldZero k))
+                  (fieldZero k)
+                  (fieldMul k (fieldZero k) z)
+                  (sym k.1.1.1
+                     (fieldMul k (fieldZero k) z)
+                     (fieldZero k)
+                     (ringZeroMulL (fieldToRing k) z)))
+               (cong k.1.1.1 k.1.1.1
+                  (fieldAdd k (fieldMul k (fieldZero k) z))
+                  (fieldZero k)
+                  (fieldMul k y (fieldZero k))
+                  (sym k.1.1.1
+                     (fieldMul k y (fieldZero k))
+                     (fieldZero k)
+                     (ringZeroMulR (fieldToRing k) y))))),
+     fieldOne k,
+     fieldOne k,
+     λ (p : Path k.1.1.1
+              (fieldMul k (fieldOne k) (fieldOne k))
+              (fieldZero k)),
+       k.2.1
+         (pcomp k.1.1.1
+            (fieldOne k)
+            (fieldMul k (fieldOne k) (fieldOne k))
+            (fieldZero k)
+            (sym k.1.1.1
+               (fieldMul k (fieldOne k) (fieldOne k))
+               (fieldOne k)
+               ((ringMulId (fieldToRing k)).2 (fieldOne k)))
+            p))
+
+def csPairOne (k : field)
+  : Path k.1.1.1
+      ((csMulPair k).1 (fieldOne k) (fieldOne k))
+      (fieldOne k)
+ := (ringMulId (fieldToRing k)).2 (fieldOne k)
+
+def csElement (R : abring) (L : lieAlg R) (P : csPairing R L)
+  : csLieCar R L → csLieCar R L → csLieCar R L → R.1.1
+ := λ (x y z : csLieCar R L),
+      P.1 x (csLieBr R L y z)
+
+def csAbelianElementZero (k : field) (x y z : k.1.1.1)
+  : Path k.1.1.1
+      (csElement k.1 (csAbelianLie k) (csMulPair k) x y z)
+      (fieldZero k)
+ := ringZeroMulR (fieldToRing k) x
+
+def csClosed (R : abring) (L : lieAlg R) (P : csPairing R L) : U
+ := Π (a b c d : csLieCar R L),
+      Path R.1.1
+        (ringAdd (abring' R)
+           (ringAdd (abring' R)
+              (csElement R L P a b (csLieBr R L c d))
+              (csElement R L P a c (csLieBr R L d b)))
+           (csElement R L P a d (csLieBr R L b c)))
+        (ringZero (abring' R))
+
+def csAbelianClosed (k : field)
+  : csClosed k.1 (csAbelianLie k) (csMulPair k)
+ := λ (a _ _ _ : k.1.1.1),
+      pcomp k.1.1.1
+        (fieldAdd k
+           (fieldAdd k
+              (fieldMul k a (fieldZero k))
+              (fieldMul k a (fieldZero k)))
+           (fieldMul k a (fieldZero k)))
+        (fieldAdd k
+           (fieldAdd k (fieldZero k) (fieldZero k))
+           (fieldZero k))
+        (fieldZero k)
+        (cong k.1.1.1 k.1.1.1
+           (λ (z : k.1.1.1),
+              fieldAdd k (fieldAdd k z z) z)
+           (fieldMul k a (fieldZero k))
+           (fieldZero k)
+           (ringZeroMulR (fieldToRing k) a))
+        (pcomp k.1.1.1
+           (fieldAdd k
+              (fieldAdd k (fieldZero k) (fieldZero k))
+              (fieldZero k))
+           (fieldAdd k (fieldZero k) (fieldZero k))
+           (fieldZero k)
+           (cong k.1.1.1 k.1.1.1
+              (λ (z : k.1.1.1), fieldAdd k z (fieldZero k))
+              (fieldAdd k (fieldZero k) (fieldZero k))
+              (fieldZero k)
+              (csAddZero k))
+           (csAddZero k))
+
+def csElementStatement (R : abring) (L : lieAlg R)
+    (P : csPairing R L) : U
+ := Σ (x : csLieCar R L),
+    Σ (y : csLieCar R L),
+    Σ (z : csLieCar R L),
+      Path R.1.1 (csElement R L P x y z) (ringZero (abring' R)) → 𝟎
+
+------------------------------------------------------------------------
+-- 7. The Chern-Simons form, the action, and the equation of motion.
+------------------------------------------------------------------------
+
+def csInf3 (M : U) (A : abgroup) : U
+ := Π (w x y z : M),
+      ~~ M w x → ~~ M x y → ~~ M y z → A.1.1
+
+def csZero3 (M : U) (A : abgroup) : csInf3 M A
+ := λ (w x y z : M)
+      (_ : ~~ M w x) (_ : ~~ M x y) (_ : ~~ M y z),
+      idCGroup A
+
+def csForm (M : U) (R : abring) (L : lieAlg R)
+    (P : csPairing R L) (inv3 : R.1.1)
+    (A : Inf1Form M (csLieAb R L))
+  : csInf3 M (ringAbGroup (abring' R))
+ := λ (w x y z : M)
+      (p : ~~ M w x) (q : ~~ M x y) (r : ~~ M y z),
+      ringAdd (abring' R)
+        (P.1 (A.1 w x p)
+           (extDiff1 M (csLieAb R L) A x y z q r))
+        (ringMul (abring' R) inv3
+           (P.1 (A.1 w x p)
+              (csLieBr R L (A.1 x y q) (A.1 y z r))))
+
+def csZeroCurv (M : U) (R : abring) (L : lieAlg R)
+    (x y z : M) (q : ~~ M x y) (r : ~~ M y z)
+  : Path (csLieCar R L)
+      (extDiff1 M (csLieAb R L)
+         (form1Zero M (csLieAb R L)) x y z q r)
+      (modZero (abring' R) L.1)
+ := pcomp (csLieCar R L)
+      (modAdd (abring' R) L.1
+         (modAdd (abring' R) L.1
+            (modZero (abring' R) L.1)
+            (modZero (abring' R) L.1))
+         (modNeg (abring' R) L.1 (modZero (abring' R) L.1)))
+      (modAdd (abring' R) L.1
+         (modZero (abring' R) L.1)
+         (modNeg (abring' R) L.1
+            (modZero (abring' R) L.1)))
+      (modZero (abring' R) L.1)
+      (cong (csLieCar R L) (csLieCar R L)
+         (λ (u : csLieCar R L),
+            modAdd (abring' R) L.1 u
+              (modNeg (abring' R) L.1
+                 (modZero (abring' R) L.1)))
+         (modAdd (abring' R) L.1
+            (modZero (abring' R) L.1)
+            (modZero (abring' R) L.1))
+         (modZero (abring' R) L.1)
+         ((hasIdCGroup (csLieAb R L)).1
+            (modZero (abring' R) L.1)))
+      (pcomp (csLieCar R L)
+         (modAdd (abring' R) L.1
+            (modZero (abring' R) L.1)
+            (modNeg (abring' R) L.1
+               (modZero (abring' R) L.1)))
+         (modAdd (abring' R) L.1
+            (modZero (abring' R) L.1)
+            (modZero (abring' R) L.1))
+         (modZero (abring' R) L.1)
+         (cong (csLieCar R L) (csLieCar R L)
+            (modAdd (abring' R) L.1 (modZero (abring' R) L.1))
+            (modNeg (abring' R) L.1 (modZero (abring' R) L.1))
+            (modZero (abring' R) L.1)
+            (groupInvId (abgroup' (csLieAb R L))))
+         ((hasIdCGroup (csLieAb R L)).1
+            (modZero (abring' R) L.1)))
+
+def csAbelianZeroForm (M : U) (k : field) (inv3 : k.1.1.1)
+    (w x y z : M)
+    (p : ~~ M w x) (q : ~~ M x y) (r : ~~ M y z)
+  : Path k.1.1.1
+      (csForm M k.1 (csAbelianLie k) (csMulPair k) inv3
+         (form1Zero M (csLieAb k.1 (csAbelianLie k)))
+         w x y z p q r)
+      (fieldZero k)
+ := pcomp k.1.1.1
+      (fieldAdd k
+         (fieldMul k (fieldZero k)
+            (extDiff1 M
+               (csLieAb k.1 (csAbelianLie k))
+               (form1Zero M (csLieAb k.1 (csAbelianLie k)))
+               x y z q r))
+         (fieldMul k inv3
+            (fieldMul k (fieldZero k)
+               (csLieBr k.1 (csAbelianLie k)
+                  (fieldZero k) (fieldZero k)))))
+      (fieldAdd k (fieldZero k)
+         (fieldMul k inv3
+            (fieldMul k (fieldZero k) (fieldZero k))))
+      (fieldZero k)
+      (cong k.1.1.1 k.1.1.1
+         (λ (u : k.1.1.1),
+            fieldAdd k u
+              (fieldMul k inv3
+                 (fieldMul k (fieldZero k) (fieldZero k))))
+         (fieldMul k (fieldZero k)
+            (extDiff1 M
+               (csLieAb k.1 (csAbelianLie k))
+               (form1Zero M (csLieAb k.1 (csAbelianLie k)))
+               x y z q r))
+         (fieldZero k)
+         (pcomp k.1.1.1
+            (fieldMul k (fieldZero k)
+               (extDiff1 M
+                  (csLieAb k.1 (csAbelianLie k))
+                  (form1Zero M (csLieAb k.1 (csAbelianLie k)))
+                  x y z q r))
+            (fieldMul k (fieldZero k) (fieldZero k))
+            (fieldZero k)
+            (cong k.1.1.1 k.1.1.1
+               (fieldMul k (fieldZero k))
+               (extDiff1 M
+                  (csLieAb k.1 (csAbelianLie k))
+                  (form1Zero M (csLieAb k.1 (csAbelianLie k)))
+                  x y z q r)
+               (fieldZero k)
+               (csZeroCurv M k.1 (csAbelianLie k) x y z q r))
+            (ringZeroMulL (fieldToRing k) (fieldZero k))))
+      (pcomp k.1.1.1
+         (fieldAdd k (fieldZero k)
+            (fieldMul k inv3
+               (fieldMul k (fieldZero k) (fieldZero k))))
+         (fieldAdd k (fieldZero k) (fieldZero k))
+         (fieldZero k)
+         (cong k.1.1.1 k.1.1.1
+            (fieldAdd k (fieldZero k))
+            (fieldMul k inv3
+               (fieldMul k (fieldZero k) (fieldZero k)))
+            (fieldZero k)
+            (pcomp k.1.1.1
+               (fieldMul k inv3
+                  (fieldMul k (fieldZero k) (fieldZero k)))
+               (fieldMul k inv3 (fieldZero k))
+               (fieldZero k)
+               (cong k.1.1.1 k.1.1.1
+                  (fieldMul k inv3)
+                  (fieldMul k (fieldZero k) (fieldZero k))
+                  (fieldZero k)
+                  (ringZeroMulL (fieldToRing k) (fieldZero k)))
+               (ringZeroMulR (fieldToRing k) inv3)))
+         ((hasIdCGroup (ringAbGroup (fieldToRing k))).1
+            (fieldZero k)))
+
+def csIntegrate (M : U) (R : abring) : U
+ := csInf3 M (ringAbGroup (abring' R)) → R.1.1
+
+def csAction (M : U) (R : abring) (L : lieAlg R)
+    (P : csPairing R L) (inv3 : R.1.1)
+    (integ : csIntegrate M R)
+    (A : Inf1Form M (csLieAb R L)) : R.1.1
+ := integ (csForm M R L P inv3 A)
+
+def csZeroIntegrate (M : U) (R : abring) : csIntegrate M R
+ := λ (_ : csInf3 M (ringAbGroup (abring' R))),
+      ringZero (abring' R)
+
+def csActionZero (M : U) (k : field) (inv3 : k.1.1.1)
+  : Path k.1.1.1
+      (csAction M k.1 (csAbelianLie k) (csMulPair k) inv3
+         (csZeroIntegrate M k.1)
+         (form1Zero M (csLieAb k.1 (csAbelianLie k))))
+      (fieldZero k)
+ := idp k.1.1.1 (fieldZero k)
+
+def csFlat (M : U) (E : M → U) (nabla : Connection M E) : U
+ := isCurvatureFree M E nabla
+
+def csFlatTrivial (M F : U)
+  : csFlat M (λ (_ : M), F) (trivialConnection M F)
+ := trivialConnectionFlat M F
+
+def csSolution (M : U) (R : abring) (L : lieAlg R)
+    (P : csPairing R L) (inv3 : R.1.1)
+    (integ : csIntegrate M R)
+    (E : M → U) (nabla : Connection M E)
+    (A : Inf1Form M (csLieAb R L)) : U
+ := Σ (flat : csFlat M E nabla),
+      isExtremal (Inf1Form M (csLieAb R L))
+        (ringAbGroup (abring' R))
+        (csAction M R L P inv3 integ)
+        A
+
+def csPhase (M : U) (R : abring) (L : lieAlg R)
+    (E : M → U) (nabla : Connection M E) : U
+ := Σ (flat : csFlat M E nabla)
+      (pair : Inf1Form M (csLieAb R L) →
+         Inf1Form M (csLieAb R L) → R.1.1)
+      (u : Inf1Form M (csLieAb R L))
+      (v : Inf1Form M (csLieAb R L)),
+      Path R.1.1 (pair u v) (ringZero (abring' R)) → 𝟎
+
+------------------------------------------------------------------------
+-- 8. Level, Wilson lines, general groups, and the abelian action.
+------------------------------------------------------------------------
+
+def csLevel (R : abring) : U := R.1.1
+
+def csLevelStatement (R : abring) : U
+ := Σ (k : csLevel R),
+      Path R.1.1 k (ringZero (abring' R)) → 𝟎
+
+def csWilson (Loop Rep Val : U) : U
+ := Σ (hol : Loop → Rep → Val)
+      (tr : Val → Val)
+      (ℓ : Loop)
+      (ℓ' : Loop)
+      (rep : Rep),
+      Path Val (tr (hol ℓ rep)) (tr (hol ℓ' rep)) → 𝟎
+
+def csGeneral (M : U) (E : M → U) : U
+ := Connection M E
+
+def csGeneralAction (M : U) (E : M → U) (R : abring) : U
+ := Connection M E → R.1.1
+
+def csAbelianCup (M : U) (R : abring)
+    (A : Inf1Form M (ringAbGroup (abring' R)))
+  : Inf2Form M (ringAbGroup (abring' R))
+ := cup1Form M R A A
+
+def csAbelianZeroCup (M : U) (R : abring)
+    (x y z : M) (p : ~~ M x y) (q : ~~ M y z)
+  : Path R.1.1
+      (csAbelianCup M R
+         (form1Zero M (ringAbGroup (abring' R)))
+         x y z p q)
+      (ringZero (abring' R))
+ := ringZeroMulL (abring' R) (ringZero (abring' R))
+
+def csAbelianAction (M : U) (R : abring)
+    (integ : Inf2Form M (ringAbGroup (abring' R)) → R.1.1)
+    (A : Inf1Form M (ringAbGroup (abring' R))) : R.1.1
+ := integ (csAbelianCup M R A)
+
+def csAbelianZeroAction (M : U) (R : abring)
+  : Path R.1.1
+      (csAbelianAction M R
+         (λ (_ : Inf2Form M (ringAbGroup (abring' R))),
+            ringZero (abring' R))
+         (form1Zero M (ringAbGroup (abring' R))))
+      (ringZero (abring' R))
+ := idp R.1.1 (ringZero (abring' R))
+
+def csAbelianStatement (M : U) (R : abring)
+    (integ : Inf2Form M (ringAbGroup (abring' R)) → R.1.1) : U
+ := Σ (A : Inf1Form M (ringAbGroup (abring' R))),
+      Path R.1.1 (csAbelianAction M R integ A)
+        (ringZero (abring' R)) → 𝟎
+
+------------------------------------------------------------------------
+-- 9. Quantization statements.
+------------------------------------------------------------------------
+
+def csPrequantumStatement (Class Quant : U) : U₁
+ := Σ (pre : Prequantum)
+      (hit : PathP (<_> U) pre.1 Class)
+      (hitQ : PathP (<_> U) pre.2.1 Quant)
+      (q : Class → Quant)
+      (c : Class)
+      (c' : Class),
+      Path Quant (q c) (q c') → 𝟎
+
+def csQuantStatement (M : U) (R : abring) (State : U) : U
+ := Σ (J : ConformalClass M R)
+      (ψ : State)
+      (ψ' : State),
+      Path State ψ ψ' → 𝟎
+
+def csKZStatement (M : U) (R : abring) (State : U) : U
+ := Σ (tr : ConformalClass M R → State → State)
+      (J : ConformalClass M R)
+      (ψ : State)
+      (J' : ConformalClass M R),
+      Path State (tr J ψ) (tr J' ψ) → 𝟎
+
+def csPrequantumTable (Val : U) (one : Val) : U
+ := Σ (codim3 : Val)
+      (codim2 : Val)
+      (codim1 : Val)
+      (codim0 : Val)
+      (n3 : Path Val codim3 one → 𝟎)
+      (n2 : Path Val codim2 one → 𝟎)
+      (n1 : Path Val codim1 one → 𝟎),
+      Path Val codim0 one → 𝟎
+
+def csPerturbStatement (R : abring) : U
+ := Σ (action : R.1.1)
+      (torsion : R.1.1)
+      (eta : R.1.1)
+      (term : R.1.1),
+      Path R.1.1 term (ringZero (abring' R)) → 𝟎
+
+def csBVFields (M : U) (R : abring) : U₁
+ := Σ (BV : BVAlgebra R)
+      (gh : Inf0Form M (ringAbGroup (abring' R)))
+      (fld : Inf1Form M (ringAbGroup (abring' R)))
+      (af : Inf2Form M (ringAbGroup (abring' R)))
+      (agh : csInf3 M (ringAbGroup (abring' R))),
+      𝟏
+
+def csQMEStatement (R : abring) (BV : BVAlgebra R) : U
+ := Σ (corr : R.1.1),
+      Path R.1.1 corr (ringZero (abring' R)) → 𝟎
+
+------------------------------------------------------------------------
+-- 10. Quantum theory and properties.
+------------------------------------------------------------------------
+
+def csRTStatement (Man Val : U) : U
+ := Σ (inv : Man → Val),
+    Σ (m : Man),
+    Σ (m' : Man),
+      Path Val (inv m) (inv m') → 𝟎
+
+def csShiftStatement (R : abring) : U
+ := Σ (k : R.1.1),
+    Σ (h : R.1.1),
+      Path R.1.1 (ringAdd (abring' R) k h) k → 𝟎
+
+def csJonesStatement (Knot Val : U) : U
+ := Σ (poly : Knot → Val),
+    Σ (K : Knot),
+    Σ (K' : Knot),
+      Path Val (poly K) (poly K') → 𝟎
+
+def csExtendedStatement (M3 M2 M1 Val St Cat2 : U) : U
+ := Σ (z3 : M3 → Val)
+      (z2 : M2 → St)
+      (z1 : M1 → Cat2)
+      (pt : Cat2)
+      (m : M3)
+      (m' : M3)
+      (s : M2)
+      (s' : M2)
+      (c : M1)
+      (c' : M1)
+      (n3 : Path Val (z3 m) (z3 m') → 𝟎)
+      (n2 : Path St (z2 s) (z2 s') → 𝟎),
+      Path Cat2 (z1 c) (z1 c') → 𝟎
+
+def csFloerStatement (Flat : U) : U
+ := Σ (flow : Flat → Flat),
+    Σ (a : Flat),
+      Path Flat (flow a) a → 𝟎
+
+def csGravityStatement (Conn : U) (R : abring) : U
+ := Σ (cs : Conn → R.1.1)
+      (eh : Conn → R.1.1)
+      (A : Conn)
+      (eq : Path R.1.1 (cs A) (eh A))
+      (deg : Conn)
+      (rank : Conn → R.1.1)
+      (flat : Path R.1.1 (rank deg) (ringZero (abring' R))),
+      Path Conn A deg → 𝟎
+
+def csWZWStatement (Block : U) : U
+ := Σ (zero : Block)
+      (b : Block),
+      Path Block b zero → 𝟎
+
+def csModularStatement (Level Val : U) : U
+ := Σ (Z : Level → Val),
+    Σ (k : Level),
+    Σ (k' : Level),
+      Path Val (Z k) (Z k') → 𝟎
+
+def csAnyonStatement : U
+ := Σ (φ : 𝟐),
+    Σ (φ' : 𝟐),
+      Path 𝟐 φ φ' → 𝟎
+
+def csDiffCohStatement (Conf Val : U) : U
+ := Σ (hol : Conf → Val),
+    Σ (A : Conf),
+    Σ (A' : Conf),
+      Path Val (hol A) (hol A') → 𝟎

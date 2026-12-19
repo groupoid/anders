@@ -63,3 +63,89 @@ def InvertibleSheaf (X : Scheme) : U₁
         isInvertibleModule A (modOn A iota op)
 
 def LineBundle (X : Scheme) : U₁ := InvertibleSheaf X
+
+-- The module of an invertible sheaf on one affine chart.
+def sheafModule (X : Scheme) (L : InvertibleSheaf X)
+    (A : abring) (iota : AffNat (Spec A) X.1)
+    (op : isOpenImmersion (Spec A) X.1 iota)
+  : lmodule (abring' A)
+ := L.1 A iota op
+
+-- 4. Isomorphism of invertible sheaves (Stacks 01X1)
+-- Chartwise module isomorphisms. Restriction compatibility is not part of
+-- InvertibleSheaf, so the isomorphism is recorded chart by chart.
+def isInvertibleSheafIso (X : Scheme) (L M : InvertibleSheaf X) : U₁
+ := Σ (fwd : Π (A : abring) (iota : AffNat (Spec A) X.1)
+               (op : isOpenImmersion (Spec A) X.1 iota),
+               lmodulehom (abring' A) (sheafModule X L A iota op) (sheafModule X M A iota op))
+      (bwd : Π (A : abring) (iota : AffNat (Spec A) X.1)
+               (op : isOpenImmersion (Spec A) X.1 iota),
+               lmodulehom (abring' A) (sheafModule X M A iota op) (sheafModule X L A iota op)),
+      Π (A : abring) (iota : AffNat (Spec A) X.1)
+        (op : isOpenImmersion (Spec A) X.1 iota),
+        prod (Π (x : (sheafModule X L A iota op).1.1.1),
+                Path (sheafModule X L A iota op).1.1.1
+                  ((bwd A iota op).1 ((fwd A iota op).1 x)) x)
+             (Π (y : (sheafModule X M A iota op).1.1.1),
+                Path (sheafModule X M A iota op).1.1.1
+                  ((fwd A iota op).1 ((bwd A iota op).1 y)) y)
+
+-- The identity is an isomorphism of an invertible sheaf with itself.
+def idInvertibleSheafIso (X : Scheme) (L : InvertibleSheaf X)
+  : isInvertibleSheafIso X L L
+ := (λ (A : abring) (iota : AffNat (Spec A) X.1)
+       (op : isOpenImmersion (Spec A) X.1 iota),
+       lmodulehomId (abring' A) (sheafModule X L A iota op),
+     λ (A : abring) (iota : AffNat (Spec A) X.1)
+       (op : isOpenImmersion (Spec A) X.1 iota),
+       lmodulehomId (abring' A) (sheafModule X L A iota op),
+     λ (A : abring) (iota : AffNat (Spec A) X.1)
+       (op : isOpenImmersion (Spec A) X.1 iota),
+       (λ (x : (sheafModule X L A iota op).1.1.1),
+          idp (sheafModule X L A iota op).1.1.1 x,
+        λ (y : (sheafModule X L A iota op).1.1.1),
+          idp (sheafModule X L A iota op).1.1.1 y))
+
+-- 5. Picard group (Stacks 01X1)
+-- Pic(X) is an abelian group of classes of invertible sheaves.
+-- Tensor and dual are supplied operations: the module does not construct
+-- the tensor product of sheaves. The class map sends tensor to the sum
+-- and dual to the inverse, isomorphic sheaves to the same class, and the
+-- unit sheaf to zero. Every class is represented by an invertible sheaf.
+def PicardGroupData (X : Scheme) : U₁
+ := Σ (pic : abgroup)
+      (cls : InvertibleSheaf X -> pic.1.1)
+      (clsIso : Π (L M : InvertibleSheaf X),
+         isInvertibleSheafIso X L M -> Path pic.1.1 (cls L) (cls M))
+      (tensor : InvertibleSheaf X -> InvertibleSheaf X -> InvertibleSheaf X)
+      (clsTensor : Π (L M : InvertibleSheaf X),
+         Path pic.1.1 (cls (tensor L M)) (opCGroup pic (cls L) (cls M)))
+      (dual : InvertibleSheaf X -> InvertibleSheaf X)
+      (clsDual : Π (L : InvertibleSheaf X),
+         Path pic.1.1 (cls (dual L)) (invCGroup pic (cls L)))
+      (unitSheaf : InvertibleSheaf X)
+      (clsUnit : Path pic.1.1 (cls unitSheaf) (idCGroup pic)),
+      Π (a : pic.1.1), Σ (L : InvertibleSheaf X), Path pic.1.1 (cls L) a
+
+def picardGroup (X : Scheme) (P : PicardGroupData X) : abgroup := P.1
+
+def picardClass (X : Scheme) (P : PicardGroupData X) (L : InvertibleSheaf X)
+  : (picardGroup X P).1.1
+ := P.2.1 L
+
+-- Isomorphic invertible sheaves determine the same Picard class.
+def picardClassIso (X : Scheme) (P : PicardGroupData X)
+    (L M : InvertibleSheaf X) (iso : isInvertibleSheafIso X L M)
+  : Path (picardGroup X P).1.1 (picardClass X P L) (picardClass X P M)
+ := P.2.2.1 L M iso
+
+-- 6. Pic(X) ≃ H¹(X, O_X^*)
+-- The cohomology group is supplied: the sheaf O_X^* and its cohomology
+-- are not constructed in this module. The comparison is a pair of inverse
+-- group homomorphisms.
+def PicardCohomologyComparison (X : Scheme) (P : PicardGroupData X) (H : abgroup) : U
+ := Σ (toH : abgrouphom (picardGroup X P) H)
+      (fromH : abgrouphom H (picardGroup X P)),
+      prod (Π (a : H.1.1), Path H.1.1 (toH.1 (fromH.1 a)) a)
+           (Π (b : (picardGroup X P).1.1),
+              Path (picardGroup X P).1.1 (fromH.1 (toH.1 b)) b)

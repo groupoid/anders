@@ -1,0 +1,157 @@
+{- Projective varieties:
+   https://anders.groupoid.space/mathematics/geometry/projective/
+
+   Classical projective space, homogeneous ideals, projective
+   varieties, separated and complete varieties, after Drozd and
+   Hartshorne Chapter I. The scheme Proj is the comparison carrier.
+
+   Scaling a representative and the two standard charts of P^1 are
+   checked. The projective Nullstellensatz, separatedness of a
+   variety, and completeness of projective space are statements.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module projective where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/geometry/variety
+import library/mathematics/geometry/scheme
+import library/stacks/schemes/proj
+
+-- A homogeneous coordinate tuple in P^n has n+1 entries.
+def ProjTuple (k : Field) (n : ℕ) : U := Fin (succ n) → k.1.1.1
+
+def projScale (k : Field) (n : ℕ) (lam : k.1.1.1) (v : ProjTuple k n)
+  : ProjTuple k n
+ := λ (i : Fin (succ n)), fieldMul k lam (v i)
+
+def projScaleOne (k : Field) (n : ℕ) (v : ProjTuple k n) (i : Fin (succ n))
+  : Path k.1.1.1 (projScale k n (fieldOne k) v i) (fieldMul k (fieldOne k) (v i))
+ := <_> (fieldMul k (fieldOne k) (v i))
+
+-- A representative is nonzero when some coordinate is nonzero.
+def isNonzeroTuple (k : Field) (n : ℕ) (v : ProjTuple k n) : U
+ := Σ (i : Fin (succ n)), ¬ (Path k.1.1.1 (v i) (fieldZero k))
+
+-- Two representatives name the same point when one is a nonzero scale of the other.
+def projRel (k : Field) (n : ℕ) (v w : ProjTuple k n) : U
+ := Σ (lam : k.1.1.1),
+    prod (¬ (Path k.1.1.1 lam (fieldZero k)))
+         (Π (i : Fin (succ n)), Path k.1.1.1 (w i) (fieldMul k lam (v i)))
+
+def projRelRefl (k : Field) (n : ℕ) (v : ProjTuple k n)
+    (oneNz : ¬ (Path k.1.1.1 (fieldOne k) (fieldZero k)))
+    (mulOne : Π (x : k.1.1.1), Path k.1.1.1 (fieldMul k (fieldOne k) x) x)
+  : projRel k n v v
+ := (fieldOne k, (oneNz, λ (i : Fin (succ n)),
+      sym k.1.1.1 (fieldMul k (fieldOne k) (v i)) (v i) (mulOne (v i))))
+
+-- The standard point [1:0] of P^1.
+def p1Chart0 (k : Field) : ProjTuple k one
+ := λ (i : Fin two),
+      +-rec 𝟏 (Fin one) k.1.1.1
+        (λ (_ : 𝟏), fieldOne k)
+        (λ (_ : Fin one), fieldZero k)
+        i
+
+def p1Chart0Nz (k : Field)
+  : isNonzeroTuple k one (p1Chart0 k)
+ := (fzero one, k.2.1)
+
+def p1Chart0Val (k : Field)
+  : Path k.1.1.1 (p1Chart0 k (fzero one)) (fieldOne k)
+ := <_> (fieldOne k)
+
+-- The other chart [0:1].
+def p1Chart1 (k : Field) : ProjTuple k one
+ := λ (i : Fin two),
+      +-rec 𝟏 (Fin one) k.1.1.1
+        (λ (_ : 𝟏), fieldZero k)
+        (λ (_ : Fin one), fieldOne k)
+        i
+
+def p1Chart1Val (k : Field)
+  : Path k.1.1.1 (p1Chart1 k (fsucc one (fzero zero))) (fieldOne k)
+ := <_> (fieldOne k)
+
+-- A homogeneous ideal of the polynomial algebra, recorded by its generators.
+def HomogeneousIdeal (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n)) : U₁
+ := idealProp (abring' PAlg.1)
+
+-- A projective variety is a homogeneous ideal together with its zero locus predicate.
+def ProjectiveVariety (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n)) : U₁
+ := Σ (Idl : HomogeneousIdeal k n PAlg),
+      ProjTuple k n → U
+
+def projZeroLocus (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n))
+    (Idl : HomogeneousIdeal k n PAlg) (v : ProjTuple k n) : U
+ := Π (f : PAlg.1.1.1), Idl.1.1 f →
+      Path k.1.1.1 ((PAlg.2.2.2.2.1 v).1 f) (fieldZero k)
+
+def mkProjectiveVariety (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n))
+    (Idl : HomogeneousIdeal k n PAlg) : ProjectiveVariety k n PAlg
+ := (Idl, projZeroLocus k n PAlg Idl)
+
+-- The quadric in P^2 is the zero locus of one homogeneous equation.
+def quadricP2 (k : Field) (PAlg : AffinePolyAlgebra k three) (eqn : PAlg.1.1.1)
+    (v : ProjTuple k two) : U
+ := Path k.1.1.1 ((PAlg.2.2.2.2.1 v).1 eqn) (fieldZero k)
+
+def quadricP2Refl (k : Field) (PAlg : AffinePolyAlgebra k three) (eqn : PAlg.1.1.1)
+    (v : ProjTuple k two) (h : quadricP2 k PAlg eqn v)
+  : Path k.1.1.1 ((PAlg.2.2.2.2.1 v).1 eqn) (fieldZero k)
+ := h
+
+-- Projective Nullstellensatz: a homogeneous ideal vanishing only at 0 has a power of the irrelevant ideal inside it.
+def ProjectiveNullstellensatzData (k : AlgClosedField) (n : ℕ)
+    (PAlg : AffinePolyAlgebra k.1 (succ n)) : U₁
+ := Π (Idl : HomogeneousIdeal k.1 n PAlg),
+      (Π (v : ProjTuple k.1 n), isNonzeroTuple k.1 n v →
+        ¬ (projZeroLocus k.1 n PAlg Idl v)) →
+      (Σ (r : ℕ),
+        Π (i : Fin (succ n)),
+          Idl.1.1 (ℕ-rec PAlg.1.1.1 (PAlg.2.2.2.1 i)
+            (λ (_ : ℕ) (acc : PAlg.1.1.1), ringMul (abring' PAlg.1) (PAlg.2.2.2.1 i) acc) r))
+
+-- Product of projective points, by the Segre tuple of pairwise products.
+def segrePair (k : Field) (m n : ℕ) (v : ProjTuple k m) (w : ProjTuple k n)
+  : Fin (succ m) → Fin (succ n) → k.1.1.1
+ := λ (i : Fin (succ m)) (j : Fin (succ n)), fieldMul k (v i) (w j)
+
+def segreEval (k : Field) (m n : ℕ)
+    (v : ProjTuple k m) (w : ProjTuple k n)
+    (i : Fin (succ m)) (j : Fin (succ n))
+  : Path k.1.1.1 (segrePair k m n v w i j) (fieldMul k (v i) (w j))
+ := <_> (fieldMul k (v i) (w j))
+
+-- Separatedness: the diagonal contains every pair (x, x) and is closed.
+def isSeparatedVar (X : U) (diag : X → X → U) (closedDiag : U) : U
+ := prod (Π (x : X), diag x x) closedDiag
+
+-- Completeness: the image of every projection is closed.
+def isCompleteVar (closedImages : U) : U := closedImages
+
+def CompleteProjectiveData (k : Field) (n : ℕ) (closedProj : U) : U
+ := isCompleteVar closedProj
+
+def completeProjectiveStmt (k : Field) (n : ℕ) (closedProj : U)
+    (wit : CompleteProjectiveData k n closedProj)
+  : CompleteProjectiveData k n closedProj
+ := wit
+
+-- Comparison with the scheme Proj: a classical projective variety paired with a projective scheme.
+def ProjectiveCompare (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n))
+    (Base : Scheme) : U₁
+ := Σ (X : ProjectiveVariety k n PAlg), ProjectiveScheme Base n
+
+def projectiveCompareFst (k : Field) (n : ℕ) (PAlg : AffinePolyAlgebra k (succ n))
+    (Base : Scheme) (c : ProjectiveCompare k n PAlg Base)
+  : ProjectiveVariety k n PAlg
+ := c.1

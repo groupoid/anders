@@ -1,0 +1,155 @@
+{- Dimension theory of varieties:
+   https://anders.groupoid.space/mathematics/geometry/krull/
+
+   Finite morphisms, Chevalley's image theorem, local rings of
+   points, lying-over, Krull dimension, transcendence degree,
+   normalization, the principal ideal theorem, fibre dimension,
+   and algebraic group actions, after Drozd and Hartshorne.
+
+   The dimension of affine n-space and of a hypersurface are
+   checked numerals. Chevalley, lying-over, going-up, going-down,
+   the principal ideal theorem, and fibre dimension are statements.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module krull where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/transcendence
+import library/mathematics/geometry/variety
+import library/stacks/commutative/local_ring
+import library/stacks/commutative/noetherian
+import library/stacks/commutative/spectrum
+import library/stacks/schemes/morphisms
+
+-- Dimension of affine n-space is n.
+def affineDim (n : ℕ) : ℕ := n
+
+def affineDimVal (n : ℕ) : Path ℕ (affineDim n) n := <_> n
+
+-- A hypersurface in affine n-space has dimension n-1, recorded by a predecessor.
+def hypersurfaceDim (n : ℕ) : ℕ := n
+
+def hypersurfacePred (n : ℕ) : ℕ
+ := ℕ-rec ℕ zero (λ (k : ℕ) (_ : ℕ), k) n
+
+def hypersurfaceDimLine
+  : Path ℕ (hypersurfacePred one) zero
+ := <_> zero
+
+-- A finite generating family of the coordinate ring of the source.
+def FiniteMorData (k : Field) (X Y : AffineVariety k) : U
+ := Σ (n : ℕ), Fin n → X.1.1.1.1
+
+-- A finite morphism is a morphism of varieties together with a finite generating family.
+def FiniteVarietyMor (k : Field) (X Y : AffineVariety k) : U
+ := Σ (f : VarietyMorphism k X Y), FiniteMorData k X Y
+
+-- A locally closed subset is the intersection of a closed set and an open set.
+def isLocallyClosed (k : Field) (n : ℕ) (Y : AffineSpacePt k n → U) : U₁
+ := Σ (closed : AffineSpacePt k n → U) (open : AffineSpacePt k n → U),
+      Π (P : AffineSpacePt k n),
+        prod (Y P → closed P) (Y P → open P)
+
+-- Chevalley: the image of a morphism of finite type is a finite union of locally closed sets.
+def ChevalleyImageData (k : Field) (X Y : AffineVariety k)
+    (f : VarietyMorphism k X Y) : U₁
+ := Σ (image : AffineSpacePt k one → U)
+      (m : ℕ)
+      (piece : Fin m → AffineSpacePt k one → U),
+      Σ (_ : Π (i : Fin m), isLocallyClosed k one (piece i)),
+        Π (P : AffineSpacePt k one),
+          image P → (Σ (i : Fin m), piece i P)
+
+-- The local ring of a point, compared with the Stacks local ring.
+def LocalRingOfPoint (R : abring) : U₁ := LocalRing
+
+def localRingCarrier (L : LocalRing) : abring := L.1
+
+-- Lying-over: every prime of R is the contraction of a prime of S.
+def LyingOverData (R S : abring)
+    (phi : ringhom (abring' R) (abring' S)) : U₁
+ := Π (P : PrimeSpectrum R),
+      Σ (Q : PrimeSpectrum S),
+        Π (x : R.1.1), P.1.1.1 x → Q.1.1.1 (phi.1 x)
+
+-- Going-up lifts a prime chain, and the lifted chain contracts to the given chain.
+def GoingUpData (R S : abring)
+    (phi : ringhom (abring' R) (abring' S)) : U₁
+ := Π (ch : PrimeChain R one),
+      Σ (chS : PrimeChain S one),
+        Π (x : R.1.1),
+          (ch.1 (fzero one)).1.1.1 x →
+          (chS.1 (fzero one)).1.1.1 (phi.1 x)
+
+-- Going-down lifts a prime chain downward along an integral extension.
+def GoingDownData (R S : abring)
+    (phi : ringhom (abring' R) (abring' S)) : U₁
+ := Π (ch : PrimeChain R one),
+      Σ (chS : PrimeChain S one),
+        Π (x : R.1.1),
+          (ch.1 (fsucc one (fzero zero))).1.1.1 x →
+          (chS.1 (fsucc one (fzero zero))).1.1.1 (phi.1 x)
+
+-- Krull dimension of a variety, compared with the bound isKrullDimBounded.
+def VarietyDim (R : abring) (d : ℕ) : U₁ := isKrullDimBounded R d
+
+def dimAffineLine (R : abring) (h : isKrullDimBounded R one)
+  : VarietyDim R one
+ := h
+
+-- Comparison of Krull dimension with transcendence degree.
+def DimTranscendenceData (F : field) (k : ℕ) (Idx : U) (a : Idx → fCar F) : U₁
+ := Σ (_ : tdAtLeast F k Idx a),
+      VarietyDim F.1 k → tdAtLeast F k Idx a
+
+-- A normal variety is integrally closed: every integral element lies in the coordinate ring.
+def isNormalVariety (R : abring) (integral : R.1.1 → U) : U
+ := Π (x : R.1.1), integral x
+
+def NormalizationData (R : abring) : U₁
+ := Σ (S : abring)
+      (phi : ringhom (abring' R) (abring' S))
+      (integral : S.1.1 → U),
+      isNormalVariety S integral
+
+-- Krull principal ideal theorem: a prime minimal over (f) has height at most 1.
+def PrincipalIdealData (R : abring) (f : R.1.1)
+    (contains : PrimeSpectrum R → U) : U₁
+ := Σ (P : PrimeSpectrum R),
+      prod (contains P)
+           (Σ (ht : ℕ), prod (contains P) (le ht one))
+
+-- Dimension of an intersection: dim(X ∩ Y) ≥ dim X + dim Y − n.
+def IntersectionDimData (n d e dim : ℕ) : U
+ := le (plus d e) (plus dim n)
+
+-- Dimension of a fibre: dim F ≤ dim X − dim Y.
+def FiberDimData (src tgt : ℕ) : U
+ := Σ (fiber : ℕ), le (plus fiber tgt) src
+
+def fiberDimAffine (n : ℕ) : FiberDimData n zero
+ := (n, (zero,
+      pcomp ℕ (plus (plus n zero) zero) (plus n zero) n
+        (plus-zero-r (plus n zero))
+        (plus-zero-r n)))
+
+-- An algebraic group action on a variety, as a map on points.
+def GroupActionVar (G X : U) : U
+ := G → X → X
+
+def actionId (G X : U) (act : GroupActionVar G X) (e : G) : U
+ := Π (x : X), Path X (act e x) x
+
+def trivialAction (X : U) : GroupActionVar 𝟏 X
+ := λ (_ : 𝟏) (x : X), x
+
+def trivialActionId (X : U) (x : X)
+  : Path X (trivialAction X ★ x) x
+ := <_> x

@@ -1,0 +1,189 @@
+{- WHITEHEAD GROUP K₁:
+   https://anders.groupoid.space/mathematics/cohomology/whitehead/
+
+   Square matrices · Elementary matrices · GL(R)/E(R) · SK₁ · Whitehead torsion
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module whitehead where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/mltt/bool
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/field
+
+def grpCar (G : group) : U := G.1.1
+
+def SqMat (R : ring) (n : ℕ) : U
+ := Fin n → Fin n → R.1.1
+
+def ringIf (R : ring) (b : 𝟐) (t e : R.1.1) : R.1.1
+ := ind₂ (λ (_ : 𝟐), R.1.1) e t b
+
+def finEq : Π (n : ℕ) (i j : Fin n), 𝟐
+ := ℕ-ind (λ (n : ℕ), Fin n → Fin n → 𝟐)
+      (λ (i : Fin zero) (_ : Fin zero), ind₀ 𝟐 i)
+      (λ (n : ℕ) (ih : Fin n → Fin n → 𝟐),
+        +-rec 𝟏 (Fin n) (Fin (succ n) → 𝟐)
+          (λ (_ : 𝟏),
+            +-rec 𝟏 (Fin n) 𝟐 (λ (_ : 𝟏), 1₂) (λ (_ : Fin n), 0₂))
+          (λ (i : Fin n),
+            +-rec 𝟏 (Fin n) 𝟐 (λ (_ : 𝟏), 0₂) (ih i)))
+
+def idMat (R : ring) (n : ℕ) : SqMat R n
+ := λ (i j : Fin n), ringIf R (finEq n i j) (ringOne R) (ringZero R)
+
+def elemMat (R : ring) (n : ℕ) (i j : Fin n) (a : R.1.1) : SqMat R n
+ := λ (k l : Fin n),
+      ringIf R (and (and (finEq n k i) (finEq n l j)) (not (finEq n i j)))
+        a
+        (idMat R n k l)
+
+def elemInv (R : ring) (n : ℕ) (i j : Fin n) (a : R.1.1) : SqMat R n
+ := elemMat R n i j (ringNeg R a)
+
+def matDot (R : ring) : Π (n : ℕ), (Fin n → R.1.1) → (Fin n → R.1.1) → R.1.1
+ := ℕ-ind (λ (n : ℕ), (Fin n → R.1.1) → (Fin n → R.1.1) → R.1.1)
+      (λ (_ _ : Fin zero → R.1.1), ringZero R)
+      (λ (k : ℕ) (ih : (Fin k → R.1.1) → (Fin k → R.1.1) → R.1.1)
+         (u v : Fin (succ k) → R.1.1),
+         ringAdd R
+           (ringMul R (u (fzero k)) (v (fzero k)))
+           (ih (λ (j : Fin k), u (fsucc k j)) (λ (j : Fin k), v (fsucc k j))))
+
+def matMul (R : ring) (n : ℕ) (A B : SqMat R n) : SqMat R n
+ := λ (i j : Fin n),
+      matDot R n (λ (k : Fin n), A i k) (λ (k : Fin n), B k j)
+
+def isInvertibleMat (R : ring) (n : ℕ) (A : SqMat R n) : U
+ := Σ (B : SqMat R n)
+      (left : Path (SqMat R n) (matMul R n B A) (idMat R n)),
+      Path (SqMat R n) (matMul R n A B) (idMat R n)
+
+def stabilizeMat (R : ring) (n : ℕ) (A : SqMat R n) : SqMat R (succ n)
+ := +-rec 𝟏 (Fin n) (Fin (succ n) → R.1.1)
+      (λ (_ : 𝟏) (j : Fin (succ n)),
+        +-rec 𝟏 (Fin n) R.1.1
+          (λ (_ : 𝟏), ringOne R) (λ (_ : Fin n), ringZero R) j)
+      (λ (i : Fin n) (j : Fin (succ n)),
+        +-rec 𝟏 (Fin n) R.1.1
+          (λ (_ : 𝟏), ringZero R) (λ (k : Fin n), A i k) j)
+
+def isUnit (R : ring) (u : R.1.1) : U
+ := Σ (v : R.1.1)
+      (left : Path R.1.1 (ringMul R v u) (ringOne R)),
+      Path R.1.1 (ringMul R u v) (ringOne R)
+
+def unitOne (R : ring) : isUnit R (ringOne R)
+ := (ringOne R, ((ringMulId R).1 (ringOne R), (ringMulId R).2 (ringOne R)))
+
+def unitMulL (R : ring) (u v : R.1.1) (hu : isUnit R u) (hv : isUnit R v)
+  : Path R.1.1 (ringMul R (ringMul R hv.1 hu.1) (ringMul R u v)) (ringOne R)
+ := pcomp R.1.1
+      (ringMul R (ringMul R hv.1 hu.1) (ringMul R u v))
+      (ringMul R hv.1 (ringMul R hu.1 (ringMul R u v)))
+      (ringOne R)
+      (sym R.1.1
+        (ringMul R hv.1 (ringMul R hu.1 (ringMul R u v)))
+        (ringMul R (ringMul R hv.1 hu.1) (ringMul R u v))
+        (ringMulAssoc R hv.1 hu.1 (ringMul R u v)))
+      (pcomp R.1.1
+        (ringMul R hv.1 (ringMul R hu.1 (ringMul R u v)))
+        (ringMul R hv.1 (ringMul R (ringMul R hu.1 u) v))
+        (ringOne R)
+        (cong R.1.1 R.1.1 (ringMul R hv.1)
+          (ringMul R hu.1 (ringMul R u v))
+          (ringMul R (ringMul R hu.1 u) v)
+          (ringMulAssoc R hu.1 u v))
+        (pcomp R.1.1
+          (ringMul R hv.1 (ringMul R (ringMul R hu.1 u) v))
+          (ringMul R hv.1 (ringMul R (ringOne R) v))
+          (ringOne R)
+          (cong R.1.1 R.1.1
+            (λ (z : R.1.1), ringMul R hv.1 (ringMul R z v))
+            (ringMul R hu.1 u) (ringOne R) hu.2.1)
+          (pcomp R.1.1
+            (ringMul R hv.1 (ringMul R (ringOne R) v))
+            (ringMul R hv.1 v)
+            (ringOne R)
+            (cong R.1.1 R.1.1 (ringMul R hv.1)
+              (ringMul R (ringOne R) v) v ((ringMulId R).1 v))
+            hv.2.1)))
+
+def unitMulR (R : ring) (u v : R.1.1) (hu : isUnit R u) (hv : isUnit R v)
+  : Path R.1.1 (ringMul R (ringMul R u v) (ringMul R hv.1 hu.1)) (ringOne R)
+ := pcomp R.1.1
+      (ringMul R (ringMul R u v) (ringMul R hv.1 hu.1))
+      (ringMul R u (ringMul R v (ringMul R hv.1 hu.1)))
+      (ringOne R)
+      (sym R.1.1
+        (ringMul R u (ringMul R v (ringMul R hv.1 hu.1)))
+        (ringMul R (ringMul R u v) (ringMul R hv.1 hu.1))
+        (ringMulAssoc R u v (ringMul R hv.1 hu.1)))
+      (pcomp R.1.1
+        (ringMul R u (ringMul R v (ringMul R hv.1 hu.1)))
+        (ringMul R u (ringMul R (ringMul R v hv.1) hu.1))
+        (ringOne R)
+        (cong R.1.1 R.1.1 (ringMul R u)
+          (ringMul R v (ringMul R hv.1 hu.1))
+          (ringMul R (ringMul R v hv.1) hu.1)
+          (ringMulAssoc R v hv.1 hu.1))
+        (pcomp R.1.1
+          (ringMul R u (ringMul R (ringMul R v hv.1) hu.1))
+          (ringMul R u (ringMul R (ringOne R) hu.1))
+          (ringOne R)
+          (cong R.1.1 R.1.1
+            (λ (z : R.1.1), ringMul R u (ringMul R z hu.1))
+            (ringMul R v hv.1) (ringOne R) hv.2.2)
+          (pcomp R.1.1
+            (ringMul R u (ringMul R (ringOne R) hu.1))
+            (ringMul R u hu.1)
+            (ringOne R)
+            (cong R.1.1 R.1.1 (ringMul R u)
+              (ringMul R (ringOne R) hu.1) hu.1 ((ringMulId R).1 hu.1))
+            hu.2.2)))
+
+def unitMul (R : ring) (u v : R.1.1) (hu : isUnit R u) (hv : isUnit R v)
+  : isUnit R (ringMul R u v)
+ := (ringMul R hv.1 hu.1, (unitMulL R u v hu hv, unitMulR R u v hu hv))
+
+def oneMinus (R : ring) (a : R.1.1) : R.1.1
+ := ringAdd R (ringOne R) (ringNeg R a)
+
+-- Stable general linear group, elementary normal subgroup, and the
+-- embeddings of finite matrices. K₁ is the factor group GL/E.
+def WhiteheadK1Data (R : ring) : U₁
+ := Σ (GL : group)
+      (E : normalSubgroupProp GL)
+      (embed : Π (n : ℕ), SqMat R n → GL.1.1)
+      (stable : Π (n : ℕ) (A : SqMat R n),
+         Path GL.1.1 (embed (succ n) (stabilizeMat R n A)) (embed n A))
+      (onElem : Π (n : ℕ) (i j : Fin n) (a : R.1.1),
+         E.1.1 (embed n (elemMat R n i j a))),
+      Π (n : ℕ) (A : SqMat R n), isInvertibleMat R n A → GL.1.1
+
+def WhiteheadK1 (R : ring) (D : WhiteheadK1Data R) : group
+ := factorGroup D.1 D.2.1
+
+def K1Det (R : ring) (D : WhiteheadK1Data R) (Units : group) : U
+ := grouphom (WhiteheadK1 R D) Units
+
+def SK1 (SL : group) (E : normalSubgroupProp SL) : group
+ := factorGroup SL E
+
+def WhiteheadTorsion (R : ring) (D : WhiteheadK1Data R)
+    (N : normalSubgroupProp (WhiteheadK1 R D)) : group
+ := factorGroup (WhiteheadK1 R D) N
+
+def FieldK1Compare (F : field) (D : WhiteheadK1Data (fieldToRing F)) (Units : group) : U
+ := groupIso (WhiteheadK1 (fieldToRing F) D) Units
+
+def rdivId (G : group) (x : G.1.1) : Path G.1.1 (rdiv G x (idGroup G)) x
+ := pcomp G.1.1 (opGroup G x (invGroup G (idGroup G))) (opGroup G x (idGroup G)) x
+      (cong G.1.1 G.1.1 (opGroup G x) (invGroup G (idGroup G)) (idGroup G) (groupInvId G))
+      ((hasIdGroup G).2 x)

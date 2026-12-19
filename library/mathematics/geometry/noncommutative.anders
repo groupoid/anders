@@ -5,11 +5,12 @@
    A spectral triple is an algebra, a Hilbert carrier, a Dirac operator,
    and the action of the algebra on that carrier. The spectral-triple
    laws are a statement: the Dirac operator is odd for a supplied
-   grading, and the commutator of the operator with the algebra action
-   is bounded in a supplied sense. One commutator value differs from
-   the Hilbert point at which it is evaluated. A finite commutative
-   example is not built here, because the library has no checked
-   two-element ring.
+   grading, a supplied difference on the Hilbert carrier is diagonal
+   on the zero point, and the commutator of the operator with the
+   algebra action is that difference of the two orders. One commutator
+   value differs from the Hilbert point at which it is evaluated.
+   The finite commutative example is the two-element type with
+   exclusive-or, the flip Dirac operator, and the exclusive-or action.
 
    Future development:
    https://ncatlab.org/nlab/show/noncommutative+geometry
@@ -24,6 +25,7 @@
 
 module noncommutative where
 import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
 import library/foundations/univalent/path
 import library/mathematics/algebra/super
 
@@ -57,19 +59,41 @@ def spectralOdd (T : SpectralTriple)
       Path 𝟐 (grade (spectralDirac T ψ))
         (xor2 (grade ψ) 1₂)
 
+def spectralDiff (T : SpectralTriple) : U
+ := spectralHilbert T →
+      spectralHilbert T → spectralHilbert T
+
+-- The commutator is the difference of the two orders
+-- of the Dirac operator and the algebra action.
+def spectralComm (T : SpectralTriple)
+    (diff : spectralDiff T)
+    (a : spectralAlgebra T)
+    (ψ : spectralHilbert T)
+  : spectralHilbert T
+ := diff (spectralAct T a (spectralDirac T ψ))
+         (spectralDirac T (spectralAct T a ψ))
+
 -- The spectral-triple laws: an odd Dirac operator, a
--- commutator with the algebra action, and a bound.
--- One commutator value differs from the evaluated point.
+-- difference that vanishes on the diagonal and recovers
+-- its first argument against zero, and a bound on the
+-- commutator. One commutator value differs from the
+-- evaluated point.
 def spectralLawsStatement (T : SpectralTriple) : U₁
  := Σ (grade : spectralGrade T),
     Σ (odd : spectralOdd T grade),
-    Σ (comm : spectralAlgebra T →
-         spectralHilbert T → spectralHilbert T),
+    Σ (zeroH : spectralHilbert T),
+    Σ (diff : spectralDiff T),
+    Σ (diag : Π (h : spectralHilbert T),
+         Path (spectralHilbert T) (diff h h) zeroH),
+    Σ (unit : Π (h : spectralHilbert T),
+         Path (spectralHilbert T)
+           (diff h zeroH) h),
     Σ (bound : spectralAlgebra T → U),
     Σ (a : spectralAlgebra T),
     Σ (ψ : spectralHilbert T),
     Σ (wit : bound a),
-      Path (spectralHilbert T) (comm a ψ) ψ → 𝟎
+      Path (spectralHilbert T)
+        (spectralComm T diff a ψ) ψ → 𝟎
 
 def SpectralGeometry : U₁
  := Σ (T : SpectralTriple), spectralLawsStatement T
@@ -80,3 +104,71 @@ def geometryTriple (G : SpectralGeometry) : SpectralTriple
 def geometryLaws (G : SpectralGeometry)
   : spectralLawsStatement (geometryTriple G)
  := G.2
+
+-- Exclusive-or vanishes on the diagonal and is a unit
+-- against the even bit.
+def xor2Diag (h : 𝟐) : Path 𝟐 (xor2 h h) 0₂
+ := ind₂ (λ (x : 𝟐), Path 𝟐 (xor2 x x) 0₂)
+      (<_> 0₂) (<_> 0₂) h
+
+def xor2Unit (h : 𝟐) : Path 𝟐 (xor2 h 0₂) h
+ := ind₂ (λ (x : 𝟐), Path 𝟐 (xor2 x 0₂) x)
+      (<_> 0₂) (<_> 1₂) h
+
+-- The finite commutative example: algebra and Hilbert
+-- carrier the two-element type, multiplication and
+-- action exclusive-or, Dirac operator the flip.
+def finiteTriple : SpectralTriple
+ := (𝟐,
+     (xor2,
+      (𝟐,
+       ((λ (ψ : 𝟐), xor2 ψ 1₂),
+        xor2))))
+
+def finiteOdd
+  : spectralOdd finiteTriple (λ (ψ : 𝟐), ψ)
+ := λ (ψ : 𝟐), <_> (xor2 ψ 1₂)
+
+def finiteCommZero (a ψ : 𝟐)
+  : Path 𝟐
+      (xor2 (xor2 a (xor2 ψ 1₂))
+            (xor2 (xor2 a ψ) 1₂))
+      0₂
+ := ind₂
+      (λ (x : 𝟐),
+         Π (y : 𝟐),
+           Path 𝟐
+             (xor2 (xor2 x (xor2 y 1₂))
+                   (xor2 (xor2 x y) 1₂))
+             0₂)
+      (ind₂
+         (λ (y : 𝟐),
+            Path 𝟐
+              (xor2 (xor2 0₂ (xor2 y 1₂))
+                    (xor2 (xor2 0₂ y) 1₂))
+              0₂)
+         (<_> 0₂) (<_> 0₂))
+      (ind₂
+         (λ (y : 𝟐),
+            Path 𝟐
+              (xor2 (xor2 1₂ (xor2 y 1₂))
+                    (xor2 (xor2 1₂ y) 1₂))
+              0₂)
+         (<_> 0₂) (<_> 0₂))
+      a ψ
+
+def finiteLaws : spectralLawsStatement finiteTriple
+ := ((λ (ψ : 𝟐), ψ),
+     (finiteOdd,
+      (0₂,
+       (xor2,
+        (xor2Diag,
+         (xor2Unit,
+          ((λ (_ : 𝟐), 𝟏),
+           (0₂,
+            (1₂,
+             (★,
+              ffineqtt))))))))))
+
+def finiteGeometry : SpectralGeometry
+ := (finiteTriple, finiteLaws)

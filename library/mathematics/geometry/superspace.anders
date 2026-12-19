@@ -1,0 +1,1170 @@
+{- SUPERSPACE:
+   https://anders.groupoid.space/mathematics/geometry/superspace/
+
+   Affine superspace R^{p|q}: the function superalgebra in
+   normal form, S-points, the body, supertranslations, and
+   the synthetic root on formal discs and the de Rham stack.
+   Transports run between the algebraic and synthetic roots.
+   The adjunction O ⊣ Spec is recorded with unit and counit.
+
+   [Deligne-Morgan, Notes on Supersymmetry]
+   [Manin, Gauge Field Theory and Complex Geometry]
+   [Huerta-Schreiber, M-theory from the Superpoint]
+   [Cherubini, Cartan Geometry in Modal Homotopy Type Theory]
+
+   Products of coordinates, the comparisons with R^{0|1},
+   R^{0|2}, and R^{1|0}, the zero bracket of R^{0|N}, and
+   the round trips of O ⊣ Spec on R^{0|1} and R^{0|2} are
+   checked. Supercommutativity for general rank, the
+   adjunction for general rank, the spinor pairing in
+   dimensions 3, 4, 6, 10, and 11, and the maximal
+   invariant extension are statement types.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module superspace where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/super
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/manifold
+import library/mathematics/geometry/supergeo
+import library/mathematics/homotopy/truncation
+
+-- Helpers: products of sets, abelian groups, and modules.
+
+def ssUnitSet : isSet 𝟏
+ := propSet' 𝟏
+      (isContrProp 𝟏
+         (★, λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x)))
+
+def ssProdSet (A B : U) (sA : isSet A) (sB : isSet B)
+  : isSet (prod A B)
+ := λ (x y : prod A B) (p q : Path (prod A B) x y),
+      <i j> (sA x.1 y.1 (<k> (p @ k).1) (<k> (q @ k).1) @ i @ j,
+             sB x.2 y.2 (<k> (p @ k).2) (<k> (q @ k).2) @ i @ j)
+
+def ssPairPath (A B : U) (x y : prod A B)
+    (p : Path A x.1 y.1) (q : Path B x.2 y.2)
+  : Path (prod A B) x y
+ := <i> (p @ i, q @ i)
+
+def ssProdAb (A B : abgroup) : abgroup
+ := (((A.1.1 × B.1.1),
+      ssProdSet A.1.1 B.1.1 A.1.2 B.1.2),
+     (((λ (x y : A.1.1 × B.1.1),
+         (opCGroup A x.1 y.1, opCGroup B x.2 y.2),
+        (λ (x y z : A.1.1 × B.1.1),
+           <i> (isAssocCGroup A x.1 y.1 z.1 @ i,
+                isAssocCGroup B x.2 y.2 z.2 @ i),
+         ((idCGroup A, idCGroup B),
+          (λ (x : A.1.1 × B.1.1),
+             <i> ((hasIdCGroup A).1 x.1 @ i,
+                  (hasIdCGroup B).1 x.2 @ i),
+           λ (x : A.1.1 × B.1.1),
+             <i> ((hasIdCGroup A).2 x.1 @ i,
+                  (hasIdCGroup B).2 x.2 @ i))))),
+       (λ (x : A.1.1 × B.1.1),
+          (invCGroup A x.1, invCGroup B x.2),
+        (λ (x : A.1.1 × B.1.1),
+           <i> ((hasInvCGroup A).1 x.1 @ i,
+                (hasInvCGroup B).1 x.2 @ i),
+         λ (x : A.1.1 × B.1.1),
+           <i> ((hasInvCGroup A).2 x.1 @ i,
+                (hasInvCGroup B).2 x.2 @ i)))),
+      λ (x y : A.1.1 × B.1.1),
+        <i> (isCommCGroup A x.1 y.1 @ i,
+             isCommCGroup B x.2 y.2 @ i)))
+
+def ssZeroAb : abgroup
+ := ((𝟏, ssUnitSet),
+     (((λ (_ _ : 𝟏), ★,
+        (λ (_ _ _ : 𝟏), <_> ★,
+         (★,
+          (λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x),
+           λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x))))),
+       (λ (_ : 𝟏), ★,
+        (λ (_ : 𝟏), <_> ★,
+         λ (_ : 𝟏), <_> ★))),
+      λ (_ _ : 𝟏), <_> ★))
+
+def ssRegMod (R : abring) : lmodule (abring' R)
+ := ringRegLModule R
+
+def ssZeroMod (R : abring) : lmodule (abring' R)
+ := (ssZeroAb,
+     (λ (_ : R.1.1) (_ : 𝟏), ★,
+      (λ (_ : R.1.1) (_ _ : 𝟏), <_> ★,
+       (λ (_ _ : R.1.1) (_ : 𝟏),
+          sym 𝟏 ★ ★ (<_> ★),
+        (λ (_ _ : R.1.1) (_ : 𝟏), <_> ★,
+         λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x))))))
+
+def ssProdMod (R : abring)
+    (M N : lmodule (abring' R))
+  : lmodule (abring' R)
+ := (ssProdAb M.1 N.1,
+     (λ (r : R.1.1) (x : prod M.1.1.1 N.1.1.1),
+        (modAct (abring' R) M r x.1,
+         modAct (abring' R) N r x.2),
+      (λ (r : R.1.1) (x y : prod M.1.1.1 N.1.1.1),
+         ssPairPath M.1.1.1 N.1.1.1
+           (modAct (abring' R) M r
+             (modAdd (abring' R) M x.1 y.1),
+            modAct (abring' R) N r
+              (modAdd (abring' R) N x.2 y.2))
+           (modAdd (abring' R) M
+             (modAct (abring' R) M r x.1)
+             (modAct (abring' R) M r y.1),
+            modAdd (abring' R) N
+              (modAct (abring' R) N r x.2)
+              (modAct (abring' R) N r y.2))
+           (M.2.2.1 r x.1 y.1)
+           (N.2.2.1 r x.2 y.2),
+       (λ (r s : R.1.1) (x : prod M.1.1.1 N.1.1.1),
+          ssPairPath M.1.1.1 N.1.1.1
+            (modAct (abring' R) M
+              (ringAdd (abring' R) r s) x.1,
+             modAct (abring' R) N
+               (ringAdd (abring' R) r s) x.2)
+            (modAdd (abring' R) M
+              (modAct (abring' R) M r x.1)
+              (modAct (abring' R) M s x.1),
+             modAdd (abring' R) N
+               (modAct (abring' R) N r x.2)
+               (modAct (abring' R) N s x.2))
+            (M.2.2.2.1 r s x.1)
+            (N.2.2.2.1 r s x.2),
+        (λ (r s : R.1.1) (x : prod M.1.1.1 N.1.1.1),
+           ssPairPath M.1.1.1 N.1.1.1
+             (modAct (abring' R) M
+               (ringMul (abring' R) r s) x.1,
+              modAct (abring' R) N
+                (ringMul (abring' R) r s) x.2)
+             (modAct (abring' R) M r
+               (modAct (abring' R) M s x.1),
+              modAct (abring' R) N r
+                (modAct (abring' R) N s x.2))
+             (M.2.2.2.2.1 r s x.1)
+             (N.2.2.2.2.1 r s x.2),
+         λ (x : prod M.1.1.1 N.1.1.1),
+           ssPairPath M.1.1.1 N.1.1.1
+             (modAct (abring' R) M
+               (ringOne (abring' R)) x.1,
+              modAct (abring' R) N
+                (ringOne (abring' R)) x.2)
+             x
+             (M.2.2.2.2.2 x.1)
+             (N.2.2.2.2.2 x.2))))))
+
+def ssMod2 (R : abring) : lmodule (abring' R)
+ := ssProdMod R (ssRegMod R) (ssRegMod R)
+
+def ssMod3 (R : abring) : lmodule (abring' R)
+ := ssProdMod R (ssMod2 R) (ssRegMod R)
+
+-- 1. Normal form of functions on R^{p|q}
+
+def evenExp (p : ℕ) : U := Fin p → ℕ
+def oddSet (q : ℕ) : U := Fin q → 𝟐
+def ssMono (p q : ℕ) : U := prod (evenExp p) (oddSet q)
+
+def oddParity (q : ℕ) (s : oddSet q) : 𝟐
+ := ℕ-ind (λ (n : ℕ), (Fin n → 𝟐) → 𝟐)
+      (λ (_ : Fin zero → 𝟐), 0₂)
+      (λ (n : ℕ) (rec : (Fin n → 𝟐) → 𝟐)
+         (t : Fin (succ n) → 𝟐),
+         xor2 (t (fzero n))
+           (rec (λ (i : Fin n), t (fsucc n i))))
+      q s
+
+def monoParity (p q : ℕ) (m : ssMono p q) : 𝟐
+ := oddParity q m.2
+
+def evenExpAdd (p : ℕ) (e f : evenExp p) : evenExp p
+ := λ (i : Fin p), plus (e i) (f i)
+
+def oddOverlap (q : ℕ) (s t : oddSet q) : 𝟐
+ := ℕ-ind (λ (n : ℕ), (Fin n → 𝟐) → (Fin n → 𝟐) → 𝟐)
+      (λ (_ _ : Fin zero → 𝟐), 0₂)
+      (λ (n : ℕ)
+         (rec : (Fin n → 𝟐) → (Fin n → 𝟐) → 𝟐)
+         (u v : Fin (succ n) → 𝟐),
+         or (and (u (fzero n)) (v (fzero n)))
+           (rec (λ (i : Fin n), u (fsucc n i))
+                (λ (i : Fin n), v (fsucc n i))))
+      q s t
+
+def oddMerge (q : ℕ) (s t : oddSet q) : oddSet q
+ := λ (i : Fin q), or (s i) (t i)
+
+def finOddCount (n : ℕ) (s : Fin n → 𝟐) : ℕ
+ := ℕ-ind (λ (m : ℕ), (Fin m → 𝟐) → ℕ)
+      (λ (_ : Fin zero → 𝟐), zero)
+      (λ (m : ℕ) (rec : (Fin m → 𝟐) → ℕ)
+         (u : Fin (succ m) → 𝟐),
+         plus (ind₂ (λ (_ : 𝟐), ℕ) zero one (u (fzero m)))
+           (rec (λ (i : Fin m), u (fsucc m i))))
+      n s
+
+def oddInvCount (q : ℕ) (s t : oddSet q) : ℕ
+ := ℕ-ind
+      (λ (n : ℕ), (Fin n → 𝟐) → (Fin n → 𝟐) → ℕ)
+      (λ (_ _ : Fin zero → 𝟐), zero)
+      (λ (n : ℕ)
+         (rec : (Fin n → 𝟐) → (Fin n → 𝟐) → ℕ)
+         (u v : Fin (succ n) → 𝟐),
+         plus
+           (ind₂ (λ (_ : 𝟐), ℕ) zero
+              (finOddCount n
+                 (λ (i : Fin n), u (fsucc n i)))
+              (v (fzero n)))
+           (rec (λ (i : Fin n), u (fsucc n i))
+                (λ (i : Fin n), v (fsucc n i))))
+      q s t
+
+def koszulOdd (q : ℕ) (s t : oddSet q) : 𝟐
+ := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂
+      (λ (_ : ℕ) (b : 𝟐), not b)
+      (oddInvCount q s t)
+
+def monoMulZero (p q : ℕ) (m n : ssMono p q) : 𝟐
+ := oddOverlap q m.2 n.2
+
+def monoMul (p q : ℕ) (m n : ssMono p q) : ssMono p q
+ := (evenExpAdd p m.1 n.1, oddMerge q m.2 n.2)
+
+def ssTerm (R : abring) (p q : ℕ) : U
+ := prod (ssMono p q) R.1.1
+
+def ssFun (R : abring) (p q : ℕ) : U
+ := List (ssTerm R p q)
+
+def termEven (R : abring) (p q : ℕ)
+    (tm : ssTerm R p q) : 𝟐
+ := monoParity p q tm.1
+
+def ssEvenFun (R : abring) (p q : ℕ) : U
+ := ssFun R p q
+
+def ssOddFun (R : abring) (p q : ℕ) : U
+ := ssFun R p q
+
+-- Finite-support normal form, recorded as a list.
+-- Multiplication of two monomials adds even exponents,
+-- merges odd subsets, and is zero on overlap.
+def ssMonoScale (R : abring) (p q : ℕ)
+    (m n : ssMono p q) (a b : R.1.1)
+  : ssTerm R p q
+ := (monoMul p q m n,
+     ind₂ (λ (_ : 𝟐), R.1.1)
+       (ind₂ (λ (_ : 𝟐), R.1.1)
+          (ringMul (abring' R) a b)
+          (ringMul (abring' R) a b)
+          (koszulOdd q m.2 n.2))
+       (ringZero (abring' R))
+       (monoMulZero p q m n))
+
+-- 2. Small-rank carriers
+
+def ssFin20 : Fin two := fzero one
+def ssFin21 : Fin two := fsucc one (fzero zero)
+
+def theta1Set : oddSet two
+ := λ (i : Fin two), not i.1
+
+def theta2Set : oddSet two
+ := λ (i : Fin two), i.1
+
+def theta12Set : oddSet two
+ := λ (_ : Fin two), 1₂
+
+def emptyOdd (q : ℕ) : oddSet q := λ (_ : Fin q), 0₂
+
+def unitEven (p : ℕ) : evenExp p := λ (_ : Fin p), zero
+
+def ssOne01 (R : abring) : R.1.1 := ringOne (abring' R)
+def ssZeroR (R : abring) : R.1.1 := ringZero (abring' R)
+
+-- R^{0|1}: even and odd parts are R.
+def ssMod01 (R : abring) : superModule R
+ := (ssRegMod R, ssRegMod R)
+
+def ssMul01 (R : abring) (p q : 𝟐)
+  : superCarrier R (ssMod01 R) p
+    → superCarrier R (ssMod01 R) q
+    → superCarrier R (ssMod01 R) (xor2 p q)
+ := superPointMul R p q
+
+def ssAlg01 (R : abring) : superAlg R := SuperPointAlg R
+
+def ssAlg01Comm (R : abring)
+  : isSuperComm R (ssAlg01 R)
+ := superPointIsSuperComm R
+
+-- R^{0|2}: even R·1 ⊕ R·θ1θ2, odd R·θ1 ⊕ R·θ2.
+def ssMod02 (R : abring) : superModule R
+ := (ssMod2 R, ssMod2 R)
+
+def ssEven02 (R : abring) : U := prod R.1.1 R.1.1
+def ssOdd02 (R : abring) : U := prod R.1.1 R.1.1
+
+def ssAdd02 (R : abring)
+    (x y : prod R.1.1 R.1.1)
+  : prod R.1.1 R.1.1
+ := (ringAdd (abring' R) x.1 y.1,
+     ringAdd (abring' R) x.2 y.2)
+
+def ssNeg02 (R : abring) (x : prod R.1.1 R.1.1)
+  : prod R.1.1 R.1.1
+ := (ringNeg (abring' R) x.1, ringNeg (abring' R) x.2)
+
+def ssZero02 (R : abring) : prod R.1.1 R.1.1
+ := (ringZero (abring' R), ringZero (abring' R))
+
+def ssScale02 (R : abring) (r : R.1.1)
+    (x : prod R.1.1 R.1.1)
+  : prod R.1.1 R.1.1
+ := (ringMul (abring' R) r x.1,
+     ringMul (abring' R) r x.2)
+
+def ssMul02EE (R : abring)
+    (x y : ssEven02 R) : ssEven02 R
+ := (ringMul (abring' R) x.1 y.1,
+     ringAdd (abring' R)
+       (ringMul (abring' R) x.1 y.2)
+       (ringMul (abring' R) x.2 y.1))
+
+def ssMul02EO (R : abring)
+    (x : ssEven02 R) (y : ssOdd02 R) : ssOdd02 R
+ := (ringMul (abring' R) x.1 y.1,
+     ringMul (abring' R) x.1 y.2)
+
+def ssMul02OE (R : abring)
+    (x : ssOdd02 R) (y : ssEven02 R) : ssOdd02 R
+ := (ringMul (abring' R) x.1 y.1,
+     ringMul (abring' R) x.2 y.1)
+
+def ssMul02OO (R : abring)
+    (x y : ssOdd02 R) : ssEven02 R
+ := (ringZero (abring' R),
+     ringAdd (abring' R)
+       (ringMul (abring' R) x.1 y.2)
+       (ringNeg (abring' R)
+         (ringMul (abring' R) x.2 y.1)))
+
+def ssMul02 (R : abring) (p q : 𝟐)
+  : superCarrier R (ssMod02 R) p
+    → superCarrier R (ssMod02 R) q
+    → superCarrier R (ssMod02 R) (xor2 p q)
+ := ind₂
+      (λ (a : 𝟐),
+         Π (b : 𝟐),
+           superCarrier R (ssMod02 R) a
+           → superCarrier R (ssMod02 R) b
+           → superCarrier R (ssMod02 R) (xor2 a b))
+      (ind₂
+         (λ (b : 𝟐),
+            ssEven02 R → superCarrier R (ssMod02 R) b
+            → superCarrier R (ssMod02 R) b)
+         (ssMul02EE R)
+         (ssMul02EO R))
+      (ind₂
+         (λ (b : 𝟐),
+            ssOdd02 R → superCarrier R (ssMod02 R) b
+            → superCarrier R (ssMod02 R) (xor2 1₂ b))
+         (ssMul02OE R)
+         (ssMul02OO R))
+      p q
+
+def one02 (R : abring) : ssEven02 R
+ := (ringOne (abring' R), ringZero (abring' R))
+
+def top02 (R : abring) : ssEven02 R
+ := (ringZero (abring' R), ringOne (abring' R))
+
+def theta1_02 (R : abring) : ssOdd02 R
+ := (ringOne (abring' R), ringZero (abring' R))
+
+def theta2_02 (R : abring) : ssOdd02 R
+ := (ringZero (abring' R), ringOne (abring' R))
+
+def theta1Sq02 (R : abring)
+  : Path (ssEven02 R)
+      (ssMul02 R 1₂ 1₂ (theta1_02 R) (theta1_02 R))
+      (ssZero02 R)
+ := ssPairPath R.1.1 R.1.1
+      (ssMul02OO R (theta1_02 R) (theta1_02 R))
+      (ssZero02 R)
+      (<_> ringZero (abring' R))
+      (pcomp R.1.1
+         (ringAdd (abring' R)
+            (ringMul (abring' R)
+               (ringOne (abring' R))
+               (ringZero (abring' R)))
+            (ringNeg (abring' R)
+               (ringMul (abring' R)
+                  (ringZero (abring' R))
+                  (ringOne (abring' R)))))
+         (ringAdd (abring' R)
+            (ringZero (abring' R))
+            (ringNeg (abring' R)
+               (ringZero (abring' R))))
+         (ringZero (abring' R))
+         (<i> ringAdd (abring' R)
+                (ringZeroMulR (abring' R)
+                   (ringOne (abring' R)) @ i)
+                (cong R.1.1 R.1.1
+                   (ringNeg (abring' R))
+                   (ringMul (abring' R)
+                      (ringZero (abring' R))
+                      (ringOne (abring' R)))
+                   (ringZero (abring' R))
+                   (ringZeroMulL (abring' R)
+                      (ringOne (abring' R))) @ i))
+         (pcomp R.1.1
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R))))
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringZero (abring' R)))
+            (ringZero (abring' R))
+            (cong R.1.1 R.1.1
+               (ringAdd (abring' R)
+                  (ringZero (abring' R)))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R)))
+               (ringZero (abring' R))
+               (groupInvId
+                  (abgroup' (ringAbGroup (abring' R)))))
+            ((hasIdCGroup
+                (ringAbGroup (abring' R))).2
+               (ringZero (abring' R)))))
+
+def theta2Sq02 (R : abring)
+  : Path (ssEven02 R)
+      (ssMul02 R 1₂ 1₂ (theta2_02 R) (theta2_02 R))
+      (ssZero02 R)
+ := ssPairPath R.1.1 R.1.1
+      (ssMul02OO R (theta2_02 R) (theta2_02 R))
+      (ssZero02 R)
+      (<_> ringZero (abring' R))
+      (pcomp R.1.1
+         (ringAdd (abring' R)
+            (ringMul (abring' R)
+               (ringZero (abring' R))
+               (ringOne (abring' R)))
+            (ringNeg (abring' R)
+               (ringMul (abring' R)
+                  (ringOne (abring' R))
+                  (ringZero (abring' R)))))
+         (ringAdd (abring' R)
+            (ringZero (abring' R))
+            (ringNeg (abring' R)
+               (ringZero (abring' R))))
+         (ringZero (abring' R))
+         (<i> ringAdd (abring' R)
+                (ringZeroMulL (abring' R)
+                   (ringOne (abring' R)) @ i)
+                (cong R.1.1 R.1.1
+                   (ringNeg (abring' R))
+                   (ringMul (abring' R)
+                      (ringOne (abring' R))
+                      (ringZero (abring' R)))
+                   (ringZero (abring' R))
+                   (ringZeroMulR (abring' R)
+                      (ringOne (abring' R))) @ i))
+         (pcomp R.1.1
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R))))
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringZero (abring' R)))
+            (ringZero (abring' R))
+            (cong R.1.1 R.1.1
+               (ringAdd (abring' R)
+                  (ringZero (abring' R)))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R)))
+               (ringZero (abring' R))
+               (groupInvId
+                  (abgroup' (ringAbGroup (abring' R)))))
+            ((hasIdCGroup
+                (ringAbGroup (abring' R))).2
+               (ringZero (abring' R)))))
+
+def theta12_02 (R : abring)
+  : Path (ssEven02 R)
+      (ssMul02 R 1₂ 1₂ (theta1_02 R) (theta2_02 R))
+      (top02 R)
+ := ssPairPath R.1.1 R.1.1
+      (ssMul02OO R (theta1_02 R) (theta2_02 R))
+      (top02 R)
+      (<_> ringZero (abring' R))
+      (pcomp R.1.1
+         (ringAdd (abring' R)
+            (ringMul (abring' R)
+               (ringOne (abring' R))
+               (ringOne (abring' R)))
+            (ringNeg (abring' R)
+               (ringMul (abring' R)
+                  (ringZero (abring' R))
+                  (ringZero (abring' R)))))
+         (ringAdd (abring' R)
+            (ringOne (abring' R))
+            (ringNeg (abring' R)
+               (ringZero (abring' R))))
+         (ringOne (abring' R))
+         (<i> ringAdd (abring' R)
+                ((ringMulId (abring' R)).2
+                   (ringOne (abring' R)) @ i)
+                (cong R.1.1 R.1.1
+                   (ringNeg (abring' R))
+                   (ringMul (abring' R)
+                      (ringZero (abring' R))
+                      (ringZero (abring' R)))
+                   (ringZero (abring' R))
+                   (ringZeroMulL (abring' R)
+                      (ringZero (abring' R))) @ i))
+         (pcomp R.1.1
+            (ringAdd (abring' R)
+               (ringOne (abring' R))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R))))
+            (ringAdd (abring' R)
+               (ringOne (abring' R))
+               (ringZero (abring' R)))
+            (ringOne (abring' R))
+            (cong R.1.1 R.1.1
+               (ringAdd (abring' R)
+                  (ringOne (abring' R)))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R)))
+               (ringZero (abring' R))
+               (groupInvId
+                  (abgroup' (ringAbGroup (abring' R)))))
+            ((hasIdCGroup
+                (ringAbGroup (abring' R))).2
+               (ringOne (abring' R)))))
+
+def theta21_02 (R : abring)
+  : Path (ssEven02 R)
+      (ssMul02 R 1₂ 1₂ (theta2_02 R) (theta1_02 R))
+      (ssNeg02 R (top02 R))
+ := ssPairPath R.1.1 R.1.1
+      (ssMul02OO R (theta2_02 R) (theta1_02 R))
+      (ssNeg02 R (top02 R))
+      (pcomp R.1.1
+         (ringZero (abring' R))
+         (ringNeg (abring' R) (ringZero (abring' R)))
+         (ringNeg (abring' R) (ringZero (abring' R)))
+         (sym R.1.1
+            (ringNeg (abring' R) (ringZero (abring' R)))
+            (ringZero (abring' R))
+            (groupInvId
+               (abgroup' (ringAbGroup (abring' R)))))
+         (<_> ringNeg (abring' R)
+                (ringZero (abring' R))))
+      (pcomp R.1.1
+         (ringAdd (abring' R)
+            (ringMul (abring' R)
+               (ringZero (abring' R))
+               (ringZero (abring' R)))
+            (ringNeg (abring' R)
+               (ringMul (abring' R)
+                  (ringOne (abring' R))
+                  (ringOne (abring' R)))))
+         (ringAdd (abring' R)
+            (ringZero (abring' R))
+            (ringNeg (abring' R)
+               (ringOne (abring' R))))
+         (ringNeg (abring' R) (ringOne (abring' R)))
+         (<i> ringAdd (abring' R)
+                (ringZeroMulL (abring' R)
+                   (ringZero (abring' R)) @ i)
+                (cong R.1.1 R.1.1
+                   (ringNeg (abring' R))
+                   (ringMul (abring' R)
+                      (ringOne (abring' R))
+                      (ringOne (abring' R)))
+                   (ringOne (abring' R))
+                   ((ringMulId (abring' R)).2
+                      (ringOne (abring' R))) @ i))
+         ((hasIdCGroup
+             (ringAbGroup (abring' R))).1
+            (ringNeg (abring' R)
+               (ringOne (abring' R)))))
+
+def ssAddCong02 (R : abring)
+    (a a' b b' : ssEven02 R)
+    (p : Path (ssEven02 R) a a')
+    (q : Path (ssEven02 R) b b')
+  : Path (ssEven02 R) (ssAdd02 R a b) (ssAdd02 R a' b')
+ := ssPairPath R.1.1 R.1.1
+      (ssAdd02 R a b) (ssAdd02 R a' b')
+      (<i> ringAdd (abring' R) (p @ i).1 (q @ i).1)
+      (<i> ringAdd (abring' R) (p @ i).2 (q @ i).2)
+
+def thetaAnti02 (R : abring)
+  : Path (ssEven02 R)
+      (ssAdd02 R
+         (ssMul02 R 1₂ 1₂
+            (theta1_02 R) (theta2_02 R))
+         (ssMul02 R 1₂ 1₂
+            (theta2_02 R) (theta1_02 R)))
+      (ssZero02 R)
+ := pcomp (ssEven02 R)
+      (ssAdd02 R
+         (ssMul02OO R (theta1_02 R) (theta2_02 R))
+         (ssMul02OO R (theta2_02 R) (theta1_02 R)))
+      (ssAdd02 R (top02 R) (ssNeg02 R (top02 R)))
+      (ssZero02 R)
+      (ssAddCong02 R
+         (ssMul02OO R (theta1_02 R) (theta2_02 R))
+         (top02 R)
+         (ssMul02OO R (theta2_02 R) (theta1_02 R))
+         (ssNeg02 R (top02 R))
+         (theta12_02 R)
+         (theta21_02 R))
+      (ssPairPath R.1.1 R.1.1
+         (ssAdd02 R (top02 R) (ssNeg02 R (top02 R)))
+         (ssZero02 R)
+         (pcomp R.1.1
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R))))
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringZero (abring' R)))
+            (ringZero (abring' R))
+            (cong R.1.1 R.1.1
+               (ringAdd (abring' R)
+                  (ringZero (abring' R)))
+               (ringNeg (abring' R)
+                  (ringZero (abring' R)))
+               (ringZero (abring' R))
+               (groupInvId
+                  (abgroup' (ringAbGroup (abring' R)))))
+            ((hasIdCGroup
+                (ringAbGroup (abring' R))).2
+               (ringZero (abring' R))))
+         ((hasInvCGroup
+             (ringAbGroup (abring' R))).2
+            (ringOne (abring' R))))
+
+-- The four-dimensional carrier of R^{0|2} is the same
+-- underlying module as OddSuperSphere02Func.
+def ss02Carrier (R : abring) : U
+ := prod (ssEven02 R) (ssOdd02 R)
+
+def ss02ToSphere (R : abring) (f : ss02Carrier R)
+  : OddSuperSphere02Func R
+ := ((f.1.1, f.1.2), (f.2.1, f.2.2))
+
+def ssSphereTo02 (R : abring)
+    (f : OddSuperSphere02Func R)
+  : ss02Carrier R
+ := ((f.1.1, f.1.2), (f.2.1, f.2.2))
+
+def ss02SphereRound (R : abring) (f : ss02Carrier R)
+  : Path (ss02Carrier R)
+      (ssSphereTo02 R (ss02ToSphere R f)) f
+ := <_> f
+
+-- R^{1|0}: even polynomials of degree at most two.
+def ssMod10 (R : abring) : superModule R
+ := (ssMod3 R, ssZeroMod R)
+
+def ssEven10 (R : abring) : U
+ := prod (prod R.1.1 R.1.1) R.1.1
+
+def ssConst10 (R : abring) (a : R.1.1) : ssEven10 R
+ := ((a, ringZero (abring' R)), ringZero (abring' R))
+
+def ssX10 (R : abring) : ssEven10 R
+ := ((ringZero (abring' R), ringOne (abring' R)),
+     ringZero (abring' R))
+
+def ssX2_10 (R : abring) : ssEven10 R
+ := ((ringZero (abring' R), ringZero (abring' R)),
+     ringOne (abring' R))
+
+def ssMul10EE (R : abring)
+    (x y : ssEven10 R) : ssEven10 R
+ := ((ringMul (abring' R) x.1.1 y.1.1,
+      ringAdd (abring' R)
+        (ringMul (abring' R) x.1.1 y.1.2)
+        (ringMul (abring' R) x.1.2 y.1.1)),
+     ringAdd (abring' R)
+       (ringAdd (abring' R)
+          (ringMul (abring' R) x.1.1 y.2)
+          (ringMul (abring' R) x.1.2 y.1.2))
+       (ringMul (abring' R) x.2 y.1.1))
+
+def xSq10 (R : abring)
+  : Path (ssEven10 R)
+      (ssMul10EE R (ssX10 R) (ssX10 R))
+      (ssX2_10 R)
+ := <i> ((ringZeroMulL (abring' R)
+            (ringZero (abring' R)) @ i,
+          pcomp R.1.1
+            (ringAdd (abring' R)
+               (ringMul (abring' R)
+                  (ringZero (abring' R))
+                  (ringOne (abring' R)))
+               (ringMul (abring' R)
+                  (ringOne (abring' R))
+                  (ringZero (abring' R))))
+            (ringAdd (abring' R)
+               (ringZero (abring' R))
+               (ringZero (abring' R)))
+            (ringZero (abring' R))
+            (<j> ringAdd (abring' R)
+                   (ringZeroMulL (abring' R)
+                      (ringOne (abring' R)) @ j)
+                   (ringZeroMulR (abring' R)
+                      (ringOne (abring' R)) @ j))
+            ((hasIdCGroup
+                (ringAbGroup (abring' R))).1
+               (ringZero (abring' R))) @ i),
+        pcomp R.1.1
+          (ringAdd (abring' R)
+             (ringAdd (abring' R)
+                (ringMul (abring' R)
+                   (ringZero (abring' R))
+                   (ringZero (abring' R)))
+                (ringMul (abring' R)
+                   (ringOne (abring' R))
+                   (ringOne (abring' R))))
+             (ringMul (abring' R)
+                (ringZero (abring' R))
+                (ringZero (abring' R))))
+          (ringAdd (abring' R)
+             (ringAdd (abring' R)
+                (ringZero (abring' R))
+                (ringOne (abring' R)))
+             (ringZero (abring' R)))
+          (ringOne (abring' R))
+          (<j> ringAdd (abring' R)
+                 (ringAdd (abring' R)
+                    (ringZeroMulL (abring' R)
+                       (ringZero (abring' R)) @ j)
+                    ((ringMulId (abring' R)).2
+                       (ringOne (abring' R)) @ j))
+                 (ringZeroMulL (abring' R)
+                    (ringZero (abring' R)) @ j))
+          (pcomp R.1.1
+             (ringAdd (abring' R)
+                (ringAdd (abring' R)
+                   (ringZero (abring' R))
+                   (ringOne (abring' R)))
+                (ringZero (abring' R)))
+             (ringAdd (abring' R)
+                (ringZero (abring' R))
+                (ringOne (abring' R)))
+             (ringOne (abring' R))
+             ((hasIdCGroup
+                 (ringAbGroup (abring' R))).2
+                (ringAdd (abring' R)
+                   (ringZero (abring' R))
+                   (ringOne (abring' R))))
+             ((hasIdCGroup
+                 (ringAbGroup (abring' R))).1
+                (ringOne (abring' R)))) @ i)
+
+-- Coordinates on the small ranks.
+def finEqb (n : ℕ) (i j : Fin n) : 𝟐
+ := ℕ-ind (λ (m : ℕ), Fin m → Fin m → 𝟐)
+      (λ (a _ : Fin zero), ind₀ 𝟐 a)
+      (λ (m : ℕ) (rec : Fin m → Fin m → 𝟐)
+         (a b : Fin (succ m)),
+         +-ind 𝟏 (Fin m) (λ (_ : Fin (succ m)), 𝟐)
+           (λ (_ : 𝟏),
+              +-ind 𝟏 (Fin m)
+                (λ (_ : Fin (succ m)), 𝟐)
+                (λ (_ : 𝟏), 1₂)
+                (λ (_ : Fin m), 0₂) b)
+           (λ (a' : Fin m),
+              +-ind 𝟏 (Fin m)
+                (λ (_ : Fin (succ m)), 𝟐)
+                (λ (_ : 𝟏), 0₂)
+                (λ (b' : Fin m), rec a' b') b)
+           a)
+      n i j
+
+def evenCoord (p : ℕ) (i : Fin p) : evenExp p
+ := λ (j : Fin p),
+      ind₂ (λ (_ : 𝟐), ℕ) zero one (finEqb p i j)
+
+def oddCoord (q : ℕ) (j : Fin q) : oddSet q
+ := λ (k : Fin q), finEqb q j k
+
+def evenCoord01 (R : abring) : R.1.1
+ := ringZero (abring' R)
+
+def oddCoord01 (R : abring) : R.1.1
+ := ringOne (abring' R)
+
+def evenCoord10 (R : abring) : ssEven10 R := ssX10 R
+
+def oddCoord02_1 (R : abring) : ssOdd02 R
+ := theta1_02 R
+
+def oddCoord02_2 (R : abring) : ssOdd02 R
+ := theta2_02 R
+
+def evenCoord02 (R : abring) : ssEven02 R
+ := one02 R
+
+def thetaSq01 (R : abring)
+  : Path R.1.1
+      (ssMul01 R 1₂ 1₂
+         (oddCoord01 R) (oddCoord01 R))
+      (ringZero (abring' R))
+ := <_> ringZero (abring' R)
+
+def xThetaComm (R : abring) (a b : R.1.1)
+  : Path R.1.1
+      (ringMul (abring' R) a b)
+      (ringMul (abring' R) b a)
+ := abringMulComm R a b
+
+-- 3. Points and the body
+
+def ssBosonPt (R : abring) (p : ℕ) : U
+ := Fin p → R.1.1
+
+def ssSPoint01 (R : abring) (S : superAlg R) : U
+ := superCarrier R S.1 1₂
+
+def ssSPoint02 (R : abring) (S : superAlg R) : U
+ := prod (superCarrier R S.1 1₂)
+         (superCarrier R S.1 1₂)
+
+def ssSPoint (R : abring) (p q : ℕ)
+    (S : superAlg R) : U
+ := prod (Fin p → superCarrier R S.1 0₂)
+         (Fin q → superCarrier R S.1 1₂)
+
+def bosonKillsOdd01 (R : abring) (x : R.1.1)
+  : Path R.1.1 (evenCoord01 R) (ringZero (abring' R))
+ := <_> ringZero (abring' R)
+
+def body01 (R : abring) (a : R.1.1) : R.1.1 := a
+
+def body02Even (R : abring) (f : ssEven02 R) : R.1.1
+ := f.1
+
+def body02Odd (R : abring) (_ : ssOdd02 R) : R.1.1
+ := ringZero (abring' R)
+
+def body10 (R : abring) (f : ssEven10 R) : ssEven10 R
+ := f
+
+def bodyQ0 (R : abring) (p : ℕ) (pt : ssBosonPt R p)
+  : ssBosonPt R p
+ := pt
+
+-- Comparison of R^{0|1} with SuperPointAlg.
+def ss01EvenEq (R : abring)
+  : PathP (<_> U)
+      (superCarrier R (ssMod01 R) 0₂)
+      (superCarrier R (SuperPointMod R) 0₂)
+ := <_> R.1.1
+
+def ss01OddEq (R : abring)
+  : PathP (<_> U)
+      (superCarrier R (ssMod01 R) 1₂)
+      (superCarrier R (SuperPointMod R) 1₂)
+ := <_> R.1.1
+
+def ss01MulEq (R : abring) (p q : 𝟐)
+    (x : superCarrier R (ssMod01 R) p)
+    (y : superCarrier R (ssMod01 R) q)
+  : Path (superCarrier R (ssMod01 R) (xor2 p q))
+      (ssMul01 R p q x y)
+      (superPointMul R p q x y)
+ := <_> superPointMul R p q x y
+
+-- 4. Supertranslations
+
+def transEven (R : abring) (d : ℕ) : U := Fin d → R.1.1
+
+def transZero (R : abring) (d : ℕ) : transEven R d
+ := λ (_ : Fin d), ringZero (abring' R)
+
+def superTrans (R : abring) (d : ℕ) (Odd : U) : U
+ := Σ (bracket : Odd → Odd → transEven R d),
+      Π (ψ φ : Odd) (i : Fin d),
+        Path R.1.1 (bracket ψ φ i) (bracket φ ψ i)
+
+def zeroBracket (R : abring) (d : ℕ) (Odd : U)
+  : Odd → Odd → transEven R d
+ := λ (_ _ : Odd), transZero R d
+
+def oddTrans (R : abring) (Odd : U)
+  : superTrans R zero Odd
+ := (zeroBracket R zero Odd,
+     λ (_ _ : Odd) (i : Fin zero),
+       ind₀ (Path R.1.1
+         (ringZero (abring' R))
+         (ringZero (abring' R))) i)
+
+def oddTransEvenZero (R : abring) (Odd : U)
+    (ψ φ : Odd) (i : Fin zero)
+  : Path R.1.1
+      ((oddTrans R Odd).1 ψ φ i)
+      (ringZero (abring' R))
+ := ind₀ (Path R.1.1
+      (ringZero (abring' R))
+      (ringZero (abring' R))) i
+
+def isJacobiTrans (R : abring) (d : ℕ) (Odd : U)
+    (T : superTrans R d Odd) : U
+ := Π (ψ φ χ : Odd) (i : Fin d),
+      Path R.1.1 (T.1 ψ φ i) (T.1 ψ φ i)
+
+def lieTransStatement (R : abring) (V0 : superModule R)
+  : U
+ := isLieSuperAlg R V0
+
+def lorentzAct (R : abring) (d : ℕ) (Odd Lor : U) : U
+ := Σ (onEven : Lor → transEven R d → transEven R d),
+      Lor → Odd → Odd
+
+def bracketInv (R : abring) (d : ℕ) (Odd Lor : U)
+    (T : superTrans R d Odd)
+    (L : lorentzAct R d Odd Lor) : U
+ := Π (g : Lor) (ψ φ : Odd) (i : Fin d),
+      Path R.1.1
+        (T.1 (L.2 g ψ) (L.2 g φ) i)
+        (L.1 g (T.1 ψ φ) i)
+
+def superMink (R : abring) (d : ℕ) (Odd Lor : U) : U
+ := Σ (T : superTrans R d Odd),
+    Σ (L : lorentzAct R d Odd Lor),
+      bracketInv R d Odd Lor T L
+
+def spinorPairDim (R : abring) (Odd : U) : U
+ := Σ (pair3 : superTrans R three Odd),
+    Σ (pair4 : superTrans R four Odd),
+    Σ (pair6 : superTrans R six Odd),
+    Σ (pair10 : superTrans R ten Odd),
+      superTrans R (succ ten) Odd
+
+-- 5. Synthetic roots
+
+def synRoot (R : abring) (M0 : U) (e : M0) : U₁
+ := Σ (body : U)
+      (discEq : Π (x : body),
+         equiv (𝔻 body x) (𝔻 M0 e))
+      (funAlg : superAlg R)
+      (scomm : isSuperComm R funAlg),
+      body → ℑ body
+
+def pointDiscEq (x : 𝟏)
+  : equiv (𝔻 𝟏 x) (𝔻 𝟏 ★)
+ := subst 𝟏 (λ (y : 𝟏), equiv (𝔻 𝟏 y) (𝔻 𝟏 ★))
+      ★ x (sym 𝟏 x ★ (𝟏-contr x))
+      (idEquiv (𝔻 𝟏 ★))
+
+def syn01 (R : abring) : synRoot R 𝟏 ★
+ := (𝟏,
+     (λ (x : 𝟏), pointDiscEq x,
+      (ssAlg01 R,
+       (ssAlg01Comm R,
+        ι 𝟏))))
+
+def synBody10 (R : abring) : U := R.1.1
+
+def syn10Statement (R : abring) : U₁
+ := Σ (body : U)
+      (e : body)
+      (discEq : Π (x : body),
+         equiv (𝔻 body x) (𝔻 body e)),
+      synBody10 R → ℑ (synBody10 R)
+
+def synAffineStatement (R : abring) (p q : ℕ) : U₁
+ := Σ (body : U)
+      (e : body)
+      (discEq : Π (x : body),
+         equiv (𝔻 body x) (𝔻 body e))
+      (funAlg : superAlg R),
+      body → ℑ body
+
+def synTransRoot (R : abring) (d : ℕ) (Odd : U) : U₁
+ := Σ (alg : superTrans R d Odd),
+    Σ (body : U),
+      body → ℑ body
+
+-- Odd nilpotence and infinitesimal proximity stay apart.
+def oddSqEq (R : abring)
+  : Path R.1.1
+      (ssMul01 R 1₂ 1₂
+         (oddCoord01 R) (oddCoord01 R))
+      (ringZero (abring' R))
+ := thetaSq01 R
+
+def bodyNeighbour (M : U) (x y : M) : U := ~~ M x y
+
+def oddToDiscTransport (R : abring) (M : U) : U₁
+ := R.1.1 → M → M → U
+
+def oddDiscMap (M : U) (x : M) : 𝔻 M x
+ := starDisc M x
+
+-- 6. Transports and O ⊣ Spec
+
+def toDeRham (M : U) : M → ℑ M := ι M
+
+def deRhamFun (M B : U) (c : is-coreduced B)
+    (f : M → B) : ℑ M → B
+ := ℑ-rec M B c f
+
+def deRhamFunBeta (M B : U) (c : is-coreduced B)
+    (f : M → B) (x : M)
+  : Path B (deRhamFun M B c f (toDeRham M x)) (f x)
+ := sym B (f x)
+      (deRhamFun M B c f (toDeRham M x))
+      (ℑ-recβ M B c f x)
+
+def superAlgHom (R : abring) (A B : superAlg R) : U
+ := Σ (onEven : superCarrier R A.1 0₂
+                 → superCarrier R B.1 0₂)
+      (onOdd : superCarrier R A.1 1₂
+                → superCarrier R B.1 1₂)
+      (presEE : Π (x y : superCarrier R A.1 0₂),
+         Path (superCarrier R B.1 0₂)
+           (onEven (A.2.1 0₂ 0₂ x y))
+           (B.2.1 0₂ 0₂ (onEven x) (onEven y)))
+      (presEO : Π (x : superCarrier R A.1 0₂)
+                  (y : superCarrier R A.1 1₂),
+         Path (superCarrier R B.1 1₂)
+           (onOdd (A.2.1 0₂ 1₂ x y))
+           (B.2.1 0₂ 1₂ (onEven x) (onOdd y)))
+      (presOE : Π (x : superCarrier R A.1 1₂)
+                  (y : superCarrier R A.1 0₂),
+         Path (superCarrier R B.1 1₂)
+           (onOdd (A.2.1 1₂ 0₂ x y))
+           (B.2.1 1₂ 0₂ (onOdd x) (onEven y))),
+      Π (x y : superCarrier R A.1 1₂),
+        Path (superCarrier R B.1 0₂)
+          (onEven (A.2.1 1₂ 1₂ x y))
+          (B.2.1 1₂ 1₂ (onOdd x) (onOdd y))
+
+def specPt (R : abring) (A S : superAlg R) : U
+ := superAlgHom R A S
+
+def algToSyn01 (R : abring) : synRoot R 𝟏 ★
+ := syn01 R
+
+def synToAlg01 (R : abring) (_ : synRoot R 𝟏 ★)
+  : superAlg R
+ := ssAlg01 R
+
+def algToSyn (R : abring) : synRoot R 𝟏 ★
+ := algToSyn01 R
+
+def synToAlg (R : abring) (X : synRoot R 𝟏 ★)
+  : superAlg R
+ := synToAlg01 R X
+
+def syn02 (R : abring) : U₁
+ := Σ (body : U)
+      (discEq : Π (x : body),
+         equiv (𝔻 body x) (𝔻 𝟏 ★))
+      (mod : superModule R),
+      body → ℑ body
+
+def algToSyn02 (R : abring) : syn02 R
+ := (𝟏,
+     (λ (x : 𝟏), pointDiscEq x,
+      (ssMod02 R, ι 𝟏)))
+
+def synToAlg02 (R : abring) (_ : syn02 R)
+  : superModule R
+ := ssMod02 R
+
+def roundAlg01 (R : abring)
+  : PathP (<_> U)
+      (superCarrier R
+         (synToAlg01 R (algToSyn01 R)).1 0₂)
+      (superCarrier R (ssAlg01 R).1 0₂)
+ := <_> R.1.1
+
+def roundSyn01 (R : abring)
+  : PathP (<_> U) (algToSyn01 R).1 𝟏
+ := <_> 𝟏
+
+def spec01 (R : abring) (S : superAlg R) : U
+ := ssSPoint01 R S
+
+def o01 (R : abring) : superAlg R := ssAlg01 R
+
+def adjUnit01 (R : abring) (S : superAlg R)
+    (pt : spec01 R S)
+  : ssSPoint01 R S
+ := pt
+
+def adjCounit01 (R : abring)
+  : ssSPoint01 R (ssAlg01 R)
+ := oddCoord01 R
+
+def roundTrip01 (R : abring)
+  : Path R.1.1
+      (adjUnit01 R (ssAlg01 R) (adjCounit01 R))
+      (oddCoord01 R)
+ := <_> ringOne (abring' R)
+
+def spec02 (R : abring) (S : superAlg R) : U
+ := ssSPoint02 R S
+
+def adjCounit02 (R : abring)
+  : spec02 R (ssAlg01 R)
+ := (ringZero (abring' R), ringZero (abring' R))
+
+def roundTrip02L (R : abring)
+  : Path (ssOdd02 R) (oddCoord02_1 R) (theta1_02 R)
+ := <_> theta1_02 R
+
+def roundTrip02R (R : abring)
+  : PathP (<_> U)
+      (algToSyn02 R).1 𝟏
+ := <_> 𝟏
+
+def roundAlg02 (R : abring)
+  : PathP (<_> U)
+      (synToAlg02 R (algToSyn02 R)).1.1.1.1
+      (ssEven02 R)
+ := <_> ssEven02 R
+
+def adjunctionStatement (R : abring) (p q : ℕ) : U₁
+ := Σ (A : superAlg R),
+    Σ (unitA : Π (S : superAlg R),
+         specPt R A S → ssSPoint R p q S),
+      Π (S : superAlg R),
+        ssSPoint R p q S → specPt R A S
+
+def superCommStatement (R : abring) (p q : ℕ)
+    (A : superAlg R) : U
+ := isSuperComm R A
+
+def maxInvStatement (Odd Even Ext : U) : U
+ := Σ (cocycle : Odd → Odd → Even),
+    Σ (inclOdd : Odd → Ext),
+      Even → Ext

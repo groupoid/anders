@@ -1,0 +1,218 @@
+{- Universe Hierarchies & Large Cardinals in Type Theory (Inaccessible → Mahlo):
+   https://anders.groupoid.space/foundations/logic/inaccessible/
+
+   Constructive interfaces and hierarchy embeddings for simple and higher
+   universe hierarchies below Aczel–Setzer's Mahlo universe:
+   1. Tarski Universe (weakly inaccessible cardinal / single universe)
+   2. Cumulative Universe Tower (ω-inaccessible / Martin-Löf countable hierarchy)
+   3. Hyper-Inaccessible (α-inaccessible / well-founded ordinal-indexed hierarchy)
+   4. Next-Universe Operator (Palmgren's U_next) & Superuniverse (Rathjen–Palmgren)
+   5. Grothendieck Universe (set-theoretic closure on a base type)
+   6. Elementary Embedding Witness (type-theoretic shadow of measurable cardinals)
+   7. Hierarchy Embeddings:
+        HyperInaccessible → UniverseTower → TarskiUniverse
+        SuperUniverse → TarskiUniverse (with closure under NextUniv)
+
+   Zero `axiom` declarations in this module; all cardinal levels are
+   explicit Σ-telescopes with constructive comparison maps.
+
+   References:
+   - E. Palmgren, "On Universes in Type Theory", Oxford Logic Guides 36 (1998).
+   - M. Rathjen, "The Strength of Martin-Löf Type Theory with a Superuniverse",
+     Archive for Mathematical Logic 39 (2000), 1–39.
+   - A. Grothendieck, SGA 4, Exposé I, Appendice: "Univers" (1972).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module inaccessible where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+
+------------------------------------------------------------------------
+-- 1. Tarski Universe (Single Inaccessible Cardinal)
+------------------------------------------------------------------------
+
+-- A Tarski-style universe inside U: a type of codes `Code : U`, decoding
+-- `El : Code → U`, closed under 𝟘, 𝟙, ℕ, +, Π, Σ, W, and Path.
+def TarskiUniverse : U₁
+ := Σ (Code : U)
+      (El : Code → U)
+      (cEmpty : Code)
+      (cUnit  : Code)
+      (cNat   : Code)
+      (cSum   : Code → Code → Code)
+      (cPi    : Π (a : Code), (El a → Code) → Code)
+      (cSigma : Π (a : Code), (El a → Code) → Code)
+      (cW     : Π (a : Code), (El a → Code) → Code)
+      (cPath  : Π (a : Code), El a → El a → Code)
+      (elEmpty : PathP (<_> U) (El cEmpty) 𝟎)
+      (elUnit  : PathP (<_> U) (El cUnit)  𝟏)
+      (elNat   : PathP (<_> U) (El cNat)   ℕ)
+      (elSum   : Π (a b : Code), PathP (<_> U) (El (cSum a b)) (+ (El a) (El b)))
+      (elPi    : Π (a : Code) (b : El a → Code),
+                   PathP (<_> U) (El (cPi a b)) (Π (x : El a), El (b x)))
+      (elSigma : Π (a : Code) (b : El a → Code),
+                   PathP (<_> U) (El (cSigma a b)) (Σ (x : El a), El (b x)))
+      (elW     : Π (a : Code) (b : El a → Code),
+                   PathP (<_> U) (El (cW a b)) (W (x : El a), El (b x))),
+      Π (a : Code) (x y : El a),
+        PathP (<_> U) (El (cPath a x y)) (PathP (<_> El a) x y)
+
+-- Accessors for TarskiUniverse
+def tCode (T : TarskiUniverse) : U := T.1
+def tEl   (T : TarskiUniverse) : tCode T → U := T.2.1
+
+-- Embedding of one Tarski universe as a code inside a larger Tarski universe
+def UniverseEmbedding (T₁ T₂ : TarskiUniverse) : U₁
+ := Σ (uCode : tCode T₂)
+      (uDec  : PathP (<_> U) (tEl T₂ uCode) (tCode T₁))
+      (lift  : tCode T₁ → tCode T₂),
+      Π (a : tCode T₁), PathP (<_> U) (tEl T₂ (lift a)) (tEl T₁ a)
+
+-- A 1-inaccessible universe is a Tarski universe; a 2-inaccessible pair is
+-- an embedding T₁ ↪ T₂ of Tarski universes.
+def TwoInaccessible : U₁
+ := Σ (T₁ : TarskiUniverse) (T₂ : TarskiUniverse), UniverseEmbedding T₁ T₂
+
+------------------------------------------------------------------------
+-- 2. Cumulative Universe Tower (ω-Inaccessible / MLTT Hierarchy)
+------------------------------------------------------------------------
+
+-- Countable cumulative hierarchy U(0) ↪ U(1) ↪ U(2) ↪ ...
+-- Each level U(n) is a Tarski universe whose code type is itself decoded inside U(n+1).
+def UniverseTower : U₁
+ := Σ (lvl : ℕ → TarskiUniverse),
+      Π (n : ℕ), UniverseEmbedding (lvl n) (lvl (succ n))
+
+-- Extract level n as a Tarski universe
+def towerLevel (H : UniverseTower) (n : ℕ) : TarskiUniverse
+ := H.1 n
+
+-- Extract consecutive embedding U(n) ↪ U(n+1)
+def towerStep (H : UniverseTower) (n : ℕ) : UniverseEmbedding (H.1 n) (H.1 (succ n))
+ := H.2 n
+
+-- Every UniverseTower yields a TwoInaccessible pair at any level n
+def towerToTwo (H : UniverseTower) (n : ℕ) : TwoInaccessible
+ := (H.1 n, (H.1 (succ n), H.2 n))
+
+-- Lift a code one level up along the tower
+def towerLift (H : UniverseTower) (n : ℕ) (a : tCode (H.1 n)) : tCode (H.1 (succ n))
+ := (H.2 n).2.2.1 a
+
+-- Preservation of decoding under lifting
+def towerLiftEl (H : UniverseTower) (n : ℕ) (a : tCode (H.1 n))
+  : PathP (<_> U) (tEl (H.1 (succ n)) (towerLift H n a)) (tEl (H.1 n) a)
+ := (H.2 n).2.2.2 a
+
+------------------------------------------------------------------------
+-- 3. Hyper-Inaccessible (α-Inaccessible / Ordinal-Indexed Hierarchy)
+------------------------------------------------------------------------
+
+-- An ordinal-indexed cumulative hierarchy over an index type Idx with strict order (<)
+-- models α-inaccessible universes (and limit levels when Idx has limit ordinals).
+def HyperInaccessible (Idx : U) (lt : Idx → Idx → U) : U₁
+ := Σ (univ : Idx → TarskiUniverse),
+      Π (i j : Idx), lt i j → UniverseEmbedding (univ i) (univ j)
+
+-- Strict order on ℕ witnessing i < succ i (minimal successor relation)
+def natSuccRel (n m : ℕ) : U
+ := PathP (<_> ℕ) (succ n) m
+
+-- Any HyperInaccessible hierarchy over (ℕ, natSuccRel) restricts to a UniverseTower
+def hyperNatToTower (H : HyperInaccessible ℕ natSuccRel) : UniverseTower
+ := (H.1, λ (n : ℕ), H.2 n (succ n) (<_> (succ n)))
+
+-- Limit-closed universe above an Idx-indexed family of Tarski universes
+-- (models a regular limit of inaccessibles / weakly hyper-inaccessible cardinal)
+def LimitUniverse (Idx : U) (fam : Idx → TarskiUniverse) : U₁
+ := Σ (top : TarskiUniverse)
+      (idxCode : tCode top)
+      (idxDec  : PathP (<_> U) (tEl top idxCode) Idx),
+      Π (i : Idx), UniverseEmbedding (fam i) top
+
+-- A UniverseTower together with a LimitUniverse above it models ω-limit (U_ω)
+def OmegaLimitUniverse : U₁
+ := Σ (H : UniverseTower), LimitUniverse ℕ H.1
+
+------------------------------------------------------------------------
+-- 4. Palmgren's Next-Universe Operator & Superuniverse
+------------------------------------------------------------------------
+
+-- NextUniv A B: a Tarski universe containing a given type A : U and
+-- every fiber B x : U of a family B : A → U.
+def NextUniv (A : U) (B : A → U) : U₁
+ := Σ (T : TarskiUniverse)
+      (aCode : tCode T)
+      (aDec  : PathP (<_> U) (tEl T aCode) A)
+      (bCode : A → tCode T),
+      Π (x : A), PathP (<_> U) (tEl T (bCode x)) (B x)
+
+-- A Superuniverse (Rathjen–Griffor–Palmgren) is a Tarski universe S
+-- that is closed under the Next-Universe operator: for every internal family
+-- (a : Code S, b : El S a → Code S), there is a sub-universe inside S containing (a, b).
+def SuperUniverse : U₁
+ := Σ (S : TarskiUniverse),
+      Π (a : tCode S) (b : tEl S a → tCode S),
+        Σ (sub : NextUniv (tEl S a) (λ (x : tEl S a), tEl S (b x))),
+          UniverseEmbedding sub.1 S
+
+-- Every SuperUniverse is in particular a TarskiUniverse
+def superToTarski (SU : SuperUniverse) : TarskiUniverse
+ := SU.1
+
+-- Given any code a in a SuperUniverse S, applying the super-operator to the
+-- constant family (λ _, a) produces a strictly internal sub-universe containing a.
+def superReflectSingle (SU : SuperUniverse) (a : tCode SU.1)
+  : Σ (sub : NextUniv (tEl SU.1 a) (λ (_ : tEl SU.1 a), tEl SU.1 a)),
+      UniverseEmbedding sub.1 SU.1
+ := SU.2 a (λ (_ : tEl SU.1 a), a)
+
+------------------------------------------------------------------------
+-- 5. Grothendieck Universe (Set-Theoretic Closure on a Carrier)
+------------------------------------------------------------------------
+
+-- Abstract Grothendieck universe U_G over a membership relation mem : G → G → U:
+-- transitive, closed under pairing, powerset, and indexed unions.
+def GrothendieckUniverse (G : U) (mem : G → G → U) : U₁
+ := Σ (inU : G → U)
+      (transitive : Π (x y : G), inU x → mem y x → inU y)
+      (pairing : Π (x y : G), inU x → inU y →
+                   (Σ (p : G) (_ : inU p),
+                     Π (z : G), (mem z p → (+ (PathP (<_> G) z x) (PathP (<_> G) z y)))
+                              → mem x p))
+      (powerset : Π (x : G), inU x →
+                    (Σ (px : G) (_ : inU px),
+                      Π (y : G), (Π (z : G), mem z y → mem z x) → mem y px)),
+      Π (i : G) (f : G → G),
+        inU i → (Π (a : G), mem a i → inU (f a)) →
+        (Σ (u : G) (_ : inU u),
+          Π (a b : G), mem a i → mem b (f a) → mem b u)
+
+------------------------------------------------------------------------
+-- 6. Elementary Embedding Witness (Measurable / Reinhardt Shadow)
+------------------------------------------------------------------------
+
+-- Type-theoretic shadow of an elementary embedding j : U → U preserving
+-- 𝟙, ℕ, +, × up to PathP and admitting a critical point κ : U (j κ ≠ κ).
+def CardinalEmbedding : U₁
+ := Σ (j : U → U)
+      (presUnit : PathP (<_> U) (j 𝟏) 𝟏)
+      (presNat  : PathP (<_> U) (j ℕ) ℕ)
+      (presSum  : Π (A B : U), PathP (<_> U) (j (+ A B)) (+ (j A) (j B)))
+      (presProd : Π (A B : U), PathP (<_> U) (j (Σ (_ : A), B)) (Σ (_ : j A), j B))
+      (kappa : U),
+      PathP (<_> U) (j kappa) kappa → 𝟎
+
+------------------------------------------------------------------------
+-- 7. Summary Cardinal Hierarchy Telescope
+------------------------------------------------------------------------
+
+-- Packages a full simple-to-higher universe ladder below Mahlo:
+--   Tarski (1-inaccessible) ⊂ Tower (ω-inaccessible) ⊂ OmegaLimit (U_ω) ⊂ SuperUniverse
+def CardinalLadder : U₁
+ := Σ (single : TarskiUniverse)
+      (tower  : UniverseTower)
+      (omega  : OmegaLimitUniverse)
+      (super  : SuperUniverse),
+      UniverseEmbedding single (tower.1 zero)

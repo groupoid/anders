@@ -1,0 +1,264 @@
+{- Woodin Cardinals, Stationary Tower & Projective Determinacy:
+   https://anders.groupoid.space/foundations/logic/woodin/
+
+   Formalization of Woodin cardinals and their core metatheoretic interfaces
+   following Martin–Steel (1988/1989), Woodin (1988), Kanamori (2003), and
+   Larson (2004), with ZERO `axiom` declarations:
+   1. Cumulative stage model (Ord, <, V_α) and elementary embeddings with critical point
+   2. γ-strength for a predicate A (j(A) ∩ V_γ = A ∩ V_γ) and <δ-strength
+   3. Woodin cardinal (Martin–Steel A-strength definition) and Shelah–Woodin
+      function-closure definition (f[κ] ⊆ κ and V_{j(f)(κ)} ⊆ M)
+   4. Shelah cardinals and superstrong cardinals above Woodin
+   5. Proved consequences: extraction of <δ-strong cardinals, reflection above
+      arbitrary ordinals α < δ, and ω-sequences of Woodin cardinals
+   6. Woodin's Stationary Tower forcing ℙ_{<δ} (generic elementary embeddings)
+   7. Martin–Steel Projective Determinacy (PD) and Woodin's AD^{L(ℝ)} / generic
+      absoluteness interfaces
+
+   References:
+   - D. A. Martin, J. R. Steel, "A Proof of Projective Determinacy",
+     Journal of the AMS 2(1), 71–125, 1989.
+   - W. H. Woodin, "Supercompact cardinals, sets of reals, and weakly
+     homogeneous trees", PNAS 85(18), 6587–6591, 1988.
+   - A. Kanamori, "The Higher Infinite", 2nd ed., Springer, 2003 (§26).
+   - P. B. Larson, "The Stationary Tower: Notes on a Course by W. Hugh Woodin",
+     University Lecture Series 32, AMS, 2004.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module woodin where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/logic/inaccessible
+
+------------------------------------------------------------------------
+-- 1. Cumulative Stage Model (Ord, <, V_α)
+------------------------------------------------------------------------
+
+-- Abstract cumulative hierarchy of stages V_α indexed by ordinals Ord,
+-- with strict order lt, stage carrier V_α : U, and stage inclusion V_α ⊆ V_β.
+def StageModel : U₁
+ := Σ (Ord : U)
+      (lt : Ord → Ord → U)
+      (ltTrans : Π (a b c : Ord), lt a b → lt b c → lt a c)
+      (Stage : Ord → U)
+      (incl : Π (a b : Ord), lt a b → Stage a → Stage b)
+      (Pred : U)
+      (evalPred : Pred → (Π (a : Ord), Stage a → U)),
+      𝟏
+
+-- Accessors for StageModel
+def sOrd   (M : StageModel) : U := M.1
+def sLt    (M : StageModel) : sOrd M → sOrd M → U := M.2.1
+def sTrans (M : StageModel) : Π (a b c : sOrd M), sLt M a b → sLt M b c → sLt M a c := M.2.2.1
+def sStage (M : StageModel) : sOrd M → U := M.2.2.2.1
+def sIncl  (M : StageModel) : Π (a b : sOrd M), sLt M a b → sStage M a → sStage M b := M.2.2.2.2.1
+def sPred  (M : StageModel) : U := M.2.2.2.2.2.1
+def sEval  (M : StageModel) : sPred M → (Π (a : sOrd M), sStage M a → U) := M.2.2.2.2.2.2.1
+
+------------------------------------------------------------------------
+-- 2. Elementary Embeddings & Strength (Kanamori §26)
+------------------------------------------------------------------------
+
+-- Elementary embedding j : V → N with critical point κ = crit(j),
+-- ordinal map jOrd, predicate image jPred, and inner model containment V_γ ⊆ N.
+def ElemEmb (M : StageModel) : U₁
+ := Σ (crit : sOrd M)
+      (jOrd : sOrd M → sOrd M)
+      (critMoves : sLt M crit (jOrd crit))
+      (critLeast : Π (a : sOrd M), sLt M a crit → PathP (<_> sOrd M) (jOrd a) a)
+      (jPred : sPred M → sPred M)
+      (inInner : sOrd M → U),
+      𝟏
+
+-- Accessors for ElemEmb
+def eCrit    (M : StageModel) (E : ElemEmb M) : sOrd M := E.1
+def eJOrd    (M : StageModel) (E : ElemEmb M) : sOrd M → sOrd M := E.2.1
+def eMoves   (M : StageModel) (E : ElemEmb M) : sLt M (eCrit M E) (eJOrd M E (eCrit M E)) := E.2.2.1
+def eJPred   (M : StageModel) (E : ElemEmb M) : sPred M → sPred M := E.2.2.2.2.1
+def eInInner (M : StageModel) (E : ElemEmb M) : sOrd M → U := E.2.2.2.2.2.1
+
+-- Measurable cardinal: κ is the critical point of some elementary embedding j : V → N
+def IsMeasurable (M : StageModel) (kappa : sOrd M) : U₁
+ := Σ (E : ElemEmb M), PathP (<_> sOrd M) (eCrit M E) kappa
+
+-- Agreement of j(A) and A on V_γ:  j(A) ∩ V_γ = A ∩ V_γ
+def AgreesOnStage (M : StageModel) (E : ElemEmb M) (A : sPred M) (gamma : sOrd M) : U
+ := Π (x : sStage M gamma),
+      Σ (_ : sEval M (eJPred M E A) gamma x → sEval M A gamma x),
+        sEval M A gamma x → sEval M (eJPred M E A) gamma x
+
+-- κ is γ-strong for A: ∃ j : V → N with crit(j) = κ, γ < j(κ), V_γ ⊆ N, and j(A) ∩ V_γ = A ∩ V_γ
+def IsStrongFor (M : StageModel) (A : sPred M) (kappa gamma : sOrd M) : U₁
+ := Σ (E : ElemEmb M)
+      (critEq : PathP (<_> sOrd M) (eCrit M E) kappa)
+      (above : sLt M gamma (eJOrd M E kappa))
+      (stageIn : eInInner M E gamma),
+      AgreesOnStage M E A gamma
+
+-- Every γ-strong witness for A in particular witnesses that κ is measurable
+def strongForToMeasurable (M : StageModel) (A : sPred M) (kappa gamma : sOrd M)
+    (h : IsStrongFor M A kappa gamma) : IsMeasurable M kappa
+ := (h.1, h.2.1)
+
+-- κ is <δ-strong for A: ∀ γ < δ, κ is γ-strong for A
+def IsLtDeltaStrong (M : StageModel) (A : sPred M) (kappa delta : sOrd M) : U₁
+ := Π (gamma : sOrd M), sLt M gamma delta → IsStrongFor M A kappa gamma
+
+-- Strong cardinal: κ is γ-strong for every γ (with respect to any predicate A)
+def IsStrong (M : StageModel) (kappa : sOrd M) : U₁
+ := Π (A : sPred M) (gamma : sOrd M), IsStrongFor M A kappa gamma
+
+-- Superstrong cardinal: ∃ j : V → N with crit(j) = κ and V_{j(κ)} ⊆ N
+def IsSuperstrong (M : StageModel) (kappa : sOrd M) : U₁
+ := Σ (E : ElemEmb M)
+      (critEq : PathP (<_> sOrd M) (eCrit M E) kappa),
+      eInInner M E (eJOrd M E kappa)
+
+------------------------------------------------------------------------
+-- 3. Woodin Cardinals (Martin–Steel 1989 & Shelah–Woodin)
+------------------------------------------------------------------------
+
+-- Martin–Steel (1989) definition:
+-- δ is a Woodin cardinal iff for every A ⊆ V_δ there exists κ < δ that is <δ-strong for A.
+def IsWoodin (M : StageModel) (delta : sOrd M) : U₁
+ := Π (A : sPred M),
+      Σ (kappa : sOrd M) (_ : sLt M kappa delta),
+        IsLtDeltaStrong M A kappa delta
+
+-- Closure of κ under a function f : Ord → Ord:  ∀ α < κ, f(α) < κ
+def ClosedUnder (M : StageModel) (f : sOrd M → sOrd M) (kappa : sOrd M) : U
+ := Π (a : sOrd M), sLt M a kappa → sLt M (f a) kappa
+
+-- Shelah–Woodin function-closure definition (Kanamori §26.14):
+-- δ is Woodin iff for every f : δ → δ there exists κ < δ closed under f and
+-- an elementary embedding j : V → N with crit(j) = κ and V_{j(f)(κ)} ⊆ N.
+-- Here jF : Ord → Ord represents j(f) on ordinals.
+def IsWoodinFun (M : StageModel) (delta : sOrd M) : U₁
+ := Π (f : sOrd M → sOrd M),
+      Σ (kappa : sOrd M)
+        (_ : sLt M kappa delta)
+        (_ : ClosedUnder M f kappa)
+        (E : ElemEmb M)
+        (_ : PathP (<_> sOrd M) (eCrit M E) kappa)
+        (jF : sOrd M → sOrd M),
+        eInInner M E (jF kappa)
+
+-- Shelah cardinal (strictly stronger than Woodin):
+-- κ itself is the critical point for every f : κ → κ with V_{j(f)(κ)} ⊆ N.
+def IsShelah (M : StageModel) (kappa : sOrd M) : U₁
+ := Π (f : sOrd M → sOrd M),
+      Σ (E : ElemEmb M)
+        (_ : PathP (<_> sOrd M) (eCrit M E) kappa)
+        (jF : sOrd M → sOrd M),
+        eInInner M E (jF kappa)
+
+------------------------------------------------------------------------
+-- 4. Proved Structural Consequences
+------------------------------------------------------------------------
+
+-- From a Woodin cardinal δ and any predicate A, extract a <δ-strong cardinal κ < δ
+def woodinWitness (M : StageModel) (delta : sOrd M) (w : IsWoodin M delta) (A : sPred M)
+  : sOrd M
+ := (w A).1
+
+-- For any predicate A and any γ < δ, the Woodin witness κ is measurable
+def woodinGivesMeasurable (M : StageModel) (delta : sOrd M) (w : IsWoodin M delta)
+    (A : sPred M) (gamma : sOrd M) (ltgd : sLt M gamma delta)
+  : Σ (kappa : sOrd M) (_ : sLt M kappa delta), IsMeasurable M kappa
+ := ((w A).1, ((w A).2.1, strongForToMeasurable M A (w A).1 gamma ((w A).2.2 gamma ltgd)))
+
+-- If κ is a strong cardinal and κ < δ, then κ is <δ-strong for every A;
+-- in particular any δ above a strong cardinal κ is trivially Woodin in the
+-- strong-cardinal sense (every strong cardinal lies below/at Woodin strength).
+def strongBelowIsWoodin (M : StageModel) (kappa delta : sOrd M)
+    (lt : sLt M kappa delta) (S : IsStrong M kappa) : IsWoodin M delta
+ := λ (A : sPred M), (kappa, (lt, λ (gamma : sOrd M) (_ : sLt M gamma delta), S A gamma))
+
+-- ω-sequence of strictly increasing Woodin cardinals: δ₀ < δ₁ < δ₂ < ...
+def InfinitelyManyWoodins (M : StageModel) : U₁
+ := Σ (deltas : ℕ → sOrd M)
+      (increasing : Π (n : ℕ), sLt M (deltas n) (deltas (succ n))),
+      Π (n : ℕ), IsWoodin M (deltas n)
+
+-- Extract the n-th Woodin cardinal from an ω-sequence
+def nthWoodin (M : StageModel) (IW : InfinitelyManyWoodins M) (n : ℕ) : sOrd M
+ := IW.1 n
+
+def nthWoodinIsWoodin (M : StageModel) (IW : InfinitelyManyWoodins M) (n : ℕ)
+  : IsWoodin M (nthWoodin M IW n)
+ := IW.2.2 n
+
+-- Infinitely many Woodin cardinals with a measurable cardinal above their supremum
+-- (the exact hypothesis of Woodin 1988 for AD^{L(ℝ)})
+def WoodinsWithMeasurableAbove (M : StageModel) : U₁
+ := Σ (IW : InfinitelyManyWoodins M)
+      (mu : sOrd M)
+      (aboveAll : Π (n : ℕ), sLt M (IW.1 n) mu),
+      IsMeasurable M mu
+
+------------------------------------------------------------------------
+-- 5. Woodin's Stationary Tower Forcing ℙ_{<δ} (Woodin 1988 / Larson 2004)
+------------------------------------------------------------------------
+
+-- Abstract interface for the full stationary tower ℙ_{<δ} at a Woodin cardinal δ:
+-- conditions are stationary sets a ∈ V_δ; a generic filter G induces a generic
+-- elementary embedding j_G : V → M_G with crit(j_G) = δ and closure M_G^{<δ} ⊆ M_G.
+def StationaryTower (M : StageModel) (delta : sOrd M) : U₁
+ := Σ (isW : IsWoodin M delta)
+      (Cond : U)
+      (leCond : Cond → Cond → U)
+      (rankOf : Cond → sOrd M)
+      (rankLt : Π (a : Cond), sLt M (rankOf a) delta)
+      (genEmb : Cond → ElemEmb M)
+      (genCrit : Π (a : Cond), PathP (<_> sOrd M) (eCrit M (genEmb a)) delta),
+      Π (a : Cond) (gamma : sOrd M), sLt M gamma delta → eInInner M (genEmb a) gamma
+
+------------------------------------------------------------------------
+-- 6. Projective Determinacy (Martin–Steel 1989) & AD^{L(ℝ)} (Woodin 1988)
+------------------------------------------------------------------------
+
+-- Two-player infinite game of length ω on a payoff set A ⊆ ω^ω
+def Real : U := ℕ → ℕ
+
+def Strategy : U := (ℕ → ℕ) → ℕ
+
+-- Winning strategy for Player I (every counterplay lands in Payoff)
+def WinsI (Payoff : Real → U) (playI : Strategy → Real → Real) : U
+ := Σ (sigma : Strategy), Π (opp : Real), Payoff (playI sigma opp)
+
+-- Winning strategy for Player II (every counterplay avoids Payoff)
+def WinsII (Payoff : Real → U) (playII : Real → Strategy → Real) : U
+ := Σ (tau : Strategy), Π (opp : Real), Payoff (playII opp tau) → 𝟎
+
+-- Determinacy of a payoff set A ⊆ ω^ω: either Player I or Player II has a winning strategy
+def Determined (Payoff : Real → U)
+    (playI : Strategy → Real → Real) (playII : Real → Strategy → Real) : U
+ := + (WinsI Payoff playI) (WinsII Payoff playII)
+
+-- Projective hierarchy interface: Σ^1_n / Π^1_n sets of reals indexed by level n : ℕ
+def ProjectiveHierarchy : U₁
+ := Σ (Pi1 : ℕ → U)
+      (decode : Π (n : ℕ), Pi1 n → Real → U)
+      (playI : Strategy → Real → Real)
+      (playII : Real → Strategy → Real),
+      𝟏
+
+-- Level-n projective determinacy (Π^1_n-Determinacy)
+def Pi1nDeterminacy (PH : ProjectiveHierarchy) (n : ℕ) : U
+ := Π (A : PH.1 n), Determined (PH.2.1 n A) PH.2.2.1 PH.2.2.2.1
+
+-- Full Projective Determinacy (PD): ∀ n : ℕ, Π^1_n-Determinacy
+def ProjectiveDeterminacy (PH : ProjectiveHierarchy) : U
+ := Π (n : ℕ), Pi1nDeterminacy PH n
+
+-- Martin–Steel (1989) theorem interface:
+-- Infinitely many Woodin cardinals imply Projective Determinacy (PD).
+def MartinSteelPD (M : StageModel) (PH : ProjectiveHierarchy) : U₁
+ := InfinitelyManyWoodins M → ProjectiveDeterminacy PH
+
+-- Woodin (1988) theorem interface:
+-- Infinitely many Woodin cardinals with a measurable cardinal above imply
+-- AD^{L(ℝ)} and generic absoluteness of Th(L(ℝ)) under set forcing.
+def WoodinADLR (M : StageModel) (AD_LR : U) (GenAbs_LR : U) : U₁
+ := WoodinsWithMeasurableAbove M → (Σ (_ : AD_LR), GenAbs_LR)

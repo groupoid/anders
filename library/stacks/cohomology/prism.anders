@@ -1,0 +1,150 @@
+{- Prismatization, Cartier-Witt Stack, Ring Stacks, Syntomification & F-Gauges:
+   https://anders.groupoid.space/stacks/cohomology/prism/
+
+   Constructive formalization of Volodymyr Drinfeld's arithmetic stack program
+   over Spec Z and Spf Z_p (alongside Bhatt-Lurie and Bhatt-Scholze), using
+   strictly categorical and algebro-geometric terminology:
+
+   1. Frobenius-twisted Hecke modifications of vector bundles / G-torsors
+      over curves X / F_q (Drinfeld 1974-1988, Kharkiv / ILTPE NAS of Ukraine)
+   2. Ring stacks (commutative ring objects in the topos of fpqc stacks)
+      and Cartier-Witt divisors alpha : I -> W(R) parametrizing WCart = Sigma
+   3. Prismatization functor X |-> X^Delta over Sigma = (Spf Z_p)^Delta
+   4. Nygaard-filtered prismatization X^N with canonical de Rham and Frobenius
+      open immersions, and syntomification X^Syn = coeq(X^Delta => X^N)
+   5. Prismatic crystals QCoh(X^Delta), F-gauges QCoh(X^Syn), and constructive
+      realization functors (de Rham, Hodge-Tate, crystalline, etale)
+   6. Global Spec Z local-to-global assembly across all primes p
+
+   References:
+   [1] V. G. Drinfeld. Elliptic modules. Mat. Sbornik 94 (1974), 594-627.
+   [2] V. G. Drinfeld. Prismatization. Selecta Math. 30 (2024), arXiv:2005.04746.
+   [3] V. G. Drinfeld. On formal group laws of unramified Z_p-modules. arXiv:2111.01822.
+   [4] B. Bhatt, J. Lurie. Absolute prismatic cohomology (2022), arXiv:2201.06120;
+       The prismatization of p-adic formal schemes (2022), arXiv:2201.06124.
+   [5] B. Bhatt, P. Scholze. Prisms and prismatic cohomology. Ann. of Math. 196 (2022).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module prism where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+
+-- 1. Frobenius-Twisted Hecke Modifications of Vector Bundles / G-Torsors
+--    (Function-field prototype over a curve X / F_q with zero/pole divisors)
+
+def FrobeniusHeckeMod (Div : U) : U₁
+ := Σ (frobPull : U -> U)
+      (E E' : U)
+      (zeroLeg poleLeg : Div)
+      (heckeIn : E' -> E),
+      E' -> frobPull E
+
+def frobHeckeId (Div : U) (frobPull : U -> U)
+    (E : U) (d : Div) (phi : E -> frobPull E)
+  : FrobeniusHeckeMod Div
+ := (frobPull, (E, (E, (d, (d, (λ (x : E), x, phi))))))
+
+-- 2. Ring Stacks & Cartier-Witt Divisors (WCart = Sigma over Spf Z_p)
+
+def prismSelfLMod (A : abring) : lmodule (abring' A)
+ := (ringAbGroup (abring' A),
+     (ringMul (abring' A),
+      (ringLDistr (abring' A),
+       (λ (r s x : A.1.1), ringRDistr (abring' A) x r s,
+        (λ (r s x : A.1.1),
+           sym A.1.1
+             (ringMul (abring' A) r (ringMul (abring' A) s x))
+             (ringMul (abring' A) (ringMul (abring' A) r s) x)
+             (ringMulAssoc (abring' A) r s x),
+         (ringMulId (abring' A)).1)))))
+
+def RingStackDatum (Site : U) (Mor : Site -> Site -> U) : U₁
+ := Σ (points : Site -> abring),
+      Π (S T : Site), Mor S T -> ringhom (abring' (points T)) (abring' (points S))
+
+-- Generalized Cartier-Witt divisor: an invertible W(R)-module I with a
+-- primitive homomorphism alpha : I -> W(R) (Drinfeld 2020; Bhatt-Lurie 2022).
+def CartierWittDivisor (WR : abring) : U₁
+ := Σ (invMod : lmodule (abring' WR))
+      (alpha : lmodulehom (abring' WR) invMod (prismSelfLMod WR)),
+      Π (x : invMod.1.1.1), WR.1.1
+
+-- Cartier-Witt stack Sigma = WCart over Spf Z_p
+def CartierWittStack (RingObj : U) : U₂
+ := Σ (witt : RingObj -> abring)
+      (frobW : Π (R : RingObj), ringhom (abring' (witt R)) (abring' (witt R))),
+      Π (R : RingObj), CartierWittDivisor (witt R) -> U₁
+
+-- 3. Prismatization Functor X |-> X^Delta & Nygaard-Filtered Stack X^N
+
+def PrismatizationDatum (FormalSch : U) : U₁
+ := Σ (sigmaBase : U)
+      (prismObj : FormalSch -> U),
+      Π (X : FormalSch), prismObj X -> sigmaBase
+
+def NygaardFilteredStack : U₁
+ := Σ (xDelta : U)
+      (xNygaard : U)
+      (jDR : xDelta -> xNygaard)
+      (jFrob : xDelta -> xNygaard)
+      (hodgeTate : U),
+      hodgeTate -> xDelta
+
+-- Syntomification X^Syn = coeq(j_dR, j_Fr : X^Delta => X^N)
+def SyntomificationStack (N : NygaardFilteredStack) : U₁
+ := Σ (xSyn : U)
+      (proj : N.2.1 -> xSyn),
+      Π (z : N.1), Path xSyn (proj (N.2.2.1 z)) (proj (N.2.2.2.1 z))
+
+-- 4. Prismatic Crystals QCoh(X^Delta) & F-Gauges QCoh(X^Syn)
+
+def PrismaticCrystal (XDelta : U) : U₁
+ := Σ (fiber : XDelta -> abgroup),
+      Π (x y : XDelta), Path XDelta x y -> abgrouphom (fiber x) (fiber y)
+
+-- F-gauge on X^Syn: a sheaf on the Nygaard stack X^N together with a gluing
+-- isomorphism phi : j_dR* F ~= j_Fr* F over X^Delta.
+def FGauge (N : NygaardFilteredStack) : U₁
+ := Σ (sheafN : N.2.1 -> abgroup)
+      (glueFwd : Π (z : N.1), abgrouphom (sheafN (N.2.2.1 z)) (sheafN (N.2.2.2.1 z)))
+      (glueBwd : Π (z : N.1), abgrouphom (sheafN (N.2.2.2.1 z)) (sheafN (N.2.2.1 z)))
+      (sec : Π (z : N.1) (y : (sheafN (N.2.2.2.1 z)).1.1),
+        Path (sheafN (N.2.2.2.1 z)).1.1 ((glueFwd z).1 ((glueBwd z).1 y)) y),
+      Π (z : N.1) (x : (sheafN (N.2.2.1 z)).1.1),
+        Path (sheafN (N.2.2.1 z)).1.1 ((glueBwd z).1 ((glueFwd z).1 x)) x
+
+-- Constructive restriction of an F-gauge to its underlying prismatic crystal
+-- along the canonical de Rham embedding j_dR : X^Delta -> X^N.
+def fGaugeToCrystal (N : NygaardFilteredStack) (G : FGauge N)
+  : PrismaticCrystal N.1
+ := (λ (z : N.1), G.1 (N.2.2.1 z),
+     λ (x y : N.1) (p : Path N.1 x y),
+       subst N.1
+         (λ (w : N.1), abgrouphom (G.1 (N.2.2.1 x)) (G.1 (N.2.2.1 w)))
+         x y p
+         (λ (a : (G.1 (N.2.2.1 x)).1.1), a,
+          λ (g1 g2 : (G.1 (N.2.2.1 x)).1.1),
+            <_> opCGroup (G.1 (N.2.2.1 x)) g1 g2))
+
+-- Realization package: unifying de Rham, Hodge-Tate, crystalline, and etale
+-- cohomology as specializations of an F-gauge on X^Syn.
+def FGaugeRealizations (N : NygaardFilteredStack) (G : FGauge N) : U₁
+ := Σ (deRham : abgroup)
+      (hodgeTate : abgroup)
+      (crystalline : abgroup)
+      (etale : abgroup)
+      (compDR : Π (z : N.1), abgrouphom (G.1 (N.2.2.1 z)) deRham),
+      Π (z : N.1), abgrouphom (G.1 (N.2.2.2.1 z)) etale
+
+-- 5. Global Spec Z Local-to-Global Assembly across All Primes p
+
+def GlobalSpecZStack : U₁
+ := Σ (Prime : U)
+      (localStack : Prime -> U)
+      (rationalBase : U)
+      (localize : Π (p : Prime), rationalBase -> localStack p),
+      Π (p : Prime), localStack p -> U

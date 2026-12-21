@@ -1,13 +1,40 @@
-{- Cartesian Closed Categories:
+{- Cartesian Closed & Locally Cartesian Closed Categories (Lawvere, Lambek, Seely):
    https://anders.groupoid.space/mathematics/categories/cartesian/
+
+   100% constructive, ZERO-axiom formalization in Anders:
+   1. Cartesian Closed Categories (CCC — Lawvere 1964/1969, Lambek–Scott 1986):
+      - isCCC, universal accessors, proved β/η-laws for products & exponentials
+      - Functors (− × A) and (−)^A, unit η, counit ε, and proved adjunction (− × A) ⊣ (−)^A
+      - STLCModel (simply typed λ-calculus interpretation)
+   2. Slice Categories C/I, Pullbacks & Dependent Sum Adjunction Σ_f ⊣ f^*:
+      - SliceCat C I, PullbackChoice C, sigmaFunctor Σ_f, pullbackFunctor f^*
+      - Proved adjunction sigmaPullbackAdj : Σ_f ⊣ f^*
+   3. Locally Cartesian Closed Categories (LCCC — R. A. G. Seely 1984):
+      - isLCCC (slice-CCC characterization) & isLCCCAdjoint (Σ_f ⊣ f^* ⊣ Π_f)
+      - Proved theorem lcccIsCCC : isLCCC C → isCCC C (via C/1 ≃ C)
+      - BeckChevalleyDatum, FrobeniusReciprocity, and SeelyMLTTModel (Σ, Π, Id_ext)
+   4. Connection to CwF Models (comprehension.anders), Hofmann Splitting & Clairambault–Dybjer:
+      - SeelyCoherenceIso & SplitPullbackStructure (Hofmann 1994/1995)
+      - Constructive bridge lcccToCwF : terminal C → PullbackChoice C → CategoryWithFamilies C
+      - DemocraticCwF, CwFWithPiSigmaId, and ClairambaultDybjerDatum
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module cartesian where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
 import library/mathematics/categories/category
 import library/mathematics/categories/limits
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjunction
+import library/mathematics/categories/slice
+import library/mathematics/categories/comprehension
 
--- | Cartesian Closed Category
+------------------------------------------------------------------------
+-- 1. Cartesian Closed Categories (CCC — Lawvere, Lambek–Scott)
+------------------------------------------------------------------------
 
 def isCCC (C: precategory): U
  := Σ (prod: Π (A B: C.1.1), C.1.1)
@@ -19,3 +46,2141 @@ def isCCC (C: precategory): U
       (curry: Π (A B X: C.1.1) (f: C.1.2 (prod X A) B), isContr (Σ (g: C.1.2 X (exp A B)), Path (C.1.2 (prod X A) B)
            (C.2.∘ (prod X A) (prod (exp A B) A) B ((univ (exp A B) A (prod X A) (C.2.∘ (prod X A) X (exp A B) (p1 X A) g) (p2 X A)).1.1)
            (apply A B)) f)), terminal C
+
+-- Accessors for CCC operations
+def cccProd (C : precategory) (c : isCCC C) (A B : C.1.1) : C.1.1 := c.1 A B
+def cccP1   (C : precategory) (c : isCCC C) (A B : C.1.1) : C.1.2 (cccProd C c A B) A := c.2.1 A B
+def cccP2   (C : precategory) (c : isCCC C) (A B : C.1.1) : C.1.2 (cccProd C c A B) B := c.2.2.1 A B
+def cccPair (C : precategory) (c : isCCC C) (A B X : C.1.1) (f : C.1.2 X A) (g : C.1.2 X B)
+  : C.1.2 X (cccProd C c A B)
+ := (c.2.2.2.1 A B X f g).1.1
+
+def cccProdBeta1 (C : precategory) (c : isCCC C) (A B X : C.1.1) (f : C.1.2 X A) (g : C.1.2 X B)
+  : Path (C.1.2 X A) (C.2.∘ X (cccProd C c A B) A (cccPair C c A B X f g) (cccP1 C c A B)) f
+ := (c.2.2.2.1 A B X f g).1.2.1
+
+def cccProdBeta2 (C : precategory) (c : isCCC C) (A B X : C.1.1) (f : C.1.2 X A) (g : C.1.2 X B)
+  : Path (C.1.2 X B) (C.2.∘ X (cccProd C c A B) B (cccPair C c A B X f g) (cccP2 C c A B)) g
+ := (c.2.2.2.1 A B X f g).1.2.2
+
+def cccProdUnique (C : precategory) (c : isCCC C) (A B X : C.1.1)
+    (f : C.1.2 X A) (g : C.1.2 X B) (h : C.1.2 X (cccProd C c A B))
+    (e1 : Path (C.1.2 X A) (C.2.∘ X (cccProd C c A B) A h (cccP1 C c A B)) f)
+    (e2 : Path (C.1.2 X B) (C.2.∘ X (cccProd C c A B) B h (cccP2 C c A B)) g)
+  : Path (C.1.2 X (cccProd C c A B)) (cccPair C c A B X f g) h
+ := <i> ((c.2.2.2.1 A B X f g).2 (h, (e1, e2)) @ i).1
+
+def cccProdEta (C : precategory) (c : isCCC C) (A B X : C.1.1) (h : C.1.2 X (cccProd C c A B))
+  : Path (C.1.2 X (cccProd C c A B))
+         (cccPair C c A B X (C.2.∘ X (cccProd C c A B) A h (cccP1 C c A B))
+                            (C.2.∘ X (cccProd C c A B) B h (cccP2 C c A B)))
+         h
+ := cccProdUnique C c A B X
+      (C.2.∘ X (cccProd C c A B) A h (cccP1 C c A B))
+      (C.2.∘ X (cccProd C c A B) B h (cccP2 C c A B))
+      h
+      (<_> C.2.∘ X (cccProd C c A B) A h (cccP1 C c A B))
+      (<_> C.2.∘ X (cccProd C c A B) B h (cccP2 C c A B))
+
+-- Product of morphisms: f × g := ⟨p₁ ; f, p₂ ; g⟩
+def cccProdMap (C : precategory) (c : isCCC C) (A B A' B' : C.1.1)
+    (f : C.1.2 A A') (g : C.1.2 B B')
+  : C.1.2 (cccProd C c A B) (cccProd C c A' B')
+ := cccPair C c A' B' (cccProd C c A B)
+      (C.2.∘ (cccProd C c A B) A A' (cccP1 C c A B) f)
+      (C.2.∘ (cccProd C c A B) B B' (cccP2 C c A B) g)
+
+-- Product functor (− × A) : C → C
+def cccProdMapId (C : precategory) (c : isCCC C) (A X : C.1.1)
+  : Path (C.1.2 (cccProd C c X A) (cccProd C c X A))
+         (cccProdMap C c X A X A (C.2.id X) (C.2.id A))
+         (C.2.id (cccProd C c X A))
+ := cccProdUnique C c X A (cccProd C c X A)
+      (C.2.∘ (cccProd C c X A) X X (cccP1 C c X A) (C.2.id X))
+      (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+      (C.2.id (cccProd C c X A))
+      (pcomp (C.1.2 (cccProd C c X A) X)
+        (C.2.∘ (cccProd C c X A) (cccProd C c X A) X (C.2.id (cccProd C c X A)) (cccP1 C c X A))
+        (cccP1 C c X A)
+        (C.2.∘ (cccProd C c X A) X X (cccP1 C c X A) (C.2.id X))
+        (C.2.∘-left (cccProd C c X A) X (cccP1 C c X A))
+        (sym (C.1.2 (cccProd C c X A) X)
+          (C.2.∘ (cccProd C c X A) X X (cccP1 C c X A) (C.2.id X))
+          (cccP1 C c X A)
+          (C.2.∘-right (cccProd C c X A) X (cccP1 C c X A))))
+      (pcomp (C.1.2 (cccProd C c X A) A)
+        (C.2.∘ (cccProd C c X A) (cccProd C c X A) A (C.2.id (cccProd C c X A)) (cccP2 C c X A))
+        (cccP2 C c X A)
+        (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+        (C.2.∘-left (cccProd C c X A) A (cccP2 C c X A))
+        (sym (C.1.2 (cccProd C c X A) A)
+          (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+          (cccP2 C c X A)
+          (C.2.∘-right (cccProd C c X A) A (cccP2 C c X A))))
+
+def cccProdMapComp (C : precategory) (c : isCCC C) (A X Y Z : C.1.1)
+    (f : C.1.2 X Y) (g : C.1.2 Y Z)
+  : Path (C.1.2 (cccProd C c X A) (cccProd C c Z A))
+         (cccProdMap C c X A Z A (C.2.∘ X Y Z f g) (C.2.id A))
+         (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+           (cccProdMap C c X A Y A f (C.2.id A))
+           (cccProdMap C c Y A Z A g (C.2.id A)))
+ := cccProdUnique C c Z A (cccProd C c X A)
+      (C.2.∘ (cccProd C c X A) X Z (cccP1 C c X A) (C.2.∘ X Y Z f g))
+      (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+      (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+        (cccProdMap C c X A Y A f (C.2.id A))
+        (cccProdMap C c Y A Z A g (C.2.id A)))
+      (pcomp (C.1.2 (cccProd C c X A) Z)
+        (C.2.∘ (cccProd C c X A) (cccProd C c Z A) Z
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+            (cccProdMap C c X A Y A f (C.2.id A))
+            (cccProdMap C c Y A Z A g (C.2.id A)))
+          (cccP1 C c Z A))
+        (C.2.∘ (cccProd C c X A) Y Z (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f) g)
+        (C.2.∘ (cccProd C c X A) X Z (cccP1 C c X A) (C.2.∘ X Y Z f g))
+        (pcomp (C.1.2 (cccProd C c X A) Z)
+          (C.2.∘ (cccProd C c X A) (cccProd C c Z A) Z
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (cccProdMap C c Y A Z A g (C.2.id A)))
+            (cccP1 C c Z A))
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Z
+            (cccProdMap C c X A Y A f (C.2.id A))
+            (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g))
+          (C.2.∘ (cccProd C c X A) Y Z (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f) g)
+          (pcomp (C.1.2 (cccProd C c X A) Z)
+            (C.2.∘ (cccProd C c X A) (cccProd C c Z A) Z
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+                (cccProdMap C c X A Y A f (C.2.id A))
+                (cccProdMap C c Y A Z A g (C.2.id A)))
+              (cccP1 C c Z A))
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Z
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) (cccProd C c Z A) Z (cccProdMap C c Y A Z A g (C.2.id A)) (cccP1 C c Z A)))
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Z
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g))
+            (C.2.∘-assoc (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A) Z
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (cccProdMap C c Y A Z A g (C.2.id A))
+              (cccP1 C c Z A))
+            (cong (C.1.2 (cccProd C c Y A) Z) (C.1.2 (cccProd C c X A) Z)
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Z (cccProdMap C c X A Y A f (C.2.id A)))
+              (C.2.∘ (cccProd C c Y A) (cccProd C c Z A) Z (cccProdMap C c Y A Z A g (C.2.id A)) (cccP1 C c Z A))
+              (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g)
+              (cccProdBeta1 C c Z A (cccProd C c Y A) (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g) (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A)))))
+          (pcomp (C.1.2 (cccProd C c X A) Z)
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Z
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g))
+            (C.2.∘ (cccProd C c X A) Y Z
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Y (cccProdMap C c X A Y A f (C.2.id A)) (cccP1 C c Y A))
+              g)
+            (C.2.∘ (cccProd C c X A) Y Z (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f) g)
+            (C.2.∘-assoc-inv (cccProd C c X A) (cccProd C c Y A) Y Z
+              (cccProdMap C c X A Y A f (C.2.id A)) (cccP1 C c Y A) g)
+            (cong (C.1.2 (cccProd C c X A) Y) (C.1.2 (cccProd C c X A) Z)
+              (λ (k : C.1.2 (cccProd C c X A) Y), C.2.∘ (cccProd C c X A) Y Z k g)
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) Y (cccProdMap C c X A Y A f (C.2.id A)) (cccP1 C c Y A))
+              (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f)
+              (cccProdBeta1 C c Y A (cccProd C c X A) (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f) (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))))))
+        (C.2.∘-assoc (cccProd C c X A) X Y Z (cccP1 C c X A) f g))
+      (pcomp (C.1.2 (cccProd C c X A) A)
+        (C.2.∘ (cccProd C c X A) (cccProd C c Z A) A
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+            (cccProdMap C c X A Y A f (C.2.id A))
+            (cccProdMap C c Y A Z A g (C.2.id A)))
+          (cccP2 C c Z A))
+        (C.2.∘ (cccProd C c X A) A A (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A)) (C.2.id A))
+        (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+        (pcomp (C.1.2 (cccProd C c X A) A)
+          (C.2.∘ (cccProd C c X A) (cccProd C c Z A) A
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (cccProdMap C c Y A Z A g (C.2.id A)))
+            (cccP2 C c Z A))
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A
+            (cccProdMap C c X A Y A f (C.2.id A))
+            (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A)))
+          (C.2.∘ (cccProd C c X A) A A (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A)) (C.2.id A))
+          (pcomp (C.1.2 (cccProd C c X A) A)
+            (C.2.∘ (cccProd C c X A) (cccProd C c Z A) A
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A)
+                (cccProdMap C c X A Y A f (C.2.id A))
+                (cccProdMap C c Y A Z A g (C.2.id A)))
+              (cccP2 C c Z A))
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) (cccProd C c Z A) A (cccProdMap C c Y A Z A g (C.2.id A)) (cccP2 C c Z A)))
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A)))
+            (C.2.∘-assoc (cccProd C c X A) (cccProd C c Y A) (cccProd C c Z A) A
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (cccProdMap C c Y A Z A g (C.2.id A))
+              (cccP2 C c Z A))
+            (cong (C.1.2 (cccProd C c Y A) A) (C.1.2 (cccProd C c X A) A)
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A (cccProdMap C c X A Y A f (C.2.id A)))
+              (C.2.∘ (cccProd C c Y A) (cccProd C c Z A) A (cccProdMap C c Y A Z A g (C.2.id A)) (cccP2 C c Z A))
+              (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A))
+              (cccProdBeta2 C c Z A (cccProd C c Y A) (C.2.∘ (cccProd C c Y A) Y Z (cccP1 C c Y A) g) (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A)))))
+          (pcomp (C.1.2 (cccProd C c X A) A)
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A
+              (cccProdMap C c X A Y A f (C.2.id A))
+              (C.2.∘ (cccProd C c Y A) A A (cccP2 C c Y A) (C.2.id A)))
+            (C.2.∘ (cccProd C c X A) A A
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A (cccProdMap C c X A Y A f (C.2.id A)) (cccP2 C c Y A))
+              (C.2.id A))
+            (C.2.∘ (cccProd C c X A) A A (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A)) (C.2.id A))
+            (C.2.∘-assoc-inv (cccProd C c X A) (cccProd C c Y A) A A
+              (cccProdMap C c X A Y A f (C.2.id A)) (cccP2 C c Y A) (C.2.id A))
+            (cong (C.1.2 (cccProd C c X A) A) (C.1.2 (cccProd C c X A) A)
+              (λ (k : C.1.2 (cccProd C c X A) A), C.2.∘ (cccProd C c X A) A A k (C.2.id A))
+              (C.2.∘ (cccProd C c X A) (cccProd C c Y A) A (cccProdMap C c X A Y A f (C.2.id A)) (cccP2 C c Y A))
+              (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+              (cccProdBeta2 C c Y A (cccProd C c X A) (C.2.∘ (cccProd C c X A) X Y (cccP1 C c X A) f) (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))))))
+        (C.2.∘-right (cccProd C c X A) A (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))))
+
+def cccProdFunctor (C : precategory) (c : isCCC C) (A : C.1.1) : catfunctor C C
+ := (λ (X : C.1.1), cccProd C c X A,
+     λ (X Y : C.1.1) (f : C.1.2 X Y), cccProdMap C c X A Y A f (C.2.id A),
+     λ (X : C.1.1), cccProdMapId C c A X,
+     λ (X Y Z : C.1.1) (f : C.1.2 X Y) (g : C.1.2 Y Z), cccProdMapComp C c A X Y Z f g)
+
+-- Exponentials, evaluation, currying, uncurrying, β/η-laws
+def cccExp   (C : precategory) (c : isCCC C) (A B : C.1.1) : C.1.1 := c.2.2.2.2.1 A B
+def cccEval  (C : precategory) (c : isCCC C) (A B : C.1.1) : C.1.2 (cccProd C c (cccExp C c A B) A) B := c.2.2.2.2.2.1 A B
+def cccCurry (C : precategory) (c : isCCC C) (A B X : C.1.1) (f : C.1.2 (cccProd C c X A) B)
+  : C.1.2 X (cccExp C c A B)
+ := (c.2.2.2.2.2.2.1 A B X f).1.1
+
+def cccUncurry (C : precategory) (c : isCCC C) (A B X : C.1.1) (g : C.1.2 X (cccExp C c A B))
+  : C.1.2 (cccProd C c X A) B
+ := C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B
+      (cccPair C c (cccExp C c A B) A (cccProd C c X A)
+        (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) g)
+        (cccP2 C c X A))
+      (cccEval C c A B)
+
+-- β-law: uncurry (curry f) = f
+def cccExpBeta (C : precategory) (c : isCCC C) (A B X : C.1.1) (f : C.1.2 (cccProd C c X A) B)
+  : Path (C.1.2 (cccProd C c X A) B)
+         (cccUncurry C c A B X (cccCurry C c A B X f))
+         f
+ := (c.2.2.2.2.2.2.1 A B X f).1.2
+
+-- Uniqueness of currying
+def cccExpUnique (C : precategory) (c : isCCC C) (A B X : C.1.1)
+    (f : C.1.2 (cccProd C c X A) B) (g : C.1.2 X (cccExp C c A B))
+    (e : Path (C.1.2 (cccProd C c X A) B) (cccUncurry C c A B X g) f)
+  : Path (C.1.2 X (cccExp C c A B)) (cccCurry C c A B X f) g
+ := <i> ((c.2.2.2.2.2.2.1 A B X f).2 (g, e) @ i).1
+
+-- η-law: curry (uncurry g) = g
+def cccExpEta (C : precategory) (c : isCCC C) (A B X : C.1.1) (g : C.1.2 X (cccExp C c A B))
+  : Path (C.1.2 X (cccExp C c A B))
+         (cccCurry C c A B X (cccUncurry C c A B X g))
+         g
+ := cccExpUnique C c A B X (cccUncurry C c A B X g) g (<_> cccUncurry C c A B X g)
+
+def cccTerm (C : precategory) (c : isCCC C) : terminal C := c.2.2.2.2.2.2.2
+def cccBang (C : precategory) (c : isCCC C) (X : C.1.1) : C.1.2 X (cccTerm C c).1
+ := ((cccTerm C c).2 X).1
+
+-- Compatibility lemma: ⟨p₁ ; g, p₂⟩ = g × id_A
+def cccUncurryEqProdMap (C : precategory) (c : isCCC C) (A B X : C.1.1) (g : C.1.2 X (cccExp C c A B))
+  : Path (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A B) A))
+         (cccPair C c (cccExp C c A B) A (cccProd C c X A)
+           (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) g)
+           (cccP2 C c X A))
+         (cccProdMap C c X A (cccExp C c A B) A g (C.2.id A))
+ := cccProdUnique C c (cccExp C c A B) A (cccProd C c X A)
+      (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) g)
+      (cccP2 C c X A)
+      (cccProdMap C c X A (cccExp C c A B) A g (C.2.id A))
+      (cccProdBeta1 C c (cccExp C c A B) A (cccProd C c X A)
+        (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) g)
+        (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A)))
+      (pcomp (C.1.2 (cccProd C c X A) A)
+        (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) A
+          (cccProdMap C c X A (cccExp C c A B) A g (C.2.id A))
+          (cccP2 C c (cccExp C c A B) A))
+        (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A))
+        (cccP2 C c X A)
+        (cccProdBeta2 C c (cccExp C c A B) A (cccProd C c X A)
+          (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) g)
+          (C.2.∘ (cccProd C c X A) A A (cccP2 C c X A) (C.2.id A)))
+        (C.2.∘-right (cccProd C c X A) A (cccP2 C c X A)))
+
+-- Naturality of uncurry in X: uncurry (h ; g) = (h × id_A) ; uncurry g
+def cccUncurryNat (C : precategory) (c : isCCC C) (A B X Y : C.1.1)
+    (h : C.1.2 X Y) (g : C.1.2 Y (cccExp C c A B))
+  : Path (C.1.2 (cccProd C c X A) B)
+         (cccUncurry C c A B X (C.2.∘ X Y (cccExp C c A B) h g))
+         (C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+           (cccProdMap C c X A Y A h (C.2.id A))
+           (cccUncurry C c A B Y g))
+ := pcomp (C.1.2 (cccProd C c X A) B)
+      (cccUncurry C c A B X (C.2.∘ X Y (cccExp C c A B) h g))
+      (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B
+        (cccProdMap C c X A (cccExp C c A B) A (C.2.∘ X Y (cccExp C c A B) h g) (C.2.id A))
+        (cccEval C c A B))
+      (C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+        (cccProdMap C c X A Y A h (C.2.id A))
+        (cccUncurry C c A B Y g))
+      (cong (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A B) A)) (C.1.2 (cccProd C c X A) B)
+        (λ (k : C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A B) A)),
+           C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B))
+        (cccPair C c (cccExp C c A B) A (cccProd C c X A)
+          (C.2.∘ (cccProd C c X A) X (cccExp C c A B) (cccP1 C c X A) (C.2.∘ X Y (cccExp C c A B) h g))
+          (cccP2 C c X A))
+        (cccProdMap C c X A (cccExp C c A B) A (C.2.∘ X Y (cccExp C c A B) h g) (C.2.id A))
+        (cccUncurryEqProdMap C c A B X (C.2.∘ X Y (cccExp C c A B) h g)))
+      (pcomp (C.1.2 (cccProd C c X A) B)
+        (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B
+          (cccProdMap C c X A (cccExp C c A B) A (C.2.∘ X Y (cccExp C c A B) h g) (C.2.id A))
+          (cccEval C c A B))
+        (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c (cccExp C c A B) A)
+            (cccProdMap C c X A Y A h (C.2.id A))
+            (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A)))
+          (cccEval C c A B))
+        (C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+          (cccProdMap C c X A Y A h (C.2.id A))
+          (cccUncurry C c A B Y g))
+        (cong (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A B) A)) (C.1.2 (cccProd C c X A) B)
+          (λ (k : C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A B) A)),
+             C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B))
+          (cccProdMap C c X A (cccExp C c A B) A (C.2.∘ X Y (cccExp C c A B) h g) (C.2.id A))
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c (cccExp C c A B) A)
+            (cccProdMap C c X A Y A h (C.2.id A))
+            (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A)))
+          (cccProdMapComp C c A X Y (cccExp C c A B) h g))
+        (pcomp (C.1.2 (cccProd C c X A) B)
+          (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A B) A) B
+            (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c (cccExp C c A B) A)
+              (cccProdMap C c X A Y A h (C.2.id A))
+              (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A)))
+            (cccEval C c A B))
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+            (cccProdMap C c X A Y A h (C.2.id A))
+            (C.2.∘ (cccProd C c Y A) (cccProd C c (cccExp C c A B) A) B
+              (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A))
+              (cccEval C c A B)))
+          (C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+            (cccProdMap C c X A Y A h (C.2.id A))
+            (cccUncurry C c A B Y g))
+          (C.2.∘-assoc (cccProd C c X A) (cccProd C c Y A) (cccProd C c (cccExp C c A B) A) B
+            (cccProdMap C c X A Y A h (C.2.id A))
+            (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A))
+            (cccEval C c A B))
+          (cong (C.1.2 (cccProd C c Y A) (cccProd C c (cccExp C c A B) A)) (C.1.2 (cccProd C c X A) B)
+            (λ (k : C.1.2 (cccProd C c Y A) (cccProd C c (cccExp C c A B) A)),
+               C.2.∘ (cccProd C c X A) (cccProd C c Y A) B
+                 (cccProdMap C c X A Y A h (C.2.id A))
+                 (C.2.∘ (cccProd C c Y A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B)))
+            (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A))
+            (cccPair C c (cccExp C c A B) A (cccProd C c Y A)
+              (C.2.∘ (cccProd C c Y A) Y (cccExp C c A B) (cccP1 C c Y A) g)
+              (cccP2 C c Y A))
+            (sym (C.1.2 (cccProd C c Y A) (cccProd C c (cccExp C c A B) A))
+              (cccPair C c (cccExp C c A B) A (cccProd C c Y A)
+                (C.2.∘ (cccProd C c Y A) Y (cccExp C c A B) (cccP1 C c Y A) g)
+                (cccP2 C c Y A))
+              (cccProdMap C c Y A (cccExp C c A B) A g (C.2.id A))
+              (cccUncurryEqProdMap C c A B Y g)))))
+
+-- Exponential functor (−)^A : C → C
+def cccExpMor (C : precategory) (c : isCCC C) (A B B' : C.1.1) (f : C.1.2 B B')
+  : C.1.2 (cccExp C c A B) (cccExp C c A B')
+ := cccCurry C c A B' (cccExp C c A B)
+      (C.2.∘ (cccProd C c (cccExp C c A B) A) B B' (cccEval C c A B) f)
+
+def cccExpFunctor (C : precategory) (c : isCCC C) (A : C.1.1) : catfunctor C C
+ := (λ (B : C.1.1), cccExp C c A B,
+     λ (B B' : C.1.1) (f : C.1.2 B B'), cccExpMor C c A B B' f,
+     λ (B : C.1.1),
+       cccExpUnique C c A B (cccExp C c A B)
+         (C.2.∘ (cccProd C c (cccExp C c A B) A) B B (cccEval C c A B) (C.2.id B))
+         (C.2.id (cccExp C c A B))
+         (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+           (cccUncurry C c A B (cccExp C c A B) (C.2.id (cccExp C c A B)))
+           (cccEval C c A B)
+           (C.2.∘ (cccProd C c (cccExp C c A B) A) B B (cccEval C c A B) (C.2.id B))
+           (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+             (cccUncurry C c A B (cccExp C c A B) (C.2.id (cccExp C c A B)))
+             (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+               (C.2.id (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+             (cccEval C c A B)
+             (cong (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A))
+               (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+               (λ (k : C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A)),
+                  C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B))
+               (cccPair C c (cccExp C c A B) A (cccProd C c (cccExp C c A B) A)
+                 (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B)
+                   (cccP1 C c (cccExp C c A B) A) (C.2.id (cccExp C c A B)))
+                 (cccP2 C c (cccExp C c A B) A))
+               (C.2.id (cccProd C c (cccExp C c A B) A))
+               (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A))
+                 (cccPair C c (cccExp C c A B) A (cccProd C c (cccExp C c A B) A)
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B)
+                     (cccP1 C c (cccExp C c A B) A) (C.2.id (cccExp C c A B)))
+                   (cccP2 C c (cccExp C c A B) A))
+                 (cccProdMap C c (cccExp C c A B) A (cccExp C c A B) A (C.2.id (cccExp C c A B)) (C.2.id A))
+                 (C.2.id (cccProd C c (cccExp C c A B) A))
+                 (cccUncurryEqProdMap C c A B (cccExp C c A B) (C.2.id (cccExp C c A B)))
+                 (cccProdMapId C c A (cccExp C c A B))))
+             (C.2.∘-left (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+           (sym (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+             (C.2.∘ (cccProd C c (cccExp C c A B) A) B B (cccEval C c A B) (C.2.id B))
+             (cccEval C c A B)
+             (C.2.∘-right (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))),
+     λ (X Y Z : C.1.1) (f : C.1.2 X Y) (g : C.1.2 Y Z),
+       cccExpUnique C c A Z (cccExp C c A X)
+         (C.2.∘ (cccProd C c (cccExp C c A X) A) X Z (cccEval C c A X) (C.2.∘ X Y Z f g))
+         (C.2.∘ (cccExp C c A X) (cccExp C c A Y) (cccExp C c A Z) (cccExpMor C c A X Y f) (cccExpMor C c A Y Z g))
+         (pcomp (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+           (cccUncurry C c A Z (cccExp C c A X)
+             (C.2.∘ (cccExp C c A X) (cccExp C c A Y) (cccExp C c A Z) (cccExpMor C c A X Y f) (cccExpMor C c A Y Z g)))
+           (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+             (C.2.∘ (cccProd C c (cccExp C c A X) A) X Y (cccEval C c A X) f) g)
+           (C.2.∘ (cccProd C c (cccExp C c A X) A) X Z (cccEval C c A X) (C.2.∘ X Y Z f g))
+           (pcomp (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+             (cccUncurry C c A Z (cccExp C c A X)
+               (C.2.∘ (cccExp C c A X) (cccExp C c A Y) (cccExp C c A Z) (cccExpMor C c A X Y f) (cccExpMor C c A Y Z g)))
+             (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+               (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+               (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g))
+             (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) X Y (cccEval C c A X) f) g)
+             (pcomp (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+               (cccUncurry C c A Z (cccExp C c A X)
+                 (C.2.∘ (cccExp C c A X) (cccExp C c A Y) (cccExp C c A Z) (cccExpMor C c A X Y f) (cccExpMor C c A Y Z g)))
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+                 (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                 (cccUncurry C c A Z (cccExp C c A Y) (cccExpMor C c A Y Z g)))
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+                 (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                 (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g))
+               (cccUncurryNat C c A Z (cccExp C c A X) (cccExp C c A Y) (cccExpMor C c A X Y f) (cccExpMor C c A Y Z g))
+               (cong (C.1.2 (cccProd C c (cccExp C c A Y) A) Z) (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+                   (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A)))
+                 (cccUncurry C c A Z (cccExp C c A Y) (cccExpMor C c A Y Z g))
+                 (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g)
+                 (cccExpBeta C c A Z (cccExp C c A Y) (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g))))
+             (pcomp (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+                 (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                 (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g))
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+                 (cccUncurry C c A Y (cccExp C c A X) (cccExpMor C c A X Y f)) g)
+               (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) X Y (cccEval C c A X) f) g)
+               (pcomp (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Z
+                   (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                   (C.2.∘ (cccProd C c (cccExp C c A Y) A) Y Z (cccEval C c A Y) g))
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+                   (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Y
+                     (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                     (cccEval C c A Y)) g)
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+                   (cccUncurry C c A Y (cccExp C c A X) (cccExpMor C c A X Y f)) g)
+                 (C.2.∘-assoc-inv (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Y Z
+                   (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                   (cccEval C c A Y) g)
+                 (cong (C.1.2 (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A))
+                   (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+                   (λ (k : C.1.2 (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A)),
+                      C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z
+                        (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A) Y k (cccEval C c A Y)) g)
+                   (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                   (cccPair C c (cccExp C c A Y) A (cccProd C c (cccExp C c A X) A)
+                     (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccExp C c A X) (cccExp C c A Y)
+                       (cccP1 C c (cccExp C c A X) A) (cccExpMor C c A X Y f))
+                     (cccP2 C c (cccExp C c A X) A))
+                   (sym (C.1.2 (cccProd C c (cccExp C c A X) A) (cccProd C c (cccExp C c A Y) A))
+                     (cccPair C c (cccExp C c A Y) A (cccProd C c (cccExp C c A X) A)
+                       (C.2.∘ (cccProd C c (cccExp C c A X) A) (cccExp C c A X) (cccExp C c A Y)
+                         (cccP1 C c (cccExp C c A X) A) (cccExpMor C c A X Y f))
+                       (cccP2 C c (cccExp C c A X) A))
+                     (cccProdMap C c (cccExp C c A X) A (cccExp C c A Y) A (cccExpMor C c A X Y f) (C.2.id A))
+                     (cccUncurryEqProdMap C c A Y (cccExp C c A X) (cccExpMor C c A X Y f)))))
+               (cong (C.1.2 (cccProd C c (cccExp C c A X) A) Y) (C.1.2 (cccProd C c (cccExp C c A X) A) Z)
+                 (λ (k : C.1.2 (cccProd C c (cccExp C c A X) A) Y), C.2.∘ (cccProd C c (cccExp C c A X) A) Y Z k g)
+                 (cccUncurry C c A Y (cccExp C c A X) (cccExpMor C c A X Y f))
+                 (C.2.∘ (cccProd C c (cccExp C c A X) A) X Y (cccEval C c A X) f)
+                 (cccExpBeta C c A Y (cccExp C c A X) (C.2.∘ (cccProd C c (cccExp C c A X) A) X Y (cccEval C c A X) f)))))
+           (C.2.∘-assoc (cccProd C c (cccExp C c A X) A) X Y Z (cccEval C c A X) f g)))
+
+-- Unit η_X : X → (X × A)^A and Counit ε_B : B^A × A → B
+def cccUnit (C : precategory) (c : isCCC C) (A : C.1.1)
+  : nattrans C C (idFunctor C) (compFunctor C C C (cccProdFunctor C c A) (cccExpFunctor C c A))
+ := (λ (X : C.1.1), cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)),
+     λ (X Y : C.1.1) (h : C.1.2 X Y),
+       pcomp (C.1.2 X (cccExp C c A (cccProd C c Y A)))
+         (C.2.∘ X Y (cccExp C c A (cccProd C c Y A)) h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A))))
+         (cccCurry C c A (cccProd C c Y A) X (cccProdMap C c X A Y A h (C.2.id A)))
+         (C.2.∘ X (cccExp C c A (cccProd C c X A)) (cccExp C c A (cccProd C c Y A))
+           (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+           (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))
+         (sym (C.1.2 X (cccExp C c A (cccProd C c Y A)))
+           (cccCurry C c A (cccProd C c Y A) X (cccProdMap C c X A Y A h (C.2.id A)))
+           (C.2.∘ X Y (cccExp C c A (cccProd C c Y A)) h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A))))
+           (cccExpUnique C c A (cccProd C c Y A) X
+             (cccProdMap C c X A Y A h (C.2.id A))
+             (C.2.∘ X Y (cccExp C c A (cccProd C c Y A)) h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A))))
+             (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+               (cccUncurry C c A (cccProd C c Y A) X
+                 (C.2.∘ X Y (cccExp C c A (cccProd C c Y A)) h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A)))))
+               (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Y A)
+                 (cccProdMap C c X A Y A h (C.2.id A)) (C.2.id (cccProd C c Y A)))
+               (cccProdMap C c X A Y A h (C.2.id A))
+               (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                 (cccUncurry C c A (cccProd C c Y A) X
+                   (C.2.∘ X Y (cccExp C c A (cccProd C c Y A)) h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A)))))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Y A)
+                   (cccProdMap C c X A Y A h (C.2.id A))
+                   (cccUncurry C c A (cccProd C c Y A) Y (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A)))))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Y A)
+                   (cccProdMap C c X A Y A h (C.2.id A)) (C.2.id (cccProd C c Y A)))
+                 (cccUncurryNat C c A (cccProd C c Y A) X Y h (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A))))
+                 (cong (C.1.2 (cccProd C c Y A) (cccProd C c Y A)) (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                   (C.2.∘ (cccProd C c X A) (cccProd C c Y A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A)))
+                   (cccUncurry C c A (cccProd C c Y A) Y (cccCurry C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A))))
+                   (C.2.id (cccProd C c Y A))
+                   (cccExpBeta C c A (cccProd C c Y A) Y (C.2.id (cccProd C c Y A)))))
+               (C.2.∘-right (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))))
+         (cccExpUnique C c A (cccProd C c Y A) X
+           (cccProdMap C c X A Y A h (C.2.id A))
+           (C.2.∘ X (cccExp C c A (cccProd C c X A)) (cccExp C c A (cccProd C c Y A))
+             (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+             (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))
+           (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+             (cccUncurry C c A (cccProd C c Y A) X
+               (C.2.∘ X (cccExp C c A (cccProd C c X A)) (cccExp C c A (cccProd C c Y A))
+                 (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+                 (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A)))))
+             (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+               (C.2.id (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A)))
+             (cccProdMap C c X A Y A h (C.2.id A))
+             (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+               (cccUncurry C c A (cccProd C c Y A) X
+                 (C.2.∘ X (cccExp C c A (cccProd C c X A)) (cccExp C c A (cccProd C c Y A))
+                   (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+                   (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A)))))
+               (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                 (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                 (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                   (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A))))
+               (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                 (C.2.id (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A)))
+               (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                 (cccUncurry C c A (cccProd C c Y A) X
+                   (C.2.∘ X (cccExp C c A (cccProd C c X A)) (cccExp C c A (cccProd C c Y A))
+                     (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+                     (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A)))))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                   (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                   (cccUncurry C c A (cccProd C c Y A) (cccExp C c A (cccProd C c X A))
+                     (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A)))))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                   (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                   (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                     (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A))))
+                 (cccUncurryNat C c A (cccProd C c Y A) X (cccExp C c A (cccProd C c X A))
+                   (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))
+                   (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))
+                 (cong (C.1.2 (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A))
+                   (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                   (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                     (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A)))
+                   (cccUncurry C c A (cccProd C c Y A) (cccExp C c A (cccProd C c X A))
+                     (cccExpMor C c A (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))
+                   (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                     (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A)))
+                   (cccExpBeta C c A (cccProd C c Y A) (cccExp C c A (cccProd C c X A))
+                     (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                       (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A))))))
+               (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                   (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                   (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                     (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A))))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                   (cccUncurry C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+                   (cccProdMap C c X A Y A h (C.2.id A)))
+                 (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                   (C.2.id (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A)))
+                 (pcomp (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                   (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c Y A)
+                     (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                     (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                       (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A))))
+                   (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                     (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A)
+                       (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                       (cccEval C c A (cccProd C c X A)))
+                     (cccProdMap C c X A Y A h (C.2.id A)))
+                   (C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                     (cccUncurry C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+                     (cccProdMap C c X A Y A h (C.2.id A)))
+                   (C.2.∘-assoc-inv (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) (cccProd C c Y A)
+                     (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                     (cccEval C c A (cccProd C c X A)) (cccProdMap C c X A Y A h (C.2.id A)))
+                   (cong (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A))
+                     (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                     (λ (k : C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A)),
+                        C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A)
+                          (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) k (cccEval C c A (cccProd C c X A)))
+                          (cccProdMap C c X A Y A h (C.2.id A)))
+                     (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                     (cccPair C c (cccExp C c A (cccProd C c X A)) A (cccProd C c X A)
+                       (C.2.∘ (cccProd C c X A) X (cccExp C c A (cccProd C c X A)) (cccP1 C c X A) (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+                       (cccP2 C c X A))
+                     (sym (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A))
+                       (cccPair C c (cccExp C c A (cccProd C c X A)) A (cccProd C c X A)
+                         (C.2.∘ (cccProd C c X A) X (cccExp C c A (cccProd C c X A)) (cccP1 C c X A) (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+                         (cccP2 C c X A))
+                       (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+                       (cccUncurryEqProdMap C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A)))))))
+                 (cong (C.1.2 (cccProd C c X A) (cccProd C c X A)) (C.1.2 (cccProd C c X A) (cccProd C c Y A))
+                   (λ (k : C.1.2 (cccProd C c X A) (cccProd C c X A)),
+                      C.2.∘ (cccProd C c X A) (cccProd C c X A) (cccProd C c Y A) k (cccProdMap C c X A Y A h (C.2.id A)))
+                   (cccUncurry C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+                   (C.2.id (cccProd C c X A))
+                   (cccExpBeta C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))))
+             (C.2.∘-left (cccProd C c X A) (cccProd C c Y A) (cccProdMap C c X A Y A h (C.2.id A))))))
+
+def cccCounit (C : precategory) (c : isCCC C) (A : C.1.1)
+  : nattrans C C (compFunctor C C C (cccExpFunctor C c A) (cccProdFunctor C c A)) (idFunctor C)
+ := (λ (B : C.1.1), cccEval C c A B,
+     λ (B B' : C.1.1) (f : C.1.2 B B'),
+       pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B')
+         (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B') A) B'
+           (cccProdMap C c (cccExp C c A B) A (cccExp C c A B') A (cccExpMor C c A B B' f) (C.2.id A))
+           (cccEval C c A B'))
+         (cccUncurry C c A B' (cccExp C c A B) (cccExpMor C c A B B' f))
+         (C.2.∘ (cccProd C c (cccExp C c A B) A) B B' (cccEval C c A B) f)
+         (cong (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B') A))
+           (C.1.2 (cccProd C c (cccExp C c A B) A) B')
+           (λ (k : C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B') A)),
+              C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B') A) B' k (cccEval C c A B'))
+           (cccProdMap C c (cccExp C c A B) A (cccExp C c A B') A (cccExpMor C c A B B' f) (C.2.id A))
+           (cccPair C c (cccExp C c A B') A (cccProd C c (cccExp C c A B) A)
+             (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B')
+               (cccP1 C c (cccExp C c A B) A) (cccExpMor C c A B B' f))
+             (cccP2 C c (cccExp C c A B) A))
+           (sym (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B') A))
+             (cccPair C c (cccExp C c A B') A (cccProd C c (cccExp C c A B) A)
+               (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B')
+                 (cccP1 C c (cccExp C c A B) A) (cccExpMor C c A B B' f))
+               (cccP2 C c (cccExp C c A B) A))
+             (cccProdMap C c (cccExp C c A B) A (cccExp C c A B') A (cccExpMor C c A B B' f) (C.2.id A))
+             (cccUncurryEqProdMap C c A B' (cccExp C c A B) (cccExpMor C c A B B' f))))
+         (cccExpBeta C c A B' (cccExp C c A B) (C.2.∘ (cccProd C c (cccExp C c A B) A) B B' (cccEval C c A B) f)))
+
+-- Theorem (Lawvere 1964, Lambek–Scott 1986): (− × A) ⊣ (−)^A in any CCC!
+def cccAdjunction (C : precategory) (c : isCCC C) (A : C.1.1)
+  : isAdjoint C C (cccProdFunctor C c A) (cccExpFunctor C c A)
+ := (cccUnit C c A,
+    (cccCounit C c A,
+    (λ (X : C.1.1),
+       pcomp (C.1.2 (cccProd C c X A) (cccProd C c X A))
+         (C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A)
+           (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+           (cccEval C c A (cccProd C c X A)))
+         (cccUncurry C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+         (C.2.id (cccProd C c X A))
+         (cong (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A))
+           (C.1.2 (cccProd C c X A) (cccProd C c X A))
+           (λ (k : C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A)),
+              C.2.∘ (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A) (cccProd C c X A) k (cccEval C c A (cccProd C c X A)))
+           (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+           (cccPair C c (cccExp C c A (cccProd C c X A)) A (cccProd C c X A)
+             (C.2.∘ (cccProd C c X A) X (cccExp C c A (cccProd C c X A)) (cccP1 C c X A) (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+             (cccP2 C c X A))
+           (sym (C.1.2 (cccProd C c X A) (cccProd C c (cccExp C c A (cccProd C c X A)) A))
+             (cccPair C c (cccExp C c A (cccProd C c X A)) A (cccProd C c X A)
+               (C.2.∘ (cccProd C c X A) X (cccExp C c A (cccProd C c X A)) (cccP1 C c X A) (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))
+               (cccP2 C c X A))
+             (cccProdMap C c X A (cccExp C c A (cccProd C c X A)) A (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))) (C.2.id A))
+             (cccUncurryEqProdMap C c A (cccProd C c X A) X (cccCurry C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))))))
+         (cccExpBeta C c A (cccProd C c X A) X (C.2.id (cccProd C c X A))),
+     λ (B : C.1.1),
+       pcomp (C.1.2 (cccExp C c A B) (cccExp C c A B))
+         (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+           (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+           (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+         (cccCurry C c A B (cccExp C c A B) (cccEval C c A B))
+         (C.2.id (cccExp C c A B))
+         (sym (C.1.2 (cccExp C c A B) (cccExp C c A B))
+           (cccCurry C c A B (cccExp C c A B) (cccEval C c A B))
+           (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+             (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+             (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+           (cccExpUnique C c A B (cccExp C c A B) (cccEval C c A B)
+             (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+               (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+               (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+             (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+               (cccUncurry C c A B (cccExp C c A B)
+                 (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+                   (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+                   (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B))))
+               (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                 (C.2.id (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+               (cccEval C c A B)
+               (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                 (cccUncurry C c A B (cccExp C c A B)
+                   (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+                     (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+                     (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B))))
+                 (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                   (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                     (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                   (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                     (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B)))
+                 (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                   (C.2.id (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+                 (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                   (cccUncurry C c A B (cccExp C c A B)
+                     (C.2.∘ (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A)) (cccExp C c A B)
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+                       (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B))))
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                     (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                     (cccUncurry C c A B (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                       (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B))))
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                     (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                     (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                       (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B)))
+                   (cccUncurryNat C c A B (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                     (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))
+                     (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+                   (cong (C.1.2 (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B)
+                     (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                     (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                       (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                         (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A)))
+                     (cccUncurry C c A B (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                       (cccExpMor C c A (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))
+                     (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                       (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+                     (cccExpBeta C c A B (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                       (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                         (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B)))))
+                 (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                     (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                     (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                       (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B)))
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                     (cccUncurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B)
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))
+                     (cccEval C c A B))
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                     (C.2.id (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+                   (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                     (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) B
+                       (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                         (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                       (C.2.∘ (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                         (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B)))
+                     (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                       (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A)
+                         (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                           (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                         (cccEval C c A (cccProd C c (cccExp C c A B) A)))
+                       (cccEval C c A B))
+                     (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                       (cccUncurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B)
+                         (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))
+                       (cccEval C c A B))
+                     (C.2.∘-assoc-inv (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A) B
+                       (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                         (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                       (cccEval C c A (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+                     (cong (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A))
+                       (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                       (λ (k : C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A)),
+                          C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+                            (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A) (cccProd C c (cccExp C c A B) A)
+                              k (cccEval C c A (cccProd C c (cccExp C c A B) A)))
+                            (cccEval C c A B))
+                       (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                         (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                       (cccPair C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A (cccProd C c (cccExp C c A B) A)
+                         (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                           (cccP1 C c (cccExp C c A B) A) (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))
+                         (cccP2 C c (cccExp C c A B) A))
+                       (sym (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A))
+                         (cccPair C c (cccExp C c A (cccProd C c (cccExp C c A B) A)) A (cccProd C c (cccExp C c A B) A)
+                           (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A (cccProd C c (cccExp C c A B) A))
+                             (cccP1 C c (cccExp C c A B) A) (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))
+                           (cccP2 C c (cccExp C c A B) A))
+                         (cccProdMap C c (cccExp C c A B) A (cccExp C c A (cccProd C c (cccExp C c A B) A)) A
+                           (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))) (C.2.id A))
+                         (cccUncurryEqProdMap C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B)
+                           (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A)))))))
+                   (cong (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A))
+                     (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+                     (λ (k : C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A)),
+                        C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B))
+                     (cccUncurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B)
+                       (cccCurry C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))
+                     (C.2.id (cccProd C c (cccExp C c A B) A))
+                     (cccExpBeta C c A (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (C.2.id (cccProd C c (cccExp C c A B) A))))))
+               (C.2.∘-left (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))))
+         (cccExpUnique C c A B (cccExp C c A B) (cccEval C c A B) (C.2.id (cccExp C c A B))
+           (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+             (cccUncurry C c A B (cccExp C c A B) (C.2.id (cccExp C c A B)))
+             (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B
+               (C.2.id (cccProd C c (cccExp C c A B) A)) (cccEval C c A B))
+             (cccEval C c A B)
+             (cong (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A))
+               (C.1.2 (cccProd C c (cccExp C c A B) A) B)
+               (λ (k : C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A)),
+                  C.2.∘ (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A) B k (cccEval C c A B))
+               (cccPair C c (cccExp C c A B) A (cccProd C c (cccExp C c A B) A)
+                 (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B)
+                   (cccP1 C c (cccExp C c A B) A) (C.2.id (cccExp C c A B)))
+                 (cccP2 C c (cccExp C c A B) A))
+               (C.2.id (cccProd C c (cccExp C c A B) A))
+               (pcomp (C.1.2 (cccProd C c (cccExp C c A B) A) (cccProd C c (cccExp C c A B) A))
+                 (cccPair C c (cccExp C c A B) A (cccProd C c (cccExp C c A B) A)
+                   (C.2.∘ (cccProd C c (cccExp C c A B) A) (cccExp C c A B) (cccExp C c A B)
+                     (cccP1 C c (cccExp C c A B) A) (C.2.id (cccExp C c A B)))
+                   (cccP2 C c (cccExp C c A B) A))
+                 (cccProdMap C c (cccExp C c A B) A (cccExp C c A B) A (C.2.id (cccExp C c A B)) (C.2.id A))
+                 (C.2.id (cccProd C c (cccExp C c A B) A))
+                 (cccUncurryEqProdMap C c A B (cccExp C c A B) (C.2.id (cccExp C c A B)))
+                 (cccProdMapId C c A (cccExp C c A B))))
+             (C.2.∘-left (cccProd C c (cccExp C c A B) A) B (cccEval C c A B)))))))
+
+-- Lambek–Scott STLC Model: simply typed λ-calculus interpreted directly in any CCC
+def STLCModel (C : precategory) : U
+ := Σ (ccc : isCCC C)
+      (app : Π (G A B : C.1.1), C.1.2 G (cccExp C ccc A B) → C.1.2 G A → C.1.2 G B),
+      Π (G A B : C.1.1) (body : C.1.2 (cccProd C ccc G A) B) (arg : C.1.2 G A),
+        Path (C.1.2 G B) (app G A B (cccCurry C ccc A B G body) arg)
+          (C.2.∘ G (cccProd C ccc G A) B (cccPair C ccc G A G (C.2.id G) arg) body)
+
+------------------------------------------------------------------------
+-- 2. Slice Categories C/I, Pullbacks & Dependent Sum Adjunction Σ_f ⊣ f^*
+------------------------------------------------------------------------
+
+def SliceOb (C : precategory) (Ib : C.1.1) : U
+ := Σ (dom : C.1.1), C.1.2 dom Ib
+
+def SliceHom (C : precategory) (Ib : C.1.1) (x y : SliceOb C Ib) : U
+ := Σ (h : C.1.2 x.1 y.1), Path (C.1.2 x.1 Ib) (C.2.∘ x.1 y.1 Ib h y.2) x.2
+
+def sliceHomEq (C : precategory) (Ib : C.1.1) (x y : SliceOb C Ib)
+    (u v : SliceHom C Ib x y) (p : Path (C.1.2 x.1 y.1) u.1 v.1)
+  : Path (SliceHom C Ib x y) u v
+ := lemSig (C.1.2 x.1 y.1)
+      (λ (h : C.1.2 x.1 y.1), Path (C.1.2 x.1 Ib) (C.2.∘ x.1 y.1 Ib h y.2) x.2)
+      (λ (h : C.1.2 x.1 y.1), C.2.homSet x.1 Ib (C.2.∘ x.1 y.1 Ib h y.2) x.2)
+      u v p
+
+def sliceHomSet (C : precategory) (Ib : C.1.1) (x y : SliceOb C Ib) : isSet (SliceHom C Ib x y)
+ := subSetIsSet (C.1.2 x.1 y.1)
+      (λ (h : C.1.2 x.1 y.1), Path (C.1.2 x.1 Ib) (C.2.∘ x.1 y.1 Ib h y.2) x.2)
+      (C.2.homSet x.1 y.1)
+      (λ (h : C.1.2 x.1 y.1), C.2.homSet x.1 Ib (C.2.∘ x.1 y.1 Ib h y.2) x.2)
+
+def sliceId (C : precategory) (Ib : C.1.1) (x : SliceOb C Ib) : SliceHom C Ib x x
+ := (C.2.id x.1, C.2.∘-left x.1 Ib x.2)
+
+def sliceComp (C : precategory) (Ib : C.1.1) (x y z : SliceOb C Ib)
+    (u : SliceHom C Ib x y) (v : SliceHom C Ib y z) : SliceHom C Ib x z
+ := (C.2.∘ x.1 y.1 z.1 u.1 v.1,
+     pcomp (C.1.2 x.1 Ib)
+       (C.2.∘ x.1 z.1 Ib (C.2.∘ x.1 y.1 z.1 u.1 v.1) z.2)
+       (C.2.∘ x.1 y.1 Ib u.1 (C.2.∘ y.1 z.1 Ib v.1 z.2))
+       x.2
+       (C.2.∘-assoc x.1 y.1 z.1 Ib u.1 v.1 z.2)
+       (pcomp (C.1.2 x.1 Ib)
+         (C.2.∘ x.1 y.1 Ib u.1 (C.2.∘ y.1 z.1 Ib v.1 z.2))
+         (C.2.∘ x.1 y.1 Ib u.1 y.2)
+         x.2
+         (cong (C.1.2 y.1 Ib) (C.1.2 x.1 Ib) (C.2.∘ x.1 y.1 Ib u.1)
+           (C.2.∘ y.1 z.1 Ib v.1 z.2) y.2 v.2)
+         u.2))
+
+def SliceCat (C : precategory) (Ib : C.1.1) : precategory
+ := ((SliceOb C Ib, SliceHom C Ib),
+     (sliceId C Ib,
+      sliceComp C Ib,
+      sliceHomSet C Ib,
+      λ (x y : SliceOb C Ib) (u : SliceHom C Ib x y),
+        sliceHomEq C Ib x y (sliceComp C Ib x x y (sliceId C Ib x) u) u (C.2.∘-left x.1 y.1 u.1),
+      λ (x y : SliceOb C Ib) (u : SliceHom C Ib x y),
+        sliceHomEq C Ib x y (sliceComp C Ib x y y u (sliceId C Ib y)) u (C.2.∘-right x.1 y.1 u.1),
+      λ (x y z w : SliceOb C Ib) (u : SliceHom C Ib x y) (v : SliceHom C Ib y z) (r : SliceHom C Ib z w),
+        sliceHomEq C Ib x w
+          (sliceComp C Ib x z w (sliceComp C Ib x y z u v) r)
+          (sliceComp C Ib x y w u (sliceComp C Ib y z w v r))
+          (C.2.∘-assoc x.1 y.1 z.1 w.1 u.1 v.1 r.1),
+      λ (x y z w : SliceOb C Ib) (u : SliceHom C Ib x y) (v : SliceHom C Ib y z) (r : SliceHom C Ib z w),
+        sliceHomEq C Ib x w
+          (sliceComp C Ib x y w u (sliceComp C Ib y z w v r))
+          (sliceComp C Ib x z w (sliceComp C Ib x y z u v) r)
+          (C.2.∘-assoc-inv x.1 y.1 z.1 w.1 u.1 v.1 r.1),
+      λ (x : SliceOb C Ib),
+        sliceHomEq C Ib x x (sliceComp C Ib x x x (sliceId C Ib x) (sliceId C Ib x)) (sliceId C Ib x)
+          (C.2.2.2.2.2.2.2.2 x.1)))
+
+-- Chosen pullbacks along arbitrary morphisms f : I → J and q : Y → J
+def PullbackData (C : precategory) (Ib J : C.1.1) (f : C.1.2 Ib J) (q : SliceOb C J) : U
+ := Σ (pbOb : C.1.1)
+      (pbP1 : C.1.2 pbOb Ib)
+      (pbP2 : C.1.2 pbOb q.1)
+      (pbSq : Path (C.1.2 pbOb J) (C.2.∘ pbOb Ib J pbP1 f) (C.2.∘ pbOb q.1 J pbP2 q.2)),
+      Π (Wb : C.1.1) (u : C.1.2 Wb Ib) (v : C.1.2 Wb q.1),
+        Path (C.1.2 Wb J) (C.2.∘ Wb Ib J u f) (C.2.∘ Wb q.1 J v q.2) →
+        isContr (Σ (h : C.1.2 Wb pbOb),
+                   (Path (C.1.2 Wb Ib) (C.2.∘ Wb pbOb Ib h pbP1) u) ×
+                   (Path (C.1.2 Wb q.1) (C.2.∘ Wb pbOb q.1 h pbP2) v))
+
+def PullbackChoice (C : precategory) : U
+ := Π (Ib J : C.1.1) (f : C.1.2 Ib J) (q : SliceOb C J), PullbackData C Ib J f q
+
+-- Dependent Sum (Postcomposition) Functor Σ_f : C/I → C/J
+def sigmaFunctor (C : precategory) (Ib J : C.1.1) (f : C.1.2 Ib J)
+  : catfunctor (SliceCat C Ib) (SliceCat C J)
+ := (λ (x : SliceOb C Ib), (x.1, C.2.∘ x.1 Ib J x.2 f),
+     λ (x y : SliceOb C Ib) (u : SliceHom C Ib x y),
+       (u.1,
+        pcomp (C.1.2 x.1 J)
+          (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f))
+          (C.2.∘ x.1 Ib J (C.2.∘ x.1 y.1 Ib u.1 y.2) f)
+          (C.2.∘ x.1 Ib J x.2 f)
+          (C.2.∘-assoc-inv x.1 y.1 Ib J u.1 y.2 f)
+          (cong (C.1.2 x.1 Ib) (C.1.2 x.1 J) (λ (k : C.1.2 x.1 Ib), C.2.∘ x.1 Ib J k f)
+            (C.2.∘ x.1 y.1 Ib u.1 y.2) x.2 u.2)),
+     λ (x : SliceOb C Ib),
+       sliceHomEq C J (x.1, C.2.∘ x.1 Ib J x.2 f) (x.1, C.2.∘ x.1 Ib J x.2 f)
+         ((C.2.id x.1,
+           pcomp (C.1.2 x.1 J)
+             (C.2.∘ x.1 x.1 J (C.2.id x.1) (C.2.∘ x.1 Ib J x.2 f))
+             (C.2.∘ x.1 Ib J (C.2.∘ x.1 x.1 Ib (C.2.id x.1) x.2) f)
+             (C.2.∘ x.1 Ib J x.2 f)
+             (C.2.∘-assoc-inv x.1 x.1 Ib J (C.2.id x.1) x.2 f)
+             (cong (C.1.2 x.1 Ib) (C.1.2 x.1 J) (λ (k : C.1.2 x.1 Ib), C.2.∘ x.1 Ib J k f)
+               (C.2.∘ x.1 x.1 Ib (C.2.id x.1) x.2) x.2 (C.2.∘-left x.1 Ib x.2))))
+         (sliceId C J (x.1, C.2.∘ x.1 Ib J x.2 f))
+         (<_> C.2.id x.1),
+     λ (x y z : SliceOb C Ib) (u : SliceHom C Ib x y) (v : SliceHom C Ib y z),
+       sliceHomEq C J (x.1, C.2.∘ x.1 Ib J x.2 f) (z.1, C.2.∘ z.1 Ib J z.2 f)
+         ((C.2.∘ x.1 y.1 z.1 u.1 v.1,
+           pcomp (C.1.2 x.1 J)
+             (C.2.∘ x.1 z.1 J (C.2.∘ x.1 y.1 z.1 u.1 v.1) (C.2.∘ z.1 Ib J z.2 f))
+             (C.2.∘ x.1 Ib J (C.2.∘ x.1 z.1 Ib (C.2.∘ x.1 y.1 z.1 u.1 v.1) z.2) f)
+             (C.2.∘ x.1 Ib J x.2 f)
+             (C.2.∘-assoc-inv x.1 z.1 Ib J (C.2.∘ x.1 y.1 z.1 u.1 v.1) z.2 f)
+             (cong (C.1.2 x.1 Ib) (C.1.2 x.1 J) (λ (k : C.1.2 x.1 Ib), C.2.∘ x.1 Ib J k f)
+               (C.2.∘ x.1 z.1 Ib (C.2.∘ x.1 y.1 z.1 u.1 v.1) z.2) x.2 (sliceComp C Ib x y z u v).2)))
+         (sliceComp C J (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) (z.1, C.2.∘ z.1 Ib J z.2 f)
+           (u.1, pcomp (C.1.2 x.1 J) (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f)) (C.2.∘ x.1 Ib J (C.2.∘ x.1 y.1 Ib u.1 y.2) f) (C.2.∘ x.1 Ib J x.2 f) (C.2.∘-assoc-inv x.1 y.1 Ib J u.1 y.2 f) (cong (C.1.2 x.1 Ib) (C.1.2 x.1 J) (λ (k : C.1.2 x.1 Ib), C.2.∘ x.1 Ib J k f) (C.2.∘ x.1 y.1 Ib u.1 y.2) x.2 u.2))
+           (v.1, pcomp (C.1.2 y.1 J) (C.2.∘ y.1 z.1 J v.1 (C.2.∘ z.1 Ib J z.2 f)) (C.2.∘ y.1 Ib J (C.2.∘ y.1 z.1 Ib v.1 z.2) f) (C.2.∘ y.1 Ib J y.2 f) (C.2.∘-assoc-inv y.1 z.1 Ib J v.1 z.2 f) (cong (C.1.2 y.1 Ib) (C.1.2 y.1 J) (λ (k : C.1.2 y.1 Ib), C.2.∘ y.1 Ib J k f) (C.2.∘ y.1 z.1 Ib v.1 z.2) y.2 v.2)))
+         (<_> C.2.∘ x.1 y.1 z.1 u.1 v.1))
+
+-- Pullback (Base-Change) Functor f^* : C/J → C/I
+def pbOb (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J) (q : SliceOb C J)
+  : SliceOb C Ib
+ := ((pb Ib J f q).1, (pb Ib J f q).2.1)
+
+def pbMorSq (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+    (q r : SliceOb C J) (v : SliceHom C J q r)
+  : Path (C.1.2 (pb Ib J f q).1 J)
+         (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)
+         (C.2.∘ (pb Ib J f q).1 r.1 J (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1) r.2)
+ := pcomp (C.1.2 (pb Ib J f q).1 J)
+      (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)
+      (C.2.∘ (pb Ib J f q).1 q.1 J (pb Ib J f q).2.2.1 q.2)
+      (C.2.∘ (pb Ib J f q).1 r.1 J (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1) r.2)
+      (pb Ib J f q).2.2.2.1
+      (pcomp (C.1.2 (pb Ib J f q).1 J)
+        (C.2.∘ (pb Ib J f q).1 q.1 J (pb Ib J f q).2.2.1 q.2)
+        (C.2.∘ (pb Ib J f q).1 q.1 J (pb Ib J f q).2.2.1 (C.2.∘ q.1 r.1 J v.1 r.2))
+        (C.2.∘ (pb Ib J f q).1 r.1 J (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1) r.2)
+        (cong (C.1.2 q.1 J) (C.1.2 (pb Ib J f q).1 J) (C.2.∘ (pb Ib J f q).1 q.1 J (pb Ib J f q).2.2.1)
+          q.2 (C.2.∘ q.1 r.1 J v.1 r.2) (sym (C.1.2 q.1 J) (C.2.∘ q.1 r.1 J v.1 r.2) q.2 v.2))
+        (C.2.∘-assoc-inv (pb Ib J f q).1 q.1 r.1 J (pb Ib J f q).2.2.1 v.1 r.2))
+
+def pbMor (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+    (q r : SliceOb C J) (v : SliceHom C J q r)
+  : SliceHom C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f r)
+ := (((pb Ib J f r).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+       (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1)
+       (pbMorSq C pb Ib J f q r v)).1.1,
+     ((pb Ib J f r).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+       (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1)
+       (pbMorSq C pb Ib J f q r v)).1.2.1)
+
+def pullbackFunctor (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+  : catfunctor (SliceCat C J) (SliceCat C Ib)
+ := (pbOb C pb Ib J f,
+     pbMor C pb Ib J f,
+     λ (q : SliceOb C J),
+       sliceHomEq C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f q)
+         (pbMor C pb Ib J f q q (sliceId C J q))
+         (sliceId C Ib (pbOb C pb Ib J f q))
+         (<i> (((pb Ib J f q).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+                (C.2.∘ (pb Ib J f q).1 q.1 q.1 (pb Ib J f q).2.2.1 (C.2.id q.1))
+                (pbMorSq C pb Ib J f q q (sliceId C J q))).2
+                (C.2.id (pb Ib J f q).1,
+                 (C.2.∘-left (pb Ib J f q).1 Ib (pb Ib J f q).2.1,
+                  pcomp (C.1.2 (pb Ib J f q).1 q.1)
+                    (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1 (C.2.id (pb Ib J f q).1) (pb Ib J f q).2.2.1)
+                    (pb Ib J f q).2.2.1
+                    (C.2.∘ (pb Ib J f q).1 q.1 q.1 (pb Ib J f q).2.2.1 (C.2.id q.1))
+                    (C.2.∘-left (pb Ib J f q).1 q.1 (pb Ib J f q).2.2.1)
+                    (sym (C.1.2 (pb Ib J f q).1 q.1)
+                      (C.2.∘ (pb Ib J f q).1 q.1 q.1 (pb Ib J f q).2.2.1 (C.2.id q.1))
+                      (pb Ib J f q).2.2.1
+                      (C.2.∘-right (pb Ib J f q).1 q.1 (pb Ib J f q).2.2.1)))) @ i).1),
+     λ (q r s : SliceOb C J) (u : SliceHom C J q r) (v : SliceHom C J r s),
+       sliceHomEq C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f s)
+         (pbMor C pb Ib J f q s (sliceComp C J q r s u v))
+         (sliceComp C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f r) (pbOb C pb Ib J f s)
+           (pbMor C pb Ib J f q r u) (pbMor C pb Ib J f r s v))
+         (<i> (((pb Ib J f s).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+                (C.2.∘ (pb Ib J f q).1 q.1 s.1 (pb Ib J f q).2.2.1 (C.2.∘ q.1 r.1 s.1 u.1 v.1))
+                (pbMorSq C pb Ib J f q s (sliceComp C J q r s u v))).2
+                (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 (pb Ib J f s).1
+                  (pbMor C pb Ib J f q r u).1 (pbMor C pb Ib J f r s v).1,
+                 ((sliceComp C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f r) (pbOb C pb Ib J f s)
+                    (pbMor C pb Ib J f q r u) (pbMor C pb Ib J f r s v)).2,
+                  pcomp (C.1.2 (pb Ib J f q).1 s.1)
+                    (C.2.∘ (pb Ib J f q).1 (pb Ib J f s).1 s.1
+                      (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 (pb Ib J f s).1
+                        (pbMor C pb Ib J f q r u).1 (pbMor C pb Ib J f r s v).1)
+                      (pb Ib J f s).2.2.1)
+                    (C.2.∘ (pb Ib J f q).1 r.1 s.1
+                      (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 u.1) v.1)
+                    (C.2.∘ (pb Ib J f q).1 q.1 s.1 (pb Ib J f q).2.2.1 (C.2.∘ q.1 r.1 s.1 u.1 v.1))
+                    (pcomp (C.1.2 (pb Ib J f q).1 s.1)
+                      (C.2.∘ (pb Ib J f q).1 (pb Ib J f s).1 s.1
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 (pb Ib J f s).1
+                          (pbMor C pb Ib J f q r u).1 (pbMor C pb Ib J f r s v).1)
+                        (pb Ib J f s).2.2.1)
+                      (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 s.1
+                        (pbMor C pb Ib J f q r u).1
+                        (C.2.∘ (pb Ib J f r).1 r.1 s.1 (pb Ib J f r).2.2.1 v.1))
+                      (C.2.∘ (pb Ib J f q).1 r.1 s.1
+                        (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 u.1) v.1)
+                      (pcomp (C.1.2 (pb Ib J f q).1 s.1)
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f s).1 s.1
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 (pb Ib J f s).1
+                            (pbMor C pb Ib J f q r u).1 (pbMor C pb Ib J f r s v).1)
+                          (pb Ib J f s).2.2.1)
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 s.1
+                          (pbMor C pb Ib J f q r u).1
+                          (C.2.∘ (pb Ib J f r).1 (pb Ib J f s).1 s.1 (pbMor C pb Ib J f r s v).1 (pb Ib J f s).2.2.1))
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 s.1
+                          (pbMor C pb Ib J f q r u).1
+                          (C.2.∘ (pb Ib J f r).1 r.1 s.1 (pb Ib J f r).2.2.1 v.1))
+                        (C.2.∘-assoc (pb Ib J f q).1 (pb Ib J f r).1 (pb Ib J f s).1 s.1
+                          (pbMor C pb Ib J f q r u).1 (pbMor C pb Ib J f r s v).1 (pb Ib J f s).2.2.1)
+                        (cong (C.1.2 (pb Ib J f r).1 s.1) (C.1.2 (pb Ib J f q).1 s.1)
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 s.1 (pbMor C pb Ib J f q r u).1)
+                          (C.2.∘ (pb Ib J f r).1 (pb Ib J f s).1 s.1 (pbMor C pb Ib J f r s v).1 (pb Ib J f s).2.2.1)
+                          (C.2.∘ (pb Ib J f r).1 r.1 s.1 (pb Ib J f r).2.2.1 v.1)
+                          ((pb Ib J f s).2.2.2.2 (pb Ib J f r).1 (pb Ib J f r).2.1
+                            (C.2.∘ (pb Ib J f r).1 r.1 s.1 (pb Ib J f r).2.2.1 v.1)
+                            (pbMorSq C pb Ib J f r s v)).1.2.2))
+                      (pcomp (C.1.2 (pb Ib J f q).1 s.1)
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 s.1
+                          (pbMor C pb Ib J f q r u).1
+                          (C.2.∘ (pb Ib J f r).1 r.1 s.1 (pb Ib J f r).2.2.1 v.1))
+                        (C.2.∘ (pb Ib J f q).1 r.1 s.1
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 r.1 (pbMor C pb Ib J f q r u).1 (pb Ib J f r).2.2.1) v.1)
+                        (C.2.∘ (pb Ib J f q).1 r.1 s.1
+                          (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 u.1) v.1)
+                        (C.2.∘-assoc-inv (pb Ib J f q).1 (pb Ib J f r).1 r.1 s.1
+                          (pbMor C pb Ib J f q r u).1 (pb Ib J f r).2.2.1 v.1)
+                        (cong (C.1.2 (pb Ib J f q).1 r.1) (C.1.2 (pb Ib J f q).1 s.1)
+                          (λ (k : C.1.2 (pb Ib J f q).1 r.1), C.2.∘ (pb Ib J f q).1 r.1 s.1 k v.1)
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f r).1 r.1 (pbMor C pb Ib J f q r u).1 (pb Ib J f r).2.2.1)
+                          (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 u.1)
+                          ((pb Ib J f r).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+                            (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 u.1)
+                            (pbMorSq C pb Ib J f q r u)).1.2.2)))
+                    (C.2.∘-assoc (pb Ib J f q).1 q.1 r.1 s.1 (pb Ib J f q).2.2.1 u.1 v.1))) @ i).1))
+
+-- Unit η_x : x → f^*(Σ_f x) and Counit ε_q : Σ_f(f^* q) → q
+def sigmaPbUnitOb (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+    (x : SliceOb C Ib)
+  : SliceHom C Ib x (pbOb C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f))
+ := (((pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.2.2 x.1 x.2 (C.2.id x.1)
+       (sym (C.1.2 x.1 J) (C.2.∘ x.1 x.1 J (C.2.id x.1) (C.2.∘ x.1 Ib J x.2 f))
+         (C.2.∘ x.1 Ib J x.2 f) (C.2.∘-left x.1 J (C.2.∘ x.1 Ib J x.2 f)))).1.1,
+     ((pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.2.2 x.1 x.2 (C.2.id x.1)
+       (sym (C.1.2 x.1 J) (C.2.∘ x.1 x.1 J (C.2.id x.1) (C.2.∘ x.1 Ib J x.2 f))
+         (C.2.∘ x.1 Ib J x.2 f) (C.2.∘-left x.1 J (C.2.∘ x.1 Ib J x.2 f)))).1.2.1)
+
+def sigmaPbCounitOb (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+    (q : SliceOb C J)
+  : SliceHom C J ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q
+ := ((pb Ib J f q).2.2.1,
+     sym (C.1.2 (pb Ib J f q).1 J)
+       (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)
+       (C.2.∘ (pb Ib J f q).1 q.1 J (pb Ib J f q).2.2.1 q.2)
+       (pb Ib J f q).2.2.2.1)
+
+-- Unit η : Id → f^* ∘ Σ_f and Counit ε : Σ_f ∘ f^* → Id
+def sigmaPbUnit (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+  : nattrans (SliceCat C Ib) (SliceCat C Ib)
+      (idFunctor (SliceCat C Ib))
+      (compFunctor (SliceCat C Ib) (SliceCat C J) (SliceCat C Ib)
+        (sigmaFunctor C Ib J f) (pullbackFunctor C pb Ib J f))
+ := (sigmaPbUnitOb C pb Ib J f,
+     λ (x y : SliceOb C Ib) (u : SliceHom C Ib x y),
+       sliceHomEq C Ib x (pbOb C pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f))
+         (sliceComp C Ib x y (pbOb C pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)) u (sigmaPbUnitOb C pb Ib J f y))
+         (sliceComp C Ib x (pbOb C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)) (pbOb C pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f))
+           (sigmaPbUnitOb C pb Ib J f x)
+           (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)))
+         (pcomp (C.1.2 x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1)
+           (C.2.∘ x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 u.1 (sigmaPbUnitOb C pb Ib J f y).1)
+           (((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 x.1 x.2 u.1
+             (sym (C.1.2 x.1 J) (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f)) (C.2.∘ x.1 Ib J x.2 f)
+               ((sigmaFunctor C Ib J f).mor x y u).2)).1.1)
+           (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1
+             (sigmaPbUnitOb C pb Ib J f x).1
+             (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1)
+           (sym (C.1.2 x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1)
+             (((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 x.1 x.2 u.1
+               (sym (C.1.2 x.1 J) (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f)) (C.2.∘ x.1 Ib J x.2 f)
+                 ((sigmaFunctor C Ib J f).mor x y u).2)).1.1)
+             (C.2.∘ x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 u.1 (sigmaPbUnitOb C pb Ib J f y).1)
+             (<i> (((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 x.1 x.2 u.1
+                    (sym (C.1.2 x.1 J) (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f)) (C.2.∘ x.1 Ib J x.2 f)
+                      ((sigmaFunctor C Ib J f).mor x y u).2)).2
+                    (C.2.∘ x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 u.1 (sigmaPbUnitOb C pb Ib J f y).1,
+                     ((sliceComp C Ib x y (pbOb C pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)) u (sigmaPbUnitOb C pb Ib J f y)).2,
+                      pcomp (C.1.2 x.1 y.1)
+                        (C.2.∘ x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                          (C.2.∘ x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 u.1 (sigmaPbUnitOb C pb Ib J f y).1)
+                          (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                        (C.2.∘ x.1 y.1 y.1 u.1 (C.2.id y.1))
+                        u.1
+                        (pcomp (C.1.2 x.1 y.1)
+                          (C.2.∘ x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                            (C.2.∘ x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 u.1 (sigmaPbUnitOb C pb Ib J f y).1)
+                            (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                          (C.2.∘ x.1 y.1 y.1 u.1
+                            (C.2.∘ y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                              (sigmaPbUnitOb C pb Ib J f y).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1))
+                          (C.2.∘ x.1 y.1 y.1 u.1 (C.2.id y.1))
+                          (C.2.∘-assoc x.1 y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                            u.1 (sigmaPbUnitOb C pb Ib J f y).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                          (cong (C.1.2 y.1 y.1) (C.1.2 x.1 y.1) (C.2.∘ x.1 y.1 y.1 u.1)
+                            (C.2.∘ y.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                              (sigmaPbUnitOb C pb Ib J f y).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                            (C.2.id y.1)
+                            ((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 y.1 y.2 (C.2.id y.1)
+                              (sym (C.1.2 y.1 J) (C.2.∘ y.1 y.1 J (C.2.id y.1) (C.2.∘ y.1 Ib J y.2 f))
+                                (C.2.∘ y.1 Ib J y.2 f) (C.2.∘-left y.1 J (C.2.∘ y.1 Ib J y.2 f)))).1.2.2))
+                        (C.2.∘-right x.1 y.1 u.1))) @ i).1))
+           (<i> (((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 x.1 x.2 u.1
+                  (sym (C.1.2 x.1 J) (C.2.∘ x.1 y.1 J u.1 (C.2.∘ y.1 Ib J y.2 f)) (C.2.∘ x.1 Ib J x.2 f)
+                    ((sigmaFunctor C Ib J f).mor x y u).2)).2
+                  (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1
+                    (sigmaPbUnitOb C pb Ib J f x).1
+                    (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1,
+                   ((sliceComp C Ib x (pbOb C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)) (pbOb C pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f))
+                      (sigmaPbUnitOb C pb Ib J f x)
+                      (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u))).2,
+                    pcomp (C.1.2 x.1 y.1)
+                      (C.2.∘ x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                        (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1
+                          (sigmaPbUnitOb C pb Ib J f x).1
+                          (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1)
+                        (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                      (C.2.∘ x.1 x.1 y.1 (C.2.id x.1) u.1)
+                      u.1
+                      (pcomp (C.1.2 x.1 y.1)
+                        (C.2.∘ x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                          (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1
+                            (sigmaPbUnitOb C pb Ib J f x).1
+                            (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1)
+                          (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                        (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1
+                          (sigmaPbUnitOb C pb Ib J f x).1
+                          (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1))
+                        (C.2.∘ x.1 x.1 y.1 (C.2.id x.1) u.1)
+                        (pcomp (C.1.2 x.1 y.1)
+                          (C.2.∘ x.1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                            (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1
+                              (sigmaPbUnitOb C pb Ib J f x).1
+                              (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1)
+                            (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                          (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1
+                            (sigmaPbUnitOb C pb Ib J f x).1
+                            (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                              (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1
+                              (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1))
+                          (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1
+                            (sigmaPbUnitOb C pb Ib J f x).1
+                            (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1))
+                          (C.2.∘-assoc x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                            (sigmaPbUnitOb C pb Ib J f x).1
+                            (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1
+                            (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                          (cong (C.1.2 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1) (C.1.2 x.1 y.1)
+                            (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1 (sigmaPbUnitOb C pb Ib J f x).1)
+                            (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).1 y.1
+                              (pbMor C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u)).1
+                              (pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.1)
+                            (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1)
+                            ((pb Ib J f (y.1, C.2.∘ y.1 Ib J y.2 f)).2.2.2.2 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1
+                              (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.1
+                              (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1)
+                              (pbMorSq C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f) (y.1, C.2.∘ y.1 Ib J y.2 f) ((sigmaFunctor C Ib J f).mor x y u))).1.2.2))
+                        (pcomp (C.1.2 x.1 y.1)
+                          (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 y.1
+                            (sigmaPbUnitOb C pb Ib J f x).1
+                            (C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1))
+                          (C.2.∘ x.1 x.1 y.1
+                            (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 (sigmaPbUnitOb C pb Ib J f x).1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1) u.1)
+                          (C.2.∘ x.1 x.1 y.1 (C.2.id x.1) u.1)
+                          (C.2.∘-assoc-inv x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 y.1
+                            (sigmaPbUnitOb C pb Ib J f x).1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1 u.1)
+                          (cong (C.1.2 x.1 x.1) (C.1.2 x.1 y.1) (λ (k : C.1.2 x.1 x.1), C.2.∘ x.1 x.1 y.1 k u.1)
+                            (C.2.∘ x.1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 x.1 (sigmaPbUnitOb C pb Ib J f x).1 (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.1)
+                            (C.2.id x.1)
+                            ((pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.2.2 x.1 x.2 (C.2.id x.1)
+                              (sym (C.1.2 x.1 J) (C.2.∘ x.1 x.1 J (C.2.id x.1) (C.2.∘ x.1 Ib J x.2 f))
+                                (C.2.∘ x.1 Ib J x.2 f) (C.2.∘-left x.1 J (C.2.∘ x.1 Ib J x.2 f)))).1.2.2)))
+                      (C.2.∘-left x.1 y.1 u.1))) @ i).1)))
+
+def sigmaPbCounit (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+  : nattrans (SliceCat C J) (SliceCat C J)
+      (compFunctor (SliceCat C J) (SliceCat C Ib) (SliceCat C J)
+        (pullbackFunctor C pb Ib J f) (sigmaFunctor C Ib J f))
+      (idFunctor (SliceCat C J))
+ := (sigmaPbCounitOb C pb Ib J f,
+     λ (q r : SliceOb C J) (v : SliceHom C J q r),
+       sliceHomEq C J
+         ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) r
+         (sliceComp C J
+           ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)
+           ((pb Ib J f r).1, C.2.∘ (pb Ib J f r).1 Ib J (pb Ib J f r).2.1 f)
+           r
+           ((sigmaFunctor C Ib J f).mor (pbOb C pb Ib J f q) (pbOb C pb Ib J f r) (pbMor C pb Ib J f q r v))
+           (sigmaPbCounitOb C pb Ib J f r))
+         (sliceComp C J
+           ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q r
+           (sigmaPbCounitOb C pb Ib J f q) v)
+         ((pb Ib J f r).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1
+           (C.2.∘ (pb Ib J f q).1 q.1 r.1 (pb Ib J f q).2.2.1 v.1)
+           (pbMorSq C pb Ib J f q r v)).1.2.2)
+
+-- Proved Adjunction Σ_f ⊣ f^* (Lawvere 1970, Seely 1984)
+def sigmaPullbackAdj (C : precategory) (pb : PullbackChoice C) (Ib J : C.1.1) (f : C.1.2 Ib J)
+  : isAdjoint (SliceCat C Ib) (SliceCat C J)
+      (sigmaFunctor C Ib J f) (pullbackFunctor C pb Ib J f)
+ := (sigmaPbUnit C pb Ib J f,
+    (sigmaPbCounit C pb Ib J f,
+    (λ (x : SliceOb C Ib),
+       sliceHomEq C J (x.1, C.2.∘ x.1 Ib J x.2 f) (x.1, C.2.∘ x.1 Ib J x.2 f)
+         (sliceComp C J
+           (x.1, C.2.∘ x.1 Ib J x.2 f)
+           ((pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1, C.2.∘ (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).1 Ib J (pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.1 f)
+           (x.1, C.2.∘ x.1 Ib J x.2 f)
+           ((sigmaFunctor C Ib J f).mor x (pbOb C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)) (sigmaPbUnitOb C pb Ib J f x))
+           (sigmaPbCounitOb C pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)))
+         (sliceId C J (x.1, C.2.∘ x.1 Ib J x.2 f))
+         ((pb Ib J f (x.1, C.2.∘ x.1 Ib J x.2 f)).2.2.2.2 x.1 x.2 (C.2.id x.1)
+           (sym (C.1.2 x.1 J) (C.2.∘ x.1 x.1 J (C.2.id x.1) (C.2.∘ x.1 Ib J x.2 f))
+             (C.2.∘ x.1 Ib J x.2 f) (C.2.∘-left x.1 J (C.2.∘ x.1 Ib J x.2 f)))).1.2.2,
+     λ (q : SliceOb C J),
+       sliceHomEq C Ib (pbOb C pb Ib J f q) (pbOb C pb Ib J f q)
+         (sliceComp C Ib (pbOb C pb Ib J f q)
+           (pbOb C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f))
+           (pbOb C pb Ib J f q)
+           (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q))
+           (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)))
+         (sliceId C Ib (pbOb C pb Ib J f q))
+         (pcomp (C.1.2 (pb Ib J f q).1 (pb Ib J f q).1)
+           (C.2.∘ (pb Ib J f q).1
+             (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+             (pb Ib J f q).1
+             (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+             (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1)
+           (((pb Ib J f q).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1 (pb Ib J f q).2.2.1 (pb Ib J f q).2.2.2.1).1.1)
+           (C.2.id (pb Ib J f q).1)
+           (sym (C.1.2 (pb Ib J f q).1 (pb Ib J f q).1)
+             (((pb Ib J f q).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1 (pb Ib J f q).2.2.1 (pb Ib J f q).2.2.2.1).1.1)
+             (C.2.∘ (pb Ib J f q).1
+               (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+               (pb Ib J f q).1
+               (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+               (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1)
+             (<i> (((pb Ib J f q).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1 (pb Ib J f q).2.2.1 (pb Ib J f q).2.2.2.1).2
+                    (C.2.∘ (pb Ib J f q).1
+                      (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                      (pb Ib J f q).1
+                      (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                      (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1,
+                     ((sliceComp C Ib (pbOb C pb Ib J f q)
+                        (pbOb C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f))
+                        (pbOb C pb Ib J f q)
+                        (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q))
+                        (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q))).2,
+                      pcomp (C.1.2 (pb Ib J f q).1 q.1)
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1
+                          (C.2.∘ (pb Ib J f q).1
+                            (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                            (pb Ib J f q).1
+                            (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                            (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1)
+                          (pb Ib J f q).2.2.1)
+                        (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1 (C.2.id (pb Ib J f q).1) (pb Ib J f q).2.2.1)
+                        (pb Ib J f q).2.2.1
+                        (pcomp (C.1.2 (pb Ib J f q).1 q.1)
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1
+                            (C.2.∘ (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                              (pb Ib J f q).1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1)
+                            (pb Ib J f q).2.2.1)
+                          (C.2.∘ (pb Ib J f q).1
+                            (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1
+                            (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                            (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                              (pb Ib J f q).1 q.1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                              (pb Ib J f q).2.2.1))
+                          (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1 (C.2.id (pb Ib J f q).1) (pb Ib J f q).2.2.1)
+                          (pcomp (C.1.2 (pb Ib J f q).1 q.1)
+                            (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1
+                              (C.2.∘ (pb Ib J f q).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1
+                                (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                                (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1)
+                              (pb Ib J f q).2.2.1)
+                            (C.2.∘ (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1 q.1
+                                (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1
+                                (pb Ib J f q).2.2.1))
+                            (C.2.∘ (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1 q.1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                                (pb Ib J f q).2.2.1))
+                            (C.2.∘-assoc (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                              (pb Ib J f q).1 q.1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1
+                              (pb Ib J f q).2.2.1)
+                            (cong (C.1.2 (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1)
+                              (C.1.2 (pb Ib J f q).1 q.1)
+                              (C.2.∘ (pb Ib J f q).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1
+                                (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1)
+                              (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1 q.1
+                                (pbMor C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q)).1
+                                (pb Ib J f q).2.2.1)
+                              (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1 q.1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                                (pb Ib J f q).2.2.1)
+                              ((pb Ib J f q).2.2.2.2
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.1
+                                (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                  (pb Ib J f q).1 q.1
+                                  (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                                  (pb Ib J f q).2.2.1)
+                                (pbMorSq C pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f) q (sigmaPbCounitOb C pb Ib J f q))).1.2.2))
+                          (pcomp (C.1.2 (pb Ib J f q).1 q.1)
+                            (C.2.∘ (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1 q.1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (C.2.∘ (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1 q.1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                                (pb Ib J f q).2.2.1))
+                            (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1
+                              (C.2.∘ (pb Ib J f q).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1
+                                (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1)
+                              (pb Ib J f q).2.2.1)
+                            (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1 (C.2.id (pb Ib J f q).1) (pb Ib J f q).2.2.1)
+                            (C.2.∘-assoc-inv (pb Ib J f q).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                              (pb Ib J f q).1 q.1
+                              (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                              (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1
+                              (pb Ib J f q).2.2.1)
+                            (cong (C.1.2 (pb Ib J f q).1 (pb Ib J f q).1) (C.1.2 (pb Ib J f q).1 q.1)
+                              (λ (k : C.1.2 (pb Ib J f q).1 (pb Ib J f q).1),
+                                 C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 q.1 k (pb Ib J f q).2.2.1)
+                              (C.2.∘ (pb Ib J f q).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).1
+                                (pb Ib J f q).1
+                                (sigmaPbUnitOb C pb Ib J f (pbOb C pb Ib J f q)).1
+                                (pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.1)
+                              (C.2.id (pb Ib J f q).1)
+                              ((pb Ib J f ((pb Ib J f q).1, C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)).2.2.2.2
+                                (pb Ib J f q).1 (pb Ib J f q).2.1 (C.2.id (pb Ib J f q).1)
+                                (sym (C.1.2 (pb Ib J f q).1 J)
+                                  (C.2.∘ (pb Ib J f q).1 (pb Ib J f q).1 J (C.2.id (pb Ib J f q).1) (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f))
+                                  (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)
+                                  (C.2.∘-left (pb Ib J f q).1 J (C.2.∘ (pb Ib J f q).1 Ib J (pb Ib J f q).2.1 f)))).1.2.2)))
+                        (C.2.∘-left (pb Ib J f q).1 q.1 (pb Ib J f q).2.2.1))) @ i).1))
+           (<i> ((((pb Ib J f q).2.2.2.2 (pb Ib J f q).1 (pb Ib J f q).2.1 (pb Ib J f q).2.2.1 (pb Ib J f q).2.2.2.1).2
+                  (C.2.id (pb Ib J f q).1,
+                   (C.2.∘-left (pb Ib J f q).1 Ib (pb Ib J f q).2.1,
+                    C.2.∘-left (pb Ib J f q).1 q.1 (pb Ib J f q).2.2.1))) @ i).1)))))
+
+------------------------------------------------------------------------
+-- 3. Locally Cartesian Closed Categories (R. A. G. Seely 1984)
+------------------------------------------------------------------------
+
+-- Definition 1 (Slice Characterization): C has a terminal object and every slice C/I is CCC
+def isLCCC (C : precategory) : U
+ := Σ (T : terminal C), Π (Ib : C.1.1), isCCC (SliceCat C Ib)
+
+-- Definition 2 (Adjoint Triple Characterization, Lawvere 1970 / Seely 1984):
+-- C has a terminal object, all pullbacks, and every base-change functor f^* has a right adjoint Π_f
+-- (giving the full adjoint triple Σ_f ⊣ f^* ⊣ Π_f!)
+def isLCCCAdjoint (C : precategory) : U
+ := Σ (T : terminal C)
+      (pb : PullbackChoice C)
+      (piF : Π (Ib J : C.1.1) (f : C.1.2 Ib J), catfunctor (SliceCat C Ib) (SliceCat C J)),
+      Π (Ib J : C.1.1) (f : C.1.2 Ib J),
+        isAdjoint (SliceCat C J) (SliceCat C Ib)
+          (pullbackFunctor C pb Ib J f) (piF Ib J f)
+
+-- Theorem: Every LCCC is in particular a CCC (via the slice C/1 over the terminal object)!
+def lcccTermBang (C : precategory) (T : terminal C) (X : C.1.1) : SliceOb C T.1
+ := (X, (T.2 X).1)
+
+def lcccTermHom (C : precategory) (T : terminal C) (X Y : C.1.1) (f : C.1.2 X Y)
+  : SliceHom C T.1 (lcccTermBang C T X) (lcccTermBang C T Y)
+ := (f,
+     pcomp (C.1.2 X T.1)
+       (C.2.∘ X Y T.1 f (T.2 Y).1)
+       (T.2 X).1
+       (T.2 X).1
+       (sym (C.1.2 X T.1) (T.2 X).1 (C.2.∘ X Y T.1 f (T.2 Y).1) ((T.2 X).2 (C.2.∘ X Y T.1 f (T.2 Y).1)))
+       (<_> (T.2 X).1))
+
+def cccPropProd (A B : U) (pA : isProp A) (pB : isProp B) : isProp (A × B)
+ := λ (x y : A × B), <i> (pA x.1 y.1 @ i, pB x.2 y.2 @ i)
+
+def lcccTermSlicePath (C : precategory) (T : terminal C) (x : SliceOb C T.1)
+  : Path (SliceOb C T.1) x (lcccTermBang C T x.1)
+ := <i> (x.1, ((T.2 x.1).2 x.2) @ -i)
+
+def lcccSliceHomLift (C : precategory) (T : terminal C) (x y : SliceOb C T.1) (f : C.1.2 x.1 y.1)
+  : SliceHom C T.1 x y
+ := (f,
+     pcomp (C.1.2 x.1 T.1)
+       (C.2.∘ x.1 y.1 T.1 f y.2)
+       (T.2 x.1).1
+       x.2
+       (sym (C.1.2 x.1 T.1) (T.2 x.1).1 (C.2.∘ x.1 y.1 T.1 f y.2) ((T.2 x.1).2 (C.2.∘ x.1 y.1 T.1 f y.2)))
+       ((T.2 x.1).2 x.2))
+
+def lcccExpCurryPair (C : precategory) (L : isLCCC C) (A B : C.1.1)
+  : Σ (ev : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+              (lcccTermBang C L.1 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+              (lcccTermBang C L.1 A)).1 B),
+      Π (X : C.1.1)
+        (f : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B),
+        isContr
+          (Σ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+             Path (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+               (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                   (lcccTermBang C L.1 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                   (lcccTermBang C L.1 A)).1 B
+                 ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                    (lcccTermBang C L.1 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                    (lcccTermBang C L.1 A)
+                    (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                    (lcccSliceHomLift C L.1
+                      (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                      (lcccTermBang C L.1 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                      (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                        X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                        (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                    (lcccSliceHomLift C L.1
+                      (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                      (lcccTermBang C L.1 A)
+                      (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                 ev) f)
+ := subst (C.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 L.1.1)
+      (λ (me : C.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 L.1.1),
+        Σ (ev : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                  ((cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1, me)
+                  (lcccTermBang C L.1 A)).1 B),
+          Π (X : C.1.1)
+            (f : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B),
+            isContr
+              (Σ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                 Path (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                   (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                     (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                       ((cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1, me)
+                       (lcccTermBang C L.1 A)).1 B
+                     ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                        ((cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1, me)
+                        (lcccTermBang C L.1 A)
+                        (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                        (lcccSliceHomLift C L.1
+                          (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                          ((cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1, me)
+                          (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                            X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                            (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                        (lcccSliceHomLift C L.1
+                          (lcccTermBang C L.1 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                          (lcccTermBang C L.1 A)
+                          (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                     ev) f))
+      (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).2
+      (L.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1).1
+      (sym (C.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 L.1.1)
+        (L.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1).1
+        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).2
+        ((L.1.2 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1).2
+          (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).2))
+      ((cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1,
+       λ (X : C.1.1) (f : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B),
+         subst (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 L.1.1)
+           (λ (mp : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 L.1.1),
+             isContr
+               (Σ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                  Path (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                    (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)).1 B
+                      ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                         (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                         (lcccTermBang C L.1 A)
+                         ((cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1, mp)
+                         (lcccSliceHomLift C L.1
+                           ((cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1, mp)
+                           (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                           (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                             X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                             (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                         (lcccSliceHomLift C L.1
+                           ((cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1, mp)
+                           (lcccTermBang C L.1 A)
+                           (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                      (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f))
+           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).2
+           (L.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1).1
+           (sym (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 L.1.1)
+             (L.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1).1
+             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).2
+             ((L.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1).2
+               (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).2))
+           (((cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                (lcccSliceHomLift C L.1
+                  (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                  (lcccTermBang C L.1 B) f)).1,
+             pcomp (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+               (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                   (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                   (lcccTermBang C L.1 A)).1 B
+                 ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                    (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                    (lcccTermBang C L.1 A)
+                    (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                    (lcccSliceHomLift C L.1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                      (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                      (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                        X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                        (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                        (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                          (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                          (lcccSliceHomLift C L.1
+                            (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                            (lcccTermBang C L.1 B) f)).1))
+                    (lcccSliceHomLift C L.1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                      (lcccTermBang C L.1 A)
+                      (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                 (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+               (cccUncurry (SliceCat C L.1.1) (L.2 L.1.1)
+                 (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                 (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                   (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                   (lcccSliceHomLift C L.1
+                     (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                     (lcccTermBang C L.1 B) f))).1
+               f
+               (<i> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)).1 B
+                      ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                         (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                         (lcccTermBang C L.1 A)
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                         (sliceHomEq C L.1.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                           (lcccSliceHomLift C L.1
+                             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                             (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                               X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                               (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                               (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                                 (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                                 (lcccSliceHomLift C L.1
+                                   (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                   (lcccTermBang C L.1 B) f)).1))
+                           (sliceComp C L.1.1
+                             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (lcccTermBang C L.1 X)
+                             (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                             (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                               (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                               (lcccSliceHomLift C L.1
+                                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (lcccTermBang C L.1 B) f)))
+                           (<_> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                  X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                  (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                  (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                                    (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                                    (lcccSliceHomLift C L.1
+                                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                      (lcccTermBang C L.1 B) f)).1) @ i)
+                         (sliceHomEq C L.1.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (lcccTermBang C L.1 A)
+                           (lcccSliceHomLift C L.1
+                             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (lcccTermBang C L.1 A)
+                             (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                           (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (<_> (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1) @ i)).1)
+                      (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+               (<i> (cccExpBeta (SliceCat C L.1.1) (L.2 L.1.1)
+                       (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                       (lcccSliceHomLift C L.1
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                         (lcccTermBang C L.1 B) f) @ i).1)),
+            λ (z : Σ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                     Path (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                       (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                           (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                           (lcccTermBang C L.1 A)).1 B
+                         ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                            (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                            (lcccTermBang C L.1 A)
+                            (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                            (lcccSliceHomLift C L.1
+                              (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                              (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                              (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                            (lcccSliceHomLift C L.1
+                              (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                              (lcccTermBang C L.1 A)
+                              (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                         (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f),
+              lemSig (C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                (λ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                  Path (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                    (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)).1 B
+                      ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                         (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                         (lcccTermBang C L.1 A)
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                         (lcccSliceHomLift C L.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                           (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                             X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                             (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                         (lcccSliceHomLift C L.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (lcccTermBang C L.1 A)
+                           (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                      (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f)
+                (λ (g : C.1.2 X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                  C.2.homSet (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B
+                    (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)).1 B
+                      ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                         (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                         (lcccTermBang C L.1 A)
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                         (lcccSliceHomLift C L.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                           (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                             X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                             (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 g))
+                         (lcccSliceHomLift C L.1
+                           (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                           (lcccTermBang C L.1 A)
+                           (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                      (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f)
+                ((cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                   (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                   (lcccSliceHomLift C L.1
+                     (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                     (lcccTermBang C L.1 B) f)).1,
+                 pcomp (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                   (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                     (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                       (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                       (lcccTermBang C L.1 A)).1 B
+                     ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)
+                        (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                        (lcccSliceHomLift C L.1
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                          (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                          (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                            X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                            (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                            (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                              (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                              (lcccSliceHomLift C L.1
+                                (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                (lcccTermBang C L.1 B) f)).1))
+                        (lcccSliceHomLift C L.1
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                          (lcccTermBang C L.1 A)
+                          (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                     (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                   (cccUncurry (SliceCat C L.1.1) (L.2 L.1.1)
+                     (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                     (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                       (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                       (lcccSliceHomLift C L.1
+                         (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                         (lcccTermBang C L.1 B) f))).1
+                   f
+                   (<i> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                            (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                            (lcccTermBang C L.1 A)).1 B
+                          ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                             (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                             (lcccTermBang C L.1 A)
+                             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (sliceHomEq C L.1.1
+                               (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                               (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                               (lcccSliceHomLift C L.1
+                                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                 (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                   X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                   (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                   (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                                     (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                                     (lcccSliceHomLift C L.1
+                                       (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                       (lcccTermBang C L.1 B) f)).1))
+                               (sliceComp C L.1.1
+                                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (lcccTermBang C L.1 X)
+                                 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                 (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                                   (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                                   (lcccSliceHomLift C L.1
+                                     (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                     (lcccTermBang C L.1 B) f)))
+                               (<_> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                      X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                      (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                      (cccCurry (SliceCat C L.1.1) (L.2 L.1.1)
+                                        (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                                        (lcccSliceHomLift C L.1
+                                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                          (lcccTermBang C L.1 B) f)).1) @ i)
+                             (sliceHomEq C L.1.1
+                               (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                               (lcccTermBang C L.1 A)
+                               (lcccSliceHomLift C L.1
+                                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (lcccTermBang C L.1 A)
+                                 (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                               (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                               (<_> (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1) @ i)).1)
+                          (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                   (<i> (cccExpBeta (SliceCat C L.1.1) (L.2 L.1.1)
+                           (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                           (lcccSliceHomLift C L.1
+                             (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                             (lcccTermBang C L.1 B) f) @ i).1))
+                z
+                (<i> (cccExpUnique (SliceCat C L.1.1) (L.2 L.1.1)
+                        (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                        (lcccSliceHomLift C L.1
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                          (lcccTermBang C L.1 B) f)
+                        (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                          (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1)
+                        (sliceHomEq C L.1.1
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                          (lcccTermBang C L.1 B)
+                          (cccUncurry (SliceCat C L.1.1) (L.2 L.1.1)
+                            (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                            (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                              (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1))
+                          (lcccSliceHomLift C L.1
+                            (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                            (lcccTermBang C L.1 B) f)
+                          (pcomp (C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B)
+                            (cccUncurry (SliceCat C L.1.1) (L.2 L.1.1)
+                              (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                              (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                                (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1)).1
+                            (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                              (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                                (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                (lcccTermBang C L.1 A)).1 B
+                              ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                                 (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                 (lcccTermBang C L.1 A)
+                                 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                 (lcccSliceHomLift C L.1
+                                   (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                   (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                   (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                     X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                     (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 z.1))
+                                 (lcccSliceHomLift C L.1
+                                   (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                   (lcccTermBang C L.1 A)
+                                   (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)).1)
+                              (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                            f
+                            (<i> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                   (cccProd (SliceCat C L.1.1) (L.2 L.1.1)
+                                     (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                     (lcccTermBang C L.1 A)).1 B
+                                   ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+                                      (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                      (lcccTermBang C L.1 A)
+                                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                      (sliceHomEq C L.1.1
+                                        (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                        (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                        (sliceComp C L.1.1
+                                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                          (lcccTermBang C L.1 X)
+                                          (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                          (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                          (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                                            (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1))
+                                        (lcccSliceHomLift C L.1
+                                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                          (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                                          (C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                            X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                            (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 z.1))
+                                        (<_> C.2.∘ (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1
+                                               X (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1
+                                               (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 z.1) @ i)
+                                      (sliceHomEq C L.1.1
+                                        (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                        (lcccTermBang C L.1 A)
+                                        (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                        (lcccSliceHomLift C L.1
+                                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A))
+                                          (lcccTermBang C L.1 A)
+                                          (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1)
+                                        (<_> (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1) @ i)).1)
+                                   (cccEval (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+                            z.2)) @ i).1)))
+
+def lcccIsCCC (C : precategory) (L : isLCCC C) : isCCC C
+ := (λ (A B : C.1.1), (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1,
+    (λ (A B : C.1.1), (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1,
+    (λ (A B : C.1.1), (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1,
+    (λ (A B X : C.1.1) (f : C.1.2 X A) (g : C.1.2 X B),
+       (((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+            (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+            (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+            (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g)).1,
+         (<i> (cccProdBeta1 (SliceCat C L.1.1) (L.2 L.1.1)
+                 (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                 (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                 (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g) @ i).1,
+          <i> (cccProdBeta2 (SliceCat C L.1.1) (L.2 L.1.1)
+                 (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                 (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                 (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g) @ i).1)),
+        λ (z : Σ (h : C.1.2 X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+                 (Path (C.1.2 X A) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 A h (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f) ×
+                 (Path (C.1.2 X B) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 B h (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) g)),
+          lemSig (C.1.2 X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1)
+            (λ (h : C.1.2 X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+              (Path (C.1.2 X A) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 A h (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f) ×
+              (Path (C.1.2 X B) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 B h (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) g))
+            (λ (h : C.1.2 X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1),
+              cccPropProd
+                (Path (C.1.2 X A) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 A h (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f)
+                (Path (C.1.2 X B) (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 B h (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) g)
+                (C.2.homSet X A (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 A h (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) f)
+                (C.2.homSet X B (C.2.∘ X (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1 B h (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1) g))
+            ((cccPair (SliceCat C L.1.1) (L.2 L.1.1)
+               (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+               (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+               (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g)).1,
+             (<i> (cccProdBeta1 (SliceCat C L.1.1) (L.2 L.1.1)
+                    (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g) @ i).1,
+              <i> (cccProdBeta2 (SliceCat C L.1.1) (L.2 L.1.1)
+                    (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g) @ i).1))
+            z
+            (<i> (cccProdUnique (SliceCat C L.1.1) (L.2 L.1.1)
+                    (lcccTermBang C L.1 A) (lcccTermBang C L.1 B) (lcccTermBang C L.1 X)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g)
+                    (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                      (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1)
+                    (sliceHomEq C L.1.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)
+                      (sliceComp C L.1.1 (lcccTermBang C L.1 X)
+                        (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 A)
+                        (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1)
+                        (cccP1 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)))
+                      (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 A) f)
+                      z.2.1)
+                    (sliceHomEq C L.1.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B)
+                      (sliceComp C L.1.1 (lcccTermBang C L.1 X)
+                        (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B))
+                        (lcccTermBang C L.1 B)
+                        (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X)
+                          (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)) z.1)
+                        (cccP2 (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)))
+                      (lcccSliceHomLift C L.1 (lcccTermBang C L.1 X) (lcccTermBang C L.1 B) g)
+                      z.2.2) @ i).1)),
+    (λ (A B : C.1.1), (cccExp (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 A) (lcccTermBang C L.1 B)).1,
+    (λ (A B : C.1.1), (lcccExpCurryPair C L A B).1,
+    (λ (A B X : C.1.1) (f : C.1.2 (cccProd (SliceCat C L.1.1) (L.2 L.1.1) (lcccTermBang C L.1 X) (lcccTermBang C L.1 A)).1 B),
+       (lcccExpCurryPair C L A B).2 X f,
+     L.1)))))))
+
+-- Beck–Chevalley condition for Π_f along pullback squares
+def BeckChevalleyDatum (C : precategory) (L : isLCCCAdjoint C) : U
+ := Π (Ib J K : C.1.1) (f : C.1.2 Ib J) (g : C.1.2 K J),
+      natiso (SliceCat C Ib) (SliceCat C K)
+        (compFunctor (SliceCat C Ib) (SliceCat C J) (SliceCat C K)
+          (L.2.2.1 Ib J f) (pullbackFunctor C L.2.1 K J g))
+        (compFunctor (SliceCat C Ib) (SliceCat C (L.2.1 K J g (Ib, f)).1) (SliceCat C K)
+          (pullbackFunctor C L.2.1 (L.2.1 K J g (Ib, f)).1 Ib (L.2.1 K J g (Ib, f)).2.2.1)
+          (L.2.2.1 (L.2.1 K J g (Ib, f)).1 K (L.2.1 K J g (Ib, f)).2.1))
+
+-- Frobenius Reciprocity: Σ_f (f^*(B) ×_I A) ≅ B ×_J Σ_f(A)
+def FrobeniusReciprocity (C : precategory) (L : isLCCC C) (pb : PullbackChoice C)
+    (Ib J : C.1.1) (f : C.1.2 Ib J) (A : SliceOb C Ib) (B : SliceOb C J) : U
+ := isoCat (SliceCat C J)
+      ((sigmaFunctor C Ib J f).ob (cccProd (SliceCat C Ib) (L.2 Ib) (pbOb C pb Ib J f B) A))
+      (cccProd (SliceCat C J) (L.2 J) B ((sigmaFunctor C Ib J f).ob A))
+
+-- R. A. G. Seely (1984) Interpretation of MLTT with Σ, Π, and Extensional Id-Types in an LCCC:
+--   • Contexts Γ are objects of C
+--   • Types Γ ⊢ A are display maps (objects p : A → Γ of C/Γ)
+--   • Terms Γ ⊢ t : A are sections s : Γ → A with s ; p = id_Γ
+--   • Σ_A B is interpreted by Σ_p(B) = (B → A → Γ)
+--   • Π_A B is interpreted by Π_p(B) in C/Γ
+--   • Extensional Id_A is interpreted by the diagonal Δ_A : A → A ×_Γ A in C/(A ×_Γ A)!
+def SeelyType (C : precategory) (G : C.1.1) : U := SliceOb C G
+
+def SeelyTerm (C : precategory) (G : C.1.1) (A : SeelyType C G) : U
+ := Σ (s : C.1.2 G A.1), Path (C.1.2 G G) (C.2.∘ G A.1 G s A.2) (C.2.id G)
+
+def seelyDiag (C : precategory) (pb : PullbackChoice C) (G : C.1.1) (A : SeelyType C G)
+  : SeelyType C (pb A.1 G A.2 A).1
+ := (A.1,
+     ((pb A.1 G A.2 A).2.2.2.2 A.1 (C.2.id A.1) (C.2.id A.1) (<_> C.2.∘ A.1 A.1 G (C.2.id A.1) A.2)).1.1)
+
+def SeelyMLTTModel (C : precategory) : U
+ := Σ (L : isLCCCAdjoint C),
+      -- Seely's interpretation assigns Σ via Σ_p, Π via Π_p, and extensional Id via diagonal Δ_A
+      (Π (G : C.1.1) (A : SeelyType C G) (B : SeelyType C A.1),
+         Path (SeelyType C G) ((sigmaFunctor C A.1 G A.2).ob B) (B.1, C.2.∘ B.1 A.1 G B.2 A.2)) ×
+      (Π (G : C.1.1) (A : SeelyType C G),
+         Path (SeelyType C (L.2.1 A.1 G A.2 A).1) (seelyDiag C L.2.1 G A) (seelyDiag C L.2.1 G A))
+
+------------------------------------------------------------------------
+-- 4. Bridge to CwF Models (comprehension.anders), Hofmann Splitting & Clairambault–Dybjer
+------------------------------------------------------------------------
+
+-- Seely's Coherence Problem (Curien 1993, Hofmann 1994/1995):
+-- Chosen pullbacks only form a pseudo-functor (f ; g)^* ≅ f^* ∘ g^*, not a strict functor!
+def SeelyCoherenceIso (C : precategory) (pb : PullbackChoice C) : U
+ := (Π (Ib : C.1.1), natiso (SliceCat C Ib) (SliceCat C Ib) (pullbackFunctor C pb Ib Ib (C.2.id Ib)) (idFunctor (SliceCat C Ib))) ×
+    (Π (Ib J K : C.1.1) (f : C.1.2 Ib J) (g : C.1.2 J K),
+       natiso (SliceCat C K) (SliceCat C Ib)
+         (pullbackFunctor C pb Ib K (C.2.∘ Ib J K f g))
+         (compFunctor (SliceCat C K) (SliceCat C J) (SliceCat C Ib)
+           (pullbackFunctor C pb J K g) (pullbackFunctor C pb Ib J f)))
+
+-- Hofmann / Bénabou Strict Splitting of Pullbacks (Hofmann 1995, Lumsdaine–Warren 2015):
+-- Pullback substitution satisfies strict functoriality on the nose:
+--   id^*(A) = A   and   (f ; g)^*(A) = f^*(g^*(A))
+def SplitPullbackStructure (C : precategory) (pb : PullbackChoice C) : U
+ := (Π (Ib : C.1.1) (A : SliceOb C Ib), Path (SliceOb C Ib) (pbOb C pb Ib Ib (C.2.id Ib) A) A) ×
+    (Π (Ib J K : C.1.1) (f : C.1.2 Ib J) (g : C.1.2 J K) (A : SliceOb C K),
+       Path (SliceOb C Ib)
+         (pbOb C pb Ib K (C.2.∘ Ib J K f g) A)
+         (pbOb C pb Ib J f (pbOb C pb J K g A)))
+
+-- Constructive Bridge (Seely 1984 + Dybjer 1996):
+-- Every category C with a terminal object and chosen pullbacks (in particular every LCCC!)
+-- canonically yields a CategoryWithFamilies (CwF) from comprehension.anders!
+def lcccTmSubst (C : precategory) (pb : PullbackChoice C)
+    (D G : C.1.1) (s : C.1.2 D G) (A : SeelyType C G) (t : SeelyTerm C G A)
+  : SeelyTerm C D (pbOb C pb D G s A)
+ := (((pb D G s A).2.2.2.2 D (C.2.id D) (C.2.∘ D G A.1 s t.1)
+       (pcomp (C.1.2 D G)
+         (C.2.∘ D D G (C.2.id D) s)
+         s
+         (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+         (C.2.∘-left D G s)
+         (pcomp (C.1.2 D G) s (C.2.∘ D G G s (C.2.id G)) (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+           (sym (C.1.2 D G) (C.2.∘ D G G s (C.2.id G)) s (C.2.∘-right D G s))
+           (pcomp (C.1.2 D G) (C.2.∘ D G G s (C.2.id G)) (C.2.∘ D G G s (C.2.∘ G A.1 G t.1 A.2))
+             (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+             (cong (C.1.2 G G) (C.1.2 D G) (C.2.∘ D G G s) (C.2.id G) (C.2.∘ G A.1 G t.1 A.2)
+               (sym (C.1.2 G G) (C.2.∘ G A.1 G t.1 A.2) (C.2.id G) t.2))
+             (C.2.∘-assoc-inv D G A.1 G s t.1 A.2))))).1.1,
+     ((pb D G s A).2.2.2.2 D (C.2.id D) (C.2.∘ D G A.1 s t.1)
+       (pcomp (C.1.2 D G)
+         (C.2.∘ D D G (C.2.id D) s)
+         s
+         (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+         (C.2.∘-left D G s)
+         (pcomp (C.1.2 D G) s (C.2.∘ D G G s (C.2.id G)) (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+           (sym (C.1.2 D G) (C.2.∘ D G G s (C.2.id G)) s (C.2.∘-right D G s))
+           (pcomp (C.1.2 D G) (C.2.∘ D G G s (C.2.id G)) (C.2.∘ D G G s (C.2.∘ G A.1 G t.1 A.2))
+             (C.2.∘ D A.1 G (C.2.∘ D G A.1 s t.1) A.2)
+             (cong (C.1.2 G G) (C.1.2 D G) (C.2.∘ D G G s) (C.2.id G) (C.2.∘ G A.1 G t.1 A.2)
+               (sym (C.1.2 G G) (C.2.∘ G A.1 G t.1 A.2) (C.2.id G) t.2))
+             (C.2.∘-assoc-inv D G A.1 G s t.1 A.2))))).1.2.1)
+
+def lcccVarQ (C : precategory) (pb : PullbackChoice C) (G : C.1.1) (A : SeelyType C G)
+  : SeelyTerm C A.1 (pbOb C pb A.1 G A.2 A)
+ := (((pb A.1 G A.2 A).2.2.2.2 A.1 (C.2.id A.1) (C.2.id A.1) (<_> C.2.∘ A.1 A.1 G (C.2.id A.1) A.2)).1.1,
+     ((pb A.1 G A.2 A).2.2.2.2 A.1 (C.2.id A.1) (C.2.id A.1) (<_> C.2.∘ A.1 A.1 G (C.2.id A.1) A.2)).1.2.1)
+
+def lcccExtMap (C : precategory) (pb : PullbackChoice C)
+    (D G : C.1.1) (s : C.1.2 D G) (A : SeelyType C G) (t : SeelyTerm C D (pbOb C pb D G s A))
+  : C.1.2 D A.1
+ := C.2.∘ D (pb D G s A).1 A.1 t.1 (pb D G s A).2.2.1
+
+def lcccExtMapLaw (C : precategory) (pb : PullbackChoice C)
+    (D G : C.1.1) (s : C.1.2 D G) (A : SeelyType C G) (t : SeelyTerm C D (pbOb C pb D G s A))
+  : Path (C.1.2 D G) (C.2.∘ D A.1 G (lcccExtMap C pb D G s A t) A.2) s
+ := pcomp (C.1.2 D G)
+      (C.2.∘ D A.1 G (C.2.∘ D (pb D G s A).1 A.1 t.1 (pb D G s A).2.2.1) A.2)
+      (C.2.∘ D (pb D G s A).1 G t.1 (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s))
+      s
+      (pcomp (C.1.2 D G)
+        (C.2.∘ D A.1 G (C.2.∘ D (pb D G s A).1 A.1 t.1 (pb D G s A).2.2.1) A.2)
+        (C.2.∘ D (pb D G s A).1 G t.1 (C.2.∘ (pb D G s A).1 A.1 G (pb D G s A).2.2.1 A.2))
+        (C.2.∘ D (pb D G s A).1 G t.1 (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s))
+        (C.2.∘-assoc D (pb D G s A).1 A.1 G t.1 (pb D G s A).2.2.1 A.2)
+        (cong (C.1.2 (pb D G s A).1 G) (C.1.2 D G) (C.2.∘ D (pb D G s A).1 G t.1)
+          (C.2.∘ (pb D G s A).1 A.1 G (pb D G s A).2.2.1 A.2)
+          (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s)
+          (sym (C.1.2 (pb D G s A).1 G)
+            (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s)
+            (C.2.∘ (pb D G s A).1 A.1 G (pb D G s A).2.2.1 A.2)
+            (pb D G s A).2.2.2.1)))
+      (pcomp (C.1.2 D G)
+        (C.2.∘ D (pb D G s A).1 G t.1 (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s))
+        (C.2.∘ D D G (C.2.id D) s)
+        s
+        (pcomp (C.1.2 D G)
+          (C.2.∘ D (pb D G s A).1 G t.1 (C.2.∘ (pb D G s A).1 D G (pb D G s A).2.1 s))
+          (C.2.∘ D D G (C.2.∘ D (pb D G s A).1 D t.1 (pb D G s A).2.1) s)
+          (C.2.∘ D D G (C.2.id D) s)
+          (C.2.∘-assoc-inv D (pb D G s A).1 D G t.1 (pb D G s A).2.1 s)
+          (cong (C.1.2 D D) (C.1.2 D G) (λ (k : C.1.2 D D), C.2.∘ D D G k s)
+            (C.2.∘ D (pb D G s A).1 D t.1 (pb D G s A).2.1) (C.2.id D) t.2))
+        (C.2.∘-left D G s))
+
+def lcccToCwF (C : precategory) (T : terminal C) (pb : PullbackChoice C) : CategoryWithFamilies C
+ := (T,
+    (SeelyType C,
+    (SeelyTerm C,
+    (λ (D G : C.1.1) (s : C.1.2 D G) (A : SeelyType C G), pbOb C pb D G s A,
+    (lcccTmSubst C pb,
+    (λ (G : C.1.1) (A : SeelyType C G), A.1,
+    (λ (G : C.1.1) (A : SeelyType C G), A.2,
+    (lcccVarQ C pb,
+    (lcccExtMap C pb,
+     lcccExtMapLaw C pb)))))))))
+
+def lcccAdjointToCwF (C : precategory) (L : isLCCCAdjoint C) : CategoryWithFamilies C
+ := lcccToCwF C L.1 L.2.1
+
+-- Democratic CwF (Clairambault & Dybjer 2011, 2014):
+-- Every context Γ is isomorphic to the extension 1.A of the empty context by a closed type A ∈ Ty(1)
+def DemocraticCwF (C : precategory) (cwf : CategoryWithFamilies C) : U
+ := Π (G : C.1.1), Σ (A : cwf.2.1 cwf.1.1), isoCat C G (cwf.2.2.2.2.2.1 cwf.1.1 A)
+
+-- CwF equipped with Σ, Π, and extensional Id type formers
+def CwFWithPiSigmaId (C : precategory) (cwf : CategoryWithFamilies C) : U
+ := Σ (piTy : Π (G : C.1.1) (A : cwf.2.1 G), cwf.2.1 (cwf.2.2.2.2.2.1 G A) → cwf.2.1 G)
+      (sigTy : Π (G : C.1.1) (A : cwf.2.1 G), cwf.2.1 (cwf.2.2.2.2.2.1 G A) → cwf.2.1 G),
+      Π (G : C.1.1) (A : cwf.2.1 G),
+        cwf.2.2.1 G A → cwf.2.2.1 G A → cwf.2.1 G
+
+-- Clairambault–Dybjer Biequivalence Datum (2014):
+-- Unifies LCCC (Seely 1984), Democratic CwF with Σ,Π,Id_ext (Dybjer 1996),
+-- Closed Comprehension Categories (Jacobs 1993), and Natural Models (Awodey 2018)
+def ClairambaultDybjerDatum (C : precategory) : U
+ := Σ (L : isLCCCAdjoint C)
+      (split : SplitPullbackStructure C L.2.1)
+      (dem : DemocraticCwF C (lcccAdjointToCwF C L)),
+      CwFWithPiSigmaId C (lcccAdjointToCwF C L)

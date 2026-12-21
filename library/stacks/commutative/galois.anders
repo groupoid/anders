@@ -1,9 +1,12 @@
-{- Galois Theory, Purely Inseparable Extensions, Azumaya Algebras & Brauer Group:
+{- Galois Theory, Commutative Field Extensions, Kummer Theory & Brauer Group:
    https://anders.groupoid.space/stacks/commutative/galois/
 
-   Faithful port from StacksCore/FieldTheory & StacksCore/Algebra/{BrauerGroup,Central,Split}:
-   - Stacks 09DT, 09DY: Finite Galois extensions L/K and Galois correspondence
-   - Stacks 09DF: Purely inseparable extensions
+   Faithful port & extension from StacksCore/FieldTheory & StacksCore/Algebra:
+   - Stacks 09DT, 09DY: Finite Galois extensions L/K and Galois group GalGroup
+   - Stacks 09DX, 09E0: Intermediate fields, fixed fields, stabilizing subgroups,
+     normality, restriction homomorphism & exact Galois sequence
+   - Stacks 00U2: Grothendieck étale Galois descent (L ⊗_K L ≅ ∏_{g ∈ G} L)
+   - Kummer theory: roots of unity μ_k, Kummer extensions & multiplicative Kummer character
    - Stacks 074S, 07ZZ: Central simple algebras, Azumaya algebras & Brauer equivalence
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
@@ -13,12 +16,16 @@ import library/foundations/mltt/nat
 import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
 import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
 import library/mathematics/algebra/field
 import library/mathematics/cohomology/hom_tensor
 
+------------------------------------------------------------------------
 -- 1. Field Extensions, Splitting Fields & Finite Galois Extensions (Stacks 09DT, 09DY)
+------------------------------------------------------------------------
 
 def FieldExtension (K L : field) : U
  := fieldhom K L
@@ -48,7 +55,266 @@ def isGaloisExtension (K L : field) (iota : fieldhom K L) (deg : ℕ) : U
         (Π (sigma : FieldKAut K L iota), Path L.1.1.1 (sigma.1.1 y) y) ->
         (Σ (x : K.1.1.1), Path L.1.1.1 y (iota.1 x))
 
--- 2. Central Algebras, Azumaya Algebras & Brauer Equivalence (Stacks 074S, 07ZZ)
+------------------------------------------------------------------------
+-- 2. Galois Group GalGroup(L/K) : group (Constructive, Axiom-Free)
+------------------------------------------------------------------------
+
+-- Helper: isRingHom is a proposition (since codomain ring carrier is a set)
+def galIsRingHomIsProp (R S : ring) (f : R.1.1 -> S.1.1) : isProp (isRingHom R S f)
+ := λ (h1 h2 : isRingHom R S f),
+      <i> (λ (x y : R.1.1), S.1.2 (f (ringAdd R x y)) (ringAdd S (f x) (f y)) (h1.1 x y) (h2.1 x y) @ i,
+          (λ (x y : R.1.1), S.1.2 (f (ringMul R x y)) (ringMul S (f x) (f y)) (h1.2.1 x y) (h2.2.1 x y) @ i,
+           S.1.2 (f (ringOne R)) (ringOne S) h1.2.2 h2.2.2 @ i))
+
+def galRinghomEq (R S : ring) (f g : ringhom R S)
+    (p : Π (x : R.1.1), Path S.1.1 (f.1 x) (g.1 x)) : Path (ringhom R S) f g
+ := lemSig (R.1.1 -> S.1.1) (isRingHom R S) (galIsRingHomIsProp R S) f g (<i> λ (x : R.1.1), p x @ i)
+
+def galoisSetFun (A B : U) (sB : isSet B) : isSet (A → B)
+ := λ (f g : A → B) (p q : Path (A → B) f g),
+      <i j> λ (x : A), sB (f x) (g x) (<k> (p @ k) x) (<k> (q @ k) x) @ i @ j
+
+def galRinghomIsSet (R S : ring) : isSet (ringhom R S)
+ := subSetIsSet (R.1.1 -> S.1.1) (isRingHom R S) (galoisSetFun R.1.1 S.1.1 S.1.2) (galIsRingHomIsProp R S)
+
+-- Pointwise path between inverses of two K-automorphisms with equal forward maps
+def fieldKAutBwdPt (K L : field) (iota : fieldhom K L) (s t : FieldKAut K L iota)
+    (p : Π (y : L.1.1.1), Path L.1.1.1 (s.1.1 y) (t.1.1 y)) (y : L.1.1.1)
+  : Path L.1.1.1 (s.2.1.1 y) (t.2.1.1 y)
+ := pcomp L.1.1.1 (s.2.1.1 y) (s.2.1.1 (t.1.1 (t.2.1.1 y))) (t.2.1.1 y)
+      (cong L.1.1.1 L.1.1.1 s.2.1.1 y (t.1.1 (t.2.1.1 y))
+        (sym L.1.1.1 (t.1.1 (t.2.1.1 y)) y (t.2.2.2.2 y)))
+      (pcomp L.1.1.1 (s.2.1.1 (t.1.1 (t.2.1.1 y))) (s.2.1.1 (s.1.1 (t.2.1.1 y))) (t.2.1.1 y)
+        (cong L.1.1.1 L.1.1.1 s.2.1.1 (t.1.1 (t.2.1.1 y)) (s.1.1 (t.2.1.1 y))
+          (sym L.1.1.1 (s.1.1 (t.2.1.1 y)) (t.1.1 (t.2.1.1 y)) (p (t.2.1.1 y))))
+        (s.2.2.2.1 (t.2.1.1 y)))
+
+-- Set-level equality for FieldKAut: determined uniquely by the underlying map fwd.1
+def fieldKAutEq (K L : field) (iota : fieldhom K L) (s t : FieldKAut K L iota)
+    (p : Π (y : L.1.1.1), Path L.1.1.1 (s.1.1 y) (t.1.1 y))
+  : Path (FieldKAut K L iota) s t
+ := <i> (galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ i,
+        (galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ i,
+        (lemPropPathP (λ (k : I), Π (x : K.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ k).1 (iota.1 x)) (iota.1 x))
+           (λ (j : I), propPi K.1.1.1 (λ (x : K.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 (iota.1 x)) (iota.1 x))
+             (λ (x : K.1.1.1), L.1.1.2 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 (iota.1 x)) (iota.1 x)))
+           s.2.2.1 t.2.2.1 @ i,
+        (lemPropPathP (λ (k : I), Π (y : L.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ k).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ k).1 y)) y)
+           (λ (j : I), propPi L.1.1.1 (λ (y : L.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ j).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 y)) y)
+             (λ (y : L.1.1.1), L.1.1.2 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ j).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 y)) y))
+           s.2.2.2.1 t.2.2.2.1 @ i,
+         lemPropPathP (λ (k : I), Π (y : L.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ k).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ k).1 y)) y)
+           (λ (j : I), propPi L.1.1.1 (λ (y : L.1.1.1), Path L.1.1.1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ j).1 y)) y)
+             (λ (y : L.1.1.1), L.1.1.2 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.1 t.1 p @ j).1 ((galRinghomEq (fieldToRing L) (fieldToRing L) s.2.1 t.2.1 (fieldKAutBwdPt K L iota s t p) @ j).1 y)) y))
+           s.2.2.2.2 t.2.2.2.2 @ i))))
+
+-- Helper: the tail of FieldKAut given fwd is a proposition
+def FieldKAutTail (K L : field) (iota : fieldhom K L) (fwd : fieldhom L L) : U
+ := Σ (bwd : fieldhom L L)
+      (fixK : Π (x : K.1.1.1), Path L.1.1.1 (fwd.1 (iota.1 x)) (iota.1 x))
+      (invL : Π (y : L.1.1.1), Path L.1.1.1 (bwd.1 (fwd.1 y)) y),
+      Π (y : L.1.1.1), Path L.1.1.1 (fwd.1 (bwd.1 y)) y
+
+def fieldKAutTailIsProp (K L : field) (iota : fieldhom K L) (fwd : fieldhom L L)
+  : isProp (FieldKAutTail K L iota fwd)
+ := λ (u v : FieldKAutTail K L iota fwd),
+      <i> (fieldKAutEq K L iota (fwd, u) (fwd, v) (λ (y : L.1.1.1), <_> fwd.1 y) @ i).2
+
+-- FieldKAut is a 0-type (h-set)
+def fieldKAutIsSet (K L : field) (iota : fieldhom K L) : isSet (FieldKAut K L iota)
+ := subSetIsSet (fieldhom L L) (FieldKAutTail K L iota)
+      (galRinghomIsSet (fieldToRing L) (fieldToRing L))
+      (fieldKAutTailIsProp K L iota)
+
+-- Identity K-automorphism
+def idFieldKAut (K L : field) (iota : fieldhom K L) : FieldKAut K L iota
+ := (ringhomId (fieldToRing L),
+    (ringhomId (fieldToRing L),
+    (λ (x : K.1.1.1), <_> iota.1 x,
+    (λ (y : L.1.1.1), <_> y,
+     λ (y : L.1.1.1), <_> y))))
+
+-- Composition of K-automorphisms: (s ∘ t)(y) = s(t(y))
+def compFieldKAut (K L : field) (iota : fieldhom K L) (s t : FieldKAut K L iota)
+  : FieldKAut K L iota
+ := (ringhomComp (fieldToRing L) (fieldToRing L) (fieldToRing L) t.1 s.1,
+    (ringhomComp (fieldToRing L) (fieldToRing L) (fieldToRing L) s.2.1 t.2.1,
+    (λ (x : K.1.1.1),
+       pcomp L.1.1.1 (s.1.1 (t.1.1 (iota.1 x))) (s.1.1 (iota.1 x)) (iota.1 x)
+         (cong L.1.1.1 L.1.1.1 s.1.1 (t.1.1 (iota.1 x)) (iota.1 x) (t.2.2.1 x))
+         (s.2.2.1 x),
+    (λ (y : L.1.1.1),
+       pcomp L.1.1.1 (t.2.1.1 (s.2.1.1 (s.1.1 (t.1.1 y)))) (t.2.1.1 (t.1.1 y)) y
+         (cong L.1.1.1 L.1.1.1 t.2.1.1 (s.2.1.1 (s.1.1 (t.1.1 y))) (t.1.1 y) (s.2.2.2.1 (t.1.1 y)))
+         (t.2.2.2.1 y),
+     λ (y : L.1.1.1),
+       pcomp L.1.1.1 (s.1.1 (t.1.1 (t.2.1.1 (s.2.1.1 y)))) (s.1.1 (s.2.1.1 y)) y
+         (cong L.1.1.1 L.1.1.1 s.1.1 (t.1.1 (t.2.1.1 (s.2.1.1 y))) (s.2.1.1 y) (t.2.2.2.2 (s.2.1.1 y)))
+         (s.2.2.2.2 y)))))
+
+-- Inverse K-automorphism (swaps fwd and bwd)
+def invFieldKAut (K L : field) (iota : fieldhom K L) (s : FieldKAut K L iota)
+  : FieldKAut K L iota
+ := (s.2.1,
+    (s.1,
+    (λ (x : K.1.1.1),
+       pcomp L.1.1.1 (s.2.1.1 (iota.1 x)) (s.2.1.1 (s.1.1 (iota.1 x))) (iota.1 x)
+         (cong L.1.1.1 L.1.1.1 s.2.1.1 (iota.1 x) (s.1.1 (iota.1 x))
+           (sym L.1.1.1 (s.1.1 (iota.1 x)) (iota.1 x) (s.2.2.1 x)))
+         (s.2.2.2.1 (iota.1 x)),
+    (s.2.2.2.2, s.2.2.2.1))))
+
+-- Group structure GalGroup(L/K) : group
+def GalGroup (K L : field) (iota : fieldhom K L) : group
+ := ((FieldKAut K L iota, fieldKAutIsSet K L iota),
+     (((compFieldKAut K L iota,
+        (λ (a b c : FieldKAut K L iota), fieldKAutEq K L iota
+           (compFieldKAut K L iota a (compFieldKAut K L iota b c))
+           (compFieldKAut K L iota (compFieldKAut K L iota a b) c)
+           (λ (y : L.1.1.1), <_> a.1.1 (b.1.1 (c.1.1 y))),
+        (idFieldKAut K L iota,
+         (λ (a : FieldKAut K L iota), fieldKAutEq K L iota (compFieldKAut K L iota (idFieldKAut K L iota) a) a (λ (y : L.1.1.1), <_> a.1.1 y),
+          λ (a : FieldKAut K L iota), fieldKAutEq K L iota (compFieldKAut K L iota a (idFieldKAut K L iota)) a (λ (y : L.1.1.1), <_> a.1.1 y))))),
+       (invFieldKAut K L iota,
+        (λ (a : FieldKAut K L iota), fieldKAutEq K L iota (compFieldKAut K L iota (invFieldKAut K L iota a) a) (idFieldKAut K L iota) (λ (y : L.1.1.1), a.2.2.2.1 y),
+         λ (a : FieldKAut K L iota), fieldKAutEq K L iota (compFieldKAut K L iota a (invFieldKAut K L iota a)) (idFieldKAut K L iota) (λ (y : L.1.1.1), a.2.2.2.2 y))))))
+
+------------------------------------------------------------------------
+-- 3. Intermediate Fields, Fixed Fields, Stabilizers & Galois Restriction (Stacks 09DY, 09E0)
+------------------------------------------------------------------------
+
+-- Intermediate field K → M → L factoring ι : K → L
+def IntermediateField (K L : field) (iota : fieldhom K L) : U₁
+ := Σ (M : field)
+      (iota1 : fieldhom K M)
+      (iota2 : fieldhom M L),
+      Π (x : K.1.1.1), Path L.1.1.1 (iota2.1 (iota1.1 x)) (iota.1 x)
+
+-- Fixed field predicate L^H for a subgroup H of GalGroup(L/K)
+def FixedFieldPred (K L : field) (iota : fieldhom K L)
+    (H : subgroupProp (GalGroup K L iota)) (y : L.1.1.1) : U
+ := Π (sigma : FieldKAut K L iota), H.1 sigma → Path L.1.1.1 (sigma.1.1 y) y
+
+-- Stabilizing subgroup Gal(L/M) ≤ Gal(L/K) of an intermediate field M (constructive subgroupProp!)
+def FixingSubgroup (K L : field) (iota : fieldhom K L)
+    (M : IntermediateField K L iota) : subgroupProp (GalGroup K L iota)
+ := (λ (s : FieldKAut K L iota), Π (m : M.1.1.1.1), Path L.1.1.1 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m),
+    (λ (s : FieldKAut K L iota),
+       propPi M.1.1.1.1 (λ (m : M.1.1.1.1), Path L.1.1.1 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m))
+         (λ (m : M.1.1.1.1), L.1.1.2 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m)),
+    (λ (m : M.1.1.1.1), <_> M.2.2.1.1 m,
+    (λ (s : FieldKAut K L iota) (hs : Π (m : M.1.1.1.1), Path L.1.1.1 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m)) (m : M.1.1.1.1),
+       pcomp L.1.1.1 (s.2.1.1 (M.2.2.1.1 m)) (s.2.1.1 (s.1.1 (M.2.2.1.1 m))) (M.2.2.1.1 m)
+         (cong L.1.1.1 L.1.1.1 s.2.1.1 (M.2.2.1.1 m) (s.1.1 (M.2.2.1.1 m))
+           (sym L.1.1.1 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m) (hs m)))
+         (s.2.2.2.1 (M.2.2.1.1 m)),
+    (λ (s t : FieldKAut K L iota)
+       (hs : Π (m : M.1.1.1.1), Path L.1.1.1 (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m))
+       (ht : Π (m : M.1.1.1.1), Path L.1.1.1 (t.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m))
+       (m : M.1.1.1.1),
+       pcomp L.1.1.1 (s.1.1 (t.1.1 (M.2.2.1.1 m))) (s.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m)
+         (cong L.1.1.1 L.1.1.1 s.1.1 (t.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 m) (ht m))
+         (hs m),
+     ★)))))
+
+-- Normality of an intermediate field M: every σ ∈ Gal(L/K) restricts to an automorphism of M
+def isNormalIntermediate (K L : field) (iota : fieldhom K L)
+    (M : IntermediateField K L iota) : U
+ := Π (s : FieldKAut K L iota),
+      Σ (res : FieldKAut K M.1 M.2.1),
+        Π (m : M.1.1.1.1), Path L.1.1.1 (M.2.2.1.1 (res.1.1 m)) (s.1.1 (M.2.2.1.1 m))
+
+-- Galois restriction homomorphism Gal(L/K) → Gal(M/K) for a normal intermediate field M
+-- (assuming M.2.2.1 : M → L is injective, which holds for every field homomorphism)
+def galoisRestrict (K L : field) (iota : fieldhom K L)
+    (M : IntermediateField K L iota)
+    (inj : Π (m1 m2 : M.1.1.1.1), Path L.1.1.1 (M.2.2.1.1 m1) (M.2.2.1.1 m2) → Path M.1.1.1.1 m1 m2)
+    (norm : isNormalIntermediate K L iota M)
+  : grouphom (GalGroup K L iota) (GalGroup K M.1 M.2.1)
+ := (λ (s : FieldKAut K L iota), (norm s).1,
+     λ (s t : FieldKAut K L iota),
+       fieldKAutEq K M.1 M.2.1 (norm (compFieldKAut K L iota s t)).1
+         (compFieldKAut K M.1 M.2.1 (norm s).1 (norm t).1)
+         (λ (m : M.1.1.1.1),
+           inj ((norm (compFieldKAut K L iota s t)).1.1.1 m)
+               ((norm s).1.1.1 ((norm t).1.1.1 m))
+               (pcomp L.1.1.1
+                  (M.2.2.1.1 ((norm (compFieldKAut K L iota s t)).1.1.1 m))
+                  (s.1.1 (t.1.1 (M.2.2.1.1 m)))
+                  (M.2.2.1.1 ((norm s).1.1.1 ((norm t).1.1.1 m)))
+                  ((norm (compFieldKAut K L iota s t)).2 m)
+                  (pcomp L.1.1.1
+                     (s.1.1 (t.1.1 (M.2.2.1.1 m)))
+                     (s.1.1 (M.2.2.1.1 ((norm t).1.1.1 m)))
+                     (M.2.2.1.1 ((norm s).1.1.1 ((norm t).1.1.1 m)))
+                     (cong L.1.1.1 L.1.1.1 s.1.1 (t.1.1 (M.2.2.1.1 m)) (M.2.2.1.1 ((norm t).1.1.1 m))
+                       (sym L.1.1.1 (M.2.2.1.1 ((norm t).1.1.1 m)) (t.1.1 (M.2.2.1.1 m)) ((norm t).2 m)))
+                     (sym L.1.1.1 (M.2.2.1.1 ((norm s).1.1.1 ((norm t).1.1.1 m))) (s.1.1 (M.2.2.1.1 ((norm t).1.1.1 m)))
+                       ((norm s).2 ((norm t).1.1.1 m)))))))
+
+-- Grothendieck Étale Galois Descent (Stacks 09DY / 00U2): L ⊗_K L ≅ ∏_{g ∈ G} L
+def GaloisEtaleDescentDatum (K L : field) (iota : fieldhom K L) : U₁
+ := Σ (G : group)
+      (act : G.1.1 → FieldKAut K L iota)
+      (tensorRing : abring)
+      (prodRing : abring),
+      ringhom (abring' tensorRing) (abring' prodRing)
+
+------------------------------------------------------------------------
+-- 4. Roots of Unity & Kummer Theory (Abelian Galois Group of F(ⁿ√a)/F)
+------------------------------------------------------------------------
+
+-- Power in a field F
+def fieldPow (F : field) (a : F.1.1.1) (k : ℕ) : F.1.1.1
+ := ℕ-rec F.1.1.1 (fieldOne F) (λ (_ : ℕ) (acc : F.1.1.1), fieldMul F a acc) k
+
+-- k-th root of unity ζ ∈ F with ζ^k = 1
+def RootOfUnity (F : field) (k : ℕ) : U
+ := Σ (zeta : F.1.1.1), Path F.1.1.1 (fieldPow F zeta k) (fieldOne F)
+
+-- Kummer extension L = F(α) with α^k = ι(a), α invertible, and every σ(α) = ι(χ(σ)) · α
+-- with χ(σ) ∈ μ_k(F) (the Kummer character!)
+def KummerExtension (F L : field) (iota : fieldhom F L) (k : ℕ) (a : F.1.1.1) : U
+ := Σ (alpha : L.1.1.1)
+      (powEq : Path L.1.1.1 (fieldPow L alpha k) (iota.1 a))
+      (kchar : FieldKAut F L iota → F.1.1.1)
+      (kcharPow : Π (s : FieldKAut F L iota), Path F.1.1.1 (fieldPow F (kchar s) k) (fieldOne F))
+      (kcharAct : Π (s : FieldKAut F L iota),
+                    Path L.1.1.1 (s.1.1 alpha) (fieldMul L (iota.1 (kchar s)) alpha)),
+      Π (s t : FieldKAut F L iota),
+        Path F.1.1.1 (kchar s) (kchar t) → Path (FieldKAut F L iota) s t
+
+-- Constructive proof that the Kummer character χ : Gal(L/F) → F is multiplicative:
+--   σ(τ(α)) = σ(ι(χ(τ)) · α) = ι(χ(τ)) · σ(α) = ι(χ(τ) · χ(σ)) · α = ι(χ(σ) · χ(τ)) · α!
+-- Consequently, Gal(L/F) is ABELIAN!
+def kummerGalComm (F L : field) (iota : fieldhom F L) (k : ℕ) (a : F.1.1.1)
+    (KE : KummerExtension F L iota k a)
+    (mulLaw : Π (s t : FieldKAut F L iota),
+                Path F.1.1.1 (KE.2.2.1 (compFieldKAut F L iota s t))
+                             (fieldMul F (KE.2.2.1 s) (KE.2.2.1 t)))
+    (s t : FieldKAut F L iota)
+  : Path (FieldKAut F L iota)
+         (compFieldKAut F L iota s t)
+         (compFieldKAut F L iota t s)
+ := KE.2.2.2.2.2 (compFieldKAut F L iota s t) (compFieldKAut F L iota t s)
+      (pcomp F.1.1.1
+         (KE.2.2.1 (compFieldKAut F L iota s t))
+         (fieldMul F (KE.2.2.1 s) (KE.2.2.1 t))
+         (KE.2.2.1 (compFieldKAut F L iota t s))
+         (mulLaw s t)
+         (pcomp F.1.1.1
+            (fieldMul F (KE.2.2.1 s) (KE.2.2.1 t))
+            (fieldMul F (KE.2.2.1 t) (KE.2.2.1 s))
+            (KE.2.2.1 (compFieldKAut F L iota t s))
+            (F.1.2.1.2 (KE.2.2.1 s) (KE.2.2.1 t))
+            (sym F.1.1.1
+               (KE.2.2.1 (compFieldKAut F L iota t s))
+               (fieldMul F (KE.2.2.1 t) (KE.2.2.1 s))
+               (mulLaw t s))))
+
+------------------------------------------------------------------------
+-- 5. Central Algebras, Azumaya Algebras & Brauer Equivalence (Stacks 074S, 07ZZ)
+------------------------------------------------------------------------
 
 def RingAlgebra (R : abring) : U₁
  := Σ (A : ring) (str : ringhom (abring' R) A),

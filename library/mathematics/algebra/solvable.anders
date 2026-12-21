@@ -1,0 +1,392 @@
+{- Solvable Groups, Derived Series & Commutator Barrier:
+   https://anders.groupoid.space/mathematics/algebra/solvable/
+
+   Constructive, zero-axiom formalization of solvable groups:
+   1. Group commutators [x, y] := x · y · x⁻¹ · y⁻¹ and homomorphic preservation
+   2. Derived series DerivedElem G k : G → U (inductive membership in G^(k))
+   3. Solvability predicate IsSolvable G (∃ m, G^(m) = {1})
+   4. Proved theorems (100% closed terms):
+      - abelianIsSolvable: every abelian group is solvable (m = 1)
+      - homPreservesComm & homPreservesDerived: homomorphisms preserve G^(k)
+      - solvableUnderSurj: quotients / surjective images of solvable groups are solvable
+      - solvableUnderInj: subgroups / injective preimages of solvable groups are solvable
+      - perfectSubsetNotSolvable: any group containing a nonempty family T of
+        nontrivial elements where every t ∈ T is a commutator [u, v] of u, v ∈ T
+        is NOT solvable (the constructive commutator barrier for S_n, n ≥ 5!)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module solvable where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+
+------------------------------------------------------------------------
+-- 1. Commutators [x, y] := x · y · x⁻¹ · y⁻¹
+------------------------------------------------------------------------
+
+def commG (G : group) (x y : G.1.1) : G.1.1
+ := opGroup G (opGroup G x y) (opGroup G (invGroup G x) (invGroup G y))
+
+-- In an abelian group, every commutator equals the identity element
+def abCommIsId (G : abgroup) (x y : G.1.1)
+  : Path G.1.1 (commG (abgroup' G) x y) (idGroup (abgroup' G))
+ := pcomp G.1.1
+      (opGroup (abgroup' G) (opGroup (abgroup' G) x y) (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+      (opGroup (abgroup' G) (opGroup (abgroup' G) y x) (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+      (idGroup (abgroup' G))
+      (cong G.1.1 G.1.1
+        (λ (z : G.1.1), opGroup (abgroup' G) z (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+        (opGroup (abgroup' G) x y) (opGroup (abgroup' G) y x) (G.2.2 x y))
+      (pcomp G.1.1
+        (opGroup (abgroup' G) (opGroup (abgroup' G) y x) (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+        (opGroup (abgroup' G) y (opGroup (abgroup' G) x (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y))))
+        (idGroup (abgroup' G))
+        (sym G.1.1
+          (opGroup (abgroup' G) y (opGroup (abgroup' G) x (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y))))
+          (opGroup (abgroup' G) (opGroup (abgroup' G) y x) (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+          (assocGroup (abgroup' G) y x (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y))))
+        (pcomp G.1.1
+          (opGroup (abgroup' G) y (opGroup (abgroup' G) x (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y))))
+          (opGroup (abgroup' G) y (opGroup (abgroup' G) (opGroup (abgroup' G) x (invGroup (abgroup' G) x)) (invGroup (abgroup' G) y)))
+          (idGroup (abgroup' G))
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup (abgroup' G) y z)
+            (opGroup (abgroup' G) x (opGroup (abgroup' G) (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+            (opGroup (abgroup' G) (opGroup (abgroup' G) x (invGroup (abgroup' G) x)) (invGroup (abgroup' G) y))
+            (assocGroup (abgroup' G) x (invGroup (abgroup' G) x) (invGroup (abgroup' G) y)))
+          (pcomp G.1.1
+            (opGroup (abgroup' G) y (opGroup (abgroup' G) (opGroup (abgroup' G) x (invGroup (abgroup' G) x)) (invGroup (abgroup' G) y)))
+            (opGroup (abgroup' G) y (opGroup (abgroup' G) (idGroup (abgroup' G)) (invGroup (abgroup' G) y)))
+            (idGroup (abgroup' G))
+            (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup (abgroup' G) y (opGroup (abgroup' G) z (invGroup (abgroup' G) y)))
+              (opGroup (abgroup' G) x (invGroup (abgroup' G) x)) (idGroup (abgroup' G)) ((hasInvGroup (abgroup' G)).2 x))
+            (pcomp G.1.1
+              (opGroup (abgroup' G) y (opGroup (abgroup' G) (idGroup (abgroup' G)) (invGroup (abgroup' G) y)))
+              (opGroup (abgroup' G) y (invGroup (abgroup' G) y))
+              (idGroup (abgroup' G))
+              (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup (abgroup' G) y z)
+                (opGroup (abgroup' G) (idGroup (abgroup' G)) (invGroup (abgroup' G) y))
+                (invGroup (abgroup' G) y) ((hasIdGroup (abgroup' G)).1 (invGroup (abgroup' G) y)))
+              ((hasInvGroup (abgroup' G)).2 y)))))
+
+-- Group homomorphisms preserve commutators: φ([x, y]) = [φ(x), φ(y)]
+def homPreservesComm (G H : group) (phi : grouphom G H) (x y : G.1.1)
+  : Path H.1.1 (phi.1 (commG G x y)) (commG H (phi.1 x) (phi.1 y))
+ := pcomp H.1.1
+      (phi.1 (commG G x y))
+      (opGroup H (phi.1 (opGroup G x y)) (phi.1 (opGroup G (invGroup G x) (invGroup G y))))
+      (commG H (phi.1 x) (phi.1 y))
+      (phi.2 (opGroup G x y) (opGroup G (invGroup G x) (invGroup G y)))
+      (pcomp H.1.1
+        (opGroup H (phi.1 (opGroup G x y)) (phi.1 (opGroup G (invGroup G x) (invGroup G y))))
+        (opGroup H (opGroup H (phi.1 x) (phi.1 y)) (phi.1 (opGroup G (invGroup G x) (invGroup G y))))
+        (commG H (phi.1 x) (phi.1 y))
+        (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H z (phi.1 (opGroup G (invGroup G x) (invGroup G y))))
+          (phi.1 (opGroup G x y)) (opGroup H (phi.1 x) (phi.1 y)) (phi.2 x y))
+        (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H (opGroup H (phi.1 x) (phi.1 y)) z)
+          (phi.1 (opGroup G (invGroup G x) (invGroup G y)))
+          (opGroup H (invGroup H (phi.1 x)) (invGroup H (phi.1 y)))
+          (pcomp H.1.1
+            (phi.1 (opGroup G (invGroup G x) (invGroup G y)))
+            (opGroup H (phi.1 (invGroup G x)) (phi.1 (invGroup G y)))
+            (opGroup H (invGroup H (phi.1 x)) (invGroup H (phi.1 y)))
+            (phi.2 (invGroup G x) (invGroup G y))
+            (pcomp H.1.1
+              (opGroup H (phi.1 (invGroup G x)) (phi.1 (invGroup G y)))
+              (opGroup H (invGroup H (phi.1 x)) (phi.1 (invGroup G y)))
+              (opGroup H (invGroup H (phi.1 x)) (invGroup H (phi.1 y)))
+              (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H z (phi.1 (invGroup G y)))
+                (phi.1 (invGroup G x)) (invGroup H (phi.1 x)) (grouphomPresInv G H phi x))
+              (cong H.1.1 H.1.1 (λ (z : H.1.1), opGroup H (invGroup H (phi.1 x)) z)
+                (phi.1 (invGroup G y)) (invGroup H (phi.1 y)) (grouphomPresInv G H phi y))))))
+
+------------------------------------------------------------------------
+-- 2. Derived Series G^(k) & Solvability Predicate
+------------------------------------------------------------------------
+
+-- Inductive membership in the k-th iterated commutator set:
+--   DerivedElem G 0 g       := 𝟏 (all elements of G)
+--   DerivedElem G (k+1) g   := ∃ x y, DerivedElem G k x × DerivedElem G k y × (commG G x y = g)
+-- Note: every commutator-generated subgroup G^(k) contains DerivedElem G k, so
+-- if DerivedElem G m collapses to {1} for a classical derived series, it certainly
+-- collapses here; conversely if DerivedElem G k contains a nontrivial element for all k,
+-- then EVERY derived series / subnormal abelian series fails to reach {1}!
+def DerivedElem (G : group) (k : ℕ) : G.1.1 → U
+ := __ind_nat (λ (_ : ℕ), G.1.1 → U)
+      (λ (_ : G.1.1), 𝟏)
+      (λ (_ : ℕ) (P : G.1.1 → U) (g : G.1.1),
+        Σ (x y : G.1.1) (_ : P x) (_ : P y), Path G.1.1 (commG G x y) g)
+      k
+
+-- A group G is solvable of derived length ≤ m if all elements of DerivedElem G m equal 1
+def IsSolvable (G : group) : U
+ := Σ (m : ℕ), Π (g : G.1.1), DerivedElem G m g → Path G.1.1 g (idGroup G)
+
+-- Theorem 1: Every abelian group is solvable (derived length 1)
+def abelianIsSolvable (G : abgroup) : IsSolvable (abgroup' G)
+ := (one,
+     λ (g : G.1.1) (h : DerivedElem (abgroup' G) one g),
+       pcomp G.1.1 g (commG (abgroup' G) h.1 h.2.1) (idGroup (abgroup' G))
+         (sym G.1.1 (commG (abgroup' G) h.1 h.2.1) g h.2.2.2.2)
+         (abCommIsId G h.1 h.2.1))
+
+-- Theorem 2: Homomorphisms preserve DerivedElem G k
+def homPreservesDerived (G H : group) (phi : grouphom G H) (k : ℕ)
+  : Π (g : G.1.1), DerivedElem G k g → DerivedElem H k (phi.1 g)
+ := ℕ-ind
+      (λ (n : ℕ), Π (g : G.1.1), DerivedElem G n g → DerivedElem H n (phi.1 g))
+      (λ (_ : G.1.1) (_ : 𝟏), ★)
+      (λ (n : ℕ)
+         (ih : Π (g : G.1.1), DerivedElem G n g → DerivedElem H n (phi.1 g))
+         (g : G.1.1) (h : DerivedElem G (succ n) g),
+         (phi.1 h.1,
+         (phi.1 h.2.1,
+         (ih h.1 h.2.2.1,
+         (ih h.2.1 h.2.2.2.1,
+          pcomp H.1.1 (commG H (phi.1 h.1) (phi.1 h.2.1)) (phi.1 (commG G h.1 h.2.1)) (phi.1 g)
+            (sym H.1.1 (phi.1 (commG G h.1 h.2.1)) (commG H (phi.1 h.1) (phi.1 h.2.1))
+              (homPreservesComm G H phi h.1 h.2.1))
+            (cong G.1.1 H.1.1 phi.1 (commG G h.1 h.2.1) g h.2.2.2.2))))))
+      k
+
+-- Theorem 3: Subgroups / injective preimages of solvable groups are solvable
+def solvableUnderInj (G H : group) (phi : grouphom G H)
+    (inj : Π (x y : G.1.1), Path H.1.1 (phi.1 x) (phi.1 y) → Path G.1.1 x y)
+    (solH : IsSolvable H)
+  : IsSolvable G
+ := (solH.1,
+     λ (g : G.1.1) (hg : DerivedElem G solH.1 g),
+       inj g (idGroup G)
+         (pcomp H.1.1 (phi.1 g) (idGroup H) (phi.1 (idGroup G))
+           (solH.2 (phi.1 g) (homPreservesDerived G H phi solH.1 g hg))
+           (sym H.1.1 (phi.1 (idGroup G)) (idGroup H) (grouphomPresId G H phi))))
+
+-- Theorem 4: Surjective images / quotients of solvable groups are solvable
+def surjPullbackDerived (G H : group) (phi : grouphom G H)
+    (surj : Π (y : H.1.1), Σ (x : G.1.1), Path H.1.1 (phi.1 x) y)
+    (k : ℕ)
+  : Π (y : H.1.1), DerivedElem H k y → (Σ (x : G.1.1) (_ : DerivedElem G k x), Path H.1.1 (phi.1 x) y)
+ := ℕ-ind
+      (λ (n : ℕ), Π (y : H.1.1), DerivedElem H n y →
+         (Σ (x : G.1.1) (_ : DerivedElem G n x), Path H.1.1 (phi.1 x) y))
+      (λ (y : H.1.1) (_ : 𝟏), ((surj y).1, (★, (surj y).2)))
+      (λ (n : ℕ)
+         (ih : Π (y : H.1.1), DerivedElem H n y →
+                 (Σ (x : G.1.1) (_ : DerivedElem G n x), Path H.1.1 (phi.1 x) y))
+         (y : H.1.1) (hy : DerivedElem H (succ n) y),
+         (commG G (ih hy.1 hy.2.2.1).1 (ih hy.2.1 hy.2.2.2.1).1,
+         (((ih hy.1 hy.2.2.1).1,
+           ((ih hy.2.1 hy.2.2.2.1).1,
+            ((ih hy.1 hy.2.2.1).2.1,
+             ((ih hy.2.1 hy.2.2.2.1).2.1,
+              <_> commG G (ih hy.1 hy.2.2.1).1 (ih hy.2.1 hy.2.2.2.1).1)))),
+          pcomp H.1.1
+            (phi.1 (commG G (ih hy.1 hy.2.2.1).1 (ih hy.2.1 hy.2.2.2.1).1))
+            (commG H (phi.1 (ih hy.1 hy.2.2.1).1) (phi.1 (ih hy.2.1 hy.2.2.2.1).1))
+            y
+            (homPreservesComm G H phi (ih hy.1 hy.2.2.1).1 (ih hy.2.1 hy.2.2.2.1).1)
+            (pcomp H.1.1
+              (commG H (phi.1 (ih hy.1 hy.2.2.1).1) (phi.1 (ih hy.2.1 hy.2.2.2.1).1))
+              (commG H hy.1 (phi.1 (ih hy.2.1 hy.2.2.2.1).1))
+              y
+              (cong H.1.1 H.1.1 (λ (z : H.1.1), commG H z (phi.1 (ih hy.2.1 hy.2.2.2.1).1))
+                (phi.1 (ih hy.1 hy.2.2.1).1) hy.1 (ih hy.1 hy.2.2.1).2.2)
+              (pcomp H.1.1
+                (commG H hy.1 (phi.1 (ih hy.2.1 hy.2.2.2.1).1))
+                (commG H hy.1 hy.2.1)
+                y
+                (cong H.1.1 H.1.1 (λ (z : H.1.1), commG H hy.1 z)
+                  (phi.1 (ih hy.2.1 hy.2.2.2.1).1) hy.2.1 (ih hy.2.1 hy.2.2.2.1).2.2)
+                hy.2.2.2.2)))))
+      k
+
+def solvableUnderSurj (G H : group) (phi : grouphom G H)
+    (surj : Π (y : H.1.1), Σ (x : G.1.1), Path H.1.1 (phi.1 x) y)
+    (solG : IsSolvable G)
+  : IsSolvable H
+ := (solG.1,
+     λ (y : H.1.1) (hy : DerivedElem H solG.1 y),
+       pcomp H.1.1 y (phi.1 (surjPullbackDerived G H phi surj solG.1 y hy).1) (idGroup H)
+         (sym H.1.1 (phi.1 (surjPullbackDerived G H phi surj solG.1 y hy).1) y
+           (surjPullbackDerived G H phi surj solG.1 y hy).2.2)
+         (pcomp H.1.1
+           (phi.1 (surjPullbackDerived G H phi surj solG.1 y hy).1)
+           (phi.1 (idGroup G))
+           (idGroup H)
+           (cong G.1.1 H.1.1 phi.1 (surjPullbackDerived G H phi surj solG.1 y hy).1 (idGroup G)
+             (solG.2 (surjPullbackDerived G H phi surj solG.1 y hy).1
+               (surjPullbackDerived G H phi surj solG.1 y hy).2.1))
+           (grouphomPresId G H phi)))
+
+------------------------------------------------------------------------
+-- 3. Constructive Commutator Barrier (Unsolvability Criterion)
+------------------------------------------------------------------------
+
+-- If a predicate T : G → U is self-commuting (every t ∈ T is [u, v] for u, v ∈ T),
+-- then T ⊆ DerivedElem G k for EVERY k : ℕ!
+def selfCommutingInDerived (G : group) (T : G.1.1 → U)
+    (selfComm : Π (t : G.1.1), T t →
+                  (Σ (u v : G.1.1) (_ : T u) (_ : T v), Path G.1.1 (commG G u v) t))
+    (k : ℕ)
+  : Π (t : G.1.1), T t → DerivedElem G k t
+ := ℕ-ind
+      (λ (n : ℕ), Π (t : G.1.1), T t → DerivedElem G n t)
+      (λ (x : G.1.1) (_ : T x), ★)
+      (λ (n : ℕ)
+         (ih : Π (t : G.1.1), T t → DerivedElem G n t)
+         (t : G.1.1) (ht : T t),
+         ((selfComm t ht).1,
+          ((selfComm t ht).2.1,
+           (ih (selfComm t ht).1 (selfComm t ht).2.2.1,
+            (ih (selfComm t ht).2.1 (selfComm t ht).2.2.2.1,
+             (selfComm t ht).2.2.2.2)))))
+      k
+
+-- Theorem 5 (Commutator Barrier): Any group G with a self-commuting family T
+-- containing a nontrivial element t₀ ≠ 1 is NOT solvable!
+def perfectSubsetNotSolvable (G : group) (T : G.1.1 → U)
+    (selfComm : Π (t : G.1.1), T t →
+                  (Σ (u v : G.1.1) (_ : T u) (_ : T v), Path G.1.1 (commG G u v) t))
+    (t0 : G.1.1) (ht0 : T t0) (nt0 : ¬ (Path G.1.1 t0 (idGroup G)))
+  : ¬ (IsSolvable G)
+ := λ (sol : IsSolvable G),
+      nt0 (sol.2 t0 (selfCommutingInDerived G T selfComm sol.1 t0 ht0))
+
+-- Inner automorphism (conjugation by g): x ↦ g · x · g⁻¹
+def solConj (G : group) (g x : G.1.1) : G.1.1
+ := opGroup G (opGroup G g x) (invGroup G g)
+
+def solConjHom (G : group) (g : G.1.1) : grouphom G G
+ := (solConj G g,
+     λ (x y : G.1.1),
+       pcomp G.1.1
+         (opGroup G (opGroup G g (opGroup G x y)) (invGroup G g))
+         (opGroup G (opGroup G (opGroup G g x) (opGroup G (idGroup G) y)) (invGroup G g))
+         (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G (opGroup G g y) (invGroup G g)))
+         (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G g))
+           (opGroup G g (opGroup G x y))
+           (opGroup G (opGroup G g x) (opGroup G (idGroup G) y))
+           (pcomp G.1.1
+             (opGroup G g (opGroup G x y))
+             (opGroup G (opGroup G g x) y)
+             (opGroup G (opGroup G g x) (opGroup G (idGroup G) y))
+             (assocGroup G g x y)
+             (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G g x) z)
+               y (opGroup G (idGroup G) y)
+               (sym G.1.1 (opGroup G (idGroup G) y) y ((hasIdGroup G).1 y)))))
+         (pcomp G.1.1
+           (opGroup G (opGroup G (opGroup G g x) (opGroup G (idGroup G) y)) (invGroup G g))
+           (opGroup G (opGroup G (opGroup G g x) (opGroup G (opGroup G (invGroup G g) g) y)) (invGroup G g))
+           (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G (opGroup G g y) (invGroup G g)))
+           (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G (opGroup G g x) (opGroup G z y)) (invGroup G g))
+             (idGroup G) (opGroup G (invGroup G g) g)
+             (sym G.1.1 (opGroup G (invGroup G g) g) (idGroup G) ((hasInvGroup G).1 g)))
+           (pcomp G.1.1
+             (opGroup G (opGroup G (opGroup G g x) (opGroup G (opGroup G (invGroup G g) g) y)) (invGroup G g))
+             (opGroup G (opGroup G (opGroup G g x) (opGroup G (invGroup G g) (opGroup G g y))) (invGroup G g))
+             (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G (opGroup G g y) (invGroup G g)))
+             (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G (opGroup G g x) z) (invGroup G g))
+               (opGroup G (opGroup G (invGroup G g) g) y) (opGroup G (invGroup G g) (opGroup G g y))
+               (sym G.1.1 (opGroup G (invGroup G g) (opGroup G g y)) (opGroup G (opGroup G (invGroup G g) g) y)
+                 (assocGroup G (invGroup G g) g y)))
+             (pcomp G.1.1
+               (opGroup G (opGroup G (opGroup G g x) (opGroup G (invGroup G g) (opGroup G g y))) (invGroup G g))
+               (opGroup G (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G g y)) (invGroup G g))
+               (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G (opGroup G g y) (invGroup G g)))
+               (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G g))
+                 (opGroup G (opGroup G g x) (opGroup G (invGroup G g) (opGroup G g y)))
+                 (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G g y))
+                 (assocGroup G (opGroup G g x) (invGroup G g) (opGroup G g y)))
+               (sym G.1.1
+                 (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G (opGroup G g y) (invGroup G g)))
+                 (opGroup G (opGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G g y)) (invGroup G g))
+                 (assocGroup G (opGroup G (opGroup G g x) (invGroup G g)) (opGroup G g y) (invGroup G g)))))))
+
+-- Theorem 6 (Conjugacy Self-Commutator Criterion):
+-- If c₀ ≠ 1 in G satisfies [g₁ c₀ g₁⁻¹, g₂ c₀ g₂⁻¹] = c₀ for some g₁, g₂ ∈ G,
+-- then its conjugacy class is self-commuting, hence G is NOT solvable!
+def solConjClass (G : group) (c0 t : G.1.1) : U
+ := Σ (g : G.1.1), Path G.1.1 (solConj G g c0) t
+
+def solConjCompEq (G : group) (g h x : G.1.1)
+  : Path G.1.1 (solConj G g (solConj G h x)) (solConj G (opGroup G g h) x)
+ := pcomp G.1.1
+      (opGroup G (opGroup G g (opGroup G (opGroup G h x) (invGroup G h))) (invGroup G g))
+      (opGroup G (opGroup G (opGroup G (opGroup G g h) x) (invGroup G h)) (invGroup G g))
+      (opGroup G (opGroup G (opGroup G g h) x) (invGroup G (opGroup G g h)))
+      (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G g))
+        (opGroup G g (opGroup G (opGroup G h x) (invGroup G h)))
+        (opGroup G (opGroup G (opGroup G g h) x) (invGroup G h))
+        (pcomp G.1.1
+          (opGroup G g (opGroup G (opGroup G h x) (invGroup G h)))
+          (opGroup G (opGroup G g (opGroup G h x)) (invGroup G h))
+          (opGroup G (opGroup G (opGroup G g h) x) (invGroup G h))
+          (assocGroup G g (opGroup G h x) (invGroup G h))
+          (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G h))
+            (opGroup G g (opGroup G h x)) (opGroup G (opGroup G g h) x)
+            (assocGroup G g h x))))
+      (pcomp G.1.1
+        (opGroup G (opGroup G (opGroup G (opGroup G g h) x) (invGroup G h)) (invGroup G g))
+        (opGroup G (opGroup G (opGroup G g h) x) (opGroup G (invGroup G h) (invGroup G g)))
+        (opGroup G (opGroup G (opGroup G g h) x) (invGroup G (opGroup G g h)))
+        (sym G.1.1
+          (opGroup G (opGroup G (opGroup G g h) x) (opGroup G (invGroup G h) (invGroup G g)))
+          (opGroup G (opGroup G (opGroup G (opGroup G g h) x) (invGroup G h)) (invGroup G g))
+          (assocGroup G (opGroup G (opGroup G g h) x) (invGroup G h) (invGroup G g)))
+        (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G (opGroup G (opGroup G g h) x) z)
+          (opGroup G (invGroup G h) (invGroup G g)) (invGroup G (opGroup G g h))
+          (sym G.1.1 (invGroup G (opGroup G g h)) (opGroup G (invGroup G h) (invGroup G g))
+            (groupInvOp G g h))))
+
+def conjSelfCommNotSolvable (G : group) (c0 g1 g2 : G.1.1)
+    (eqComm : Path G.1.1 (commG G (solConj G g1 c0) (solConj G g2 c0)) c0)
+    (nc0 : ¬ (Path G.1.1 c0 (idGroup G)))
+  : ¬ (IsSolvable G)
+ := perfectSubsetNotSolvable G (solConjClass G c0)
+      (λ (t : G.1.1) (ht : solConjClass G c0 t),
+        (solConj G (opGroup G ht.1 g1) c0,
+        (solConj G (opGroup G ht.1 g2) c0,
+        ((opGroup G ht.1 g1, <_> solConj G (opGroup G ht.1 g1) c0),
+        ((opGroup G ht.1 g2, <_> solConj G (opGroup G ht.1 g2) c0),
+         pcomp G.1.1
+           (commG G (solConj G (opGroup G ht.1 g1) c0) (solConj G (opGroup G ht.1 g2) c0))
+           (commG G (solConj G ht.1 (solConj G g1 c0)) (solConj G ht.1 (solConj G g2 c0)))
+           t
+           (pcomp G.1.1
+             (commG G (solConj G (opGroup G ht.1 g1) c0) (solConj G (opGroup G ht.1 g2) c0))
+             (commG G (solConj G ht.1 (solConj G g1 c0)) (solConj G (opGroup G ht.1 g2) c0))
+             (commG G (solConj G ht.1 (solConj G g1 c0)) (solConj G ht.1 (solConj G g2 c0)))
+             (cong G.1.1 G.1.1 (λ (z : G.1.1), commG G z (solConj G (opGroup G ht.1 g2) c0))
+               (solConj G (opGroup G ht.1 g1) c0) (solConj G ht.1 (solConj G g1 c0))
+               (sym G.1.1 (solConj G ht.1 (solConj G g1 c0)) (solConj G (opGroup G ht.1 g1) c0) (solConjCompEq G ht.1 g1 c0)))
+             (cong G.1.1 G.1.1 (λ (z : G.1.1), commG G (solConj G ht.1 (solConj G g1 c0)) z)
+               (solConj G (opGroup G ht.1 g2) c0) (solConj G ht.1 (solConj G g2 c0))
+               (sym G.1.1 (solConj G ht.1 (solConj G g2 c0)) (solConj G (opGroup G ht.1 g2) c0) (solConjCompEq G ht.1 g2 c0))))
+           (pcomp G.1.1
+             (commG G (solConj G ht.1 (solConj G g1 c0)) (solConj G ht.1 (solConj G g2 c0)))
+             (solConj G ht.1 (commG G (solConj G g1 c0) (solConj G g2 c0)))
+             t
+             (sym G.1.1
+               (solConj G ht.1 (commG G (solConj G g1 c0) (solConj G g2 c0)))
+               (commG G (solConj G ht.1 (solConj G g1 c0)) (solConj G ht.1 (solConj G g2 c0)))
+               (homPreservesComm G G (solConjHom G ht.1) (solConj G g1 c0) (solConj G g2 c0)))
+             (pcomp G.1.1
+               (solConj G ht.1 (commG G (solConj G g1 c0) (solConj G g2 c0)))
+               (solConj G ht.1 c0)
+               t
+               (cong G.1.1 G.1.1 (solConj G ht.1) (commG G (solConj G g1 c0) (solConj G g2 c0)) c0 eqComm)
+               ht.2)))))))
+      c0
+      (idGroup G,
+        pcomp G.1.1 (opGroup G (opGroup G (idGroup G) c0) (invGroup G (idGroup G))) (opGroup G c0 (idGroup G)) c0
+          (pcomp G.1.1
+            (opGroup G (opGroup G (idGroup G) c0) (invGroup G (idGroup G)))
+            (opGroup G c0 (invGroup G (idGroup G)))
+            (opGroup G c0 (idGroup G))
+            (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G z (invGroup G (idGroup G)))
+              (opGroup G (idGroup G) c0) c0 ((hasIdGroup G).1 c0))
+            (cong G.1.1 G.1.1 (λ (z : G.1.1), opGroup G c0 z)
+              (invGroup G (idGroup G)) (idGroup G) (groupInvId G)))
+          ((hasIdGroup G).2 c0))
+      nc0

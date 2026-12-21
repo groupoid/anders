@@ -1,0 +1,141 @@
+{- Splitting Fields & Permutation Action of Gal(L/K) on Roots:
+   https://anders.groupoid.space/mathematics/algebra/splitting/
+
+   Constructive formalization (ZERO `axiom` declarations):
+   1. Univariate polynomials FieldPoly K d of degree ≤ d over a field K and evaluation
+   2. Roots of a polynomial in a field extension L/K (IsRoot)
+   3. Splitting field SplittingField K L iota p (n distinct roots generating L over K)
+   4. Action of K-automorphisms on roots and the Galois permutation homomorphism
+      galoisToSym : grouphom (GalGroup K L iota) (Sym n)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module splitting where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/field
+import library/mathematics/algebra/symmetric
+import library/stacks/commutative/galois
+
+------------------------------------------------------------------------
+-- 1. Univariate Polynomials over a Field K & Evaluation
+------------------------------------------------------------------------
+
+-- A univariate polynomial of degree ≤ d over K is given by its coefficients c_0, ..., c_d
+def FieldPoly (K : field) (d : ℕ) : U
+ := Fin (succ d) → K.1.1.1
+
+-- Recursive Horner / power evaluation ∑_{j=0}^d ι(c_j) · x^j in an extension L/K
+def evalFieldPolyAux (K L : field) (iota : fieldhom K L) (x : L.1.1.1) (k : ℕ)
+  : (Fin (succ k) → K.1.1.1) → L.1.1.1
+ := ℕ-ind (λ (m : ℕ), (Fin (succ m) → K.1.1.1) → L.1.1.1)
+      (λ (c : Fin one → K.1.1.1), iota.1 (c (fzero zero)))
+      (λ (m : ℕ) (ih : (Fin (succ m) → K.1.1.1) → L.1.1.1)
+         (c : Fin (succ (succ m)) → K.1.1.1),
+        fieldAdd L
+          (iota.1 (c (fzero (succ m))))
+          (fieldMul L x (ih (λ (j : Fin (succ m)), c (fsucc (succ m) j)))))
+      k
+
+def evalFieldPoly (K L : field) (iota : fieldhom K L) (d : ℕ)
+    (p : FieldPoly K d) (x : L.1.1.1) : L.1.1.1
+ := evalFieldPolyAux K L iota x d p
+
+-- Root of p ∈ K[X] in an extension L/K
+def IsRoot (K L : field) (iota : fieldhom K L) (d : ℕ)
+    (p : FieldPoly K d) (r : L.1.1.1) : U
+ := Path L.1.1.1 (evalFieldPoly K L iota d p r) (fieldZero L)
+
+------------------------------------------------------------------------
+-- 2. Splitting Field & Root Permutation Action Gal(L/K) → Sym n
+------------------------------------------------------------------------
+
+-- A splitting field of p ∈ K[X] of degree n has n distinct roots r : Fin n → L
+-- such that every σ ∈ Gal(L/K) permutes the root tuple, and σ is uniquely
+-- determined by its action on the roots (since L = K(r_1, ..., r_n)).
+def SplittingField (K L : field) (iota : fieldhom K L) (n : ℕ) (p : FieldPoly K n) : U
+ := Σ (roots : Fin n → L.1.1.1)
+      (allRoots : Π (i : Fin n), IsRoot K L iota n p (roots i))
+      (rootsDistinct : Π (i j : Fin n), Path L.1.1.1 (roots i) (roots j) → Path (Fin n) i j)
+      (actIndex : FieldKAut K L iota → Fin n → Fin n)
+      (actSpec : Π (s : FieldKAut K L iota) (i : Fin n),
+                   Path L.1.1.1 (s.1.1 (roots i)) (roots (actIndex s i))),
+      Π (s t : FieldKAut K L iota),
+        (Π (i : Fin n), Path (Fin n) (actIndex s i) (actIndex t i)) →
+        Path (FieldKAut K L iota) s t
+
+-- Induced permutation Perm n of the roots for any σ ∈ Gal(L/K)
+def rootPerm (K L : field) (iota : fieldhom K L) (n : ℕ) (p : FieldPoly K n)
+    (SF : SplittingField K L iota n p) (s : FieldKAut K L iota) : Perm n
+ := (SF.2.2.2.1 s,
+    (SF.2.2.2.1 (invFieldKAut K L iota s),
+    (λ (i : Fin n),
+       SF.2.2.1 (SF.2.2.2.1 (invFieldKAut K L iota s) (SF.2.2.2.1 s i)) i
+         (pcomp L.1.1.1
+            (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) (SF.2.2.2.1 s i)))
+            (s.2.1.1 (s.1.1 (SF.1 i)))
+            (SF.1 i)
+            (pcomp L.1.1.1
+               (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) (SF.2.2.2.1 s i)))
+               (s.2.1.1 (SF.1 (SF.2.2.2.1 s i)))
+               (s.2.1.1 (s.1.1 (SF.1 i)))
+               (sym L.1.1.1 (s.2.1.1 (SF.1 (SF.2.2.2.1 s i)))
+                 (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) (SF.2.2.2.1 s i)))
+                 (SF.2.2.2.2.1 (invFieldKAut K L iota s) (SF.2.2.2.1 s i)))
+               (cong L.1.1.1 L.1.1.1 s.2.1.1 (SF.1 (SF.2.2.2.1 s i)) (s.1.1 (SF.1 i))
+                 (sym L.1.1.1 (s.1.1 (SF.1 i)) (SF.1 (SF.2.2.2.1 s i)) (SF.2.2.2.2.1 s i))))
+            (s.2.2.2.1 (SF.1 i))),
+     λ (i : Fin n),
+       SF.2.2.1 (SF.2.2.2.1 s (SF.2.2.2.1 (invFieldKAut K L iota s) i)) i
+         (pcomp L.1.1.1
+            (SF.1 (SF.2.2.2.1 s (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+            (s.1.1 (s.2.1.1 (SF.1 i)))
+            (SF.1 i)
+            (pcomp L.1.1.1
+               (SF.1 (SF.2.2.2.1 s (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+               (s.1.1 (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+               (s.1.1 (s.2.1.1 (SF.1 i)))
+               (sym L.1.1.1 (s.1.1 (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+                 (SF.1 (SF.2.2.2.1 s (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+                 (SF.2.2.2.2.1 s (SF.2.2.2.1 (invFieldKAut K L iota s) i)))
+               (cong L.1.1.1 L.1.1.1 s.1.1 (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) i)) (s.2.1.1 (SF.1 i))
+                 (sym L.1.1.1 (s.2.1.1 (SF.1 i)) (SF.1 (SF.2.2.2.1 (invFieldKAut K L iota s) i))
+                   (SF.2.2.2.2.1 (invFieldKAut K L iota s) i))))
+            (s.2.2.2.2 (SF.1 i))))))
+
+-- Constructive group homomorphism Gal(L/K) ↪ Sym n permuting the n roots of p
+def galoisToSym (K L : field) (iota : fieldhom K L) (n : ℕ) (p : FieldPoly K n)
+    (SF : SplittingField K L iota n p)
+  : grouphom (GalGroup K L iota) (Sym n)
+ := (rootPerm K L iota n p SF,
+     λ (s t : FieldKAut K L iota),
+       permEq n (rootPerm K L iota n p SF (compFieldKAut K L iota s t))
+                (permComp n (rootPerm K L iota n p SF s) (rootPerm K L iota n p SF t))
+         (λ (i : Fin n),
+           SF.2.2.1 (SF.2.2.2.1 (compFieldKAut K L iota s t) i)
+                    (SF.2.2.2.1 s (SF.2.2.2.1 t i))
+             (pcomp L.1.1.1
+                (SF.1 (SF.2.2.2.1 (compFieldKAut K L iota s t) i))
+                (s.1.1 (t.1.1 (SF.1 i)))
+                (SF.1 (SF.2.2.2.1 s (SF.2.2.2.1 t i)))
+                (sym L.1.1.1 (s.1.1 (t.1.1 (SF.1 i)))
+                  (SF.1 (SF.2.2.2.1 (compFieldKAut K L iota s t) i))
+                  (SF.2.2.2.2.1 (compFieldKAut K L iota s t) i))
+                (pcomp L.1.1.1
+                   (s.1.1 (t.1.1 (SF.1 i)))
+                   (s.1.1 (SF.1 (SF.2.2.2.1 t i)))
+                   (SF.1 (SF.2.2.2.1 s (SF.2.2.2.1 t i)))
+                   (cong L.1.1.1 L.1.1.1 s.1.1 (t.1.1 (SF.1 i)) (SF.1 (SF.2.2.2.1 t i))
+                     (SF.2.2.2.2.1 t i))
+                   (SF.2.2.2.2.1 s (SF.2.2.2.1 t i))))))
+
+-- Injectivity of galoisToSym : Gal(L/K) ↪ Sym n
+def galoisToSymInj (K L : field) (iota : fieldhom K L) (n : ℕ) (p : FieldPoly K n)
+    (SF : SplittingField K L iota n p)
+    (s t : FieldKAut K L iota)
+    (eq : Path (Perm n) (rootPerm K L iota n p SF s) (rootPerm K L iota n p SF t))
+  : Path (FieldKAut K L iota) s t
+ := SF.2.2.2.2.2 s t (λ (i : Fin n), <j> (eq @ j).1 i)

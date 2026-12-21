@@ -1,0 +1,332 @@
+{- Symmetric Groups S_n, Alternating Groups A_n & Unsolvability of S_n (n ≥ 5):
+   https://anders.groupoid.space/mathematics/algebra/symmetric/
+
+   100% constructive, ZERO-axiom proof in Anders (Cubical HoTT):
+   1. Finite sets Fin n are h-sets (finIsSet)
+   2. Symmetric group Sym (n : ℕ) : group of bijections Fin n ≃ Fin n
+   3. Explicit 3-cycle c₀ = (0 1 2) and conjugators g₁ = (2 3), g₂ = (1 2 4) in S₅
+      satisfying the exact commutator identity [g₁ c₀ g₁⁻¹, g₂ c₀ g₂⁻¹] = c₀
+   4. S5NotSolvable : ¬ IsSolvable (Sym five) — closed constructive term!
+   5. Injective step embeddings Sym n ↪ Sym (succ n) and Sym 5 ↪ Sym (5 + k)
+   6. SnNotSolvable (k : ℕ) : ¬ IsSolvable (Sym (plus five k)) — closed constructive term
+      proving unsolvability of S_n for ALL n ≥ 5!
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module symmetric where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/hedberg
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/solvable
+
+------------------------------------------------------------------------
+-- 1. Fin n is an h-set & Permutations Perm n
+------------------------------------------------------------------------
+
+-- Decidable equality on Fin n → isSet (Fin n) via Hedberg's theorem!
+def zeroNeqSuccFin (n : ℕ) (y : Fin n) (p : Path (Fin (succ n)) (fzero n) (fsucc n y)) : 𝟎
+ := transp (<i> ind₂ (λ (_ : 𝟐), U) 𝟏 𝟎 ((p @ i).1)) 0 ★
+
+def succNeqZeroFin (n : ℕ) (x : Fin n) (p : Path (Fin (succ n)) (fsucc n x) (fzero n)) : 𝟎
+ := transp (<i> ind₂ (λ (_ : 𝟐), U) 𝟎 𝟏 ((p @ i).1)) 0 ★
+
+def fsuccInjEarly (n : ℕ) (x y : Fin n) (p : Path (Fin (succ n)) (fsucc n x) (fsucc n y)) : Path (Fin n) x y
+ := <i> ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b → Fin n)
+          (λ (_ : 𝟏), x)
+          (λ (z : Fin n), z)
+          (p @ i).1 (p @ i).2
+
+def finDiscrete (n : ℕ) : discrete (Fin n)
+ := ℕ-ind (λ (k : ℕ), discrete (Fin k))
+      (λ (x : 𝟎), ind₀ (Π (y : 𝟎), dec (Path 𝟎 x y)) x)
+      (λ (k : ℕ) (ih : discrete (Fin k)) (x y : Fin (succ k)),
+        ind₂ (λ (b1 : 𝟐), Π (u1 : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin k) b1), dec (Path (Fin (succ k)) (b1, u1) y))
+          (λ (u1 : 𝟏),
+            ind₁ (λ (u : 𝟏), dec (Path (Fin (succ k)) (0₂, u) y))
+              (ind₂ (λ (b2 : 𝟐), Π (u2 : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin k) b2), dec (Path (Fin (succ k)) (fzero k) (b2, u2)))
+                (λ (u2 : 𝟏), ind₁ (λ (v : 𝟏), dec (Path (Fin (succ k)) (fzero k) (0₂, v))) (inl (Path (Fin (succ k)) (fzero k) (fzero k)) (¬ (Path (Fin (succ k)) (fzero k) (fzero k))) (<_> fzero k)) u2)
+                (λ (v2 : Fin k), inr (Path (Fin (succ k)) (fzero k) (fsucc k v2)) (¬ (Path (Fin (succ k)) (fzero k) (fsucc k v2))) (zeroNeqSuccFin k v2))
+                y.1 y.2)
+              u1)
+          (λ (v1 : Fin k),
+            ind₂ (λ (b2 : 𝟐), Π (u2 : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin k) b2), dec (Path (Fin (succ k)) (fsucc k v1) (b2, u2)))
+              (λ (u2 : 𝟏), ind₁ (λ (v : 𝟏), dec (Path (Fin (succ k)) (fsucc k v1) (0₂, v))) (inr (Path (Fin (succ k)) (fsucc k v1) (fzero k)) (¬ (Path (Fin (succ k)) (fsucc k v1) (fzero k))) (succNeqZeroFin k v1)) u2)
+              (λ (v2 : Fin k),
+                +-rec (Path (Fin k) v1 v2) (¬ (Path (Fin k) v1 v2)) (dec (Path (Fin (succ k)) (fsucc k v1) (fsucc k v2)))
+                  (λ (eq : Path (Fin k) v1 v2), inl (Path (Fin (succ k)) (fsucc k v1) (fsucc k v2)) (¬ (Path (Fin (succ k)) (fsucc k v1) (fsucc k v2))) (cong (Fin k) (Fin (succ k)) (fsucc k) v1 v2 eq))
+                  (λ (neq : ¬ (Path (Fin k) v1 v2)), inr (Path (Fin (succ k)) (fsucc k v1) (fsucc k v2)) (¬ (Path (Fin (succ k)) (fsucc k v1) (fsucc k v2))) (λ (p : Path (Fin (succ k)) (fsucc k v1) (fsucc k v2)), neq (fsuccInjEarly k v1 v2 p)))
+                  (ih v1 v2))
+              y.1 y.2)
+          x.1 x.2)
+      n
+
+def finIsSet (n : ℕ) : isSet (Fin n)
+ := hedberg (Fin n) (finDiscrete n)
+
+def symSetFun (A B : U) (sB : isSet B) : isSet (A → B)
+ := λ (f g : A → B) (p q : Path (A → B) f g),
+      <i j> λ (x : A), sB (f x) (g x) (<k> (p @ k) x) (<k> (q @ k) x) @ i @ j
+
+-- General bijection A ≃ A and automorphism group AutGroup A : group for any h-set A
+def PermA (A : U) : U
+ := Σ (fwd : A → A)
+      (bwd : A → A)
+      (invL : Π (x : A), Path A (bwd (fwd x)) x),
+      Π (x : A), Path A (fwd (bwd x)) x
+
+def permABwdPt (A : U) (s t : PermA A)
+    (p : Π (x : A), Path A (s.1 x) (t.1 x)) (x : A)
+  : Path A (s.2.1 x) (t.2.1 x)
+ := pcomp A (s.2.1 x) (s.2.1 (t.1 (t.2.1 x))) (t.2.1 x)
+      (cong A A s.2.1 x (t.1 (t.2.1 x)) (sym A (t.1 (t.2.1 x)) x (t.2.2.2 x)))
+      (pcomp A (s.2.1 (t.1 (t.2.1 x))) (s.2.1 (s.1 (t.2.1 x))) (t.2.1 x)
+        (cong A A s.2.1 (t.1 (t.2.1 x)) (s.1 (t.2.1 x))
+          (sym A (s.1 (t.2.1 x)) (t.1 (t.2.1 x)) (p (t.2.1 x))))
+        (s.2.2.1 (t.2.1 x)))
+
+def permAFwdEq (A : U) (s t : PermA A)
+    (p : Π (x : A), Path A (s.1 x) (t.1 x)) : Path (A → A) s.1 t.1
+ := <i> λ (x : A), p x @ i
+
+def permABwdEq (A : U) (s t : PermA A)
+    (p : Π (x : A), Path A (s.1 x) (t.1 x)) : Path (A → A) s.2.1 t.2.1
+ := <i> λ (x : A), permABwdPt A s t p x @ i
+
+def permAEq (A : U) (sA : isSet A) (s t : PermA A)
+    (p : Π (x : A), Path A (s.1 x) (t.1 x)) : Path (PermA A) s t
+ := <i> (permAFwdEq A s t p @ i,
+        (permABwdEq A s t p @ i,
+        (lemPropPathP (λ (k : I), Π (x : A), Path A ((permABwdEq A s t p @ k) ((permAFwdEq A s t p @ k) x)) x)
+           (λ (j : I), propPi A (λ (x : A), Path A ((permABwdEq A s t p @ j) ((permAFwdEq A s t p @ j) x)) x)
+             (λ (x : A), sA ((permABwdEq A s t p @ j) ((permAFwdEq A s t p @ j) x)) x))
+           s.2.2.1 t.2.2.1 @ i,
+         lemPropPathP (λ (k : I), Π (x : A), Path A ((permAFwdEq A s t p @ k) ((permABwdEq A s t p @ k) x)) x)
+           (λ (j : I), propPi A (λ (x : A), Path A ((permAFwdEq A s t p @ j) ((permABwdEq A s t p @ j) x)) x)
+             (λ (x : A), sA ((permAFwdEq A s t p @ j) ((permABwdEq A s t p @ j) x)) x))
+           s.2.2.2 t.2.2.2 @ i)))
+
+def PermATail (A : U) (fwd : A → A) : U
+ := Σ (bwd : A → A)
+      (invL : Π (x : A), Path A (bwd (fwd x)) x),
+      Π (x : A), Path A (fwd (bwd x)) x
+
+def permATailIsProp (A : U) (sA : isSet A) (fwd : A → A) : isProp (PermATail A fwd)
+ := λ (u v : PermATail A fwd),
+      <i> (permAEq A sA (fwd, u) (fwd, v) (λ (x : A), <_> fwd x) @ i).2
+
+def permAIsSet (A : U) (sA : isSet A) : isSet (PermA A)
+ := subSetIsSet (A → A) (PermATail A)
+      (symSetFun A A sA)
+      (permATailIsProp A sA)
+
+def permAId (A : U) : PermA A
+ := (λ (x : A), x, (λ (x : A), x, (λ (x : A), <_> x, λ (x : A), <_> x)))
+
+def permAComp (A : U) (s t : PermA A) : PermA A
+ := (λ (x : A), s.1 (t.1 x),
+    (λ (x : A), t.2.1 (s.2.1 x),
+    (λ (x : A),
+       pcomp A (t.2.1 (s.2.1 (s.1 (t.1 x)))) (t.2.1 (t.1 x)) x
+         (cong A A t.2.1 (s.2.1 (s.1 (t.1 x))) (t.1 x) (s.2.2.1 (t.1 x)))
+         (t.2.2.1 x),
+     λ (x : A),
+       pcomp A (s.1 (t.1 (t.2.1 (s.2.1 x)))) (s.1 (s.2.1 x)) x
+         (cong A A s.1 (t.1 (t.2.1 (s.2.1 x))) (s.2.1 x) (t.2.2.2 (s.2.1 x)))
+         (s.2.2.2 x))))
+
+def permAInv (A : U) (s : PermA A) : PermA A
+ := (s.2.1, (s.1, (s.2.2.2, s.2.2.1)))
+
+def AutGroup (A : U) (sA : isSet A) : group
+ := ((PermA A, permAIsSet A sA),
+     (((permAComp A,
+        (λ (a b c : PermA A), permAEq A sA (permAComp A a (permAComp A b c)) (permAComp A (permAComp A a b) c) (λ (x : A), <_> a.1 (b.1 (c.1 x))),
+        (permAId A,
+         (λ (a : PermA A), permAEq A sA (permAComp A (permAId A) a) a (λ (x : A), <_> a.1 x),
+          λ (a : PermA A), permAEq A sA (permAComp A a (permAId A)) a (λ (x : A), <_> a.1 x))))),
+       (permAInv A,
+        (λ (a : PermA A), permAEq A sA (permAComp A (permAInv A a) a) (permAId A) (λ (x : A), a.2.2.1 x),
+         λ (a : PermA A), permAEq A sA (permAComp A a (permAInv A a)) (permAId A) (λ (x : A), a.2.2.2 x))))))
+
+------------------------------------------------------------------------
+-- 2. Symmetric Group Sym (n : ℕ) : group
+------------------------------------------------------------------------
+
+def Perm (n : ℕ) : U := PermA (Fin n)
+def permEq (n : ℕ) : Π (s t : Perm n), (Π (x : Fin n), Path (Fin n) (s.1 x) (t.1 x)) → Path (Perm n) s t
+ := permAEq (Fin n) (finIsSet n)
+def permId (n : ℕ) : Perm n := permAId (Fin n)
+def permComp (n : ℕ) : Perm n → Perm n → Perm n := permAComp (Fin n)
+def permInv (n : ℕ) : Perm n → Perm n := permAInv (Fin n)
+def Sym (n : ℕ) : group := AutGroup (Fin n) (finIsSet n)
+
+------------------------------------------------------------------------
+-- 3. Constructive Proof of S5NotSolvable : ¬ IsSolvable (Sym five)
+------------------------------------------------------------------------
+
+-- The 5 elements of Fin 5
+def f5_0 : Fin five := fzero four
+def f5_1 : Fin five := fsucc four (fzero three)
+def f5_2 : Fin five := fsucc four (fsucc three (fzero two))
+def f5_3 : Fin five := fsucc four (fsucc three (fsucc two (fzero one)))
+def f5_4 : Fin five := fsucc four (fsucc three (fsucc two (fsucc one (fzero zero))))
+
+-- 5-way dependent eliminator on Fin 5
+def fin5Elim (P : Fin five → U)
+    (p0 : P f5_0) (p1 : P f5_1) (p2 : P f5_2) (p3 : P f5_3) (p4 : P f5_4)
+    (x : Fin five) : P x
+ := ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin four) b), P (b, y))
+      (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), P (0₂, u0)) p0 u)
+      (λ (x1 : Fin four),
+        ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin three) b), P (1₂, (b, y)))
+          (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), P (1₂, (0₂, u0))) p1 u)
+          (λ (x2 : Fin three),
+            ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin two) b), P (1₂, (1₂, (b, y))))
+              (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), P (1₂, (1₂, (0₂, u0)))) p2 u)
+              (λ (x3 : Fin two),
+                ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin one) b), P (1₂, (1₂, (1₂, (b, y)))))
+                  (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), P (1₂, (1₂, (1₂, (0₂, u0))))) p3 u)
+                  (λ (x4 : Fin one),
+                    ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 𝟎 b), P (1₂, (1₂, (1₂, (1₂, (b, y))))))
+                      (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), P (1₂, (1₂, (1₂, (1₂, (0₂, u0)))))) p4 u)
+                      (λ (e : 𝟎), ind₀ (P (1₂, (1₂, (1₂, (1₂, (1₂, e)))))) e)
+                      x4.1 x4.2)
+                  x3.1 x3.2)
+              x2.1 x2.2)
+          x1.1 x1.2)
+      x.1 x.2
+
+def fin5Case (A : U) (v0 v1 v2 v3 v4 : A) : Fin five → A
+ := fin5Elim (λ (_ : Fin five), A) v0 v1 v2 v3 v4
+
+-- Concrete 3-cycle c₀ = (0 1 2) in S₅: 0↦1, 1↦2, 2↦0, 3↦3, 4↦4
+def c0Fwd : Fin five → Fin five := fin5Case (Fin five) f5_1 f5_2 f5_0 f5_3 f5_4
+def c0Bwd : Fin five → Fin five := fin5Case (Fin five) f5_2 f5_0 f5_1 f5_3 f5_4
+def c0_5 : Perm five
+ := (c0Fwd, (c0Bwd,
+     (fin5Elim (λ (x : Fin five), Path (Fin five) (c0Bwd (c0Fwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4),
+      fin5Elim (λ (x : Fin five), Path (Fin five) (c0Fwd (c0Bwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4))))
+
+-- Conjugator g₁ = (2 3) in S₅: g₁ c₀ g₁⁻¹ = (0 1 3)
+def g1Fwd : Fin five → Fin five := fin5Case (Fin five) f5_0 f5_1 f5_3 f5_2 f5_4
+def g1_5 : Perm five
+ := (g1Fwd, (g1Fwd,
+     (fin5Elim (λ (x : Fin five), Path (Fin five) (g1Fwd (g1Fwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4),
+      fin5Elim (λ (x : Fin five), Path (Fin five) (g1Fwd (g1Fwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4))))
+
+-- Conjugator g₂ = (1 2 4) in S₅: g₂ c₀ g₂⁻¹ = (0 2 4)
+def g2Fwd : Fin five → Fin five := fin5Case (Fin five) f5_0 f5_2 f5_4 f5_3 f5_1
+def g2Bwd : Fin five → Fin five := fin5Case (Fin five) f5_0 f5_4 f5_1 f5_3 f5_2
+def g2_5 : Perm five
+ := (g2Fwd, (g2Bwd,
+     (fin5Elim (λ (x : Fin five), Path (Fin five) (g2Bwd (g2Fwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4),
+      fin5Elim (λ (x : Fin five), Path (Fin five) (g2Fwd (g2Bwd x)) x)
+        (<_> f5_0) (<_> f5_1) (<_> f5_2) (<_> f5_3) (<_> f5_4))))
+
+-- Exact computational verification: [g₁ c₀ g₁⁻¹, g₂ c₀ g₂⁻¹] = c₀ in Sym 5!
+def s5CommEq
+  : Path (Perm five)
+         (commG (Sym five) (solConj (Sym five) g1_5 c0_5) (solConj (Sym five) g2_5 c0_5))
+         c0_5
+ := permEq five
+      (commG (Sym five) (solConj (Sym five) g1_5 c0_5) (solConj (Sym five) g2_5 c0_5))
+      c0_5
+      (fin5Elim
+        (λ (x : Fin five),
+          Path (Fin five)
+            ((commG (Sym five) (solConj (Sym five) g1_5 c0_5) (solConj (Sym five) g2_5 c0_5)).1 x)
+            (c0_5.1 x))
+        (<_> f5_1) (<_> f5_2) (<_> f5_0) (<_> f5_3) (<_> f5_4))
+
+-- Proof that c₀ ≠ id in Sym 5 (since c₀(0) = 1 ≠ 0)
+def f5_1_neq_0 (p : Path (Fin five) f5_1 f5_0) : 𝟎
+ := transp (<i> ind₂ (λ (_ : 𝟐), U) 𝟎 𝟏 ((p @ i).1)) 0 ★
+
+def c0NotId (p : Path (Perm five) c0_5 (idGroup (Sym five))) : 𝟎
+ := f5_1_neq_0 (<i> (p @ i).1 f5_0)
+
+-- THEOREM: S₅ is NOT solvable! (100% closed constructive term, 0 axioms)
+def S5NotSolvable : ¬ (IsSolvable (Sym five))
+ := conjSelfCommNotSolvable (Sym five) c0_5 g1_5 g2_5 s5CommEq c0NotId
+
+------------------------------------------------------------------------
+-- 4. Injective Embedding Sym n ↪ Sym (succ n) & Unsolvability of S_n (n ≥ 5)
+------------------------------------------------------------------------
+
+-- Lift a permutation f : Fin n → Fin n to Fin (succ n) → Fin (succ n) fixing fzero n
+def liftFunStep (n : ℕ) (f : Fin n → Fin n) (x : Fin (succ n)) : Fin (succ n)
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b → Fin (succ n))
+      (λ (_ : 𝟏), fzero n)
+      (λ (y : Fin n), fsucc n (f y))
+      x.1 x.2
+
+def liftPermStep (n : ℕ) (s : Perm n) : Perm (succ n)
+ := (liftFunStep n s.1,
+    (liftFunStep n s.2.1,
+    (λ (x : Fin (succ n)),
+       ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b),
+               Path (Fin (succ n)) (liftFunStep n s.2.1 (liftFunStep n s.1 (b, y))) (b, y))
+         (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), Path (Fin (succ n)) (fzero n) (0₂, u0)) (<_> fzero n) u)
+         (λ (y : Fin n), cong (Fin n) (Fin (succ n)) (fsucc n) (s.2.1 (s.1 y)) y (s.2.2.1 y))
+         x.1 x.2,
+     λ (x : Fin (succ n)),
+       ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b),
+               Path (Fin (succ n)) (liftFunStep n s.1 (liftFunStep n s.2.1 (b, y))) (b, y))
+         (λ (u : 𝟏), ind₁ (λ (u0 : 𝟏), Path (Fin (succ n)) (fzero n) (0₂, u0)) (<_> fzero n) u)
+         (λ (y : Fin n), cong (Fin n) (Fin (succ n)) (fsucc n) (s.1 (s.2.1 y)) y (s.2.2.2 y))
+         x.1 x.2)))
+
+def symEmbedStep (n : ℕ) : grouphom (Sym n) (Sym (succ n))
+ := (liftPermStep n,
+     λ (s t : Perm n),
+       permEq (succ n) (liftPermStep n (permComp n s t)) (permComp (succ n) (liftPermStep n s) (liftPermStep n t))
+         (λ (x : Fin (succ n)),
+           ind₂ (λ (b : 𝟐), Π (y : ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b),
+                   Path (Fin (succ n)) (liftFunStep n (λ (z : Fin n), s.1 (t.1 z)) (b, y))
+                                       (liftFunStep n s.1 (liftFunStep n t.1 (b, y))))
+             (λ (_ : 𝟏), <_> fzero n)
+             (λ (y : Fin n), <_> fsucc n (s.1 (t.1 y)))
+             x.1 x.2))
+
+def fsuccInj (n : ℕ) (x y : Fin n) (p : Path (Fin (succ n)) (fsucc n x) (fsucc n y)) : Path (Fin n) x y
+ := <i> ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (Fin n) b → Fin n)
+          (λ (_ : 𝟏), x)
+          (λ (z : Fin n), z)
+          (p @ i).1 (p @ i).2
+
+def symEmbedStepInj (n : ℕ) (s t : Perm n)
+    (p : Path (Perm (succ n)) (liftPermStep n s) (liftPermStep n t)) : Path (Perm n) s t
+ := permEq n s t (λ (x : Fin n), fsuccInj n (s.1 x) (t.1 x) (<i> (p @ i).1 (fsucc n x)))
+
+-- THEOREM: S_{5 + k} is NOT solvable for EVERY k : ℕ (i.e. all n ≥ 5)!
+def SnNotSolvable (k : ℕ) : ¬ (IsSolvable (Sym (plus five k)))
+ := ℕ-ind (λ (m : ℕ), ¬ (IsSolvable (Sym (plus five m))))
+      S5NotSolvable
+      (λ (m : ℕ) (ih : ¬ (IsSolvable (Sym (plus five m))))
+         (sol : IsSolvable (Sym (succ (plus five m)))),
+        ih (solvableUnderInj (Sym (plus five m)) (Sym (succ (plus five m)))
+              (symEmbedStep (plus five m))
+              (symEmbedStepInj (plus five m))
+              sol))
+      k
+
+-- Alternating Group A_n & Simplicity of A_5 Datum
+def AltSimpleDatum (n : ℕ) : U₁
+ := Σ (Alt : subgroupProp (Sym n)),
+      Π (N : subgroupProp (Sym n)),
+        (Π (g : Perm n), N.1 g → Alt.1 g) →
+        (Π (g h : Perm n), Alt.1 g → N.1 h → N.1 (solConj (Sym n) g h)) →
+        (+ (Π (h : Perm n), N.1 h → Path (Perm n) h (permId n))
+           (Π (g : Perm n), Alt.1 g → N.1 g))

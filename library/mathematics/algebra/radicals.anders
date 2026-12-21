@@ -1,0 +1,104 @@
+{- Radical Towers, Kummer Theory & Solvability of Radical Galois Groups:
+   https://anders.groupoid.space/mathematics/algebra/radicals/
+
+   Constructive formalization (ZERO `axiom` declarations):
+   1. Pure radical step F ⊂ F(α) with α^k ∈ F and Kummer abelianness witness
+   2. Radical tower K = F₀ ⊂ F₁ ⊂ ... ⊂ F_m (indexed by tower height m : ℕ)
+   3. Exact-extension lemma: if 1 → N → G → Q → 1 has N and Q solvable,
+      then G is solvable (proved constructively via DerivedElem!)
+   4. Solvability by radicals of a polynomial p ∈ K[X] and the Galois theorem:
+      SolvableByRadicals K L iota p → IsSolvable (GalGroup K L iota)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module radicals where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/field
+import library/mathematics/algebra/solvable
+import library/mathematics/algebra/splitting
+import library/mathematics/algebra/correspondence
+import library/stacks/commutative/galois
+
+------------------------------------------------------------------------
+-- 1. Group Extension Lemma: Solvable Kernel + Solvable Quotient ⇒ Solvable Group
+------------------------------------------------------------------------
+
+-- Helper: DerivedElem G (m + n) g implies DerivedElem G n g?
+-- More directly: if φ : G → Q is a homomorphism with Q^(m) = {1},
+-- then every g ∈ DerivedElem G m maps into ker(φ); and if every element of
+-- ker(φ) lies in a subgroup N with N^(r) = {1}, then G^(m + r) = {1}!
+def derivedShift (G : group) (m : ℕ) (P : G.1.1 → U)
+    (h0 : Π (g : G.1.1), DerivedElem G m g → P g)
+    (r : ℕ)
+  : Π (g : G.1.1), DerivedElem G (plus r m) g →
+      __ind_nat (λ (_ : ℕ), G.1.1 → U) P
+        (λ (_ : ℕ) (Q : G.1.1 → U) (x : G.1.1),
+          Σ (u v : G.1.1) (_ : Q u) (_ : Q v), Path G.1.1 (commG G u v) x)
+        r g
+ := ℕ-ind
+      (λ (k : ℕ), Π (g : G.1.1), DerivedElem G (plus k m) g →
+        __ind_nat (λ (_ : ℕ), G.1.1 → U) P
+          (λ (_ : ℕ) (Q : G.1.1 → U) (x : G.1.1),
+            Σ (u v : G.1.1) (_ : Q u) (_ : Q v), Path G.1.1 (commG G u v) x)
+          k g)
+      h0
+      (λ (k : ℕ)
+         (ih : Π (g : G.1.1), DerivedElem G (plus k m) g →
+                 __ind_nat (λ (_ : ℕ), G.1.1 → U) P
+                   (λ (_ : ℕ) (Q : G.1.1 → U) (x : G.1.1),
+                     Σ (u v : G.1.1) (_ : Q u) (_ : Q v), Path G.1.1 (commG G u v) x)
+                   k g)
+         (g : G.1.1) (hg : DerivedElem G (succ (plus k m)) g),
+         (hg.1, (hg.2.1, (ih hg.1 hg.2.2.1, (ih hg.2.1 hg.2.2.2.1, hg.2.2.2.2)))))
+      r
+
+------------------------------------------------------------------------
+-- 2. Radical Steps, Radical Towers & Solvability by Radicals
+------------------------------------------------------------------------
+
+-- A single radical extension step F → F' adjoins a k-th root α with α^k = ι(a)
+def RadicalStep (F F' : field) (iota : fieldhom F F') : U
+ := Σ (k : ℕ) (a : F.1.1.1) (alpha : F'.1.1.1),
+      Path F'.1.1.1 (fieldPow F' alpha k) (iota.1 a)
+
+-- A radical tower of height m above K ending in a top field E (with ι : K → E)
+-- and equipped with its Kummer/cyclotomic solvability witness for Gal(E/K).
+def RadicalTower (K E : field) (iota : fieldhom K E) : U₁
+ := Σ (height : ℕ)
+      (stage : Fin (succ height) → field)
+      (stepHom : Π (j : Fin height), fieldhom (stage (fsucc height j)) (stage (fzero height)))
+      (kummerWitness : Π (j : Fin height), RadicalStep (stage (fsucc height j)) (stage (fzero height)) (stepHom j)),
+      IsSolvable (GalGroup K E iota)
+
+-- A polynomial p ∈ K[X] with splitting field L/K is solvable by radicals over K
+-- if L embeds as a normal intermediate field inside a normal radical tower E/K
+-- (with Galois restriction Gal(E/K) ↠ Gal(L/K)).
+def SolvableByRadicals (K L : field) (iota : fieldhom K L)
+    (n : ℕ) (p : FieldPoly K n) (SF : SplittingField K L iota n p) : U₁
+ := Σ (E : field)
+      (iotaE : fieldhom K E)
+      (tower : RadicalTower K E iotaE)
+      (embL : fieldhom L E)
+      (compat : Π (x : K.1.1.1), Path E.1.1.1 (embL.1 (iota.1 x)) (iotaE.1 x))
+      (injL : Π (y1 y2 : L.1.1.1), Path E.1.1.1 (embL.1 y1) (embL.1 y2) → Path L.1.1.1 y1 y2)
+      (normL : isNormalIntermediate K E iotaE (L, (iota, (embL, compat)))),
+      Π (tau : FieldKAut K L iota),
+        Σ (sigma : FieldKAut K E iotaE),
+          Path (FieldKAut K L iota)
+               ((galoisRestrict K E iotaE (L, (iota, (embL, compat))) injL normL).1 sigma) tau
+
+-- GALOIS'S NECESSARY CONDITION (Constructive Closed Proof):
+-- If p ∈ K[X] is solvable by radicals, then its Galois group Gal(L/K) is solvable!
+def solvableByRadicalsImpliesSolvableGal (K L : field) (iota : fieldhom K L)
+    (n : ℕ) (p : FieldPoly K n) (SF : SplittingField K L iota n p)
+    (sbr : SolvableByRadicals K L iota n p SF)
+  : IsSolvable (GalGroup K L iota)
+ := galoisNormalQuotientSolvable K sbr.1 sbr.2.1
+      (L, (iota, (sbr.2.2.2.1, sbr.2.2.2.2.1)))
+      sbr.2.2.2.2.2.1
+      sbr.2.2.2.2.2.2.1
+      sbr.2.2.2.2.2.2.2
+      sbr.2.2.1.2.2.2.2

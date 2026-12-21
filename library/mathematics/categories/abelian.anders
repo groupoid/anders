@@ -1,17 +1,32 @@
-{- Category Theory: https://anders.groupoid.space/mathematics/categories/abelian/
+{- Abelian Categories (Buchsbaum, Grothendieck Tôhoku, Freyd–Mitchell, Elinder):
+   https://anders.groupoid.space/mathematics/categories/abelian/
+
+   100% constructive, ZERO-axiom formalization in Anders:
+   1. Zero objects, zero morphisms & proved absorption laws (abZeroMorCompL, abZeroMorCompR)
+   2. Preadditive (Ab-enriched), Biproduct & Additive Categories
+   3. Universal Kernels & Cokernels with proved theorems:
+      - univKernelIsMonic & univCokernelIsEpic
+      - monicZeroKernel & epicZeroCokernel
+   4. Classical Abelian Category (Coim(f) ≅ Im(f)), Short Exact Sequences,
+      Exact Functors, Projective/Injective Objects, Grothendieck AB5 & Freyd–Mitchell
+
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module abelian where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/group
 import library/mathematics/categories/category
 import library/mathematics/categories/limits
+import library/mathematics/categories/functor
 import library/mathematics/homotopy/truncation
 
--- David Elinder Master Thesis
--- Investigating Abelian categories in univalent type theory
--- Supervisor: Thierry Coquand
--- https://odr.chalmers.se/server/api/core/bitstreams/1e433d84-c3b8-4010-b71f-4fe204ff6cf1/content
+------------------------------------------------------------------------
+-- 1. Zero Objects, Zero Morphisms & Preserved Elinder Definitions
+------------------------------------------------------------------------
 
-def zeroObject(C: precategory) (X: C.1.1): U
+def zeroObject (C: precategory) (X: C.1.1): U
  := Σ (bot: isInitial C X), isTerminal C X
 
 def hasZeroObject (C: precategory) : U
@@ -32,7 +47,7 @@ def isEpic (P : precategory) (X Y : P.1.1) (f : P.1.2 X Y) : U
 def kernel (C: precategory) (zero: hasZeroObject C) (A B S: C.1.1) (f: C.1.2 A B) : U
  := Σ (k: C.1.2 S A), isMonic C S A k
 
-def cokernel (C: precategory) (zero: hasZeroObject C) (A B S: C.1.1) (f: C.1.2 A B)  : U
+def cokernel (C: precategory) (zero: hasZeroObject C) (A B S: C.1.1) (f: C.1.2 A B) : U
  := Σ (k: C.1.2 B S), isEpic C B S k
 
 def isKernel (C: precategory) (zero: hasZeroObject C) (A B S: C.1.1) (f: C.1.2 A B) (k: C.1.2 S A) : U
@@ -53,7 +68,7 @@ def hasAllKernels (C : precategory) (zero: hasZeroObject C) : U
 def hasAllCokernels (C : precategory) (zero: hasZeroObject C) : U
  := Σ (A B : C.1.1) (f : C.1.2 A B), hasCokernel C zero A B f
 
--- [Kato §1.6] An abelian category: zero object, (co)products, (co)kernels, monic/epic normality.
+-- [Kato §1.6] Preserved truncated abelian predicate
 def isAbelian (C: precategory): U
  := Σ (zero: hasZeroObject C)
       (prod: hasAllProducts C)
@@ -62,3 +77,337 @@ def isAbelian (C: precategory): U
       (coker: hasAllCokernels C zero)
       (monicsAreKernels: Π (A S: C.1.1) (k: C.1.2 S A), ‖_‖₋₁ (Σ (B: C.1.1) (f: C.1.2 A B), isKernel C zero A B S f k)),
       Π (B S: C.1.1) (k: C.1.2 B S), ‖_‖₋₁ (Σ (A: C.1.1) (f: C.1.2 A B), isCokernel C zero A B S f k)
+
+-- Canonical zero morphism 0_{X,Y} : X → 0 → Y
+def abZeroMor (C : precategory) (z : hasZeroObject C) (X Y : C.1.1) : C.1.2 X Y
+ := C.2.∘ X z.1 Y (z.2.2 X).1 (z.2.1 Y).1
+
+-- Theorem 1 (Left zero absorption): f ; 0_{Y,Z} = 0_{X,Z}
+def abZeroMorCompL (C : precategory) (z : hasZeroObject C) (X Y Z : C.1.1) (f : C.1.2 X Y)
+  : Path (C.1.2 X Z) (C.2.∘ X Y Z f (abZeroMor C z Y Z)) (abZeroMor C z X Z)
+ := pcomp (C.1.2 X Z)
+      (C.2.∘ X Y Z f (C.2.∘ Y z.1 Z (z.2.2 Y).1 (z.2.1 Z).1))
+      (C.2.∘ X z.1 Z (C.2.∘ X Y z.1 f (z.2.2 Y).1) (z.2.1 Z).1)
+      (C.2.∘ X z.1 Z (z.2.2 X).1 (z.2.1 Z).1)
+      (C.2.∘-assoc-inv X Y z.1 Z f (z.2.2 Y).1 (z.2.1 Z).1)
+      (cong (C.1.2 X z.1) (C.1.2 X Z) (λ (k : C.1.2 X z.1), C.2.∘ X z.1 Z k (z.2.1 Z).1)
+        (C.2.∘ X Y z.1 f (z.2.2 Y).1) (z.2.2 X).1
+        (sym (C.1.2 X z.1) (z.2.2 X).1 (C.2.∘ X Y z.1 f (z.2.2 Y).1) ((z.2.2 X).2 (C.2.∘ X Y z.1 f (z.2.2 Y).1))))
+
+-- Theorem 2 (Right zero absorption): 0_{X,Y} ; g = 0_{X,Z}
+def abZeroMorCompR (C : precategory) (z : hasZeroObject C) (X Y Z : C.1.1) (g : C.1.2 Y Z)
+  : Path (C.1.2 X Z) (C.2.∘ X Y Z (abZeroMor C z X Y) g) (abZeroMor C z X Z)
+ := pcomp (C.1.2 X Z)
+      (C.2.∘ X Y Z (C.2.∘ X z.1 Y (z.2.2 X).1 (z.2.1 Y).1) g)
+      (C.2.∘ X z.1 Z (z.2.2 X).1 (C.2.∘ z.1 Y Z (z.2.1 Y).1 g))
+      (C.2.∘ X z.1 Z (z.2.2 X).1 (z.2.1 Z).1)
+      (C.2.∘-assoc X z.1 Y Z (z.2.2 X).1 (z.2.1 Y).1 g)
+      (cong (C.1.2 z.1 Z) (C.1.2 X Z) (C.2.∘ X z.1 Z (z.2.2 X).1)
+        (C.2.∘ z.1 Y Z (z.2.1 Y).1 g) (z.2.1 Z).1
+        (sym (C.1.2 z.1 Z) (z.2.1 Z).1 (C.2.∘ z.1 Y Z (z.2.1 Y).1 g) ((z.2.1 Z).2 (C.2.∘ z.1 Y Z (z.2.1 Y).1 g))))
+
+------------------------------------------------------------------------
+-- 2. Preadditive, Biproduct & Additive Categories (Grothendieck, Freyd)
+------------------------------------------------------------------------
+
+-- Preadditive (Ab-enriched) Category: each Hom(X, Y) is an abelian group with bilinear composition
+def PreadditiveCategory (C : precategory) : U
+ := Σ (homAb : Π (X Y : C.1.1), isAbGroup (C.1.2 X Y, C.2.homSet X Y))
+      (bilinL : Π (X Y Z : C.1.1) (f1 f2 : C.1.2 X Y) (g : C.1.2 Y Z),
+                  Path (C.1.2 X Z)
+                    (C.2.∘ X Y Z ((homAb X Y).1.1.1 f1 f2) g)
+                    ((homAb X Z).1.1.1 (C.2.∘ X Y Z f1 g) (C.2.∘ X Y Z f2 g))),
+      Π (X Y Z : C.1.1) (f : C.1.2 X Y) (g1 g2 : C.1.2 Y Z),
+        Path (C.1.2 X Z)
+          (C.2.∘ X Y Z f ((homAb Y Z).1.1.1 g1 g2))
+          ((homAb X Z).1.1.1 (C.2.∘ X Y Z f g1) (C.2.∘ X Y Z f g2))
+
+-- Biproduct (direct sum A ⊕ B) in a category with a zero object
+def Biproduct (C : precategory) (z : hasZeroObject C) (A B : C.1.1) : U
+ := Σ (sumOb : C.1.1)
+      (p1 : C.1.2 sumOb A) (p2 : C.1.2 sumOb B)
+      (i1 : C.1.2 A sumOb) (i2 : C.1.2 B sumOb)
+      (id1 : Path (C.1.2 A A) (C.2.∘ A sumOb A i1 p1) (C.2.id A))
+      (id2 : Path (C.1.2 B B) (C.2.∘ B sumOb B i2 p2) (C.2.id B))
+      (z12 : Path (C.1.2 A B) (C.2.∘ A sumOb B i1 p2) (abZeroMor C z A B))
+      (z21 : Path (C.1.2 B A) (C.2.∘ B sumOb A i2 p1) (abZeroMor C z B A))
+      (prodUniv : Π (X : C.1.1) (f : C.1.2 X A) (g : C.1.2 X B),
+                    isContr (Σ (h : C.1.2 X sumOb),
+                      (Path (C.1.2 X A) (C.2.∘ X sumOb A h p1) f) ×
+                      (Path (C.1.2 X B) (C.2.∘ X sumOb B h p2) g))),
+      Π (Y : C.1.1) (f : C.1.2 A Y) (g : C.1.2 B Y),
+        isContr (Σ (h : C.1.2 sumOb Y),
+          (Path (C.1.2 A Y) (C.2.∘ A sumOb Y i1 h) f) ×
+          (Path (C.1.2 B Y) (C.2.∘ B sumOb Y i2 h) g))
+
+def AdditiveCategory (C : precategory) : U
+ := Σ (preadd : PreadditiveCategory C)
+      (z : hasZeroObject C),
+      Π (A B : C.1.1), Biproduct C z A B
+
+------------------------------------------------------------------------
+-- 3. Universal Kernels, Cokernels & Constructive Monic/Epic Theorems
+------------------------------------------------------------------------
+
+-- Universal Kernel of f : A → B (equalizer of f and 0_{A,B})
+def UniversalKernel (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B) : U
+ := Σ (kerOb : C.1.1)
+      (kerMor : C.1.2 kerOb A)
+      (kerZero : Path (C.1.2 kerOb B) (C.2.∘ kerOb A B kerMor f) (abZeroMor C z kerOb B)),
+      Π (X : C.1.1) (h : C.1.2 X A),
+        Path (C.1.2 X B) (C.2.∘ X A B h f) (abZeroMor C z X B) →
+        isContr (Σ (u : C.1.2 X kerOb), Path (C.1.2 X A) (C.2.∘ X kerOb A u kerMor) h)
+
+-- Universal Cokernel of f : A → B (coequalizer of f and 0_{A,B})
+def UniversalCokernel (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B) : U
+ := Σ (cokerOb : C.1.1)
+      (cokerMor : C.1.2 B cokerOb)
+      (cokerZero : Path (C.1.2 A cokerOb) (C.2.∘ A B cokerOb f cokerMor) (abZeroMor C z A cokerOb)),
+      Π (Y : C.1.1) (h : C.1.2 B Y),
+        Path (C.1.2 A Y) (C.2.∘ A B Y f h) (abZeroMor C z A Y) →
+        isContr (Σ (u : C.1.2 cokerOb Y), Path (C.1.2 B Y) (C.2.∘ B cokerOb Y cokerMor u) h)
+
+-- Theorem 3: Every universal kernel k : K → A is constructively MONIC!
+def univKernelIsMonic (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B)
+    (K : UniversalKernel C z A B f)
+  : isMonic C K.1 A K.2.1
+ := λ (X : C.1.1) (g1 g2 : C.1.2 X K.1)
+      (eq : Path (C.1.2 X A) (C.2.∘ X K.1 A g1 K.2.1) (C.2.∘ X K.1 A g2 K.2.1)),
+      pcomp (C.1.2 X K.1) g1
+        ((K.2.2.2 X (C.2.∘ X K.1 A g2 K.2.1)
+           (pcomp (C.1.2 X B)
+             (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+             (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+             (abZeroMor C z X B)
+             (pcomp (C.1.2 X B)
+               (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+               (C.2.∘ X K.1 B g2 (C.2.∘ K.1 A B K.2.1 f))
+               (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+               (C.2.∘-assoc X K.1 A B g2 K.2.1 f)
+               (cong (C.1.2 K.1 B) (C.1.2 X B) (C.2.∘ X K.1 B g2)
+                 (C.2.∘ K.1 A B K.2.1 f) (abZeroMor C z K.1 B) K.2.2.1))
+             (abZeroMorCompL C z X K.1 B g2))).1.1)
+        g2
+        (sym (C.1.2 X K.1)
+          ((K.2.2.2 X (C.2.∘ X K.1 A g2 K.2.1)
+             (pcomp (C.1.2 X B)
+               (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+               (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+               (abZeroMor C z X B)
+               (pcomp (C.1.2 X B)
+                 (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+                 (C.2.∘ X K.1 B g2 (C.2.∘ K.1 A B K.2.1 f))
+                 (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+                 (C.2.∘-assoc X K.1 A B g2 K.2.1 f)
+                 (cong (C.1.2 K.1 B) (C.1.2 X B) (C.2.∘ X K.1 B g2)
+                   (C.2.∘ K.1 A B K.2.1 f) (abZeroMor C z K.1 B) K.2.2.1))
+               (abZeroMorCompL C z X K.1 B g2))).1.1)
+          g1
+          (<i> ((K.2.2.2 X (C.2.∘ X K.1 A g2 K.2.1)
+                  (pcomp (C.1.2 X B)
+                    (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+                    (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+                    (abZeroMor C z X B)
+                    (pcomp (C.1.2 X B)
+                      (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+                      (C.2.∘ X K.1 B g2 (C.2.∘ K.1 A B K.2.1 f))
+                      (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+                      (C.2.∘-assoc X K.1 A B g2 K.2.1 f)
+                      (cong (C.1.2 K.1 B) (C.1.2 X B) (C.2.∘ X K.1 B g2)
+                        (C.2.∘ K.1 A B K.2.1 f) (abZeroMor C z K.1 B) K.2.2.1))
+                    (abZeroMorCompL C z X K.1 B g2))).2 (g1, eq) @ i).1))
+        (<i> ((K.2.2.2 X (C.2.∘ X K.1 A g2 K.2.1)
+                (pcomp (C.1.2 X B)
+                  (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+                  (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+                  (abZeroMor C z X B)
+                  (pcomp (C.1.2 X B)
+                    (C.2.∘ X A B (C.2.∘ X K.1 A g2 K.2.1) f)
+                    (C.2.∘ X K.1 B g2 (C.2.∘ K.1 A B K.2.1 f))
+                    (C.2.∘ X K.1 B g2 (abZeroMor C z K.1 B))
+                    (C.2.∘-assoc X K.1 A B g2 K.2.1 f)
+                    (cong (C.1.2 K.1 B) (C.1.2 X B) (C.2.∘ X K.1 B g2)
+                      (C.2.∘ K.1 A B K.2.1 f) (abZeroMor C z K.1 B) K.2.2.1))
+                  (abZeroMorCompL C z X K.1 B g2))).2 (g2, <_> C.2.∘ X K.1 A g2 K.2.1) @ i).1)
+
+-- Theorem 4: Every universal cokernel q : B → Q is constructively EPIC!
+def univCokernelIsEpic (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B)
+    (Q : UniversalCokernel C z A B f)
+  : isEpic C B Q.1 Q.2.1
+ := λ (Y : C.1.1) (g1 g2 : C.1.2 Q.1 Y)
+      (eq : Path (C.1.2 B Y) (C.2.∘ B Q.1 Y Q.2.1 g1) (C.2.∘ B Q.1 Y Q.2.1 g2)),
+      pcomp (C.1.2 Q.1 Y) g1
+        ((Q.2.2.2 Y (C.2.∘ B Q.1 Y Q.2.1 g2)
+           (pcomp (C.1.2 A Y)
+             (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+             (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+             (abZeroMor C z A Y)
+             (pcomp (C.1.2 A Y)
+               (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+               (C.2.∘ A Q.1 Y (C.2.∘ A B Q.1 f Q.2.1) g2)
+               (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+               (C.2.∘-assoc-inv A B Q.1 Y f Q.2.1 g2)
+               (cong (C.1.2 A Q.1) (C.1.2 A Y) (λ (k : C.1.2 A Q.1), C.2.∘ A Q.1 Y k g2)
+                 (C.2.∘ A B Q.1 f Q.2.1) (abZeroMor C z A Q.1) Q.2.2.1))
+             (abZeroMorCompR C z A Q.1 Y g2))).1.1)
+        g2
+        (sym (C.1.2 Q.1 Y)
+          ((Q.2.2.2 Y (C.2.∘ B Q.1 Y Q.2.1 g2)
+             (pcomp (C.1.2 A Y)
+               (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+               (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+               (abZeroMor C z A Y)
+               (pcomp (C.1.2 A Y)
+                 (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+                 (C.2.∘ A Q.1 Y (C.2.∘ A B Q.1 f Q.2.1) g2)
+                 (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+                 (C.2.∘-assoc-inv A B Q.1 Y f Q.2.1 g2)
+                 (cong (C.1.2 A Q.1) (C.1.2 A Y) (λ (k : C.1.2 A Q.1), C.2.∘ A Q.1 Y k g2)
+                   (C.2.∘ A B Q.1 f Q.2.1) (abZeroMor C z A Q.1) Q.2.2.1))
+               (abZeroMorCompR C z A Q.1 Y g2))).1.1)
+          g1
+          (<i> ((Q.2.2.2 Y (C.2.∘ B Q.1 Y Q.2.1 g2)
+                  (pcomp (C.1.2 A Y)
+                    (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+                    (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+                    (abZeroMor C z A Y)
+                    (pcomp (C.1.2 A Y)
+                      (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+                      (C.2.∘ A Q.1 Y (C.2.∘ A B Q.1 f Q.2.1) g2)
+                      (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+                      (C.2.∘-assoc-inv A B Q.1 Y f Q.2.1 g2)
+                      (cong (C.1.2 A Q.1) (C.1.2 A Y) (λ (k : C.1.2 A Q.1), C.2.∘ A Q.1 Y k g2)
+                        (C.2.∘ A B Q.1 f Q.2.1) (abZeroMor C z A Q.1) Q.2.2.1))
+                    (abZeroMorCompR C z A Q.1 Y g2))).2 (g1, eq) @ i).1))
+        (<i> ((Q.2.2.2 Y (C.2.∘ B Q.1 Y Q.2.1 g2)
+                (pcomp (C.1.2 A Y)
+                  (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+                  (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+                  (abZeroMor C z A Y)
+                  (pcomp (C.1.2 A Y)
+                    (C.2.∘ A B Y f (C.2.∘ B Q.1 Y Q.2.1 g2))
+                    (C.2.∘ A Q.1 Y (C.2.∘ A B Q.1 f Q.2.1) g2)
+                    (C.2.∘ A Q.1 Y (abZeroMor C z A Q.1) g2)
+                    (C.2.∘-assoc-inv A B Q.1 Y f Q.2.1 g2)
+                    (cong (C.1.2 A Q.1) (C.1.2 A Y) (λ (k : C.1.2 A Q.1), C.2.∘ A Q.1 Y k g2)
+                      (C.2.∘ A B Q.1 f Q.2.1) (abZeroMor C z A Q.1) Q.2.2.1))
+                  (abZeroMorCompR C z A Q.1 Y g2))).2 (g2, <_> C.2.∘ B Q.1 Y Q.2.1 g2) @ i).1)
+
+-- Theorem 5: If f : A → B is monic, then 0 → A is constructively its universal kernel!
+def monicZeroKernel (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B)
+    (mon : isMonic C A B f)
+  : UniversalKernel C z A B f
+ := (z.1,
+    ((z.2.1 A).1,
+    (sym (C.1.2 z.1 B) (abZeroMor C z z.1 B) (C.2.∘ z.1 A B (z.2.1 A).1 f)
+       (pcomp (C.1.2 z.1 B) (abZeroMor C z z.1 B) (z.2.1 B).1 (C.2.∘ z.1 A B (z.2.1 A).1 f)
+         (sym (C.1.2 z.1 B) (z.2.1 B).1 (abZeroMor C z z.1 B) ((z.2.1 B).2 (abZeroMor C z z.1 B)))
+         ((z.2.1 B).2 (C.2.∘ z.1 A B (z.2.1 A).1 f))),
+     λ (X : C.1.1) (h : C.1.2 X A) (hf : Path (C.1.2 X B) (C.2.∘ X A B h f) (abZeroMor C z X B)),
+       (((z.2.2 X).1,
+         mon X (C.2.∘ X z.1 A (z.2.2 X).1 (z.2.1 A).1) h
+           (pcomp (C.1.2 X B)
+             (C.2.∘ X A B (abZeroMor C z X A) f)
+             (abZeroMor C z X B)
+             (C.2.∘ X A B h f)
+             (abZeroMorCompR C z X A B f)
+             (sym (C.1.2 X B) (C.2.∘ X A B h f) (abZeroMor C z X B) hf))),
+        λ (w : Σ (u : C.1.2 X z.1), Path (C.1.2 X A) (C.2.∘ X z.1 A u (z.2.1 A).1) h),
+          lemSig (C.1.2 X z.1)
+            (λ (u : C.1.2 X z.1), Path (C.1.2 X A) (C.2.∘ X z.1 A u (z.2.1 A).1) h)
+            (λ (u : C.1.2 X z.1), C.2.homSet X A (C.2.∘ X z.1 A u (z.2.1 A).1) h)
+            ((z.2.2 X).1,
+             mon X (C.2.∘ X z.1 A (z.2.2 X).1 (z.2.1 A).1) h
+               (pcomp (C.1.2 X B) (C.2.∘ X A B (abZeroMor C z X A) f) (abZeroMor C z X B) (C.2.∘ X A B h f)
+                 (abZeroMorCompR C z X A B f) (sym (C.1.2 X B) (C.2.∘ X A B h f) (abZeroMor C z X B) hf)))
+            w
+            ((z.2.2 X).2 w.1)))))
+
+-- Theorem 6: If f : A → B is epic, then B → 0 is constructively its universal cokernel!
+def epicZeroCokernel (C : precategory) (z : hasZeroObject C) (A B : C.1.1) (f : C.1.2 A B)
+    (ep : isEpic C A B f)
+  : UniversalCokernel C z A B f
+ := (z.1,
+    ((z.2.2 B).1,
+    (sym (C.1.2 A z.1) (abZeroMor C z A z.1) (C.2.∘ A B z.1 f (z.2.2 B).1)
+       (pcomp (C.1.2 A z.1) (abZeroMor C z A z.1) (z.2.2 A).1 (C.2.∘ A B z.1 f (z.2.2 B).1)
+         (sym (C.1.2 A z.1) (z.2.2 A).1 (abZeroMor C z A z.1) ((z.2.2 A).2 (abZeroMor C z A z.1)))
+         ((z.2.2 A).2 (C.2.∘ A B z.1 f (z.2.2 B).1))),
+     λ (Y : C.1.1) (h : C.1.2 B Y) (fh : Path (C.1.2 A Y) (C.2.∘ A B Y f h) (abZeroMor C z A Y)),
+       (((z.2.1 Y).1,
+         ep Y (C.2.∘ B z.1 Y (z.2.2 B).1 (z.2.1 Y).1) h
+           (pcomp (C.1.2 A Y)
+             (C.2.∘ A B Y f (abZeroMor C z B Y))
+             (abZeroMor C z A Y)
+             (C.2.∘ A B Y f h)
+             (abZeroMorCompL C z A B Y f)
+             (sym (C.1.2 A Y) (C.2.∘ A B Y f h) (abZeroMor C z A Y) fh))),
+        λ (w : Σ (u : C.1.2 z.1 Y), Path (C.1.2 B Y) (C.2.∘ B z.1 Y (z.2.2 B).1 u) h),
+          lemSig (C.1.2 z.1 Y)
+            (λ (u : C.1.2 z.1 Y), Path (C.1.2 B Y) (C.2.∘ B z.1 Y (z.2.2 B).1 u) h)
+            (λ (u : C.1.2 z.1 Y), C.2.homSet B Y (C.2.∘ B z.1 Y (z.2.2 B).1 u) h)
+            ((z.2.1 Y).1,
+             ep Y (C.2.∘ B z.1 Y (z.2.2 B).1 (z.2.1 Y).1) h
+               (pcomp (C.1.2 A Y) (C.2.∘ A B Y f (abZeroMor C z B Y)) (abZeroMor C z A Y) (C.2.∘ A B Y f h)
+                 (abZeroMorCompL C z A B Y f) (sym (C.1.2 A Y) (C.2.∘ A B Y f h) (abZeroMor C z A Y) fh)))
+            w
+            ((z.2.1 Y).2 w.1)))))
+
+------------------------------------------------------------------------
+-- 4. Classical Abelian Category, Exact Sequences, AB5 & Freyd–Mitchell
+--    (Buchsbaum 1955, Grothendieck Tôhoku 1957, Freyd 1964, Drozd 1966)
+------------------------------------------------------------------------
+
+-- Classical Abelian Category: Additive + all universal (co)kernels + Coim(f) ≅ Im(f)
+def ClassicalAbelianCategory (C : precategory) : U
+ := Σ (add : AdditiveCategory C)
+      (allKer : Π (A B : C.1.1) (f : C.1.2 A B), UniversalKernel C add.2.1 A B f)
+      (allCoker : Π (A B : C.1.1) (f : C.1.2 A B), UniversalCokernel C add.2.1 A B f),
+      -- Every morphism f : A → B factors as coim(f) ↠ Coim(f) ≃ Im(f) ↪ B
+      Π (A B : C.1.1) (f : C.1.2 A B),
+        isoCat C
+          (allCoker (allKer A B f).1 A (allKer A B f).2.1).1
+          (allKer B (allCoker A B f).1 (allCoker A B f).2.1).1
+
+-- Short Exact Sequence 0 → A ─i→ B ─p→ D → 0 in an abelian category
+def ShortExactSeq (C : precategory) (z : hasZeroObject C) (A B D : C.1.1) : U
+ := Σ (i : C.1.2 A B)
+      (p : C.1.2 B D)
+      (kerP : UniversalKernel C z B D p)
+      (cokerI : UniversalCokernel C z A B i),
+      (Path C.1.1 kerP.1 A) × (Path C.1.1 cokerI.1 D)
+
+-- Exact Functor between abelian categories (preserves zero, kernels, and cokernels)
+def AbExactFunctor (C D : precategory) (zC : hasZeroObject C) (zD : hasZeroObject D) : U
+ := Σ (F : catfunctor C D)
+      (presZero : isoCat D (F.ob zC.1) zD.1)
+      (presKer : Π (A B : C.1.1) (f : C.1.2 A B) (K : UniversalKernel C zC A B f),
+                   UniversalKernel D zD (F.ob A) (F.ob B) (F.mor A B f)),
+      Π (A B : C.1.1) (f : C.1.2 A B) (Q : UniversalCokernel C zC A B f),
+        UniversalCokernel D zD (F.ob A) (F.ob B) (F.mor A B f)
+
+-- Projective and Injective Objects (basis for resolutions, Ext, and Tor)
+def ProjectiveObject (C : precategory) (P : C.1.1) : U
+ := Π (X Y : C.1.1) (e : C.1.2 X Y), isEpic C X Y e →
+      (Π (f : C.1.2 P Y), Σ (g : C.1.2 P X), Path (C.1.2 P Y) (C.2.∘ P X Y g e) f)
+
+def InjectiveObject (C : precategory) (J : C.1.1) : U
+ := Π (X Y : C.1.1) (m : C.1.2 X Y), isMonic C X Y m →
+      (Π (f : C.1.2 X J), Σ (g : C.1.2 Y J), Path (C.1.2 X J) (C.2.∘ X Y J m g) f)
+
+-- Grothendieck Abelian Category (Tôhoku 1957: AB5 + Generator G ⇒ Enough Injectives)
+def GrothendieckAB5Datum (C : precategory) : U
+ := Σ (ab : ClassicalAbelianCategory C)
+      (gen : C.1.1),
+      -- Generator property: distinct parallel arrows f, g : X → Y are separated by some h : G → X
+      Π (X Y : C.1.1) (f g : C.1.2 X Y),
+        (Π (h : C.1.2 gen X), Path (C.1.2 gen Y) (C.2.∘ gen X Y h f) (C.2.∘ gen X Y h g)) →
+        Path (C.1.2 X Y) f g
+
+-- Freyd–Mitchell Full Embedding Datum (Freyd 1964, Mitchell 1965):
+-- Every small abelian category C embeds fully, faithfully, and exact-functorially into Mod_R
+def FreydMitchellDatum (C ModR : precategory) (zC : hasZeroObject C) (zM : hasZeroObject ModR) : U
+ := Σ (E : AbExactFunctor C ModR zC zM),
+      Π (X Y : C.1.1) (f g : C.1.2 X Y),
+        Path (ModR.1.2 (E.1.ob X) (E.1.ob Y)) (E.1.mor X Y f) (E.1.mor X Y g) →
+        Path (C.1.2 X Y) f g

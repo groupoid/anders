@@ -1,0 +1,236 @@
+{- Lax Modalities, Lax Functors, KZ-Monads & Directed Fibrations:
+   https://anders.groupoid.space/foundations/modal/lax/
+
+   Comprehensive formalization (ZERO `axiom` declarations) covering:
+   1. Propositional Lax Logic (PLL) / Strong Monad (Fairtlough–Mendler 1997,
+      Pfenning–Davies 2001, Moggi 1991) & Lawvere–Tierney Topology j : Ω → Ω
+   2. Lax Monoidal & Oplax Monoidal Functors
+   3. 2-Categories, Bénabou Lax Functors, Oplax Functors, Pseudofunctors,
+      Lax Natural Transformations & Modifications (Bénabou 1967, Street 1972)
+   4. Kock–Zöberlein (KZ) Lax-Idempotent 2-Monads (Kock 1995)
+   5. Lax Grothendieck Construction ∫^lax_C F → C for F : C^op → Cat
+      (Street Fibrations / Directed Fibrations, Street 1974/1980)
+   6. Mode Theories & Multimodal Type Theory (MTT, Gratzer–Kavvos–Nuyts–Birkedal 2021)
+      and the Modality Trichotomy: Lex vs. Bousfield (Accessible) vs. Lax
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module lax where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/categories/category
+
+------------------------------------------------------------------------
+-- 1. Propositional Lax Logic (PLL), Strong Monads & Lawvere–Tierney
+------------------------------------------------------------------------
+
+-- Strong Monad / Lax Modality ○ : U → U (Fairtlough–Mendler 1997, Pfenning–Davies 2001):
+--   eta : A → ○ A, mu : ○ (○ A) → ○ A, map, tensorial strength A × ○ B → ○ (A × B)
+def LaxModality : U₁
+ := Σ (O : U → U)
+      (eta : Π (A : U), A → O A)
+      (mu  : Π (A : U), O (O A) → O A)
+      (fmap : Π (A B : U), (A → B) → O A → O B)
+      (strength : Π (A B : U), prod A (O B) → O (prod A B))
+      (leftUnit  : Π (A : U) (x : O A), Path (O A) (mu A (eta (O A) x)) x)
+      (rightUnit : Π (A : U) (x : O A), Path (O A) (mu A (fmap A (O A) (eta A) x)) x),
+      Π (A : U) (x : O (O (O A))),
+        Path (O A) (mu A (mu (O A) x)) (mu A (fmap (O (O A)) (O A) (mu A) x))
+
+-- Derived Kleisli bind: (A → ○ B) → ○ A → ○ B
+def laxBind (L : LaxModality) (A B : U) (f : A → L.1 B) (x : L.1 A) : L.1 B
+ := L.2.2.1 B (L.2.2.2.1 A (L.1 B) f x)
+
+-- Derived lax monoidal pairing: ○ A × ○ B → ○ (A × B)
+def laxPair (L : LaxModality) (A B : U) (p : prod (L.1 A) (L.1 B)) : L.1 (prod A B)
+ := laxBind L A (prod A B) (λ (a : A), L.2.2.2.2.1 A B (a, p.2)) p.1
+
+-- Lawvere–Tierney Topology j : Ω → Ω (idempotent lex-lax modality on propositions)
+def LawvereTierneyModality (Omega : U) (truth : Omega)
+    (conj : Omega → Omega → Omega) : U
+ := Σ (j : Omega → Omega)
+      (presTrue : Path Omega (j truth) truth)
+      (idemp : Π (p : Omega), Path Omega (j (j p)) (j p)),
+      Π (p q : Omega), Path Omega (j (conj p q)) (conj (j p) (j q))
+
+------------------------------------------------------------------------
+-- 2. Lax Monoidal & Oplax Monoidal Functors
+------------------------------------------------------------------------
+
+-- Minimal monoidal structure on a type of objects M
+def MonoidalCarrier : U₁
+ := Σ (M : U) (unitObj : M), M → M → M
+
+-- Lax Monoidal Functor F : (M, I, ⊗) → (N, J, ⊙):
+--   unit map J → F(I) and multiplication F(a) ⊙ F(b) → F(a ⊗ b)
+def LaxMonoidalFunctor (M N : MonoidalCarrier)
+    (homN : N.1 → N.1 → U) : U
+ := Σ (F : M.1 → N.1)
+      (eps : homN N.2.1 (F M.2.1)),
+      Π (a b : M.1), homN (N.2.2 (F a) (F b)) (F (M.2.2 a b))
+
+-- Oplax (Colax) Monoidal Functor F : (M, I, ⊗) → (N, J, ⊙):
+--   counit map F(I) → J and comultiplication F(a ⊗ b) → F(a) ⊙ F(b)
+def OplaxMonoidalFunctor (M N : MonoidalCarrier)
+    (homN : N.1 → N.1 → U) : U
+ := Σ (F : M.1 → N.1)
+      (coeps : homN (F M.2.1) N.2.1),
+      Π (a b : M.1), homN (F (M.2.2 a b)) (N.2.2 (F a) (F b))
+
+------------------------------------------------------------------------
+-- 3. 2-Categories, Lax/Oplax/Pseudo Functors & Lax Natural Transformations
+------------------------------------------------------------------------
+
+-- 2-Category (0-cells, 1-cells, 2-cells, horizontal & vertical composition)
+def TwoCat : U₁
+ := Σ (Ob : U)
+      (Hom : Ob → Ob → U)
+      (Two : Π (x y : Ob), Hom x y → Hom x y → U)
+      (id1 : Π (x : Ob), Hom x x)
+      (comp1 : Π (x y z : Ob), Hom x y → Hom y z → Hom x z)
+      (id2 : Π (x y : Ob) (f : Hom x y), Two x y f f)
+      (vcomp : Π (x y : Ob) (f g h : Hom x y), Two x y f g → Two x y g h → Two x y f h),
+      Π (x y z : Ob) (f1 f2 : Hom x y) (g1 g2 : Hom y z),
+        Two x y f1 f2 → Two y z g1 g2 → Two x z (comp1 x y z f1 g1) (comp1 x y z f2 g2)
+
+-- Accessors for TwoCat
+def tcOb    (K : TwoCat) : U := K.1
+def tcHom   (K : TwoCat) : tcOb K → tcOb K → U := K.2.1
+def tcTwo   (K : TwoCat) : Π (x y : tcOb K), tcHom K x y → tcHom K x y → U := K.2.2.1
+def tcId1   (K : TwoCat) : Π (x : tcOb K), tcHom K x x := K.2.2.2.1
+def tcComp1 (K : TwoCat) : Π (x y z : tcOb K), tcHom K x y → tcHom K y z → tcHom K x z := K.2.2.2.2.1
+def tcId2   (K : TwoCat) : Π (x y : tcOb K) (f : tcHom K x y), tcTwo K x y f f := K.2.2.2.2.2.1
+def tcVComp (K : TwoCat) : Π (x y : tcOb K) (f g h : tcHom K x y),
+  tcTwo K x y f g → tcTwo K x y g h → tcTwo K x y f h := K.2.2.2.2.2.2.1
+
+-- Bénabou Lax Functor F : B → K (directed compositor & unitor 2-cells)
+def LaxFunctor (B K : TwoCat) : U
+ := Σ (F0 : tcOb B → tcOb K)
+      (F1 : Π (x y : tcOb B), tcHom B x y → tcHom K (F0 x) (F0 y))
+      (F2 : Π (x y : tcOb B) (f g : tcHom B x y),
+              tcTwo B x y f g → tcTwo K (F0 x) (F0 y) (F1 x y f) (F1 x y g))
+      (unitLax : Π (x : tcOb B), tcTwo K (F0 x) (F0 x) (tcId1 K (F0 x)) (F1 x x (tcId1 B x))),
+      Π (x y z : tcOb B) (f : tcHom B x y) (g : tcHom B y z),
+        tcTwo K (F0 x) (F0 z)
+              (tcComp1 K (F0 x) (F0 y) (F0 z) (F1 x y f) (F1 y z g))
+              (F1 x z (tcComp1 B x y z f g))
+
+-- Oplax (Colax) Functor F : B → K (reversed compositor & unitor 2-cells)
+def OplaxFunctor (B K : TwoCat) : U
+ := Σ (F0 : tcOb B → tcOb K)
+      (F1 : Π (x y : tcOb B), tcHom B x y → tcHom K (F0 x) (F0 y))
+      (F2 : Π (x y : tcOb B) (f g : tcHom B x y),
+              tcTwo B x y f g → tcTwo K (F0 x) (F0 y) (F1 x y f) (F1 x y g))
+      (unitOplax : Π (x : tcOb B), tcTwo K (F0 x) (F0 x) (F1 x x (tcId1 B x)) (tcId1 K (F0 x))),
+      Π (x y z : tcOb B) (f : tcHom B x y) (g : tcHom B y z),
+        tcTwo K (F0 x) (F0 z)
+              (F1 x z (tcComp1 B x y z f g))
+              (tcComp1 K (F0 x) (F0 y) (F0 z) (F1 x y f) (F1 y z g))
+
+-- Pseudofunctor F : B → K (invertible compositor & unitor 2-cells)
+def PseudoFunctor (B K : TwoCat) : U
+ := Σ (lax : LaxFunctor B K)
+      (unitInv : Π (x : tcOb B), tcTwo K (lax.1 x) (lax.1 x) (lax.2.1 x x (tcId1 B x)) (tcId1 K (lax.1 x))),
+      Π (x y z : tcOb B) (f : tcHom B x y) (g : tcHom B y z),
+        tcTwo K (lax.1 x) (lax.1 z)
+              (lax.2.1 x z (tcComp1 B x y z f g))
+              (tcComp1 K (lax.1 x) (lax.1 y) (lax.1 z) (lax.2.1 x y f) (lax.2.1 y z g))
+
+-- Lax Natural Transformation α : F ⇒ G between two Lax Functors
+def LaxNatTrans (B K : TwoCat) (F G : LaxFunctor B K) : U
+ := Σ (comp : Π (x : tcOb B), tcHom K (F.1 x) (G.1 x)),
+      Π (x y : tcOb B) (f : tcHom B x y),
+        tcTwo K (F.1 x) (G.1 y)
+              (tcComp1 K (F.1 x) (F.1 y) (G.1 y) (F.2.1 x y f) (comp y))
+              (tcComp1 K (F.1 x) (G.1 x) (G.1 y) (comp x) (G.2.1 x y f))
+
+-- Modification Γ : α ⇛ β between two Lax Natural Transformations
+def Modification (B K : TwoCat) (F G : LaxFunctor B K)
+    (a b : LaxNatTrans B K F G) : U
+ := Π (x : tcOb B), tcTwo K (F.1 x) (G.1 x) (a.1 x) (b.1 x)
+
+------------------------------------------------------------------------
+-- 4. Kock–Zöberlein (KZ) Lax-Idempotent 2-Monads (Kock 1995)
+------------------------------------------------------------------------
+
+-- A KZ-monad (T, η, μ) on a 2-category K has a canonical directed 2-cell
+--   λ_A : T(η_A) ⇒ η_{T A}  witnessing T η ⊣ μ (lax-idempotence)
+def KZMonad (K : TwoCat) : U
+ := Σ (T : LaxFunctor K K)
+      (eta : Π (x : tcOb K), tcHom K x (T.1 x))
+      (mu  : Π (x : tcOb K), tcHom K (T.1 (T.1 x)) (T.1 x)),
+      Π (x : tcOb K),
+        tcTwo K (T.1 x) (T.1 (T.1 x))
+              (T.2.1 x (T.1 x) (eta x))
+              (eta (T.1 x))
+
+------------------------------------------------------------------------
+-- 5. Lax Grothendieck Construction ∫^lax_C F → C (Street Fibrations)
+------------------------------------------------------------------------
+
+-- Lax Indexed Category F : C^op → Cat:
+--   reindexing along f : c → d + lax compositor φ_{g,f} : F(f)(F(g)(z)) → F(g ∘ f)(z)
+def LaxIndexedCat (C : precategory) : U₁
+ := Σ (FOb : C.1.1 → precategory)
+      (reidxOb : Π (c d : C.1.1), C.1.2 c d → (FOb d).1.1 → (FOb c).1.1)
+      (reidxHom : Π (c d : C.1.1) (f : C.1.2 c d) (x y : (FOb d).1.1),
+                    (FOb d).1.2 x y → (FOb c).1.2 (reidxOb c d f x) (reidxOb c d f y))
+      (unitLax : Π (c : C.1.1) (x : (FOb c).1.1),
+                   (FOb c).1.2 x (reidxOb c c (C.2.1 c) x)),
+      Π (c d e : C.1.1) (f : C.1.2 c d) (g : C.1.2 d e) (z : (FOb e).1.1),
+        (FOb c).1.2 (reidxOb c d f (reidxOb d e g z))
+                    (reidxOb c e (C.2.2.1 c d e f g) z)
+
+-- Total object of ∫^lax_C F: pairs (c ∈ C, x ∈ F(c))
+def LaxGrothendieckObj (C : precategory) (F : LaxIndexedCat C) : U
+ := Σ (c : C.1.1), (F.1 c).1.1
+
+-- Directed morphism in ∫^lax_C F: (f : c → d, α : x → F(f)(y))
+-- Unlike groupoid fibrations, α is NOT required to be invertible!
+def LaxGrothendieckHom (C : precategory) (F : LaxIndexedCat C)
+    (p q : LaxGrothendieckObj C F) : U
+ := Σ (f : C.1.2 p.1 q.1),
+      (F.1 p.1).1.2 p.2 (F.2.1 p.1 q.1 f q.2)
+
+-- Canonical projection π : ∫^lax_C F → C (Street / directed fibration)
+def laxGrothendieckProj (C : precategory) (F : LaxIndexedCat C)
+    (p : LaxGrothendieckObj C F) : C.1.1
+ := p.1
+
+-- Composition in ∫^lax_C F using the lax compositor φ_{g,f}
+def laxGrothendieckComp (C : precategory) (F : LaxIndexedCat C)
+    (p q r : LaxGrothendieckObj C F)
+    (m1 : LaxGrothendieckHom C F p q)
+    (m2 : LaxGrothendieckHom C F q r)
+  : LaxGrothendieckHom C F p r
+ := (C.2.2.1 p.1 q.1 r.1 m1.1 m2.1,
+     (F.1 p.1).2.2.1
+       p.2
+       (F.2.1 p.1 q.1 m1.1 (F.2.1 q.1 r.1 m2.1 r.2))
+       (F.2.1 p.1 r.1 (C.2.2.1 p.1 q.1 r.1 m1.1 m2.1) r.2)
+       ((F.1 p.1).2.2.1
+          p.2
+          (F.2.1 p.1 q.1 m1.1 q.2)
+          (F.2.1 p.1 q.1 m1.1 (F.2.1 q.1 r.1 m2.1 r.2))
+          m1.2
+          (F.2.2.1 p.1 q.1 m1.1 q.2 (F.2.1 q.1 r.1 m2.1 r.2) m2.2))
+       (F.2.2.2.2 p.1 q.1 r.1 m1.1 m2.1 r.2))
+
+------------------------------------------------------------------------
+-- 6. Mode Theories (MTT) & Modality Trichotomy (Lex vs. Bousfield vs. Lax)
+------------------------------------------------------------------------
+
+-- Multimodal Type Theory (Gratzer–Kavvos–Nuyts–Birkedal 2021):
+--   A mode theory is a 2-category M of modes, modalities, and 2-cells;
+--   a model of MTT is a lax/pseudo functor from M into a 2-category of CwFs.
+def ModeTheoryModel (CwFTwo : TwoCat) : U₁
+ := Σ (Modes : TwoCat), LaxFunctor Modes CwFTwo
+
+-- Unified Modality Trichotomy: Lex (sheafification) vs. Bousfield (reflective) vs. Lax (directed)
+def ModalityTrichotomy (K : TwoCat) : U₁
+ := Σ (lexOp : U → U)
+      (lexEta : Π (A : U), A → lexOp A)
+      (lexPresPath : Π (A : U) (x y : A), lexOp (Path A x y) → Path (lexOp A) (lexEta A x) (lexEta A y))
+      (bousfieldRefl : U → U)
+      (laxMod : LaxModality),
+      KZMonad K

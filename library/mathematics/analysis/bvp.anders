@@ -1,0 +1,152 @@
+{- Boundary-Value Problems of Mathematical Physics in Piecewise-Homogeneous Media:
+   https://anders.groupoid.space/mathematics/analysis/bvp/
+
+   Constructive operator-theoretic formulation of the three classical types of
+   boundary-value problems on layered (piecewise-homogeneous) domains with
+   conjugation interfaces, following the Kamianets-Podilskyi / Chernivtsi /
+   IM NASU school of I. M. Konet, M. P. Lenyuk, A. P. Gromyk, and T. M. Pylypiuk:
+
+   1. Elliptic BVP:    M[u] - c^2 u = -f
+   2. Parabolic BVP:   d_t u - M[u] = f,   u|_{t=0} = g
+   3. Hyperbolic BVP:  d_{tt} u + 2*gamma d_t u - M[u] = f,  u|_{t=0} = g0, u_t|_{t=0} = g1
+   4. Triad of integral representation kernels:
+      Influence function (sources), Green function (boundary), Cauchy function (initial)
+   5. Constructive theorems:
+      - Superposition principle for linear elliptic BVPs
+      - Uniqueness from trivial homogeneous kernel
+      - Spectral reduction via HybridIntegralTransform (hybrid.anders)
+
+   References:
+   [1] I. M. Konet. Stationary and Non-Stationary Temperature Fields in Orthotropic
+       Spherical Domains. Inst. of Mathematics NAS of Ukraine, Kyiv (1998).
+   [2] I. M. Konet, M. P. Lenyuk. Temperature Fields in Piecewise-Homogeneous
+       Cylindrical Domains. Prut, Chernivtsi (2004).
+   [3] A. P. Gromyk, I. M. Konet, M. P. Lenyuk. Temperature Fields in
+       Piecewise-Homogeneous Spatial Media. Kamianets-Podilskyi (2011).
+   [4] I. M. Konet, T. M. Pylypiuk. Parabolic Boundary-Value Problems in
+       Piecewise-Homogeneous Media (2016); Boundary-Value Problems in
+       Piecewise-Homogeneous Cylindrical-Circular Media (2019).
+   [5] A. P. Gromyk, I. M. Konet, T. M. Pylypiuk. Hyperbolic boundary-value
+       problem for a piecewise homogeneous hollow cylinder.
+       Ukr. Math. J. 71 (2020), 1843-1854.
+   [6] I. M. Konet, T. M. Pylypiuk. Hyperbolic boundary-value problem for a
+       piecewise homogeneous solid cylinder. J. Math. Sci. 246 (2020), 352-364.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module bvp where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/analysis/hybrid
+
+-- 1. Linear Operator Equation on a Carrier Module (abstract BVP core)
+
+def LinearBVPSystem (R : abring) (Dom Bnd : U) : U
+ := Σ (domAdd : Dom -> Dom -> Dom)
+      (domZero : Dom)
+      (bndAdd : Bnd -> Bnd -> Bnd)
+      (L : Dom -> Dom)
+      (B : Dom -> Bnd)
+      (LAdd : Π (u v : Dom), Path Dom (L (domAdd u v)) (domAdd (L u) (L v))),
+      Π (u v : Dom), Path Bnd (B (domAdd u v)) (bndAdd (B u) (B v))
+
+def isBVPSolution (R : abring) (Dom Bnd : U) (S : LinearBVPSystem R Dom Bnd)
+    (u f : Dom) (g : Bnd) : U
+ := prod (Path Dom (S.2.2.2.1 u) f) (Path Bnd (S.2.2.2.2.1 u) g)
+
+-- Theorem (Superposition Principle for Linear BVPs):
+-- If u1 solves (f1, g1) and u2 solves (f2, g2), then u1 + u2 solves (f1 + f2, g1 + g2).
+def bvpSuperposition (R : abring) (Dom Bnd : U) (S : LinearBVPSystem R Dom Bnd)
+    (u1 u2 f1 f2 : Dom) (g1 g2 : Bnd)
+    (h1 : isBVPSolution R Dom Bnd S u1 f1 g1)
+    (h2 : isBVPSolution R Dom Bnd S u2 f2 g2)
+  : isBVPSolution R Dom Bnd S
+      (S.1 u1 u2) (S.1 f1 f2) (S.2.2.1 g1 g2)
+ := (pcomp Dom
+       (S.2.2.2.1 (S.1 u1 u2))
+       (S.1 (S.2.2.2.1 u1) (S.2.2.2.1 u2))
+       (S.1 f1 f2)
+       (S.2.2.2.2.2.1 u1 u2)
+       (<i> S.1 (h1.1 @ i) (h2.1 @ i)),
+     pcomp Bnd
+       (S.2.2.2.2.1 (S.1 u1 u2))
+       (S.2.2.1 (S.2.2.2.2.1 u1) (S.2.2.2.2.1 u2))
+       (S.2.2.1 g1 g2)
+       (S.2.2.2.2.2.2 u1 u2)
+       (<i> S.2.2.1 (h1.2 @ i) (h2.2 @ i)))
+
+-- Theorem (Uniqueness from Trivial Homogeneous Kernel):
+-- If the homogeneous operator (L, B) is injective, any two solutions to (f, g) coincide.
+def bvpUniqueness (R : abring) (Dom Bnd : U) (S : LinearBVPSystem R Dom Bnd)
+    (inj : Π (u v : Dom),
+      Path Dom (S.2.2.2.1 u) (S.2.2.2.1 v) ->
+      Path Bnd (S.2.2.2.2.1 u) (S.2.2.2.2.1 v) ->
+      Path Dom u v)
+    (u1 u2 f : Dom) (g : Bnd)
+    (h1 : isBVPSolution R Dom Bnd S u1 f g)
+    (h2 : isBVPSolution R Dom Bnd S u2 f g)
+  : Path Dom u1 u2
+ := inj u1 u2
+      (pcomp Dom (S.2.2.2.1 u1) f (S.2.2.2.1 u2) h1.1 (sym Dom (S.2.2.2.1 u2) f h2.1))
+      (pcomp Bnd (S.2.2.2.2.1 u1) g (S.2.2.2.2.1 u2) h1.2 (sym Bnd (S.2.2.2.2.1 u2) g h2.2))
+
+-- 2. Elliptic, Parabolic, and Hyperbolic BVPs in Piecewise-Homogeneous Media
+
+def EllipticBVP (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (C : ConjugationSystem n D R)
+    (src : LayerField n D R) : U
+ := Σ (u : LayerField n D R)
+      (eq : Path (LayerField n D R) (evalHybridOp n D R M u) src),
+      satisfiesConjugation n D R C u
+
+def ParabolicBVP (n : ℕ) (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R) (C : ConjugationSystem n D R)
+    (dt : (Time -> LayerField n D R) -> (Time -> LayerField n D R))
+    (t0 : Time) (src : Time -> LayerField n D R) (init : LayerField n D R) : U
+ := Σ (u : Time -> LayerField n D R)
+      (pde : Π (t : Time) (k : Fin (succ n)) (x : D.1 k),
+        Path R.1.1 (dt u t k x)
+          (ringAdd (abring' R) (evalHybridOp n D R M (u t) k x) (src t k x)))
+      (ic : Path (LayerField n D R) (u t0) init),
+      Π (t : Time), satisfiesConjugation n D R C (u t)
+
+def HyperbolicBVP (n : ℕ) (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R) (C : ConjugationSystem n D R)
+    (dt dtt : (Time -> LayerField n D R) -> (Time -> LayerField n D R))
+    (t0 : Time) (src : Time -> LayerField n D R)
+    (initPos initVel : LayerField n D R) : U
+ := Σ (u : Time -> LayerField n D R)
+      (pde : Π (t : Time) (k : Fin (succ n)) (x : D.1 k),
+        Path R.1.1 (dtt u t k x)
+          (ringAdd (abring' R) (evalHybridOp n D R M (u t) k x) (src t k x)))
+      (icPos : Path (LayerField n D R) (u t0) initPos)
+      (icVel : Path (LayerField n D R) (dt u t0) initVel),
+      Π (t : Time), satisfiesConjugation n D R C (u t)
+
+-- 3. Integral Representation Triad: Influence, Green, and Cauchy Functions
+
+def IntegralRepresentation (Dom Src Bnd Init : U) : U
+ := Σ (domAdd : Dom -> Dom -> Dom)
+      (influenceOp : Src -> Dom)
+      (greenOp : Bnd -> Dom),
+      Init -> Dom
+
+def evalIntegralRep (Dom Src Bnd Init : U)
+    (IR : IntegralRepresentation Dom Src Bnd Init)
+    (f : Src) (g : Bnd) (h : Init) : Dom
+ := IR.1 (IR.1 (IR.2.1 f) (IR.2.2.1 g)) (IR.2.2.2 h)
+
+-- 4. Spectral Reduction of Elliptic BVP via Hybrid Integral Transform
+
+def ellipticHybridReduction (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (C : ConjugationSystem n D R)
+    (H : HybridIntegralTransform n D R M)
+    (u src : LayerField n D R)
+    (specEq : Path H.2.1 (H.2.2.2.2.2.2.1 (H.2.2.1 u)) (H.2.2.1 src))
+    (conj : satisfiesConjugation n D R C u)
+  : EllipticBVP n D R M C src
+ := (u, (hybridSolveSpectral n D R M H u src specEq, conj))

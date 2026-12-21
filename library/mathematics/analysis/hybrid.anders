@@ -1,0 +1,184 @@
+{- Hybrid Integral Transforms, Mehler-Fock & Generalized Legendre Operator:
+   https://anders.groupoid.space/mathematics/analysis/hybrid/
+
+   Constructive formalization of the Konet-Lenyuk theory of hybrid
+   differential operators and hybrid integral transforms on piecewise-homogeneous
+   domains with n conjugation (contact) interfaces:
+
+   1. Piecewise-homogeneous domain with n+1 layers and n interfaces
+   2. Linear conjugation conditions (ideal and non-ideal contact)
+   3. Hybrid differential operator M = sum_k chi_k a_k^2 L_k
+   4. Generalized Legendre operator Lambda_{(mu1, mu2)} and classical reduction
+   5. Hybrid integral transform H_n, Mehler-Fock transform (1st & 2nd kind),
+      operator algebraization, spectral reduction, and composition
+
+   References:
+   [1] I. M. Konet, M. P. Lenyuk. Integral Transforms of Mehler-Fock Type.
+       Prut, Chernivtsi (2002).
+   [2] I. M. Konet. Integral Transforms and Differential Equations with
+       Generalized Legendre Operator. Abetka-Svit, Kamianets-Podilskyi (2007).
+   [3] I. M. Konet. Generalized hybrid integral transform of Mehler-Fock type
+       of the first kind and its applications. Ukr. Math. J. 59 (2007), 1376-1390.
+   [4] I. M. Konet. Generalized hybrid integral Mehler-Fock transform of the
+       second type and its applications. Miskolc Math. Notes 8 (2007), 43-60.
+   [5] I. M. Konet, M. P. Lenyuk. Generalized integral transform of Mehler-Fock
+       type on the polar axis with n conjugation points. Dopov. NAN Ukr. (2006).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module hybrid where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/analysis/fourier
+
+-- 1. Piecewise-Homogeneous Domain with n Conjugation Interfaces (n+1 layers)
+
+def PiecewiseDomain (n : ℕ) : U₁
+ := Σ (layer : Fin (succ n) -> U)
+      (iface : Fin n -> U),
+      Fin n -> U
+
+def LayerField (n : ℕ) (D : PiecewiseDomain n) (R : abring) : U
+ := Π (k : Fin (succ n)), D.1 k -> R.1.1
+
+def layerAdd (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (u v : LayerField n D R) : LayerField n D R
+ := λ (k : Fin (succ n)) (x : D.1 k), ringAdd (abring' R) (u k x) (v k x)
+
+def layerZero (n : ℕ) (D : PiecewiseDomain n) (R : abring) : LayerField n D R
+ := λ (k : Fin (succ n)) (_ : D.1 k), ringZero (abring' R)
+
+def layerScale (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (c : R.1.1) (u : LayerField n D R) : LayerField n D R
+ := λ (k : Fin (succ n)) (x : D.1 k), ringMul (abring' R) c (u k x)
+
+-- 2. Linear Conjugation Conditions at n Interfaces
+
+def ConjugationSystem (n : ℕ) (D : PiecewiseDomain n) (R : abring) : U
+ := Σ (leftJump : Π (j : Fin n), LayerField n D R -> D.2.1 j -> R.1.1)
+      (rightJump : Π (j : Fin n), LayerField n D R -> D.2.1 j -> R.1.1)
+      (leftAdd : Π (j : Fin n) (u v : LayerField n D R) (p : D.2.1 j),
+        Path R.1.1 (leftJump j (layerAdd n D R u v) p)
+                   (ringAdd (abring' R) (leftJump j u p) (leftJump j v p))),
+      Π (j : Fin n) (u v : LayerField n D R) (p : D.2.1 j),
+        Path R.1.1 (rightJump j (layerAdd n D R u v) p)
+                   (ringAdd (abring' R) (rightJump j u p) (rightJump j v p))
+
+def satisfiesConjugation (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (C : ConjugationSystem n D R) (u : LayerField n D R) : U
+ := Π (j : Fin n) (p : D.2.1 j),
+      Path R.1.1 (C.1 j u p) (C.2.1 j u p)
+
+-- Theorem: Solutions satisfying linear conjugation are closed under addition.
+def conjugationAdd (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (C : ConjugationSystem n D R) (u v : LayerField n D R)
+    (hu : satisfiesConjugation n D R C u)
+    (hv : satisfiesConjugation n D R C v)
+  : satisfiesConjugation n D R C (layerAdd n D R u v)
+ := λ (j : Fin n) (p : D.2.1 j),
+      pcomp R.1.1
+        (C.1 j (layerAdd n D R u v) p)
+        (ringAdd (abring' R) (C.1 j u p) (C.1 j v p))
+        (C.2.1 j (layerAdd n D R u v) p)
+        (C.2.2.1 j u v p)
+        (pcomp R.1.1
+          (ringAdd (abring' R) (C.1 j u p) (C.1 j v p))
+          (ringAdd (abring' R) (C.2.1 j u p) (C.2.1 j v p))
+          (C.2.1 j (layerAdd n D R u v) p)
+          (<i> ringAdd (abring' R) (hu j p @ i) (hv j p @ i))
+          (sym R.1.1 (C.2.1 j (layerAdd n D R u v) p)
+            (ringAdd (abring' R) (C.2.1 j u p) (C.2.1 j v p))
+            (C.2.2.2 j u v p)))
+
+-- 3. Hybrid Differential Operator M = sum_k chi_k a_k^2 L_k
+
+def HybridDiffOp (n : ℕ) (D : PiecewiseDomain n) (R : abring) : U
+ := Σ (weight : Fin (succ n) -> R.1.1)
+      (layerOp : Π (k : Fin (succ n)), (D.1 k -> R.1.1) -> (D.1 k -> R.1.1))
+      (opAdd : Π (k : Fin (succ n)) (f g : D.1 k -> R.1.1) (x : D.1 k),
+        Path R.1.1 (layerOp k (λ (y : D.1 k), ringAdd (abring' R) (f y) (g y)) x)
+                   (ringAdd (abring' R) (layerOp k f x) (layerOp k g x))),
+      Π (k : Fin (succ n)) (c : R.1.1) (f : D.1 k -> R.1.1) (x : D.1 k),
+        Path R.1.1 (layerOp k (λ (y : D.1 k), ringMul (abring' R) c (f y)) x)
+                   (ringMul (abring' R) c (layerOp k f x))
+
+def evalHybridOp (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (u : LayerField n D R) : LayerField n D R
+ := λ (k : Fin (succ n)) (x : D.1 k),
+      ringMul (abring' R) (M.1 k) (M.2.1 k (u k) x)
+
+-- Theorem: Hybrid differential operator is additive across all layers.
+def hybridOpAdd (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (u v : LayerField n D R)
+    (k : Fin (succ n)) (x : D.1 k)
+  : Path R.1.1
+      (evalHybridOp n D R M (layerAdd n D R u v) k x)
+      (layerAdd n D R (evalHybridOp n D R M u) (evalHybridOp n D R M v) k x)
+ := pcomp R.1.1
+      (ringMul (abring' R) (M.1 k) (M.2.1 k (λ (y : D.1 k), ringAdd (abring' R) (u k y) (v k y)) x))
+      (ringMul (abring' R) (M.1 k) (ringAdd (abring' R) (M.2.1 k (u k) x) (M.2.1 k (v k) x)))
+      (ringAdd (abring' R) (ringMul (abring' R) (M.1 k) (M.2.1 k (u k) x))
+                           (ringMul (abring' R) (M.1 k) (M.2.1 k (v k) x)))
+      (cong R.1.1 R.1.1 (ringMul (abring' R) (M.1 k))
+        (M.2.1 k (λ (y : D.1 k), ringAdd (abring' R) (u k y) (v k y)) x)
+        (ringAdd (abring' R) (M.2.1 k (u k) x) (M.2.1 k (v k) x))
+        (M.2.2.1 k (u k) (v k) x))
+      (ringLDistr (abring' R) (M.1 k) (M.2.1 k (u k) x) (M.2.1 k (v k) x))
+
+-- 4. Generalized Legendre Operator Lambda_{(mu1, mu2)} (Konet 2007)
+
+def GeneralizedLegendreOp (X : U) (R : abring) : U
+ := Σ (mu1 mu2 : R.1.1)
+      (op : (X -> R.1.1) -> (X -> R.1.1))
+      (eigenVal : R.1.1 -> R.1.1),
+      Π (tau : R.1.1),
+        Σ (Ptau : X -> R.1.1),
+          Π (x : X), Path R.1.1 (op Ptau x) (ringMul (abring' R) (eigenVal tau) (Ptau x))
+
+def isClassicalLegendre (X : U) (R : abring) (L : GeneralizedLegendreOp X R) : U
+ := Path R.1.1 L.1 L.2.1
+
+-- 5. Hybrid Integral Transform H_n & Mehler-Fock Transform (Konet-Lenyuk)
+
+def HybridIntegralTransform (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) : U₁
+ := Σ (specParam : U)
+      (specFunc : U)
+      (fwd : LayerField n D R -> specFunc)
+      (inv : specFunc -> LayerField n D R)
+      (leftInv : Π (f : LayerField n D R), Path (LayerField n D R) (inv (fwd f)) f)
+      (rightInv : Π (g : specFunc), Path specFunc (fwd (inv g)) g)
+      (symbol : specFunc -> specFunc),
+      Π (f : LayerField n D R),
+        Path specFunc (fwd (evalHybridOp n D R M f)) (symbol (fwd f))
+
+def hybridToInvertible (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (H : HybridIntegralTransform n D R M)
+  : InvertibleTransform
+ := ((LayerField n D R, (H.2.1, (H.2.2.1, H.2.2.2.1))),
+     (H.2.2.2.2.1, H.2.2.2.2.2.1))
+
+-- Theorem (Konet-Lenyuk Spectral Reduction):
+-- If H_n(M[u]) = sym(H_n(u)) and sym(H_n(u)) = H_n(g), then M[u] = g.
+def hybridSolveSpectral (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) (H : HybridIntegralTransform n D R M)
+    (u g : LayerField n D R)
+    (specEq : Path H.2.1 (H.2.2.2.2.2.2.1 (H.2.2.1 u)) (H.2.2.1 g))
+  : Path (LayerField n D R) (evalHybridOp n D R M u) g
+ := transformSolveAlgebraic
+      (hybridToInvertible n D R M H)
+      (evalHybridOp n D R M)
+      H.2.2.2.2.2.2.1
+      H.2.2.2.2.2.2.2
+      u g specEq
+
+-- Mehler-Fock Hybrid Transform (1st and 2nd kind on polar axis with n interfaces)
+def MehlerFockTransform (n : ℕ) (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R) : U₁
+ := Σ (kind : ℕ)
+      (mu1 mu2 : Fin (succ n) -> R.1.1),
+      HybridIntegralTransform n D R M

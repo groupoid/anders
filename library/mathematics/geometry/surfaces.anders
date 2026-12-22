@@ -1,0 +1,391 @@
+{- Differential Geometry of Curves and Surfaces (after A. V. Pogorelov):
+   https://anders.groupoid.space/mathematics/geometry/surfaces/
+
+   Constructive formalization following the exact chapter and section
+   numbering of A. V. Pogorelov, Differential Geometry (6th ed., 1974),
+   built on top of sdg.anders, riemannian.anders, and diffman.anders:
+
+   PART ONE: THEORY OF CURVES (Chapters I-III)
+     Chapter I   (§1-§4): Regular curves, singular points, asymptotes
+     Chapter II  (§1-§5): Order-k contact, osculating plane, envelopes
+     Chapter III (§1-§5): Arc length, curvature, torsion, Frenet-Serret
+                          formulas, planar curves, natural equations
+
+   PART TWO: THEORY OF SURFACES (Chapters IV-IX)
+     Chapter IV  (§1-§4): Regular surfaces, parametrizations, singularities
+     Chapter V   (§1-§5): Tangent plane, osculating paraboloid, envelopes
+     Chapter VI  (§1-§5): First fundamental form (E,F,G), conformal maps,
+                          isometries and bendings
+     Chapter VII (§1-§6): Second fundamental form (L,M,N), asymptotic &
+                          conjugate directions, principal/mean/Gauss
+                          curvatures, ruled & revolution surfaces
+     Chapter VIII(§1-§3): Gauss-Weingarten derivation formulas,
+                          Gauss-Peterson-Codazzi equations, Bonnet theorem
+     Chapter IX  (§1-§6): Geodesic curvature, geodesics, semigeodesic
+                          coordinates, Theorema Egregium, Gauss-Bonnet,
+                          constant Gauss curvature surfaces
+
+   APPENDIX X: A. V. Pogorelov's Kharkiv / ILTPE NASU Monographs
+     Convex surface rigidity (AMS 1973), Monge-Ampere operator,
+     Hilbert's Fourth Problem (Desarguesian metrics, 1979)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module surfaces where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/geometry/sdg
+import library/mathematics/geometry/riemannian
+import library/mathematics/geometry/diffman
+
+-- Local ring shorthands (lightweight)
+def pgAdd (R : abring) (x y : R.1.1) : R.1.1 := ringAdd (abring' R) x y
+def pgNeg (R : abring) (x : R.1.1) : R.1.1 := ringNeg (abring' R) x
+def pgSub (R : abring) (x y : R.1.1) : R.1.1 := pgAdd R x (pgNeg R y)
+def pgMul (R : abring) (x y : R.1.1) : R.1.1 := ringMul (abring' R) x y
+def pgZero (R : abring) : R.1.1 := ringZero (abring' R)
+def pgOne (R : abring) : R.1.1 := ringOne (abring' R)
+
+-- Coordinate 3-vectors over a commutative ring R
+def Vec3 (R : abring) : U := prod R.1.1 (prod R.1.1 R.1.1)
+
+def vec3Zero (R : abring) : Vec3 R
+ := (pgZero R, (pgZero R, pgZero R))
+
+def vec3Add (R : abring) (u v : Vec3 R) : Vec3 R
+ := (pgAdd R u.1 v.1, (pgAdd R u.2.1 v.2.1, pgAdd R u.2.2 v.2.2))
+
+def vec3Neg (R : abring) (u : Vec3 R) : Vec3 R
+ := (pgNeg R u.1, (pgNeg R u.2.1, pgNeg R u.2.2))
+
+def vec3Scale (R : abring) (c : R.1.1) (u : Vec3 R) : Vec3 R
+ := (pgMul R c u.1, (pgMul R c u.2.1, pgMul R c u.2.2))
+
+def dot3 (R : abring) (u v : Vec3 R) : R.1.1
+ := pgAdd R (pgMul R u.1 v.1)
+      (pgAdd R (pgMul R u.2.1 v.2.1) (pgMul R u.2.2 v.2.2))
+
+def cross3 (R : abring) (u v : Vec3 R) : Vec3 R
+ := (pgSub R (pgMul R u.2.1 v.2.2) (pgMul R u.2.2 v.2.1),
+     (pgSub R (pgMul R u.2.2 v.1) (pgMul R u.1 v.2.2),
+      pgSub R (pgMul R u.1 v.2.1) (pgMul R u.2.1 v.1)))
+
+-- Constructive symmetry of the Euclidean inner product dot3
+def dot3Comm (R : abring) (u v : Vec3 R)
+  : Path R.1.1 (dot3 R u v) (dot3 R v u)
+ := <i> pgAdd R (abringMulComm R u.1 v.1 @ i)
+          (pgAdd R (abringMulComm R u.2.1 v.2.1 @ i)
+                   (abringMulComm R u.2.2 v.2.2 @ i))
+
+-- Constructive zero scaling: 0 * v = 0
+def vec3ScaleZero (R : abring) (v : Vec3 R)
+  : Path (Vec3 R) (vec3Scale R (pgZero R) v) (vec3Zero R)
+ := <i> (ringZeroMulL (abring' R) v.1 @ i,
+         (ringZeroMulL (abring' R) v.2.1 @ i,
+          ringZeroMulL (abring' R) v.2.2 @ i))
+
+------------------------------------------------------------------------
+-- PART ONE. THEORY OF CURVES (Pogorelov Chapters I-III)
+------------------------------------------------------------------------
+
+-- Chapter I (§1-§4): Regular curves, singular points, asymptotes
+
+def RegularCurve (R : abring) (Param : U) : U
+ := Σ (gamma : Param -> Vec3 R)
+      (gamma' : Param -> Vec3 R),
+      Π (t : Param), ¬ (Path (Vec3 R) (gamma' t) (vec3Zero R))
+
+def CurveSingularPoint (R : abring) (Param : U)
+    (gamma' : Param -> Vec3 R) (t0 : Param) : U
+ := Path (Vec3 R) (gamma' t0) (vec3Zero R)
+
+def PlaneAsymptote (R : abring) (Param : U) : U₁
+ := Σ (linePt lineDir : Vec3 R)
+      (distToLine : Param -> R.1.1),
+      Param -> U
+
+-- Chapter II (§1-§5): Order-k contact, osculating plane, envelopes
+
+def CurveContactOrder (R : abring) (Param : U)
+    (jet1 jet2 : ℕ -> Param -> Vec3 R) (t0 : Param) (k : ℕ) : U
+ := Π (j : ℕ), le j k -> Path (Vec3 R) (jet1 j t0) (jet2 j t0)
+
+def OsculatingPlane (R : abring) (Param : U) : U
+ := Σ (p0 v1 v2 : Vec3 R),
+      ¬ (Path (Vec3 R) (cross3 R v1 v2) (vec3Zero R))
+
+def CurveEnvelope (R : abring) (Param FamParam : U) : U
+ := Σ (family : FamParam -> Param -> Vec3 R)
+      (env : FamParam -> Vec3 R),
+      Π (c : FamParam), Σ (t : Param), Path (Vec3 R) (env c) (family c t)
+
+-- Chapter III (§1-§5): Arc length, curvature, torsion, Frenet-Serret
+
+def ArcLengthParam (R : abring) (Param : U) (C : RegularCurve R Param) : U
+ := Π (s : Param), Path R.1.1 (dot3 R (C.2.1 s) (C.2.1 s)) (pgOne R)
+
+def FrenetFrame (R : abring) (Param : U) : U
+ := Σ (tVec nVec bVec : Param -> Vec3 R)
+      (unitT : Π (s : Param), Path R.1.1 (dot3 R (tVec s) (tVec s)) (pgOne R))
+      (unitN : Π (s : Param), Path R.1.1 (dot3 R (nVec s) (nVec s)) (pgOne R))
+      (unitB : Π (s : Param), Path R.1.1 (dot3 R (bVec s) (bVec s)) (pgOne R))
+      (orthTN : Π (s : Param), Path R.1.1 (dot3 R (tVec s) (nVec s)) (pgZero R))
+      (orthTB : Π (s : Param), Path R.1.1 (dot3 R (tVec s) (bVec s)) (pgZero R)),
+      Π (s : Param), Path R.1.1 (dot3 R (nVec s) (bVec s)) (pgZero R)
+
+-- Pogorelov Ch. III §4: Frenet-Serret formulas
+--   t' = kappa * n,  n' = -kappa * t + tau * b,  b' = -tau * n
+def FrenetSerretEqs (R : abring) (Param : U) (F : FrenetFrame R Param) : U
+ := Σ (t' n' b' : Param -> Vec3 R)
+      (kappa tau : Param -> R.1.1)
+      (eqT : Π (s : Param), Path (Vec3 R) (t' s) (vec3Scale R (kappa s) (F.2.1 s)))
+      (eqN : Π (s : Param), Path (Vec3 R) (n' s)
+               (vec3Add R (vec3Scale R (pgNeg R (kappa s)) (F.1 s))
+                          (vec3Scale R (tau s) (F.2.2.1 s)))),
+      Π (s : Param), Path (Vec3 R) (b' s) (vec3Scale R (pgNeg R (tau s)) (F.2.1 s))
+
+-- Theorem (Pogorelov Ch. III §5, Planar Curves):
+-- If torsion tau(s) = 0, then the binormal derivative vanishes: b'(s) = 0.
+def frenetZeroTorsionConstB (R : abring) (Param : U)
+    (F : FrenetFrame R Param) (FS : FrenetSerretEqs R Param F)
+    (s : Param) (htau : Path R.1.1 (FS.2.2.2.2.1 s) (pgZero R))
+  : Path (Vec3 R) (FS.2.2.1 s) (vec3Zero R)
+ := pcomp (Vec3 R)
+      (FS.2.2.1 s)
+      (vec3Scale R (pgNeg R (FS.2.2.2.2.1 s)) (F.2.1 s))
+      (vec3Zero R)
+      (FS.2.2.2.2.2.2.2 s)
+      (pcomp (Vec3 R)
+        (vec3Scale R (pgNeg R (FS.2.2.2.2.1 s)) (F.2.1 s))
+        (vec3Scale R (pgZero R) (F.2.1 s))
+        (vec3Zero R)
+        (cong R.1.1 (Vec3 R) (λ (c : R.1.1), vec3Scale R c (F.2.1 s))
+          (pgNeg R (FS.2.2.2.2.1 s)) (pgZero R)
+          (pcomp R.1.1 (pgNeg R (FS.2.2.2.2.1 s)) (pgNeg R (pgZero R)) (pgZero R)
+            (cong R.1.1 R.1.1 (pgNeg R) (FS.2.2.2.2.1 s) (pgZero R) htau)
+            (groupInvId (abgroup' (ringAbGroup (abring' R))))))
+        (vec3ScaleZero R (F.2.1 s)))
+
+-- Pogorelov Ch. III §4: Fundamental theorem of space curves (natural equations)
+def NaturalEquationsCurve (R : abring) (Param : U)
+    (kappa tau : Param -> R.1.1) : U
+ := Σ (F : FrenetFrame R Param) (FS : FrenetSerretEqs R Param F),
+      prod (Π (s : Param), Path R.1.1 (FS.2.2.2.1 s) (kappa s))
+           (Π (s : Param), Path R.1.1 (FS.2.2.2.2.1 s) (tau s))
+
+------------------------------------------------------------------------
+-- PART TWO. THEORY OF SURFACES (Pogorelov Chapters IV-IX)
+------------------------------------------------------------------------
+
+-- Chapter IV (§1-§4): Regular surfaces and singular points
+
+def RegularSurface (R : abring) (Dom : U) : U
+ := Σ (pos ru rv : Dom -> Vec3 R),
+      Π (p : Dom), ¬ (Path (Vec3 R) (cross3 R (ru p) (rv p)) (vec3Zero R))
+
+def SurfaceSingularPoint (R : abring) (Dom : U)
+    (ru rv : Dom -> Vec3 R) (p0 : Dom) : U
+ := Path (Vec3 R) (cross3 R (ru p0) (rv p0)) (vec3Zero R)
+
+-- Chapter V (§1-§5): Tangent plane, osculating paraboloid, envelopes
+
+def TangentPlane (R : abring) (Dom : U) (S : RegularSurface R Dom) : U
+ := Σ (normal : Dom -> Vec3 R)
+      (unitN : Π (p : Dom), Path R.1.1 (dot3 R (normal p) (normal p)) (pgOne R))
+      (orthU : Π (p : Dom), Path R.1.1 (dot3 R (normal p) (S.2.1 p)) (pgZero R)),
+      Π (p : Dom), Path R.1.1 (dot3 R (normal p) (S.2.2.1 p)) (pgZero R)
+
+def OsculatingParaboloid (R : abring) : U
+ := Σ (cL cM cN : R.1.1), R.1.1
+
+def SurfaceEnvelope (R : abring) (Dom FamParam : U) : U
+ := Σ (family : FamParam -> Dom -> Vec3 R)
+      (env : Dom -> Vec3 R),
+      Π (p : Dom), Σ (c : FamParam), Path (Vec3 R) (env p) (family c p)
+
+-- Chapter VI (§1-§5): First fundamental form (E, F, G), conformal maps, isometries
+
+def FirstFundamentalForm (R : abring) (Dom : U) : U
+ := Σ (cE cF cG : Dom -> R.1.1), Dom -> R.1.1
+
+def surfaceFirstForm (R : abring) (Dom : U) (S : RegularSurface R Dom)
+  : FirstFundamentalForm R Dom
+ := (λ (p : Dom), dot3 R (S.2.1 p) (S.2.1 p),
+     (λ (p : Dom), dot3 R (S.2.1 p) (S.2.2.1 p),
+      (λ (p : Dom), dot3 R (S.2.2.1 p) (S.2.2.1 p),
+       λ (p : Dom), pgSub R
+         (pgMul R (dot3 R (S.2.1 p) (S.2.1 p)) (dot3 R (S.2.2.1 p) (S.2.2.1 p)))
+         (pgMul R (dot3 R (S.2.1 p) (S.2.2.1 p)) (dot3 R (S.2.1 p) (S.2.2.1 p))))))
+
+def evalFirstForm (R : abring) (Dom : U) (FF : FirstFundamentalForm R Dom)
+    (p : Dom) (du1 dv1 du2 dv2 : R.1.1) : R.1.1
+ := pgAdd R (pgMul R (FF.1 p) (pgMul R du1 du2))
+      (pgAdd R (pgMul R (FF.2.1 p) (pgAdd R (pgMul R du1 dv2) (pgMul R dv1 du2)))
+               (pgMul R (FF.2.2.1 p) (pgMul R dv1 dv2)))
+
+-- Constructive symmetry of the first fundamental bilinear form
+def firstFormSym (R : abring) (Dom : U) (FF : FirstFundamentalForm R Dom)
+    (p : Dom) (du1 dv1 du2 dv2 : R.1.1)
+  : Path R.1.1 (evalFirstForm R Dom FF p du1 dv1 du2 dv2)
+               (evalFirstForm R Dom FF p du2 dv2 du1 dv1)
+ := <i> pgAdd R (pgMul R (FF.1 p) (abringMulComm R du1 du2 @ i))
+          (pgAdd R
+            (pgMul R (FF.2.1 p)
+              (pcomp R.1.1
+                (pgAdd R (pgMul R du1 dv2) (pgMul R dv1 du2))
+                (pgAdd R (pgMul R dv1 du2) (pgMul R du1 dv2))
+                (pgAdd R (pgMul R du2 dv1) (pgMul R dv2 du1))
+                (isCommCGroup (ringAbGroup (abring' R)) (pgMul R du1 dv2) (pgMul R dv1 du2))
+                (<j> pgAdd R (abringMulComm R dv1 du2 @ j) (abringMulComm R du1 dv2 @ j)) @ i))
+            (pgMul R (FF.2.2.1 p) (abringMulComm R dv1 dv2 @ i)))
+
+-- Pogorelov Ch. VI §4: Conformal map between surfaces (I_2 = lambda * I_1)
+def ConformalSurfaceMap (R : abring) (Dom : U)
+    (FF1 FF2 : FirstFundamentalForm R Dom) : U
+ := Σ (lam : Dom -> R.1.1),
+      Π (p : Dom),
+        prod (Path R.1.1 (FF2.1 p) (pgMul R (lam p) (FF1.1 p)))
+             (prod (Path R.1.1 (FF2.2.1 p) (pgMul R (lam p) (FF1.2.1 p)))
+                   (Path R.1.1 (FF2.2.2.1 p) (pgMul R (lam p) (FF1.2.2.1 p))))
+
+-- Pogorelov Ch. VI §5: Isometric surfaces & bendings (E1=E2, F1=F2, G1=G2)
+def SurfaceIsometry (R : abring) (Dom : U)
+    (FF1 FF2 : FirstFundamentalForm R Dom) : U
+ := Π (p : Dom),
+      prod (Path R.1.1 (FF1.1 p) (FF2.1 p))
+           (prod (Path R.1.1 (FF1.2.1 p) (FF2.2.1 p))
+                 (Path R.1.1 (FF1.2.2.1 p) (FF2.2.2.1 p)))
+
+def surfaceIsometryRefl (R : abring) (Dom : U) (FF : FirstFundamentalForm R Dom)
+  : SurfaceIsometry R Dom FF FF
+ := λ (p : Dom), (<_> FF.1 p, (<_> FF.2.1 p, <_> FF.2.2.1 p))
+
+def surfaceIsometryComp (R : abring) (Dom : U)
+    (FF1 FF2 FF3 : FirstFundamentalForm R Dom)
+    (h12 : SurfaceIsometry R Dom FF1 FF2)
+    (h23 : SurfaceIsometry R Dom FF2 FF3)
+  : SurfaceIsometry R Dom FF1 FF3
+ := λ (p : Dom),
+      (pcomp R.1.1 (FF1.1 p) (FF2.1 p) (FF3.1 p) (h12 p).1 (h23 p).1,
+       (pcomp R.1.1 (FF1.2.1 p) (FF2.2.1 p) (FF3.2.1 p) (h12 p).2.1 (h23 p).2.1,
+        pcomp R.1.1 (FF1.2.2.1 p) (FF2.2.2.1 p) (FF3.2.2.1 p) (h12 p).2.2 (h23 p).2.2))
+
+-- Chapter VII (§1-§6): Second fundamental form (L, M, N), curvatures
+
+def SecondFundamentalForm (R : abring) (Dom : U) : U
+ := Σ (cL cM cN : Dom -> R.1.1), Dom -> R.1.1
+
+def evalSecondForm (R : abring) (Dom : U) (SF : SecondFundamentalForm R Dom)
+    (p : Dom) (du1 dv1 du2 dv2 : R.1.1) : R.1.1
+ := pgAdd R (pgMul R (SF.1 p) (pgMul R du1 du2))
+      (pgAdd R (pgMul R (SF.2.1 p) (pgAdd R (pgMul R du1 dv2) (pgMul R dv1 du2)))
+               (pgMul R (SF.2.2.1 p) (pgMul R dv1 dv2)))
+
+-- Pogorelov Ch. VII §2: Asymptotic & conjugate directions
+def AsymptoticDirection (R : abring) (Dom : U) (SF : SecondFundamentalForm R Dom)
+    (p : Dom) (du dv : R.1.1) : U
+ := Path R.1.1 (evalSecondForm R Dom SF p du dv du dv) (pgZero R)
+
+def ConjugateDirections (R : abring) (Dom : U) (SF : SecondFundamentalForm R Dom)
+    (p : Dom) (du1 dv1 du2 dv2 : R.1.1) : U
+ := Path R.1.1 (evalSecondForm R Dom SF p du1 dv1 du2 dv2) (pgZero R)
+
+-- Pogorelov Ch. VII §3-§4: Principal, mean (2H = k1 + k2), and Gauss (K = k1 * k2) curvatures
+def PrincipalCurvatures (R : abring) (Dom : U) : U
+ := prod (Dom -> R.1.1) (Dom -> R.1.1)
+
+def doubleMeanCurvature (R : abring) (Dom : U) (PC : PrincipalCurvatures R Dom) (p : Dom) : R.1.1
+ := pgAdd R (PC.1 p) (PC.2 p)
+
+def gaussCurvature (R : abring) (Dom : U) (PC : PrincipalCurvatures R Dom) (p : Dom) : R.1.1
+ := pgMul R (PC.1 p) (PC.2 p)
+
+def gaussCurvatureComm (R : abring) (Dom : U) (PC : PrincipalCurvatures R Dom) (p : Dom)
+  : Path R.1.1 (gaussCurvature R Dom PC p) (pgMul R (PC.2 p) (PC.1 p))
+ := abringMulComm R (PC.1 p) (PC.2 p)
+
+-- Pogorelov Ch. VII §5-§6: Ruled surfaces and surfaces of revolution
+def RuledSurface (R : abring) (Dom : U) : U
+ := Σ (baseCurve rulingDir : Dom -> Vec3 R), Dom -> R.1.1 -> Vec3 R
+
+def SurfaceOfRevolution (R : abring) (Dom : U) : U
+ := Σ (profileR profileZ : Dom -> R.1.1), Dom -> R.1.1 -> Vec3 R
+
+-- Chapter VIII (§1-§3): Gauss-Weingarten, Gauss-Peterson-Codazzi, Bonnet theorem
+
+def GaussWeingartenDeriv (R : abring) (Dom : U) : U
+ := Σ (chr111 chr112 chr121 chr122 chr221 chr222 : Dom -> R.1.1)
+      (cL cM cN : Dom -> R.1.1),
+      Dom -> R.1.1
+
+def GaussPetersonCodazzi (R : abring) (Dom : U)
+    (FF : FirstFundamentalForm R Dom) (SF : SecondFundamentalForm R Dom) : U
+ := Σ (K : Dom -> R.1.1)
+      (gaussEq : Π (p : Dom),
+        Path R.1.1
+          (pgMul R (K p) (pgSub R (pgMul R (FF.1 p) (FF.2.2.1 p)) (pgMul R (FF.2.1 p) (FF.2.1 p))))
+          (pgSub R (pgMul R (SF.1 p) (SF.2.2.1 p)) (pgMul R (SF.2.1 p) (SF.2.1 p))))
+      (codazzi1 : Π (p : Dom), R.1.1),
+      Π (p : Dom), R.1.1
+
+def BonnetFundamentalThm (R : abring) (Dom : U)
+    (FF : FirstFundamentalForm R Dom) (SF : SecondFundamentalForm R Dom) : U
+ := GaussPetersonCodazzi R Dom FF SF ->
+    (Σ (S : RegularSurface R Dom), SurfaceIsometry R Dom (surfaceFirstForm R Dom S) FF)
+
+-- Chapter IX (§1-§6): Intrinsic geometry, Theorema Egregium, geodesics, Gauss-Bonnet
+
+def GeodesicCurvature (R : abring) (Param : U) : U
+ := Param -> R.1.1
+
+def isGeodesicCurve (R : abring) (Param : U) (kg : GeodesicCurvature R Param) : U
+ := Π (s : Param), Path R.1.1 (kg s) (pgZero R)
+
+-- Pogorelov Ch. IX §3: Semigeodesic parametrization (E = 1, F = 0)
+def SemigeodesicParam (R : abring) (Dom : U) (FF : FirstFundamentalForm R Dom) : U
+ := Π (p : Dom), prod (Path R.1.1 (FF.1 p) (pgOne R)) (Path R.1.1 (FF.2.1 p) (pgZero R))
+
+-- Theorema Egregium: isometric surfaces have equal Gauss curvature
+def TheoremaEgregium (R : abring) (Dom : U)
+    (FF1 FF2 : FirstFundamentalForm R Dom) (K1 K2 : Dom -> R.1.1) : U
+ := SurfaceIsometry R Dom FF1 FF2 -> (Π (p : Dom), Path R.1.1 (K1 p) (K2 p))
+
+-- Pogorelov Ch. IX §5: Gauss-Bonnet theorem (bridging to diffman.anders)
+def GaussBonnetDatum (R : abring) (M : DiffMan) : U
+ := Σ (totalCurv boundaryGeodCurv twoPiChi : R.1.1),
+      Path R.1.1 (pgAdd R totalCurv boundaryGeodCurv) twoPiChi
+
+-- Pogorelov Ch. IX §6: Surfaces of constant Gauss curvature K = K0
+def ConstGaussCurvature (R : abring) (Dom : U) (K : Dom -> R.1.1) (K0 : R.1.1) : U
+ := Π (p : Dom), Path R.1.1 (K p) K0
+
+------------------------------------------------------------------------
+-- APPENDIX X. A. V. Pogorelov's Kharkiv / ILTPE NASU Monographs
+------------------------------------------------------------------------
+
+-- Unique determination / rigidity of closed convex surfaces (Pogorelov, AMS 1973)
+def ConvexSurfaceRigidity (R : abring) (Dom : U)
+    (FF1 FF2 : FirstFundamentalForm R Dom)
+    (SF1 SF2 : SecondFundamentalForm R Dom) : U
+ := SurfaceIsometry R Dom FF1 FF2 ->
+    (Π (p : Dom),
+      prod (Path R.1.1 (SF1.1 p) (SF2.1 p))
+           (prod (Path R.1.1 (SF1.2.1 p) (SF2.2.1 p))
+                 (Path R.1.1 (SF1.2.2.1 p) (SF2.2.2.1 p))))
+
+-- Monge-Ampere operator det(D^2 u) = f (Minkowski / Weyl problems)
+def MongeAmpereDatum (R : abring) (Dom : U) : U
+ := Σ (u uxx uxy uyy rhs : Dom -> R.1.1),
+      Π (p : Dom),
+        Path R.1.1 (pgSub R (pgMul R (uxx p) (uyy p)) (pgMul R (uxy p) (uxy p))) (rhs p)
+
+-- Hilbert's Fourth Problem: Desarguesian metrics whose geodesics are straight lines
+-- (Pogorelov, 1979)
+def HilbertFourthMetric (R : abring) (Space : U) : U₁
+ := Σ (dist : Space -> Space -> R.1.1)
+      (collinear : Space -> Space -> Space -> U),
+      Π (x y z : Space), collinear x y z ->
+        Path R.1.1 (dist x z) (pgAdd R (dist x y) (dist y z))

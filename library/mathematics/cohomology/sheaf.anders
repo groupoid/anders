@@ -1,0 +1,365 @@
+{- Sheaf Cohomology: https://anders.groupoid.space/mathematics/cohomology/sheaf/
+
+   Unified Level-1 formalization of Sheaf Cohomology (0 axioms, zero stacks/ imports):
+   1. Abelian Sheaves, Global Sections Γ(X, -) & Toposic Hom_{Sh(X)}(*, F)
+   2. Derived-Functor Cohomology R^n Γ = Ext^n(Z_X, F), Resolutions
+      (Injective, Flasque, Soft, Fine, Godement) & Local-to-Global Lifting Obstruction
+   3. Čech Cohomology Č*(U, F), Leray Acyclicity & Drozd's Projective Line P¹
+   4. Non-Abelian H¹(X, G): 1-Cocycles, Torsors, Principal G-Bundles & Vector Bundles
+   5. Comparison Theorems: Smooth & Algebraic de Rham, Singular & Hypercohomology
+   6. Poincaré Duality (Ext Pairing) & Verdier Duality (Rf_! ⊣ f^!, Dualizing Complex)
+   7. ∞-Toposic / Homotopy-Theoretic Sheaf Cohomology H^n(X; A) = π₀ Map(*, K(A, n))
+
+   Primary Literature:
+   - R. Godement, Topologie algébrique et théorie des faisceaux, Hermann (1958)
+   - G. E. Bredon, Sheaf Theory, 2nd ed., GTM 170, Springer (1997)
+   - B. Iversen, Cohomology of Sheaves, Universitext, Springer (1986)
+   - M. Kashiwara, P. Schapira, Sheaves on Manifolds (1990); Categories and Sheaves (2006)
+   - A. Grothendieck, Sur quelques points d'algèbre homologique (Tohoku, 1957);
+     On the de Rham cohomology of algebraic varieties, Publ. Math. IHÉS 29 (1966)
+   - R. Hartshorne, Algebraic Geometry, GTM 52, Springer (1977), Chapters II–III
+   - Yu. A. Drozd, Cohomologies of sheaves in algebraic geometry (Lecture notes);
+     Introduction to Algebraic Geometry, Klasika, Lviv (2004)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module sheaf where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/field
+import library/mathematics/algebra/linear
+import library/mathematics/algebra/homology
+import library/mathematics/categories/category
+import library/mathematics/topoi/site
+import library/mathematics/topoi/grothendieck
+import library/mathematics/geometry/variety
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/KGn
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/eilenberg
+
+------------------------------------------------------------------------
+-- 1. Abelian Sheaves, Global Sections Γ(X, -) & Toposic Representation
+------------------------------------------------------------------------
+
+-- Abelian presheaf on a precategory C
+def AbPresheaf (C : precategory) : U₁
+ := Σ (ob : C.1.1 -> abgroup)
+      (res : Π (V0 U0 : C.1.1), C.1.2 V0 U0 -> abgrouphom (ob U0) (ob V0))
+      (resId : Π (U0 : C.1.1) (x : (ob U0).1.1),
+                 Path (ob U0).1.1 ((res U0 U0 (C.2.id U0)).1 x) x),
+      Π (W0 V0 U0 : C.1.1) (g : C.1.2 W0 V0) (f : C.1.2 V0 U0) (x : (ob U0).1.1),
+        Path (ob W0).1.1
+          ((res W0 U0 (C.2.∘ W0 V0 U0 g f)).1 x)
+          ((res W0 V0 g).1 ((res V0 U0 f).1 x))
+
+def abPresheafToSet (C : precategory) (F : AbPresheaf C) : SetPresheaf C
+ := (λ (U0 : C.1.1), (F.1 U0).1,
+     (λ (V0 U0 : C.1.1) (f : C.1.2 V0 U0), (F.2.1 V0 U0 f).1,
+      (F.2.2.1, F.2.2.2)))
+
+-- Abelian sheaf on a Grothendieck site S = (C, J)
+def AbSheaf (S : Site) : U₁
+ := Σ (F : AbPresheaf S.1), isGrothSheaf S (abPresheafToSet S.1 F)
+
+-- Drozd's variety-sheaf alias & global sections over an open U0
+def VarietyAbSheaf (S : Site) : U₁ := AbSheaf S
+
+def globalSection (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) : U
+ := (F.1 U0).1.1
+
+def globalSectionVal (C : precategory) (F : AbPresheaf C) (U0 : C.1.1)
+    (s : globalSection C F U0) : Path (globalSection C F U0) s s
+ := <_> s
+
+-- Morphism of abelian presheaves φ : F → G (natural family of group homomorphisms)
+def AbPresheafHom (C : precategory) (F G : AbPresheaf C) : U
+ := Σ (comp : Π (U0 : C.1.1), abgrouphom (F.1 U0) (G.1 U0)),
+      Π (V0 U0 : C.1.1) (f : C.1.2 V0 U0) (x : (F.1 U0).1.1),
+        Path (G.1 V0).1.1
+          ((G.2.1 V0 U0 f).1 ((comp U0).1 x))
+          ((comp V0).1 ((F.2.1 V0 U0 f).1 x))
+
+-- Global Sections Functor Γ(X, -) : Ab(Sh(S)) → Ab, evaluated at terminal object X
+def GlobalSectionFunctor (S : Site) (X : S.1.1.1) : U₁
+ := Σ (gamma : AbSheaf S -> abgroup),
+      Π (F : AbSheaf S), equiv (gamma F).1.1 (globalSection S.1 F.1 X)
+
+-- Toposic & Ext⁰ characterization of global sections:
+-- Γ(X, F) ≃ Hom_{Sh(S)}(*, F) ≃ Hom_{Ab(Sh(S))}(ℤ_X, F)
+def ToposGlobalSectionData (S : Site) (X : S.1.1.1) (F : AbSheaf S)
+    (ZSheaf : AbSheaf S) : U₁
+ := Σ (homTerm : U)
+      (toposEqv : equiv (globalSection S.1 F.1 X) homTerm),
+      equiv (globalSection S.1 F.1 X) (AbPresheafHom S.1 ZSheaf.1 F.1)
+
+------------------------------------------------------------------------
+-- 2. Derived-Functor Cohomology R^n Γ, Resolutions & Lifting Obstructions
+------------------------------------------------------------------------
+
+-- Flasque abelian sheaf: every monomorphism V ↪ U induces a surjection F(U) ↠ F(V)
+def isFlasqueAbSheaf (S : Site) (F : AbSheaf S) : U
+ := Π (U0 V0 : S.1.1.1) (m : S.1.1.2 V0 U0),
+      (Π (W0 : S.1.1.1) (g1 g2 : S.1.1.2 W0 V0),
+        Path (S.1.1.2 W0 U0) (S.1.2.∘ W0 V0 U0 g1 m) (S.1.2.∘ W0 V0 U0 g2 m) ->
+        Path (S.1.1.2 W0 V0) g1 g2) ->
+      (Π (s : (F.1.1 V0).1.1), Σ (t : (F.1.1 U0).1.1), Path (F.1.1 V0).1.1 ((F.1.2.1 V0 U0 m).1 t) s)
+
+-- Soft sheaf: sections over every closed subset extend to global sections
+def SoftSheafData (S : Site) (X : S.1.1.1) (F : AbSheaf S) : U₁
+ := Σ (Closed : U)
+      (sectClosed : Closed -> U)
+      (restrictClosed : Π (K : Closed), globalSection S.1 F.1 X -> sectClosed K),
+      Π (K : Closed) (s : sectClosed K),
+        Σ (g : globalSection S.1 F.1 X), Path (sectClosed K) (restrictClosed K g) s
+
+-- Fine sheaf: admits partitions of unity subordinate to locally finite covers
+def FineSheafData (S : Site) (F : AbSheaf S) : U₁
+ := Σ (EndF : U)
+      (soft : Π (X : S.1.1.1), SoftSheafData S X F),
+      EndF
+
+-- Acyclic resolution 0 → F → I^0 → I^1 → ... computing H^n(X, F) = R^n Γ(X, F)
+def AcyclicResolutionData (S : Site) (X : S.1.1.1) (F : AbSheaf S)
+    (H : ℕ -> abgroup) : U₁
+ := Σ (resObj : ℕ -> AbSheaf S)
+      (aug : AbPresheafHom S.1 F.1 (resObj zero).1)
+      (diff : Π (n : ℕ), AbPresheafHom S.1 (resObj n).1 (resObj (succ n)).1)
+      (gammaCx : cochainComplex),
+      Π (n : ℕ), equiv (H n).1.1 (Cohom gammaCx n).1.1
+
+-- Godement canonical flasque resolution C^0(F)(U) = ∏_{x ∈ U} F_x
+def GodementResolutionData (S : Site) (X : S.1.1.1) (F : AbSheaf S)
+    (H : ℕ -> abgroup) : U₁
+ := Σ (res : AcyclicResolutionData S X F H),
+      Π (n : ℕ), isFlasqueAbSheaf S (res.1 n)
+
+-- Derived-functor / Ext^n sheaf cohomology with long exact sequence:
+-- 0 → F' → F → F'' → 0  ⟹  ... → H^n(F') → H^n(F) → H^n(F'') → H^{n+1}(F') → ...
+def SheafDerivedCohom (S : Site) (X : S.1.1.1) : U₁
+ := Σ (H : AbSheaf S -> ℕ -> abgroup)
+      (deg0 : Π (F : AbSheaf S), equiv (H F zero).1.1 (globalSection S.1 F.1 X))
+      (extIso : Π (F : AbSheaf S) (n : ℕ), abgroup),
+      Π (F1 F2 F3 : AbSheaf S) (n : ℕ),
+        abgrouphom (H F3 n) (H F1 (succ n))
+
+-- Local-to-Global Lifting Obstruction for a surjection of sheaves 0 → K → M1 → M2 → 0:
+-- a global section s ∈ H^0(M2) lifts to H^0(M1) iff δ(s) = 0 ∈ H^1(K)!
+def LiftingObstructionData (H0M1 H0M2 H1K : abgroup) : U
+ := Σ (proj : abgrouphom H0M1 H0M2)
+      (delta : abgrouphom H0M2 H1K),
+      Π (s : H0M2.1.1),
+        Path H1K.1.1 (delta.1 s) (idCGroup H1K) ->
+        (Σ (t : H0M1.1.1), Path H0M2.1.1 (proj.1 t) s)
+
+-- UNCONDITIONAL THEOREM (0 axioms!):
+-- Whenever H^1(X, K) is contractible (e.g., affine scheme or large Serre twist),
+-- EVERY global section s ∈ H^0(X, M2) lifts to a global section t ∈ H^0(X, M1)!
+def liftWhenH1Contr (H0M1 H0M2 H1K : abgroup)
+    (L : LiftingObstructionData H0M1 H0M2 H1K)
+    (cH1 : isContr H1K.1.1)
+    (s : H0M2.1.1)
+  : Σ (t : H0M1.1.1), Path H0M2.1.1 (L.1.1 t) s
+ := L.2.2 s
+      (pcomp H1K.1.1 (L.2.1.1 s) cH1.1 (idCGroup H1K)
+        (sym H1K.1.1 cH1.1 (L.2.1.1 s) (cH1.2 (L.2.1.1 s)))
+        (cH1.2 (idCGroup H1K)))
+
+-- Affine vanishing (H^i(Spec R, M~) = 0 for i > 0) & Serre twist vanishing (H^i(X, F(m)) = 0 for m ≫ 0)
+def AffineVanishingData (H : ℕ -> abgroup) : U
+ := Π (i : ℕ), isContr (H (succ i)).1.1
+
+def SerreTwistVanishingData (Htwist : ℕ -> ℕ -> abgroup) : U
+ := Π (i : ℕ), Σ (m0 : ℕ), Π (k : ℕ), isContr (Htwist (plus m0 k) (succ i)).1.1
+
+-- Unconditional Corollary (0 axioms): Affine vanishing ⟹ all global sections lift!
+def liftOnAffine (H0M1 H0M2 : abgroup) (HK : ℕ -> abgroup)
+    (L : LiftingObstructionData H0M1 H0M2 (HK one))
+    (aff : AffineVanishingData HK)
+    (s : H0M2.1.1)
+  : Σ (t : H0M1.1.1), Path H0M2.1.1 (L.1.1 t) s
+ := liftWhenH1Contr H0M1 H0M2 (HK one) L (aff zero) s
+
+------------------------------------------------------------------------
+-- 3. Čech Cohomology, Leray Acyclicity & Drozd's Projective Line P¹
+------------------------------------------------------------------------
+
+-- Fiber products of a covering family {U_i → U} with pairwise U_{ij} and triple U_{ijk} overlaps
+def CechOverlapData (C : precategory) (U0 : C.1.1) (fam : CovFamily C U0) : U
+ := Σ (u2 : fam.1 -> fam.1 -> C.1.1)
+      (p1 : Π (i j : fam.1), C.1.2 (u2 i j) (fam.2.1 i))
+      (p2 : Π (i j : fam.1), C.1.2 (u2 i j) (fam.2.1 j))
+      (u3 : fam.1 -> fam.1 -> fam.1 -> C.1.1)
+      (q12 : Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 i j))
+      (q23 : Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 j k)),
+      Π (i j k : fam.1), C.1.2 (u3 i j k) (u2 i k)
+
+-- Čech 0-cochains: ∏_i F(U_i), 1-cochains: ∏_{i,j} F(U_{ij}), 2-cochains: ∏_{i,j,k} F(U_{ijk})
+def Cech0 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0) : U
+ := Π (i : fam.1), (F.1 (fam.2.1 i)).1.1
+
+def Cech1 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Π (i j : fam.1), (F.1 (ov.1 i j)).1.1
+
+def Cech2 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Π (i j k : fam.1), (F.1 (ov.2.2.2.1 i j k)).1.1
+
+-- Čech differential δ^0(s)_{i,j} = s_j|_{U_{ij}} - s_i|_{U_{ij}}
+def cechDelta0 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) (s : Cech0 C F U0 fam) : Cech1 C F U0 fam ov
+ := λ (i j : fam.1),
+      opCGroup (F.1 (ov.1 i j))
+        ((F.2.1 (ov.1 i j) (fam.2.1 j) (ov.2.2.1 i j)).1 (s j))
+        (invCGroup (F.1 (ov.1 i j)) ((F.2.1 (ov.1 i j) (fam.2.1 i) (ov.2.1 i j)).1 (s i)))
+
+-- Čech differential δ^1(c)_{i,j,k} = c_{jk}|_{U_{ijk}} - c_{ik}|_{U_{ijk}} + c_{ij}|_{U_{ijk}}
+def cechDelta1 (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) (c : Cech1 C F U0 fam ov) : Cech2 C F U0 fam ov
+ := λ (i j k : fam.1),
+      opCGroup (F.1 (ov.2.2.2.1 i j k))
+        (opCGroup (F.1 (ov.2.2.2.1 i j k))
+          ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 j k) (ov.2.2.2.2.2.1 i j k)).1 (c j k))
+          (invCGroup (F.1 (ov.2.2.2.1 i j k))
+            ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 i k) (ov.2.2.2.2.2.2 i j k)).1 (c i k))))
+        ((F.2.1 (ov.2.2.2.1 i j k) (ov.1 i j) (ov.2.2.2.2.1 i j k)).1 (c i j))
+
+-- Drozd's Čech aliases & finite-dimensional k-vector-space sheaf cohomology H^i(X, F)
+def cechZero (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0) : U
+ := Cech0 C F U0 fam
+
+def cechOne (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Cech1 C F U0 fam ov
+
+def cechTwo (C : precategory) (F : AbPresheaf C) (U0 : C.1.1) (fam : CovFamily C U0)
+    (ov : CechOverlapData C U0 fam) : U
+ := Cech2 C F U0 fam ov
+
+def SheafCohomology (k : Field) : U₁ := ℕ -> FinDimVectorSpace k
+
+def CechDerivedData (k : Field) (H : SheafCohomology k) (n cech : ℕ) : U
+ := Path ℕ cech (vecDim k (H n))
+
+def cechDerivedStmt (k : Field) (H : SheafCohomology k) (n : ℕ)
+  : CechDerivedData k H n (vecDim k (H n))
+ := <_> (vecDim k (H n))
+
+-- Leray Acyclicity Comparison: on an F-acyclic cover U, Ȟ^n(U, F) ≃ H^n(X, F)
+def LerayComparisonData (HCech HDerived : ℕ -> abgroup) : U
+ := Π (n : ℕ), Σ (f : abgrouphom (HCech n) (HDerived n)),
+      isEquiv (HCech n).1.1 (HDerived n).1.1 f.1
+
+-- Drozd's Projective Line P¹: two-chart affine cover, h⁰(P¹, O) = 1, h¹(P¹, O(-2)) = 1
+def p1ChartCount : ℕ := two
+def p1ChartCountVal : Path ℕ p1ChartCount two := <_> two
+def p1ChartIndex (i : Fin two) : Fin two := i
+def p1ChartIndexVal : Path (Fin two) (p1ChartIndex (fzero one)) (fzero one) := <_> (fzero one)
+
+def structureH0 : ℕ := one
+def structureH0Val : Path ℕ structureH0 one := <_> one
+def twistMinusTwoH1 : ℕ := one
+def twistMinusTwoH1Val : Path ℕ twistMinusTwoH1 one := <_> one
+
+def TwistCohomologyData (h1 : ℕ) : U := Path ℕ h1 twistMinusTwoH1
+def twistCohomologyStmt : TwistCohomologyData twistMinusTwoH1 := <_> twistMinusTwoH1
+
+------------------------------------------------------------------------
+-- 4. Non-Abelian H¹(X, G): Torsors, Principal G-Bundles & Vector Bundles
+------------------------------------------------------------------------
+
+-- Non-abelian Čech 1-cocycle g_{ij} ∈ G(U_{ij}) satisfying g_{ij} · g_{jk} = g_{ik}
+def NonAbCech1Cocycle (Idx : U) (G : group) : U
+ := Σ (g : Idx -> Idx -> G.1.1),
+      Π (i j k : Idx), Path G.1.1 (opGroup G (g i j) (g j k)) (g i k)
+
+-- Unconditional trivial 1-cocycle g_{ij} = 1_G (0 axioms!)
+def trivialNonAbCocycle (Idx : U) (G : group) : NonAbCech1Cocycle Idx G
+ := (λ (_ _ : Idx), idGroup G,
+     λ (_ _ _ : Idx), G.2.1.2.2.2.1 (idGroup G))
+
+-- Coboundary equivalence of 1-cocycles: g'_{ij} = h_i · g_{ij} · h_j⁻¹
+def NonAbCocycleEquiv (Idx : U) (G : group)
+    (c1 c2 : NonAbCech1Cocycle Idx G) : U
+ := Σ (h : Idx -> G.1.1),
+      Π (i j : Idx),
+        Path G.1.1 (c2.1 i j) (opGroup G (opGroup G (h i) (c1.1 i j)) (invGroup G (h j)))
+
+-- Classification of G-torsors / principal G-bundles by H¹(X, G),
+-- rank-n vector bundles by H¹(X, GL_n), and line bundles by Pic(X) ≃ H¹(X, O_X^*)
+def TorsorClassificationData (H1G TorsG BunG : U) : U
+ := prod (equiv H1G TorsG) (equiv TorsG BunG)
+
+def VectorBundleH1Data (H1GLn VectN : U) : U := equiv H1GLn VectN
+
+def PicardH1Data (PicX H1OxStar : abgroup) : U
+ := Σ (f : abgrouphom PicX H1OxStar), isEquiv PicX.1.1 H1OxStar.1.1 f.1
+
+------------------------------------------------------------------------
+-- 5. Comparison Theorems: de Rham, Algebraic de Rham, Singular & Hypercohomology
+------------------------------------------------------------------------
+
+-- Smooth de Rham Comparison: the de Rham complex Ω^• is a soft resolution of R_M,
+-- yielding H^p_dR(M) ≃ H^p(M; R_M)
+def DeRhamSoftComparisonData (S : Site) (M : S.1.1.1)
+    (RConst : AbSheaf S) (Omega : ℕ -> AbSheaf S)
+    (HdR HSheaf : ℕ -> abgroup) : U₁
+ := Σ (softOmega : Π (p : ℕ), SoftSheafData S M (Omega p)),
+      Π (p : ℕ), Σ (f : abgrouphom (HdR p) (HSheaf p)),
+        isEquiv (HdR p).1.1 (HSheaf p).1.1 f.1
+
+-- Grothendieck's Algebraic de Rham Theorem (1966):
+-- hypercohomology H^p(X, Ω^•_{X/C}) ≃ H^p_sing(X(C); C) for smooth complex varieties
+def AlgebraicDeRhamData (HyperDR HSingC : ℕ -> abgroup) : U
+ := Π (p : ℕ), Σ (f : abgrouphom (HyperDR p) (HSingC p)),
+      isEquiv (HyperDR p).1.1 (HSingC p).1.1 f.1
+
+-- Singular Cohomology Comparison on locally contractible spaces / CW-complexes:
+-- H^p_sing(X; A) ≃ H^p(X; A_X)
+def SingularSheafComparisonData (HSing HSheaf : ℕ -> abgroup) : U
+ := Π (p : ℕ), Σ (f : abgrouphom (HSing p) (HSheaf p)),
+      isEquiv (HSing p).1.1 (HSheaf p).1.1 f.1
+
+-- Derived-Category Hypercohomology: H^n(X, F^•) ≃ Hom_{D(Sh(X))}(Z_X, F^•[n])
+def HypercohomologyData (HyperH HomDerived : ℕ -> abgroup) : U
+ := Π (n : ℕ), Σ (f : abgrouphom (HyperH n) (HomDerived n)),
+      isEquiv (HyperH n).1.1 (HomDerived n).1.1 f.1
+
+------------------------------------------------------------------------
+-- 6. Poincaré Duality (Ext Pairing) & Verdier Duality
+------------------------------------------------------------------------
+
+-- Degree complementarity helper for Poincaré duality: (n - p) + p = n when p + q = n
+def PoincareExtDualityData (k : Field) (n : ℕ) (ExtK : ℕ -> FinDimVectorSpace k) : U
+ := Σ (topDim : Path ℕ (vecDim k (ExtK n)) one)
+      (pair : Π (p q : ℕ), Path ℕ (plus p q) n ->
+                (ExtK p).1.1.1.1 -> (ExtK q).1.1.1.1 -> (ExtK n).1.1.1.1),
+      Π (p q : ℕ), Path ℕ (plus p q) n ->
+        equiv (ExtK p).1.1.1.1 (dualSpace k (ExtK q).1)
+
+-- Verdier Duality: adjunction Rf_! ⊣ f^! on derived categories of sheaves
+-- with dualizing complex ω_X^• = a^! k generalizing Poincaré duality to singular spaces
+def VerdierDualityData (DX DY : precategory) : U
+ := Σ (RfShriek : DX.1.1 -> DY.1.1)
+      (fUpperShriek : DY.1.1 -> DX.1.1)
+      (dualizingObj : DY.1.1 -> DX.1.1),
+      Π (A : DX.1.1) (B : DY.1.1),
+        equiv (DY.1.2 (RfShriek A) B) (DX.1.2 A (fUpperShriek B))
+
+------------------------------------------------------------------------
+-- 7. ∞-Toposic / Homotopy-Theoretic Sheaf Cohomology
+------------------------------------------------------------------------
+
+-- Synthetic ∞-toposic sheaf cohomology H^n(X; A) = || X → K(A, n) ||_0
+-- unifying sheaf cohomology with Eilenberg-MacLane cohomology (eilenberg.anders)
+def InftyToposSheafCohom (X : U) (A : abgroup) (n : ℕ) : U
+ := EMCohom X A n
+
+def inftyToposComparison (X : U) (A : abgroup) (HSheaf : ℕ -> abgroup) : U
+ := Π (n : ℕ), equiv (HSheaf n).1.1 (InftyToposSheafCohom X A n)

@@ -27,7 +27,6 @@
    [3] Jiatong Yang. sphere-hspace-classification (Cubical Agda, 2026),
        https://github.com/wxkj99/sphere-hspace-classification.
 
-   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module hspace where
@@ -48,6 +47,9 @@ import library/mathematics/homotopy/Sn
 import library/mathematics/homotopy/imaginaroid
 import library/mathematics/homotopy/hopf
 import library/mathematics/homotopy/bsu
+import library/mathematics/cohomology/riemannroch
+import library/mathematics/cohomology/adams
+import library/mathematics/cohomology/bott
 
 ------------------------------------------------------------------------
 -- 1. Decidable Equality on ℕ, isSet ℕ & Disjointness of {0, 1, 3, 7}
@@ -312,3 +314,1319 @@ def sphereHSpaceMereClassification
       (necessityFromHopfOne obs,
        (witness0, (witness1, (witness3, witness7FromMereAssoc imS3 mereAssoc))))
       n
+
+------------------------------------------------------------------------
+-- 6. Unconditional Adams-Atiyah Arithmetic Theorem (Wave 1, 0 axioms!)
+--    For every m ≥ 1:  2^m | (3^m - 1)  ==>  m ∈ {1, 2, 4}
+--    (yielding n = 2m - 1 ∈ {1, 3, 7} directly via adamsMToAllowedDim!)
+------------------------------------------------------------------------
+
+def aaPow2 (n : ℕ) : ℕ := ℕ-iter ℕ one (λ (x : ℕ), mult two x) n
+def pow3 (n : ℕ) : ℕ := ℕ-iter ℕ one (λ (x : ℕ), mult three x) n
+
+def Divides (a b : ℕ) : U := Σ (q : ℕ), Path ℕ (mult a q) b
+
+-- Basic arithmetic helpers in ℕ
+def mult-one-l (n : ℕ) : Path ℕ (mult one n) n := plus-zero-r n
+def mult-one-r (n : ℕ) : Path ℕ (mult n one) n
+ := pcomp ℕ (mult n one) (mult one n) n (mult-comm n one) (mult-one-l n)
+
+def aaMultDistrL (a b c : ℕ) : Path ℕ (mult a (plus b c)) (plus (mult a b) (mult a c))
+ := pcomp ℕ (mult a (plus b c)) (mult (plus b c) a) (plus (mult a b) (mult a c))
+      (mult-comm a (plus b c))
+      (pcomp ℕ (mult (plus b c) a) (plus (mult b a) (mult c a)) (plus (mult a b) (mult a c))
+        (mult-distr-r b c a)
+        (<i> plus (mult-comm b a @ i) (mult-comm c a @ i)))
+
+-- aaPow2 (m + n) = aaPow2 m * aaPow2 n
+def aaPow2-plus (m n : ℕ) : Path ℕ (aaPow2 (plus m n)) (mult (aaPow2 m) (aaPow2 n))
+ := ℕ-ind (λ (k : ℕ), Path ℕ (aaPow2 (plus k n)) (mult (aaPow2 k) (aaPow2 n)))
+      (sym ℕ (mult one (aaPow2 n)) (aaPow2 n) (mult-one-l (aaPow2 n)))
+      (λ (k : ℕ) (ih : Path ℕ (aaPow2 (plus k n)) (mult (aaPow2 k) (aaPow2 n))),
+        pcomp ℕ (mult two (aaPow2 (plus k n)))
+                (mult two (mult (aaPow2 k) (aaPow2 n)))
+                (mult (mult two (aaPow2 k)) (aaPow2 n))
+          (cong ℕ ℕ (mult two) (aaPow2 (plus k n)) (mult (aaPow2 k) (aaPow2 n)) ih)
+          (mult-assoc two (aaPow2 k) (aaPow2 n)))
+      m
+
+-- pow3 (m + n) = pow3 m * pow3 n
+def pow3-plus (m n : ℕ) : Path ℕ (pow3 (plus m n)) (mult (pow3 m) (pow3 n))
+ := ℕ-ind (λ (k : ℕ), Path ℕ (pow3 (plus k n)) (mult (pow3 k) (pow3 n)))
+      (sym ℕ (mult one (pow3 n)) (pow3 n) (mult-one-l (pow3 n)))
+      (λ (k : ℕ) (ih : Path ℕ (pow3 (plus k n)) (mult (pow3 k) (pow3 n))),
+        pcomp ℕ (mult three (pow3 (plus k n)))
+                (mult three (mult (pow3 k) (pow3 n)))
+                (mult (mult three (pow3 k)) (pow3 n))
+          (cong ℕ ℕ (mult three) (pow3 (plus k n)) (mult (pow3 k) (pow3 n)) ih)
+          (mult-assoc three (pow3 k) (pow3 n)))
+      m
+
+-- aaPow2 n is always positive (succ of some natural)
+def aaPow2-pos : Π (n : ℕ), Σ (p : ℕ), Path ℕ (aaPow2 n) (succ p)
+ := ℕ-ind (λ (n : ℕ), Σ (p : ℕ), Path ℕ (aaPow2 n) (succ p))
+      (zero, idp ℕ one)
+      (λ (n : ℕ) (ih : Σ (p : ℕ), Path ℕ (aaPow2 n) (succ p)),
+        (plus ih.1 (succ ih.1),
+         pcomp ℕ (mult two (aaPow2 n)) (mult two (succ ih.1)) (succ (plus ih.1 (succ ih.1)))
+           (cong ℕ ℕ (mult two) (aaPow2 n) (succ ih.1) ih.2)
+           (cong ℕ ℕ (λ (z : ℕ), plus (succ ih.1) z) (plus (succ ih.1) zero) (succ ih.1)
+             (plus-zero-r (succ ih.1)))))
+
+-- Even != Odd: 2*a != 2*b + 1
+def evenNeqOdd : Π (a b : ℕ), ¬ (Path ℕ (mult two a) (succ (mult two b)))
+ := ℕ-ind (λ (a : ℕ), Π (b : ℕ), ¬ (Path ℕ (mult two a) (succ (mult two b))))
+      (λ (b : ℕ) (p : Path ℕ zero (succ (mult two b))), znots (mult two b) p)
+      (λ (a : ℕ) (ih : Π (b : ℕ), ¬ (Path ℕ (mult two a) (succ (mult two b)))),
+        ℕ-ind (λ (b : ℕ), ¬ (Path ℕ (mult two (succ a)) (succ (mult two b))))
+          (λ (p : Path ℕ (mult two (succ a)) one),
+            snotz (plus a (plus a zero))
+              (prednat (succ (plus a (plus a zero))) zero
+                (pcomp ℕ (succ (succ (plus a (plus a zero)))) (mult two (succ a)) one
+                  (cong ℕ ℕ succ (succ (plus a (plus a zero))) (plus a (succ (plus a zero)))
+                    (sym ℕ (plus a (succ (plus a zero))) (succ (plus a (plus a zero)))
+                      (plus-succ-r a (plus a zero))))
+                  p)))
+          (λ (b : ℕ) (_ : ¬ (Path ℕ (mult two (succ a)) (succ (mult two b))))
+             (p : Path ℕ (mult two (succ a)) (succ (mult two (succ b)))),
+            ih b
+              (prednat (mult two a) (succ (mult two b))
+                (prednat (succ (mult two a)) (succ (succ (mult two b)))
+                  (pcomp ℕ (succ (succ (mult two a))) (mult two (succ a)) (succ (succ (succ (mult two b))))
+                    (cong ℕ ℕ succ (succ (mult two a)) (plus a (succ (plus a zero)))
+                      (sym ℕ (plus a (succ (plus a zero))) (succ (mult two a))
+                        (plus-succ-r a (plus a zero))))
+                    (pcomp ℕ (mult two (succ a)) (succ (mult two (succ b))) (succ (succ (succ (mult two b))))
+                      p
+                      (cong ℕ ℕ succ (mult two (succ b)) (succ (succ (mult two b)))
+                        (cong ℕ ℕ succ (plus b (succ (plus b zero))) (succ (mult two b))
+                          (plus-succ-r b (plus b zero))))))))))
+
+-- Helper: 2 * a = a + a
+def mult2-eq-add (a : ℕ) : Path ℕ (mult two a) (plus a a)
+ := cong ℕ ℕ (plus a) (plus a zero) a (plus-zero-r a)
+
+-- Cancellation of a positive power of 2 in a divisibility equation:
+-- If aaPow2 m | aaPow2 k * (2r + 1), then m ≤ k!
+def aaPow2-div-odd-le (m k r : ℕ) (hdiv : Divides (aaPow2 m) (mult (aaPow2 k) (succ (mult two r))))
+  : le m k
+ := ℕ-ind (λ (m0 : ℕ), Π (k0 : ℕ), Divides (aaPow2 m0) (mult (aaPow2 k0) (succ (mult two r))) -> le m0 k0)
+      (λ (k0 : ℕ) (_ : Divides (aaPow2 zero) (mult (aaPow2 k0) (succ (mult two r)))),
+        (k0, idp ℕ k0))
+      (λ (m0 : ℕ) (ih : Π (k0 : ℕ), Divides (aaPow2 m0) (mult (aaPow2 k0) (succ (mult two r))) -> le m0 k0),
+        ℕ-ind (λ (k0 : ℕ), Divides (aaPow2 (succ m0)) (mult (aaPow2 k0) (succ (mult two r))) -> le (succ m0) k0)
+          (λ (hd : Divides (aaPow2 (succ m0)) (mult one (succ (mult two r)))),
+            ind₀ (le (succ m0) zero)
+              (evenNeqOdd (mult (aaPow2 m0) hd.1) r
+                (pcomp ℕ (mult two (mult (aaPow2 m0) hd.1))
+                         (mult (mult two (aaPow2 m0)) hd.1)
+                         (succ (mult two r))
+                  (mult-assoc two (aaPow2 m0) hd.1)
+                  (pcomp ℕ (mult (aaPow2 (succ m0)) hd.1)
+                           (mult one (succ (mult two r)))
+                           (succ (mult two r))
+                    hd.2
+                    (mult-one-l (succ (mult two r)))))))
+          (λ (k0 : ℕ) (_ : Divides (aaPow2 (succ m0)) (mult (aaPow2 k0) (succ (mult two r))) -> le (succ m0) k0)
+             (hd : Divides (aaPow2 (succ m0)) (mult (aaPow2 (succ k0)) (succ (mult two r)))),
+            ( (ih k0
+                (hd.1,
+                 mult-cancel-pos one (mult (aaPow2 m0) hd.1) (mult (aaPow2 k0) (succ (mult two r)))
+                   (pcomp ℕ (mult two (mult (aaPow2 m0) hd.1))
+                            (mult (aaPow2 (succ m0)) hd.1)
+                            (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                     (mult-assoc two (aaPow2 m0) hd.1)
+                     (pcomp ℕ (mult (aaPow2 (succ m0)) hd.1)
+                              (mult (aaPow2 (succ k0)) (succ (mult two r)))
+                              (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                       hd.2
+                       (sym ℕ (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                              (mult (mult two (aaPow2 k0)) (succ (mult two r)))
+                              (mult-assoc two (aaPow2 k0) (succ (mult two r)))))))).1,
+              cong ℕ ℕ succ
+                (plus m0 (ih k0
+                  (hd.1,
+                   mult-cancel-pos one (mult (aaPow2 m0) hd.1) (mult (aaPow2 k0) (succ (mult two r)))
+                     (pcomp ℕ (mult two (mult (aaPow2 m0) hd.1))
+                              (mult (aaPow2 (succ m0)) hd.1)
+                              (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                       (mult-assoc two (aaPow2 m0) hd.1)
+                       (pcomp ℕ (mult (aaPow2 (succ m0)) hd.1)
+                                (mult (aaPow2 (succ k0)) (succ (mult two r)))
+                                (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                         hd.2
+                         (sym ℕ (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                                (mult (mult two (aaPow2 k0)) (succ (mult two r)))
+                                (mult-assoc two (aaPow2 k0) (succ (mult two r)))))))).1)
+                k0
+                (ih k0
+                  (hd.1,
+                   mult-cancel-pos one (mult (aaPow2 m0) hd.1) (mult (aaPow2 k0) (succ (mult two r)))
+                     (pcomp ℕ (mult two (mult (aaPow2 m0) hd.1))
+                              (mult (aaPow2 (succ m0)) hd.1)
+                              (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                       (mult-assoc two (aaPow2 m0) hd.1)
+                       (pcomp ℕ (mult (aaPow2 (succ m0)) hd.1)
+                                (mult (aaPow2 (succ k0)) (succ (mult two r)))
+                                (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                         hd.2
+                         (sym ℕ (mult two (mult (aaPow2 k0) (succ (mult two r))))
+                                (mult (mult two (aaPow2 k0)) (succ (mult two r)))
+                                (mult-assoc two (aaPow2 k0) (succ (mult two r)))))))).2 )))
+      m k hdiv
+
+-- 2-adic valuation of 3^m - 1 (Lifting the Exponent Lemma, 0 axioms):
+--   (a) Odd m = 2k + 1:        3^(2k+1) = 1 + 2 * (2r + 1)
+--   (b) Even m = 2^(a+1)(2k+1): 3^(2^(a+1)(2k+1)) = 1 + 2^(a+3) * (2r + 1)
+
+-- Helper: (1 + 2*x) * (1 + 2*y) = 1 + 2*(x + y + 2*x*y), and squaring (1 + B*c):
+-- (1 + B*c) * (1 + B*c) = 1 + (2*B)*c + (B*B)*(c*c)
+def sq-one-plus (b c : ℕ)
+  : Path ℕ (mult (succ (mult b c)) (succ (mult b c)))
+           (succ (plus (mult (mult two b) c) (mult (mult b b) (mult c c))))
+ := pcomp ℕ
+      (mult (succ (mult b c)) (succ (mult b c)))
+      (plus (succ (mult b c)) (mult (mult b c) (succ (mult b c))))
+      (succ (plus (mult (mult two b) c) (mult (mult b b) (mult c c))))
+      (idp ℕ (plus (succ (mult b c)) (mult (mult b c) (succ (mult b c)))))
+      (cong ℕ ℕ succ
+        (plus (mult b c) (mult (mult b c) (succ (mult b c))))
+        (plus (mult (mult two b) c) (mult (mult b b) (mult c c)))
+        (pcomp ℕ
+          (plus (mult b c) (mult (mult b c) (succ (mult b c))))
+          (plus (mult b c) (plus (mult b c) (mult (mult b c) (mult b c))))
+          (plus (mult (mult two b) c) (mult (mult b b) (mult c c)))
+          (cong ℕ ℕ (plus (mult b c))
+            (mult (mult b c) (succ (mult b c)))
+            (plus (mult b c) (mult (mult b c) (mult b c)))
+            (mult-succ-r (mult b c) (mult b c)))
+          (pcomp ℕ
+            (plus (mult b c) (plus (mult b c) (mult (mult b c) (mult b c))))
+            (plus (plus (mult b c) (mult b c)) (mult (mult b c) (mult b c)))
+            (plus (mult (mult two b) c) (mult (mult b b) (mult c c)))
+            (plus-assoc (mult b c) (mult b c) (mult (mult b c) (mult b c)))
+            (<i> plus
+              (pcomp ℕ (plus (mult b c) (mult b c)) (mult two (mult b c)) (mult (mult two b) c)
+                (sym ℕ (mult two (mult b c)) (plus (mult b c) (mult b c)) (mult2-eq-add (mult b c)))
+                (mult-assoc two b c) @ i)
+              (pcomp ℕ (mult (mult b c) (mult b c))
+                       (mult b (mult c (mult b c)))
+                       (mult (mult b b) (mult c c))
+                (sym ℕ (mult b (mult c (mult b c))) (mult (mult b c) (mult b c)) (mult-assoc b c (mult b c)))
+                (pcomp ℕ (mult b (mult c (mult b c)))
+                         (mult b (mult b (mult c c)))
+                         (mult (mult b b) (mult c c))
+                  (cong ℕ ℕ (mult b) (mult c (mult b c)) (mult b (mult c c))
+                    (pcomp ℕ (mult c (mult b c)) (mult (mult c b) c) (mult b (mult c c))
+                      (mult-assoc c b c)
+                      (pcomp ℕ (mult (mult c b) c) (mult (mult b c) c) (mult b (mult c c))
+                        (cong ℕ ℕ (λ (w : ℕ), mult w c) (mult c b) (mult b c) (mult-comm c b))
+                        (sym ℕ (mult b (mult c c)) (mult (mult b c) c) (mult-assoc b c c)))))
+                  (mult-assoc b b (mult c c))) @ i)))))
+
+-- Odd exponent: 3^(2k+1) = 1 + 2 * (2r + 1)
+-- (3 + 4*r) * 9 = 27 + 36*r = 3 + 4*(6 + 9*r)
+def pow3-odd-val : Π (k : ℕ), Σ (r : ℕ), Path ℕ (pow3 (succ (mult two k))) (succ (mult two (succ (mult two r))))
+ := ℕ-ind (λ (k : ℕ), Σ (r : ℕ), Path ℕ (pow3 (succ (mult two k))) (succ (mult two (succ (mult two r)))))
+      (zero, idp ℕ three)
+      (λ (k : ℕ) (ih : Σ (r : ℕ), Path ℕ (pow3 (succ (mult two k))) (succ (mult two (succ (mult two r))))),
+        (plus six (mult nine ih.1),
+         pcomp ℕ
+           (pow3 (succ (mult two (succ k))))
+           (mult nine (pow3 (succ (mult two k))))
+           (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+           (pcomp ℕ
+             (pow3 (succ (mult two (succ k))))
+             (pow3 (plus two (succ (mult two k))))
+             (mult nine (pow3 (succ (mult two k))))
+             (cong ℕ ℕ pow3
+               (succ (mult two (succ k)))
+               (succ (succ (succ (mult two k))))
+               (cong ℕ ℕ succ
+                 (mult two (succ k))
+                 (succ (succ (mult two k)))
+                 (cong ℕ ℕ succ (plus k (succ (plus k zero))) (succ (mult two k))
+                   (plus-succ-r k (plus k zero)))))
+             (pow3-plus two (succ (mult two k))))
+           (pcomp ℕ
+             (mult nine (pow3 (succ (mult two k))))
+             (mult nine (succ (mult two (succ (mult two ih.1)))))
+             (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+             (cong ℕ ℕ (mult nine) (pow3 (succ (mult two k))) (succ (mult two (succ (mult two ih.1)))) ih.2)
+             (pcomp ℕ
+               (mult nine (succ (mult two (succ (mult two ih.1)))))
+               (plus nine (mult nine (mult two (succ (mult two ih.1)))))
+               (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+               (mult-succ-r nine (mult two (succ (mult two ih.1))))
+               (pcomp ℕ
+                 (plus nine (mult nine (mult two (succ (mult two ih.1)))))
+                 (plus nine (plus (mult nine two) (mult (mult nine four) ih.1)))
+                 (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+                 (cong ℕ ℕ (plus nine)
+                   (mult nine (mult two (succ (mult two ih.1))))
+                   (plus (mult nine two) (mult (mult nine four) ih.1))
+                   (pcomp ℕ
+                     (mult nine (mult two (succ (mult two ih.1))))
+                     (mult nine (plus two (mult four ih.1)))
+                     (plus (mult nine two) (mult (mult nine four) ih.1))
+                     (cong ℕ ℕ (mult nine)
+                       (mult two (succ (mult two ih.1)))
+                       (plus two (mult four ih.1))
+                       (pcomp ℕ (mult two (succ (mult two ih.1)))
+                                (plus two (mult two (mult two ih.1)))
+                                (plus two (mult four ih.1))
+                         (mult-succ-r two (mult two ih.1))
+                         (cong ℕ ℕ (plus two) (mult two (mult two ih.1)) (mult four ih.1)
+                           (mult-assoc two two ih.1))))
+                     (pcomp ℕ
+                       (mult nine (plus two (mult four ih.1)))
+                       (plus (mult nine two) (mult nine (mult four ih.1)))
+                       (plus (mult nine two) (mult (mult nine four) ih.1))
+                       (aaMultDistrL nine two (mult four ih.1))
+                       (cong ℕ ℕ (plus (mult nine two)) (mult nine (mult four ih.1)) (mult (mult nine four) ih.1)
+                         (mult-assoc nine four ih.1)))))
+                 (pcomp ℕ
+                   (plus nine (plus (mult nine two) (mult (mult nine four) ih.1)))
+                   (plus (plus nine (mult nine two)) (mult (mult nine four) ih.1))
+                   (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+                   (plus-assoc nine (mult nine two) (mult (mult nine four) ih.1))
+                   (sym ℕ
+                     (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+                     (plus (plus nine (mult nine two)) (mult (mult nine four) ih.1))
+                     (pcomp ℕ
+                       (succ (mult two (succ (mult two (plus six (mult nine ih.1))))))
+                       (succ (plus two (mult four (plus six (mult nine ih.1)))))
+                       (plus (plus nine (mult nine two)) (mult (mult nine four) ih.1))
+                       (cong ℕ ℕ succ
+                         (mult two (succ (mult two (plus six (mult nine ih.1)))))
+                         (plus two (mult four (plus six (mult nine ih.1))))
+                         (pcomp ℕ (mult two (succ (mult two (plus six (mult nine ih.1)))))
+                                  (plus two (mult two (mult two (plus six (mult nine ih.1)))))
+                                  (plus two (mult four (plus six (mult nine ih.1))))
+                           (mult-succ-r two (mult two (plus six (mult nine ih.1))))
+                           (cong ℕ ℕ (plus two)
+                             (mult two (mult two (plus six (mult nine ih.1))))
+                             (mult four (plus six (mult nine ih.1)))
+                             (mult-assoc two two (plus six (mult nine ih.1))))))
+                       (pcomp ℕ
+                         (succ (plus two (mult four (plus six (mult nine ih.1)))))
+                         (plus three (plus (mult four six) (mult four (mult nine ih.1))))
+                         (plus (plus nine (mult nine two)) (mult (mult nine four) ih.1))
+                         (cong ℕ ℕ (plus three)
+                           (mult four (plus six (mult nine ih.1)))
+                           (plus (mult four six) (mult four (mult nine ih.1)))
+                           (aaMultDistrL four six (mult nine ih.1)))
+                         (pcomp ℕ
+                           (plus three (plus (mult four six) (mult four (mult nine ih.1))))
+                           (plus (plus three (mult four six)) (mult (mult four nine) ih.1))
+                           (plus (plus nine (mult nine two)) (mult (mult nine four) ih.1))
+                           (pcomp ℕ
+                             (plus three (plus (mult four six) (mult four (mult nine ih.1))))
+                             (plus (plus three (mult four six)) (mult four (mult nine ih.1)))
+                             (plus (plus three (mult four six)) (mult (mult four nine) ih.1))
+                             (plus-assoc three (mult four six) (mult four (mult nine ih.1)))
+                             (cong ℕ ℕ (plus (plus three (mult four six)))
+                               (mult four (mult nine ih.1))
+                               (mult (mult four nine) ih.1)
+                               (mult-assoc four nine ih.1)))
+                           (idp ℕ (plus (plus three (mult four six)) (mult (mult four nine) ih.1)))))))))))))
+
+-- Helper: a * (b * c) = b * (a * c)
+def mult-left-comm (a b c : ℕ) : Path ℕ (mult a (mult b c)) (mult b (mult a c))
+ := pcomp ℕ (mult a (mult b c)) (mult (mult a b) c) (mult b (mult a c))
+      (mult-assoc a b c)
+      (pcomp ℕ (mult (mult a b) c) (mult (mult b a) c) (mult b (mult a c))
+        (cong ℕ ℕ (λ (w : ℕ), mult w c) (mult a b) (mult b a) (mult-comm a b))
+        (sym ℕ (mult b (mult a c)) (mult (mult b a) c) (mult-assoc b a c)))
+
+-- Odd exponent mod 8: 3^(2k+1) = 3 + 8 * q
+-- (3 + 8*q) * 9 = (3 + 8*3) + 8*(9*q) = 3 + 8*(3 + 9*q)
+def pow3-odd-mod8 : Π (k : ℕ), Σ (q : ℕ), Path ℕ (pow3 (succ (mult two k))) (plus three (mult eight q))
+ := ℕ-ind (λ (k : ℕ), Σ (q : ℕ), Path ℕ (pow3 (succ (mult two k))) (plus three (mult eight q)))
+      (zero, idp ℕ three)
+      (λ (k : ℕ) (ih : Σ (q : ℕ), Path ℕ (pow3 (succ (mult two k))) (plus three (mult eight q))),
+        (plus three (mult nine ih.1),
+         pcomp ℕ (pow3 (succ (mult two (succ k)))) (mult nine (pow3 (succ (mult two k)))) (plus three (mult eight (plus three (mult nine ih.1))))
+           (pcomp ℕ (pow3 (succ (mult two (succ k)))) (pow3 (plus two (succ (mult two k)))) (mult nine (pow3 (succ (mult two k))))
+             (cong ℕ ℕ pow3 (succ (mult two (succ k))) (succ (succ (succ (mult two k))))
+               (cong ℕ ℕ succ (mult two (succ k)) (succ (succ (mult two k)))
+                 (cong ℕ ℕ succ (plus k (succ (plus k zero))) (succ (mult two k))
+                   (plus-succ-r k (plus k zero)))))
+             (pow3-plus two (succ (mult two k))))
+           (pcomp ℕ (mult nine (pow3 (succ (mult two k)))) (mult nine (plus three (mult eight ih.1))) (plus three (mult eight (plus three (mult nine ih.1))))
+             (cong ℕ ℕ (mult nine) (pow3 (succ (mult two k))) (plus three (mult eight ih.1)) ih.2)
+             (pcomp ℕ (mult nine (plus three (mult eight ih.1)))
+                      (plus (plus three (mult eight three)) (mult eight (mult nine ih.1)))
+                      (plus three (mult eight (plus three (mult nine ih.1))))
+               (pcomp ℕ (mult nine (plus three (mult eight ih.1)))
+                        (plus (mult nine three) (mult nine (mult eight ih.1)))
+                        (plus (plus three (mult eight three)) (mult eight (mult nine ih.1)))
+                 (aaMultDistrL nine three (mult eight ih.1))
+                 (cong ℕ ℕ (plus (plus three (mult eight three)))
+                   (mult nine (mult eight ih.1))
+                   (mult eight (mult nine ih.1))
+                   (mult-left-comm nine eight ih.1)))
+               (pcomp ℕ (plus (plus three (mult eight three)) (mult eight (mult nine ih.1)))
+                        (plus three (plus (mult eight three) (mult eight (mult nine ih.1))))
+                        (plus three (mult eight (plus three (mult nine ih.1))))
+                 (sym ℕ (plus three (plus (mult eight three) (mult eight (mult nine ih.1))))
+                        (plus (plus three (mult eight three)) (mult eight (mult nine ih.1)))
+                        (plus-assoc three (mult eight three) (mult eight (mult nine ih.1))))
+                 (cong ℕ ℕ (plus three)
+                   (plus (mult eight three) (mult eight (mult nine ih.1)))
+                   (mult eight (plus three (mult nine ih.1)))
+                   (sym ℕ (mult eight (plus three (mult nine ih.1)))
+                          (plus (mult eight three) (mult eight (mult nine ih.1)))
+                          (aaMultDistrL eight three (mult nine ih.1)))))))))
+
+-- Binary congruence helpers (avoiding simultaneous hcomp inside plus/mult)
+def cong-plus (a a' b b' : ℕ) (pa : Path ℕ a a') (pb : Path ℕ b b')
+  : Path ℕ (plus a b) (plus a' b')
+ := pcomp ℕ (plus a b) (plus a' b) (plus a' b')
+      (cong ℕ ℕ (λ (w : ℕ), plus w b) a a' pa)
+      (cong ℕ ℕ (plus a') b b' pb)
+
+def cong-mult (a a' b b' : ℕ) (pa : Path ℕ a a') (pb : Path ℕ b b')
+  : Path ℕ (mult a b) (mult a' b')
+ := pcomp ℕ (mult a b) (mult a' b) (mult a' b')
+      (cong ℕ ℕ (λ (w : ℕ), mult w b) a a' pa)
+      (cong ℕ ℕ (mult a') b b' pb)
+
+-- Squaring (3 + 8*q), part 1: expand into multiples of 8
+def sq-three-plus-8q-p1 (q : ℕ)
+  : Path ℕ (mult (plus three (mult eight q)) (plus three (mult eight q)))
+           (plus (plus (succ eight) (mult eight (mult three q)))
+                 (plus (mult eight (mult three q))
+                       (mult eight (mult two (mult four (mult q q))))))
+ := pcomp ℕ
+      (mult (plus three (mult eight q)) (plus three (mult eight q)))
+      (plus (mult three (plus three (mult eight q)))
+            (mult (mult eight q) (plus three (mult eight q))))
+      (plus (plus (succ eight) (mult eight (mult three q)))
+            (plus (mult eight (mult three q))
+                  (mult eight (mult two (mult four (mult q q))))))
+      (mult-distr-r three (mult eight q) (plus three (mult eight q)))
+      (cong-plus
+        (mult three (plus three (mult eight q)))
+        (plus (succ eight) (mult eight (mult three q)))
+        (mult (mult eight q) (plus three (mult eight q)))
+        (plus (mult eight (mult three q)) (mult eight (mult two (mult four (mult q q)))))
+        (pcomp ℕ (mult three (plus three (mult eight q)))
+                 (plus nine (mult three (mult eight q)))
+                 (plus (succ eight) (mult eight (mult three q)))
+          (aaMultDistrL three three (mult eight q))
+          (cong ℕ ℕ (plus (succ eight)) (mult three (mult eight q)) (mult eight (mult three q))
+            (mult-left-comm three eight q)))
+        (pcomp ℕ (mult (mult eight q) (plus three (mult eight q)))
+                 (plus (mult (mult eight q) three)
+                       (mult (mult eight q) (mult eight q)))
+                 (plus (mult eight (mult three q))
+                       (mult eight (mult two (mult four (mult q q)))))
+          (aaMultDistrL (mult eight q) three (mult eight q))
+          (cong-plus
+            (mult (mult eight q) three)
+            (mult eight (mult three q))
+            (mult (mult eight q) (mult eight q))
+            (mult eight (mult two (mult four (mult q q))))
+            (pcomp ℕ (mult (mult eight q) three)
+                     (mult eight (mult q three))
+                     (mult eight (mult three q))
+              (sym ℕ (mult eight (mult q three)) (mult (mult eight q) three)
+                (mult-assoc eight q three))
+              (cong ℕ ℕ (mult eight) (mult q three) (mult three q)
+                (mult-comm q three)))
+            (pcomp ℕ (mult (mult eight q) (mult eight q))
+                     (mult eight (mult q (mult eight q)))
+                     (mult eight (mult two (mult four (mult q q))))
+              (sym ℕ (mult eight (mult q (mult eight q)))
+                     (mult (mult eight q) (mult eight q))
+                (mult-assoc eight q (mult eight q)))
+              (cong ℕ ℕ (mult eight)
+                (mult q (mult eight q))
+                (mult two (mult four (mult q q)))
+                (pcomp ℕ (mult q (mult eight q))
+                         (mult eight (mult q q))
+                         (mult two (mult four (mult q q)))
+                  (mult-left-comm q eight q)
+                  (sym ℕ (mult two (mult four (mult q q)))
+                         (mult (mult two four) (mult q q))
+                    (mult-assoc two four (mult q q)))))))))
+
+-- Squaring (3 + 8*q), part 2: factor out 8 and 2
+def sq-three-plus-8q-p2 (q : ℕ)
+  : Path ℕ (plus (plus (succ eight) (mult eight (mult three q)))
+                 (plus (mult eight (mult three q))
+                       (mult eight (mult two (mult four (mult q q))))))
+           (succ (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q)))))))
+ := cong ℕ ℕ succ
+      (plus (plus eight (mult eight (mult three q)))
+            (plus (mult eight (mult three q))
+                  (mult eight (mult two (mult four (mult q q))))))
+      (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q))))))
+      (pcomp ℕ
+        (plus (plus eight (mult eight (mult three q)))
+              (plus (mult eight (mult three q))
+                    (mult eight (mult two (mult four (mult q q))))))
+        (plus (mult eight (succ (mult three q)))
+              (mult eight (plus (mult three q)
+                                (mult two (mult four (mult q q))))))
+        (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q))))))
+        (cong-plus
+          (plus eight (mult eight (mult three q)))
+          (mult eight (succ (mult three q)))
+          (plus (mult eight (mult three q)) (mult eight (mult two (mult four (mult q q)))))
+          (mult eight (plus (mult three q) (mult two (mult four (mult q q)))))
+          (sym ℕ (mult eight (succ (mult three q)))
+                 (plus eight (mult eight (mult three q)))
+                 (mult-succ-r eight (mult three q)))
+          (sym ℕ (mult eight (plus (mult three q) (mult two (mult four (mult q q)))))
+                 (plus (mult eight (mult three q))
+                       (mult eight (mult two (mult four (mult q q)))))
+                 (aaMultDistrL eight (mult three q)
+                   (mult two (mult four (mult q q))))))
+        (pcomp ℕ
+          (plus (mult eight (succ (mult three q)))
+                (mult eight (plus (mult three q)
+                                  (mult two (mult four (mult q q))))))
+          (mult eight (plus (succ (mult three q))
+                            (plus (mult three q)
+                                  (mult two (mult four (mult q q))))))
+          (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q))))))
+          (sym ℕ (mult eight (plus (succ (mult three q))
+                                   (plus (mult three q)
+                                         (mult two (mult four (mult q q))))))
+                 (plus (mult eight (succ (mult three q)))
+                       (mult eight (plus (mult three q)
+                                         (mult two (mult four (mult q q))))))
+                 (aaMultDistrL eight (succ (mult three q))
+                   (plus (mult three q)
+                         (mult two (mult four (mult q q))))))
+          (cong ℕ ℕ (mult eight)
+            (succ (plus (mult three q)
+                        (plus (mult three q)
+                              (mult two (mult four (mult q q))))))
+            (succ (mult two (plus (mult three q) (mult four (mult q q)))))
+            (cong ℕ ℕ succ
+              (plus (mult three q)
+                    (plus (mult three q)
+                          (mult two (mult four (mult q q)))))
+              (mult two (plus (mult three q) (mult four (mult q q))))
+              (pcomp ℕ
+                (plus (mult three q)
+                      (plus (mult three q)
+                            (mult two (mult four (mult q q)))))
+                (plus (plus (mult three q) (mult three q))
+                      (mult two (mult four (mult q q))))
+                (mult two (plus (mult three q) (mult four (mult q q))))
+                (plus-assoc (mult three q) (mult three q)
+                  (mult two (mult four (mult q q))))
+                (pcomp ℕ
+                  (plus (plus (mult three q) (mult three q))
+                        (mult two (mult four (mult q q))))
+                  (plus (mult two (mult three q))
+                        (mult two (mult four (mult q q))))
+                  (mult two (plus (mult three q) (mult four (mult q q))))
+                  (cong ℕ ℕ (λ (w : ℕ), plus w (mult two (mult four (mult q q))))
+                    (plus (mult three q) (mult three q))
+                    (mult two (mult three q))
+                    (sym ℕ (mult two (mult three q))
+                           (plus (mult three q) (mult three q))
+                           (mult2-eq-add (mult three q))))
+                  (sym ℕ (mult two (plus (mult three q) (mult four (mult q q))))
+                         (plus (mult two (mult three q))
+                               (mult two (mult four (mult q q))))
+                         (aaMultDistrL two (mult three q)
+                           (mult four (mult q q))))))))))
+
+def sq-three-plus-8q (q : ℕ)
+  : Path ℕ (mult (plus three (mult eight q)) (plus three (mult eight q)))
+           (succ (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q)))))))
+ := pcomp ℕ
+      (mult (plus three (mult eight q)) (plus three (mult eight q)))
+      (plus (plus (succ eight) (mult eight (mult three q)))
+            (plus (mult eight (mult three q))
+                  (mult eight (mult two (mult four (mult q q))))))
+      (succ (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q)))))))
+      (sq-three-plus-8q-p1 q)
+      (sq-three-plus-8q-p2 q)
+
+-- Even base (a = 0): 3^(2*(2k+1)) = (3 + 8*q)^2 = 1 + 8 * (1 + 2*(3*q + 4*q^2))
+def pow3-twice-odd-val-aux (k q : ℕ) (p : Path ℕ (pow3 (succ (mult two k))) (plus three (mult eight q)))
+  : Σ (r : ℕ), Path ℕ (pow3 (mult two (succ (mult two k)))) (succ (mult eight (succ (mult two r))))
+ := (plus (mult three q) (mult four (mult q q)),
+     pcomp ℕ
+       (pow3 (mult two (succ (mult two k))))
+       (mult (pow3 (succ (mult two k))) (pow3 (succ (mult two k))))
+       (succ (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q)))))))
+       (pcomp ℕ
+         (pow3 (mult two (succ (mult two k))))
+         (pow3 (plus (succ (mult two k)) (succ (mult two k))))
+         (mult (pow3 (succ (mult two k))) (pow3 (succ (mult two k))))
+         (cong ℕ ℕ pow3 (mult two (succ (mult two k))) (plus (succ (mult two k)) (succ (mult two k)))
+           (mult2-eq-add (succ (mult two k))))
+         (pow3-plus (succ (mult two k)) (succ (mult two k))))
+       (pcomp ℕ
+         (mult (pow3 (succ (mult two k))) (pow3 (succ (mult two k))))
+         (mult (plus three (mult eight q)) (plus three (mult eight q)))
+         (succ (mult eight (succ (mult two (plus (mult three q) (mult four (mult q q)))))))
+         (cong-mult (pow3 (succ (mult two k))) (plus three (mult eight q))
+                    (pow3 (succ (mult two k))) (plus three (mult eight q)) p p)
+         (sq-three-plus-8q q)))
+
+def pow3-twice-odd-val (k : ℕ)
+  : Σ (r : ℕ), Path ℕ (pow3 (mult two (succ (mult two k)))) (succ (mult eight (succ (mult two r))))
+ := pow3-twice-odd-val-aux k (pow3-odd-mod8 k).1 (pow3-odd-mod8 k).2
+
+-- Lifting the Exponent (LTE) for ALL a ≥ 0 and odd u = 2k + 1:
+--   3^(2^(a+1) * (2k+1)) = 1 + 2^(a+3) * (2r + 1)
+def pow3-lte (a k : ℕ)
+  : Σ (r : ℕ), Path ℕ (pow3 (mult (aaPow2 (succ a)) (succ (mult two k))))
+                      (succ (mult (aaPow2 (plus three a)) (succ (mult two r))))
+ := ℕ-ind (λ (a0 : ℕ), Σ (r : ℕ), Path ℕ (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                                         (succ (mult (aaPow2 (plus three a0)) (succ (mult two r)))))
+      (pow3-twice-odd-val k)
+      (λ (a0 : ℕ)
+         (ih : Σ (r : ℕ), Path ℕ (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                                 (succ (mult (aaPow2 (plus three a0)) (succ (mult two r))))),
+        (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))),
+         pcomp ℕ
+           (pow3 (mult (aaPow2 (succ (succ a0))) (succ (mult two k))))
+           (mult (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                 (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k)))))
+           (succ (mult (aaPow2 (plus three (succ a0)))
+                       (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))))
+           (pcomp ℕ
+             (pow3 (mult (aaPow2 (succ (succ a0))) (succ (mult two k))))
+             (pow3 (plus (mult (aaPow2 (succ a0)) (succ (mult two k)))
+                         (mult (aaPow2 (succ a0)) (succ (mult two k)))))
+             (mult (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                   (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k)))))
+             (cong ℕ ℕ pow3
+               (mult (aaPow2 (succ (succ a0))) (succ (mult two k)))
+               (plus (mult (aaPow2 (succ a0)) (succ (mult two k)))
+                     (mult (aaPow2 (succ a0)) (succ (mult two k))))
+               (pcomp ℕ
+                 (mult (mult two (aaPow2 (succ a0))) (succ (mult two k)))
+                 (mult two (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                 (plus (mult (aaPow2 (succ a0)) (succ (mult two k)))
+                       (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                 (sym ℕ (mult two (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                        (mult (mult two (aaPow2 (succ a0))) (succ (mult two k)))
+                        (mult-assoc two (aaPow2 (succ a0)) (succ (mult two k))))
+                 (mult2-eq-add (mult (aaPow2 (succ a0)) (succ (mult two k))))))
+             (pow3-plus (mult (aaPow2 (succ a0)) (succ (mult two k)))
+                        (mult (aaPow2 (succ a0)) (succ (mult two k)))))
+           (pcomp ℕ
+             (mult (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                   (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k)))))
+             (mult (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1))))
+                   (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1)))))
+             (succ (mult (aaPow2 (plus three (succ a0)))
+                         (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))))
+             (cong-mult (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                        (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1))))
+                        (pow3 (mult (aaPow2 (succ a0)) (succ (mult two k))))
+                        (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1)))) ih.2 ih.2)
+             (pcomp ℕ
+               (mult (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1))))
+                     (succ (mult (aaPow2 (plus three a0)) (succ (mult two ih.1)))))
+               (succ (plus (mult (mult two (aaPow2 (plus three a0))) (succ (mult two ih.1)))
+                           (mult (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                                 (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+               (succ (mult (aaPow2 (plus three (succ a0)))
+                           (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))))
+               (sq-one-plus (aaPow2 (plus three a0)) (succ (mult two ih.1)))
+               (cong ℕ ℕ succ
+                 (plus (mult (mult two (aaPow2 (plus three a0))) (succ (mult two ih.1)))
+                       (mult (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                             (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                 (mult (aaPow2 (plus three (succ a0)))
+                       (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))))
+                 (pcomp ℕ
+                   (plus (mult (mult two (aaPow2 (plus three a0))) (succ (mult two ih.1)))
+                         (mult (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                               (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                   (plus (mult (aaPow2 (plus three (succ a0))) (succ (mult two ih.1)))
+                         (mult (aaPow2 (plus three (succ a0)))
+                               (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                   (mult (aaPow2 (plus three (succ a0)))
+                         (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))))
+                   (cong-plus
+                     (mult (mult two (aaPow2 (plus three a0))) (succ (mult two ih.1)))
+                     (mult (aaPow2 (plus three (succ a0))) (succ (mult two ih.1)))
+                     (mult (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                           (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                     (mult (aaPow2 (plus three (succ a0)))
+                           (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                     (cong ℕ ℕ (λ (w : ℕ), mult w (succ (mult two ih.1)))
+                       (aaPow2 (succ (plus three a0)))
+                       (aaPow2 (plus three (succ a0)))
+                       (cong ℕ ℕ aaPow2 (succ (plus three a0)) (plus three (succ a0))
+                         (sym ℕ (plus three (succ a0)) (succ (plus three a0)) (plus-succ-r three a0))))
+                     (pcomp ℕ
+                       (mult (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                             (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                       (mult (mult (aaPow2 (plus three (succ a0))) (aaPow2 (plus two a0)))
+                             (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                       (mult (aaPow2 (plus three (succ a0)))
+                             (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                       (cong ℕ ℕ (λ (w : ℕ), mult w (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                         (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                         (mult (aaPow2 (plus three (succ a0))) (aaPow2 (plus two a0)))
+                         (pcomp ℕ
+                           (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                           (aaPow2 (plus (plus three a0) (plus three a0)))
+                           (mult (aaPow2 (plus three (succ a0))) (aaPow2 (plus two a0)))
+                           (sym ℕ (aaPow2 (plus (plus three a0) (plus three a0)))
+                                  (mult (aaPow2 (plus three a0)) (aaPow2 (plus three a0)))
+                                  (aaPow2-plus (plus three a0) (plus three a0)))
+                           (pcomp ℕ
+                             (aaPow2 (plus (plus three a0) (plus three a0)))
+                             (aaPow2 (plus (plus three (succ a0)) (plus two a0)))
+                             (mult (aaPow2 (plus three (succ a0))) (aaPow2 (plus two a0)))
+                             (cong ℕ ℕ aaPow2
+                               (plus (plus three a0) (plus three a0))
+                               (plus (plus three (succ a0)) (plus two a0))
+                               (pcomp ℕ
+                                 (plus (plus three a0) (plus three a0))
+                                 (plus (succ (plus three a0)) (plus two a0))
+                                 (plus (plus three (succ a0)) (plus two a0))
+                                 (cong ℕ ℕ (λ (w : ℕ), succ (succ (succ w)))
+                                   (plus a0 (succ (plus two a0)))
+                                   (succ (plus a0 (plus two a0)))
+                                   (plus-succ-r a0 (plus two a0)))
+                                 (cong ℕ ℕ (λ (w : ℕ), plus w (plus two a0))
+                                   (succ (plus three a0)) (plus three (succ a0))
+                                   (sym ℕ (plus three (succ a0)) (succ (plus three a0)) (plus-succ-r three a0)))))
+                             (aaPow2-plus (plus three (succ a0)) (plus two a0)))))
+                       (pcomp ℕ
+                         (mult (mult (aaPow2 (plus three (succ a0))) (mult two (aaPow2 (plus one a0))))
+                               (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                         (mult (aaPow2 (plus three (succ a0)))
+                               (mult (mult two (aaPow2 (plus one a0))) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                         (mult (aaPow2 (plus three (succ a0)))
+                               (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                         (sym ℕ
+                           (mult (aaPow2 (plus three (succ a0)))
+                                 (mult (mult two (aaPow2 (plus one a0))) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                           (mult (mult (aaPow2 (plus three (succ a0))) (mult two (aaPow2 (plus one a0))))
+                                 (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                           (mult-assoc (aaPow2 (plus three (succ a0))) (mult two (aaPow2 (plus one a0)))
+                                       (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                         (cong ℕ ℕ (mult (aaPow2 (plus three (succ a0))))
+                           (mult (mult two (aaPow2 (plus one a0))) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                           (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                           (sym ℕ
+                             (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))
+                             (mult (mult two (aaPow2 (plus one a0))) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))
+                             (mult-assoc two (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))))
+                   (pcomp ℕ
+                     (plus (mult (aaPow2 (plus three (succ a0))) (succ (mult two ih.1)))
+                           (mult (aaPow2 (plus three (succ a0)))
+                                 (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                     (mult (aaPow2 (plus three (succ a0)))
+                           (plus (succ (mult two ih.1))
+                                 (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                     (mult (aaPow2 (plus three (succ a0)))
+                           (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))))
+                     (sym ℕ
+                       (mult (aaPow2 (plus three (succ a0)))
+                             (plus (succ (mult two ih.1))
+                                   (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                       (plus (mult (aaPow2 (plus three (succ a0))) (succ (mult two ih.1)))
+                             (mult (aaPow2 (plus three (succ a0)))
+                                   (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                       (aaMultDistrL (aaPow2 (plus three (succ a0)))
+                         (succ (mult two ih.1))
+                         (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                     (cong ℕ ℕ (mult (aaPow2 (plus three (succ a0))))
+                       (succ (plus (mult two ih.1)
+                                   (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                       (succ (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))
+                       (cong ℕ ℕ succ
+                         (plus (mult two ih.1)
+                               (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                         (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                         (sym ℕ
+                           (mult two (plus ih.1 (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                           (plus (mult two ih.1)
+                                 (mult two (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1))))))
+                           (aaMultDistrL two ih.1
+                             (mult (aaPow2 (plus one a0)) (mult (succ (mult two ih.1)) (succ (mult two ih.1)))))))))))))))
+      a
+
+-- Interchange law for addition: (a + b) + (c + d) = (a + c) + (b + d)
+def plus-interchange (a b c d : ℕ)
+  : Path ℕ (plus (plus a b) (plus c d)) (plus (plus a c) (plus b d))
+ := pcomp ℕ (plus (plus a b) (plus c d)) (plus a (plus b (plus c d))) (plus (plus a c) (plus b d))
+      (sym ℕ (plus a (plus b (plus c d))) (plus (plus a b) (plus c d)) (plus-assoc a b (plus c d)))
+      (pcomp ℕ (plus a (plus b (plus c d))) (plus a (plus c (plus b d))) (plus (plus a c) (plus b d))
+        (cong ℕ ℕ (plus a) (plus b (plus c d)) (plus c (plus b d))
+          (pcomp ℕ (plus b (plus c d)) (plus (plus b c) d) (plus c (plus b d))
+            (plus-assoc b c d)
+            (pcomp ℕ (plus (plus b c) d) (plus (plus c b) d) (plus c (plus b d))
+              (cong ℕ ℕ (λ (w : ℕ), plus w d) (plus b c) (plus c b) (plus-comm b c))
+              (sym ℕ (plus c (plus b d)) (plus (plus c b) d) (plus-assoc c b d)))))
+        (plus-assoc a c (plus b d)))
+
+-- Inequality: for every b ≥ 0, (b + 5) + 1 ≤ 2^(b + 3), i.e. a + 3 < 2^(a + 1) for a = b + 2
+def aaPow2-gt-add3 : Π (b : ℕ), le (succ (plus five b)) (aaPow2 (plus three b))
+ := ℕ-ind (λ (b : ℕ), le (succ (plus five b)) (aaPow2 (plus three b)))
+      (two, idp ℕ eight)
+      (λ (b : ℕ) (ih : le (succ (plus five b)) (aaPow2 (plus three b))),
+        (plus (plus five b) (plus ih.1 ih.1),
+         pcomp ℕ
+           (plus (succ (plus five (succ b))) (plus (plus five b) (plus ih.1 ih.1)))
+           (plus (plus (succ (plus five b)) ih.1) (plus (succ (plus five b)) ih.1))
+           (aaPow2 (plus three (succ b)))
+           (pcomp ℕ
+             (plus (succ (plus five (succ b))) (plus (plus five b) (plus ih.1 ih.1)))
+             (plus (plus (succ (plus five (succ b))) (plus five b)) (plus ih.1 ih.1))
+             (plus (plus (succ (plus five b)) ih.1) (plus (succ (plus five b)) ih.1))
+             (plus-assoc (succ (plus five (succ b))) (plus five b) (plus ih.1 ih.1))
+             (pcomp ℕ
+               (plus (plus (succ (plus five (succ b))) (plus five b)) (plus ih.1 ih.1))
+               (plus (plus (succ (plus five b)) (succ (plus five b))) (plus ih.1 ih.1))
+               (plus (plus (succ (plus five b)) ih.1) (plus (succ (plus five b)) ih.1))
+               (cong ℕ ℕ (λ (w : ℕ), plus w (plus ih.1 ih.1))
+                 (plus (succ (plus five (succ b))) (plus five b))
+                 (plus (succ (plus five b)) (succ (plus five b)))
+                 (pcomp ℕ
+                   (plus (succ (plus five (succ b))) (plus five b))
+                   (plus (succ (succ (plus five b))) (plus five b))
+                   (plus (succ (plus five b)) (succ (plus five b)))
+                   (cong ℕ ℕ (λ (w : ℕ), plus (succ w) (plus five b))
+                     (plus five (succ b)) (succ (plus five b))
+                     (plus-succ-r five b))
+                   (sym ℕ (plus (succ (plus five b)) (succ (plus five b)))
+                          (succ (plus (succ (plus five b)) (plus five b)))
+                          (plus-succ-r (succ (plus five b)) (plus five b)))))
+               (plus-interchange (succ (plus five b)) (succ (plus five b)) ih.1 ih.1)))
+           (pcomp ℕ
+             (plus (plus (succ (plus five b)) ih.1) (plus (succ (plus five b)) ih.1))
+             (plus (aaPow2 (plus three b)) (aaPow2 (plus three b)))
+             (aaPow2 (plus three (succ b)))
+             (cong-plus (plus (succ (plus five b)) ih.1) (aaPow2 (plus three b))
+                        (plus (succ (plus five b)) ih.1) (aaPow2 (plus three b)) ih.2 ih.2)
+             (pcomp ℕ
+               (plus (aaPow2 (plus three b)) (aaPow2 (plus three b)))
+               (aaPow2 (succ (plus three b)))
+               (aaPow2 (plus three (succ b)))
+               (sym ℕ (mult two (aaPow2 (plus three b)))
+                      (plus (aaPow2 (plus three b)) (aaPow2 (plus three b)))
+                      (mult2-eq-add (aaPow2 (plus three b))))
+               (cong ℕ ℕ aaPow2 (succ (plus three b)) (plus three (succ b))
+                 (sym ℕ (plus three (succ b)) (succ (plus three b)) (plus-succ-r three b)))))))
+
+-- Every natural number is even (2q) or odd (2k+1)
+def evenOrOdd : Π (m : ℕ), + (Σ (q : ℕ), Path ℕ m (mult two q)) (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+ := ℕ-ind (λ (m : ℕ), + (Σ (q : ℕ), Path ℕ m (mult two q)) (Σ (k : ℕ), Path ℕ m (succ (mult two k))))
+      (inl (Σ (q : ℕ), Path ℕ zero (mult two q)) (Σ (k : ℕ), Path ℕ zero (succ (mult two k))) (zero, idp ℕ zero))
+      (λ (m : ℕ) (ih : + (Σ (q : ℕ), Path ℕ m (mult two q)) (Σ (k : ℕ), Path ℕ m (succ (mult two k)))),
+        +-rec (Σ (q : ℕ), Path ℕ m (mult two q)) (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+          (+ (Σ (q : ℕ), Path ℕ (succ m) (mult two q)) (Σ (k : ℕ), Path ℕ (succ m) (succ (mult two k))))
+          (λ (ev : Σ (q : ℕ), Path ℕ m (mult two q)),
+            inr (Σ (q : ℕ), Path ℕ (succ m) (mult two q)) (Σ (k : ℕ), Path ℕ (succ m) (succ (mult two k)))
+              (ev.1, cong ℕ ℕ succ m (mult two ev.1) ev.2))
+          (λ (od : Σ (k : ℕ), Path ℕ m (succ (mult two k))),
+            inl (Σ (q : ℕ), Path ℕ (succ m) (mult two q)) (Σ (k : ℕ), Path ℕ (succ m) (succ (mult two k)))
+              (succ od.1,
+               pcomp ℕ (succ m) (succ (succ (mult two od.1))) (mult two (succ od.1))
+                 (cong ℕ ℕ succ m (succ (mult two od.1)) od.2)
+                 (sym ℕ (mult two (succ od.1)) (succ (succ (mult two od.1)))
+                   (cong ℕ ℕ succ (plus od.1 (succ (plus od.1 zero))) (succ (mult two od.1))
+                     (plus-succ-r od.1 (plus od.1 zero))))))
+          ih)
+
+-- 2-adic decomposition of a positive natural number: odd or 2^(a+1)*(2k+1)
+def Decomp2 (m : ℕ) : U
+ := + (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+      (Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k))))
+
+def le-half (q f : ℕ) (h : le (mult two (succ q)) (succ f)) : le (succ q) f
+ := (plus q h.1,
+     pcomp ℕ (plus (succ q) (plus q h.1)) (plus (plus (succ q) q) h.1) f
+       (plus-assoc (succ q) q h.1)
+       (pcomp ℕ (plus (plus (succ q) q) h.1) (plus (succ (plus q (plus q zero))) h.1) f
+         (cong ℕ ℕ (λ (w : ℕ), plus (succ w) h.1) (plus q q) (plus q (plus q zero))
+           (cong ℕ ℕ (plus q) q (plus q zero) (sym ℕ (plus q zero) q (plus-zero-r q))))
+         (cong ℕ ℕ hopfPred (succ (plus (succ (plus q (plus q zero))) h.1)) (succ f)
+           (pcomp ℕ (succ (plus (succ (plus q (plus q zero))) h.1))
+                    (plus (mult two (succ q)) h.1)
+                    (succ f)
+             (cong ℕ ℕ (λ (w : ℕ), plus (succ w) h.1)
+               (succ (plus q (plus q zero))) (plus q (succ (plus q zero)))
+               (sym ℕ (plus q (succ (plus q zero))) (succ (plus q (plus q zero))) (plus-succ-r q (plus q zero))))
+             h.2))))
+
+def nat-decomp2-aux : Π (f m : ℕ), le m f -> + (Path ℕ m zero) (Decomp2 m)
+ := ℕ-ind (λ (f : ℕ), Π (m : ℕ), le m f -> + (Path ℕ m zero) (Decomp2 m))
+      (λ (m : ℕ) (h : le m zero),
+        ℕ-ind (λ (m0 : ℕ), le m0 zero -> + (Path ℕ m0 zero) (Decomp2 m0))
+          (λ (_ : le zero zero), inl (Path ℕ zero zero) (Decomp2 zero) (idp ℕ zero))
+          (λ (m0 : ℕ) (_ : le m0 zero -> + (Path ℕ m0 zero) (Decomp2 m0)) (h0 : le (succ m0) zero),
+            ind₀ (+ (Path ℕ (succ m0) zero) (Decomp2 (succ m0))) (snotz (plus m0 h0.1) h0.2))
+          m h)
+      (λ (f : ℕ) (ih : Π (m : ℕ), le m f -> + (Path ℕ m zero) (Decomp2 m)) (m : ℕ) (h : le m (succ f)),
+        +-rec (Σ (q : ℕ), Path ℕ m (mult two q)) (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+          (+ (Path ℕ m zero) (Decomp2 m))
+          (λ (ev : Σ (q : ℕ), Path ℕ m (mult two q)),
+            ℕ-ind (λ (q : ℕ), Path ℕ m (mult two q) -> + (Path ℕ m zero) (Decomp2 m))
+              (λ (p : Path ℕ m zero), inl (Path ℕ m zero) (Decomp2 m) p)
+              (λ (q0 : ℕ) (_ : Path ℕ m (mult two q0) -> + (Path ℕ m zero) (Decomp2 m))
+                 (p : Path ℕ m (mult two (succ q0))),
+                +-rec (Path ℕ (succ q0) zero) (Decomp2 (succ q0))
+                  (+ (Path ℕ m zero) (Decomp2 m))
+                  (λ (hz : Path ℕ (succ q0) zero), ind₀ (+ (Path ℕ m zero) (Decomp2 m)) (snotz q0 hz))
+                  (λ (dq : Decomp2 (succ q0)),
+                    +-rec (Σ (k : ℕ), Path ℕ (succ q0) (succ (mult two k)))
+                          (Σ (a : ℕ) (k : ℕ), Path ℕ (succ q0) (mult (aaPow2 (succ a)) (succ (mult two k))))
+                          (+ (Path ℕ m zero) (Decomp2 m))
+                      (λ (od : Σ (k : ℕ), Path ℕ (succ q0) (succ (mult two k))),
+                        inr (Path ℕ m zero) (Decomp2 m)
+                          (inr (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+                               (Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k))))
+                               (zero, od.1,
+                                pcomp ℕ m (mult two (succ q0)) (mult (aaPow2 one) (succ (mult two od.1)))
+                                  p
+                                  (cong ℕ ℕ (mult two) (succ q0) (succ (mult two od.1)) od.2))))
+                      (λ (ev2 : Σ (a : ℕ) (k : ℕ), Path ℕ (succ q0) (mult (aaPow2 (succ a)) (succ (mult two k)))),
+                        inr (Path ℕ m zero) (Decomp2 m)
+                          (inr (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+                               (Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k))))
+                               (succ ev2.1, ev2.2.1,
+                                pcomp ℕ m (mult two (succ q0)) (mult (aaPow2 (succ (succ ev2.1))) (succ (mult two ev2.2.1)))
+                                  p
+                                  (pcomp ℕ (mult two (succ q0))
+                                           (mult two (mult (aaPow2 (succ ev2.1)) (succ (mult two ev2.2.1))))
+                                           (mult (aaPow2 (succ (succ ev2.1))) (succ (mult two ev2.2.1)))
+                                    (cong ℕ ℕ (mult two) (succ q0) (mult (aaPow2 (succ ev2.1)) (succ (mult two ev2.2.1))) ev2.2.2)
+                                    (mult-assoc two (aaPow2 (succ ev2.1)) (succ (mult two ev2.2.1)))))))
+                      dq)
+                  (ih (succ q0)
+                    (le-half q0 f
+                      (h.1, pcomp ℕ (plus (mult two (succ q0)) h.1) (plus m h.1) (succ f)
+                              (cong ℕ ℕ (λ (w : ℕ), plus w h.1) (mult two (succ q0)) m (sym ℕ m (mult two (succ q0)) p))
+                              h.2))))
+              ev.1 ev.2)
+          (λ (od : Σ (k : ℕ), Path ℕ m (succ (mult two k))),
+            inr (Path ℕ m zero) (Decomp2 m)
+              (inl (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+                   (Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k))))
+                   od))
+          (evenOrOdd m))
+
+def nat-decomp2 (m : ℕ) (hpos : ¬ (Path ℕ m zero)) : Decomp2 m
+ := +-rec (Path ℕ m zero) (Decomp2 m) (Decomp2 m)
+      (λ (hz : Path ℕ m zero), ind₀ (Decomp2 m) (hpos hz))
+      (λ (d : Decomp2 m), d)
+      (nat-decomp2-aux m m (zero, plus-zero-r m))
+
+-- Small contradiction helpers for le
+def aaLeSuccInv (a b : ℕ) (h : le (succ a) (succ b)) : le a b
+ := (h.1, cong ℕ ℕ hopfPred (succ (plus a h.1)) (succ b) h.2)
+
+def le-succ-zero-absurd (a : ℕ) (h : le (succ a) zero) : 𝟎
+ := snotz (plus a h.1) h.2
+
+-- Helper: from Divides (aaPow2 m) (hopfPred (pow3 m)) and 3^m = 1 + 2^e * (2r + 1), deduce m ≤ e
+def le-of-div-pow3 (m e r : ℕ) (hdiv : Divides (aaPow2 m) (hopfPred (pow3 m)))
+  (h3 : Path ℕ (pow3 m) (succ (mult (aaPow2 e) (succ (mult two r))))) : le m e
+ := aaPow2-div-odd-le m e r
+      (hdiv.1,
+       pcomp ℕ (mult (aaPow2 m) hdiv.1) (hopfPred (pow3 m)) (mult (aaPow2 e) (succ (mult two r)))
+         hdiv.2
+         (cong ℕ ℕ hopfPred (pow3 m) (succ (mult (aaPow2 e) (succ (mult two r)))) h3))
+
+-- Helper: from Divides (aaPow2 m) (hopfPred (pow3 m)), m = m', and ∃ r, 3^m' = 1 + 2^e * (2r + 1), deduce m ≤ e
+def le-of-div-pow3-eq (m m' e : ℕ) (hdiv : Divides (aaPow2 m) (hopfPred (pow3 m)))
+  (pm : Path ℕ m m')
+  (h3 : Σ (r : ℕ), Path ℕ (pow3 m') (succ (mult (aaPow2 e) (succ (mult two r)))))
+  : le m e
+ := le-of-div-pow3 m e h3.1 hdiv
+      (pcomp ℕ (pow3 m) (pow3 m') (succ (mult (aaPow2 e) (succ (mult two h3.1))))
+        (cong ℕ ℕ pow3 m m' pm) h3.2)
+
+-- Helper: rewrite exponent plus three (succ (succ b)) = plus five b
+def plus3-ss (b : ℕ) : Path ℕ (plus three (succ (succ b))) (plus five b)
+ := pcomp ℕ (plus three (succ (succ b))) (succ (plus three (succ b))) (plus five b)
+      (plus-succ-r three (succ b))
+      (cong ℕ ℕ succ (plus three (succ b)) (succ (plus three b)) (plus-succ-r three b))
+
+def le-of-div-pow3-b2 (m b k : ℕ) (hdiv : Divides (aaPow2 m) (hopfPred (pow3 m)))
+  (pmb : Path ℕ m (mult (aaPow2 (plus three b)) (succ (mult two k))))
+  : le m (plus five b)
+ := le-trans m (plus three (succ (succ b))) (plus five b)
+      (le-of-div-pow3-eq m (mult (aaPow2 (plus three b)) (succ (mult two k))) (plus three (succ (succ b)))
+        hdiv pmb (pow3-lte (succ (succ b)) k))
+      (zero, pcomp ℕ (plus (plus three (succ (succ b))) zero) (plus three (succ (succ b))) (plus five b)
+               (plus-zero-r (plus three (succ (succ b)))) (plus3-ss b))
+
+-- 4 ≤ 2*(2*(k0+1)+1)
+def ge-four-two-odd (k0 : ℕ) : le four (mult two (succ (mult two (succ k0))))
+ := (plus (plus k0 (succ (plus k0 zero))) (plus (plus k0 (succ (plus k0 zero))) zero),
+     pcomp ℕ (succ (succ (succ (succ (plus (plus k0 (succ (plus k0 zero))) (plus (plus k0 (succ (plus k0 zero))) zero))))))
+             (succ (succ (succ (plus (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero))))))
+             (mult two (succ (mult two (succ k0))))
+       (cong ℕ ℕ (λ (w : ℕ), succ (succ (succ w)))
+         (succ (plus (plus k0 (succ (plus k0 zero))) (plus (plus k0 (succ (plus k0 zero))) zero)))
+         (plus (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero)))
+         (sym ℕ (plus (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero)))
+                (succ (plus (plus k0 (succ (plus k0 zero))) (plus (plus k0 (succ (plus k0 zero))) zero)))
+                (plus-succ-r (plus k0 (succ (plus k0 zero))) (plus (plus k0 (succ (plus k0 zero))) zero))))
+       (cong ℕ ℕ (λ (w : ℕ), succ (succ w))
+         (succ (plus (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero))))
+         (plus (plus k0 (succ (plus k0 zero))) (succ (succ (plus (plus k0 (succ (plus k0 zero))) zero))))
+         (sym ℕ (plus (plus k0 (succ (plus k0 zero))) (succ (succ (plus (plus k0 (succ (plus k0 zero))) zero))))
+                (succ (plus (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero))))
+                (plus-succ-r (plus k0 (succ (plus k0 zero))) (succ (plus (plus k0 (succ (plus k0 zero))) zero))))))
+
+-- 5 ≤ 4*(2*(k0+1)+1) (since 4*(2*(k0+1)+1) = 2*(2*(2*(k0+1)+1)) ≥ 2*4 = 8 ≥ 5)
+def ge-five-four-odd (k0 : ℕ) : le five (mult four (succ (mult two (succ k0))))
+ := le-trans five eight (mult four (succ (mult two (succ k0))))
+      (three, idp ℕ eight)
+      (le-trans eight (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0)))))
+                      (mult four (succ (mult two (succ k0))))
+        (plus (ge-four-two-odd k0).1 (ge-four-two-odd k0).1,
+         pcomp ℕ (plus (plus four four) (plus (ge-four-two-odd k0).1 (ge-four-two-odd k0).1))
+                 (plus (plus four (ge-four-two-odd k0).1) (plus four (ge-four-two-odd k0).1))
+                 (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0)))))
+           (plus-interchange four four (ge-four-two-odd k0).1 (ge-four-two-odd k0).1)
+           (cong-plus (plus four (ge-four-two-odd k0).1) (mult two (succ (mult two (succ k0))))
+                      (plus four (ge-four-two-odd k0).1) (mult two (succ (mult two (succ k0))))
+                      (ge-four-two-odd k0).2 (ge-four-two-odd k0).2))
+        (zero,
+         pcomp ℕ (plus (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0))))) zero)
+                 (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0)))))
+                 (mult four (succ (mult two (succ k0))))
+           (plus-zero-r (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0))))))
+           (pcomp ℕ (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0)))))
+                    (mult two (mult two (succ (mult two (succ k0)))))
+                    (mult four (succ (mult two (succ k0))))
+             (sym ℕ (mult two (mult two (succ (mult two (succ k0)))))
+                    (plus (mult two (succ (mult two (succ k0)))) (mult two (succ (mult two (succ k0)))))
+                    (mult2-eq-add (mult two (succ (mult two (succ k0))))))
+             (mult-assoc two two (succ (mult two (succ k0)))))))
+
+-- Unconditional Adams-Atiyah (1966) Arithmetic Theorem (0 axioms):
+-- For every m ≥ 1, if 2^m | (3^m - 1), then m ∈ {1, 2, 4}.
+def adamsAtiyahArithmetic (m : ℕ) (hpos : ¬ (Path ℕ m zero)) (hdiv : Divides (aaPow2 m) (hopfPred (pow3 m)))
+  : AdamsAllowedM m
+ := +-rec (Σ (k : ℕ), Path ℕ m (succ (mult two k)))
+          (Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k))))
+          (AdamsAllowedM m)
+      (λ (od : Σ (k : ℕ), Path ℕ m (succ (mult two k))),
+        ℕ-ind (λ (k : ℕ), Path ℕ m (succ (mult two k)) -> le m one -> AdamsAllowedM m)
+          (λ (pm1 : Path ℕ m one) (_ : le m one),
+            inl (Path ℕ m one) (+ (Path ℕ m two) (Path ℕ m four)) pm1)
+          (λ (k0 : ℕ) (_ : Path ℕ m (succ (mult two k0)) -> le m one -> AdamsAllowedM m)
+             (pm : Path ℕ m (succ (mult two (succ k0)))) (hle1 : le m one),
+            ind₀ (AdamsAllowedM m)
+              (le-succ-zero-absurd (plus k0 (succ (plus k0 zero)))
+                (aaLeSuccInv (succ (plus k0 (succ (plus k0 zero)))) zero
+                  (le-trans (succ (mult two (succ k0))) m one
+                    (zero, pcomp ℕ (plus (succ (mult two (succ k0))) zero) (succ (mult two (succ k0))) m
+                             (plus-zero-r (succ (mult two (succ k0))))
+                             (sym ℕ m (succ (mult two (succ k0))) pm))
+                    hle1))))
+          od.1 od.2
+          (le-of-div-pow3-eq m (succ (mult two od.1)) one hdiv od.2 (pow3-odd-val od.1)))
+      (λ (ev : Σ (a : ℕ) (k : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two k)))),
+        ℕ-ind (λ (a : ℕ), Path ℕ m (mult (aaPow2 (succ a)) (succ (mult two ev.2.1))) -> AdamsAllowedM m)
+          -- a = 0: m = 2*(2k+1) ≤ 3, so k = 0 (m = 2)
+          (λ (pm0 : Path ℕ m (mult two (succ (mult two ev.2.1)))),
+            ℕ-ind (λ (k : ℕ), Path ℕ m (mult two (succ (mult two k))) -> le m three -> AdamsAllowedM m)
+              (λ (pm2 : Path ℕ m two) (_ : le m three),
+                inr (Path ℕ m one) (+ (Path ℕ m two) (Path ℕ m four))
+                  (inl (Path ℕ m two) (Path ℕ m four) pm2))
+              (λ (k0 : ℕ) (_ : Path ℕ m (mult two (succ (mult two k0))) -> le m three -> AdamsAllowedM m)
+                 (pm : Path ℕ m (mult two (succ (mult two (succ k0))))) (hle3 : le m three),
+                ind₀ (AdamsAllowedM m)
+                  (le-succ-not three
+                    (le-trans four (mult two (succ (mult two (succ k0)))) three
+                      (ge-four-two-odd k0)
+                      (le-trans (mult two (succ (mult two (succ k0)))) m three
+                        (zero, pcomp ℕ (plus (mult two (succ (mult two (succ k0)))) zero) (mult two (succ (mult two (succ k0)))) m
+                                 (plus-zero-r (mult two (succ (mult two (succ k0)))))
+                                 (sym ℕ m (mult two (succ (mult two (succ k0)))) pm))
+                        hle3))))
+              ev.2.1 pm0
+              (le-of-div-pow3-eq m (mult two (succ (mult two ev.2.1))) three hdiv pm0 (pow3-lte zero ev.2.1)))
+          (λ (a1 : ℕ) (_ : Path ℕ m (mult (aaPow2 (succ a1)) (succ (mult two ev.2.1))) -> AdamsAllowedM m),
+            ℕ-ind (λ (a1' : ℕ), Path ℕ m (mult (aaPow2 (succ (succ a1'))) (succ (mult two ev.2.1))) -> AdamsAllowedM m)
+              -- a = 1: m = 4*(2k+1) ≤ 4, so k = 0 (m = 4)
+              (λ (pm1 : Path ℕ m (mult four (succ (mult two ev.2.1)))),
+                ℕ-ind (λ (k : ℕ), Path ℕ m (mult four (succ (mult two k))) -> le m four -> AdamsAllowedM m)
+                  (λ (pm4 : Path ℕ m four) (_ : le m four),
+                    inr (Path ℕ m one) (+ (Path ℕ m two) (Path ℕ m four))
+                      (inr (Path ℕ m two) (Path ℕ m four) pm4))
+                  (λ (k0 : ℕ) (_ : Path ℕ m (mult four (succ (mult two k0))) -> le m four -> AdamsAllowedM m)
+                     (pm : Path ℕ m (mult four (succ (mult two (succ k0))))) (hle4 : le m four),
+                    ind₀ (AdamsAllowedM m)
+                      (le-succ-not four
+                        (le-trans five (mult four (succ (mult two (succ k0)))) four
+                          (ge-five-four-odd k0)
+                          (le-trans (mult four (succ (mult two (succ k0)))) m four
+                            (zero, pcomp ℕ (plus (mult four (succ (mult two (succ k0)))) zero) (mult four (succ (mult two (succ k0)))) m
+                                     (plus-zero-r (mult four (succ (mult two (succ k0)))))
+                                     (sym ℕ m (mult four (succ (mult two (succ k0)))) pm))
+                            hle4))))
+                  ev.2.1 pm1
+                  (le-of-div-pow3-eq m (mult four (succ (mult two ev.2.1))) four hdiv pm1 (pow3-lte one ev.2.1)))
+              -- a = b + 2: 2^(b+3) ≤ m ≤ b + 5 < 2^(b+3), contradiction!
+              (λ (b : ℕ) (_ : Path ℕ m (mult (aaPow2 (succ (succ b))) (succ (mult two ev.2.1))) -> AdamsAllowedM m)
+                 (pmb : Path ℕ m (mult (aaPow2 (plus three b)) (succ (mult two ev.2.1)))),
+                ind₀ (AdamsAllowedM m)
+                  (le-succ-not (plus five b)
+                    (le-trans (succ (plus five b)) (aaPow2 (plus three b)) (plus five b)
+                      (aaPow2-gt-add3 b)
+                      (le-trans (aaPow2 (plus three b)) m (plus five b)
+                        (mult (aaPow2 (plus three b)) (mult two ev.2.1),
+                         pcomp ℕ (plus (aaPow2 (plus three b)) (mult (aaPow2 (plus three b)) (mult two ev.2.1)))
+                                 (mult (aaPow2 (plus three b)) (succ (mult two ev.2.1)))
+                                 m
+                           (sym ℕ (mult (aaPow2 (plus three b)) (succ (mult two ev.2.1)))
+                                  (plus (aaPow2 (plus three b)) (mult (aaPow2 (plus three b)) (mult two ev.2.1)))
+                                  (mult-succ-r (aaPow2 (plus three b)) (mult two ev.2.1)))
+                           (sym ℕ m (mult (aaPow2 (plus three b)) (succ (mult two ev.2.1))) pmb))
+                        (le-of-div-pow3-b2 m b ev.2.1 hdiv pmb)))))
+              a1)
+          ev.1 ev.2.2)
+      (nat-decomp2 m hpos)
+
+-- Direct corollary: 2^m | (3^m - 1) implies n = 2m - 1 ∈ {0, 1, 3, 7} (unconditional, 0 axioms)
+def adamsAtiyahAllowedDim (m : ℕ) (hpos : ¬ (Path ℕ m zero)) (hdiv : Divides (aaPow2 m) (hopfPred (pow3 m)))
+  : AllowedDimension (hopfPred (mult two m))
+ := adamsMToAllowedDim m (adamsAtiyahArithmetic m hpos hdiv)
+
+------------------------------------------------------------------------
+-- 7. Wave 4B: Unconditional Adams-Atiyah Ring Reduction & K-Theory Bridge
+--    From 2^m·(2^m - 1)·betaAbs = 3^m·(3^m - 1)·(2·alphaHalf + 1)
+--    ==> 2^m | (3^m - 1) ==> m ∈ {1, 2, 4} ==> n ∈ {1, 3, 7} (0 axioms!)
+------------------------------------------------------------------------
+
+-- Product of two odd numbers is odd: (2a + 1)(2b + 1) = 1 + 2*(a + b + 2*a*b)
+def aaOddMultOdd (a b : ℕ)
+  : Σ (c : ℕ), Path ℕ (mult (succ (mult two a)) (succ (mult two b))) (succ (mult two c))
+ := (plus b (plus a (mult (mult two a) b)),
+     pcomp ℕ (mult (succ (mult two a)) (succ (mult two b)))
+             (succ (plus (mult two b) (mult (mult two a) (succ (mult two b)))))
+             (succ (mult two (plus b (plus a (mult (mult two a) b)))))
+       (idp ℕ (succ (plus (mult two b) (mult (mult two a) (succ (mult two b))))))
+       (cong ℕ ℕ succ
+         (plus (mult two b) (mult (mult two a) (succ (mult two b))))
+         (mult two (plus b (plus a (mult (mult two a) b))))
+         (pcomp ℕ (plus (mult two b) (mult (mult two a) (succ (mult two b))))
+                  (plus (mult two b) (plus (mult two a) (mult two (mult (mult two a) b))))
+                  (mult two (plus b (plus a (mult (mult two a) b))))
+           (cong ℕ ℕ (plus (mult two b))
+             (mult (mult two a) (succ (mult two b)))
+             (plus (mult two a) (mult two (mult (mult two a) b)))
+             (pcomp ℕ (mult (mult two a) (succ (mult two b)))
+                      (plus (mult two a) (mult (mult two a) (mult two b)))
+                      (plus (mult two a) (mult two (mult (mult two a) b)))
+               (mult-succ-r (mult two a) (mult two b))
+               (cong ℕ ℕ (plus (mult two a))
+                 (mult (mult two a) (mult two b))
+                 (mult two (mult (mult two a) b))
+                 (mult-left-comm (mult two a) two b))))
+           (pcomp ℕ (plus (mult two b) (plus (mult two a) (mult two (mult (mult two a) b))))
+                    (plus (mult two b) (mult two (plus a (mult (mult two a) b))))
+                    (mult two (plus b (plus a (mult (mult two a) b))))
+             (cong ℕ ℕ (plus (mult two b))
+               (plus (mult two a) (mult two (mult (mult two a) b)))
+               (mult two (plus a (mult (mult two a) b)))
+               (sym ℕ (mult two (plus a (mult (mult two a) b)))
+                      (plus (mult two a) (mult two (mult (mult two a) b)))
+                      (aaMultDistrL two a (mult (mult two a) b))))
+             (sym ℕ (mult two (plus b (plus a (mult (mult two a) b))))
+                    (plus (mult two b) (mult two (plus a (mult (mult two a) b))))
+                    (aaMultDistrL two b (plus a (mult (mult two a) b))))))))
+
+-- Every power of 3 is odd: 3^m = 2r + 1
+def pow3-is-odd : Π (m : ℕ), Σ (r : ℕ), Path ℕ (pow3 m) (succ (mult two r))
+ := ℕ-ind (λ (m : ℕ), Σ (r : ℕ), Path ℕ (pow3 m) (succ (mult two r)))
+      (zero, idp ℕ one)
+      (λ (m : ℕ) (ih : Σ (r : ℕ), Path ℕ (pow3 m) (succ (mult two r))),
+        (succ (mult three ih.1),
+         pcomp ℕ (mult three (pow3 m)) (mult three (succ (mult two ih.1))) (succ (mult two (succ (mult three ih.1))))
+           (cong ℕ ℕ (mult three) (pow3 m) (succ (mult two ih.1)) ih.2)
+           (pcomp ℕ (mult three (succ (mult two ih.1)))
+                    (plus three (mult three (mult two ih.1)))
+                    (succ (mult two (succ (mult three ih.1))))
+             (mult-succ-r three (mult two ih.1))
+             (pcomp ℕ (plus three (mult three (mult two ih.1)))
+                      (succ (plus two (mult two (mult three ih.1))))
+                      (succ (mult two (succ (mult three ih.1))))
+               (cong ℕ ℕ (plus three) (mult three (mult two ih.1)) (mult two (mult three ih.1))
+                 (mult-left-comm three two ih.1))
+               (cong ℕ ℕ succ
+                 (plus two (mult two (mult three ih.1)))
+                 (mult two (succ (mult three ih.1)))
+                 (sym ℕ (mult two (succ (mult three ih.1)))
+                        (plus two (mult two (mult three ih.1)))
+                        (mult-succ-r two (mult three ih.1))))))))
+
+-- Helper: lift 2^m | q and y = 2*q to 2^(m+1) | y
+def div-double-pow2 (m q y : ℕ) (hy : Path ℕ y (mult two q)) (hd : Divides (aaPow2 m) q)
+  : Divides (aaPow2 (succ m)) y
+ := (hd.1,
+     pcomp ℕ (mult (aaPow2 (succ m)) hd.1) (mult two q) y
+       (pcomp ℕ (mult (mult two (aaPow2 m)) hd.1) (mult two (mult (aaPow2 m) hd.1)) (mult two q)
+         (sym ℕ (mult two (mult (aaPow2 m) hd.1)) (mult (mult two (aaPow2 m)) hd.1) (mult-assoc two (aaPow2 m) hd.1))
+         (cong ℕ ℕ (mult two) (mult (aaPow2 m) hd.1) q hd.2))
+       (sym ℕ y (mult two q) hy))
+
+-- Euclid's lemma for powers of 2: if 2^m | (2r + 1) * y, then 2^m | y (0 axioms!)
+def pow2-div-odd-factor
+  : Π (m r y : ℕ), Divides (aaPow2 m) (mult (succ (mult two r)) y) -> Divides (aaPow2 m) y
+ := ℕ-ind (λ (m : ℕ), Π (r y : ℕ), Divides (aaPow2 m) (mult (succ (mult two r)) y) -> Divides (aaPow2 m) y)
+      (λ (r : ℕ) (y : ℕ) (_ : Divides one (mult (succ (mult two r)) y)),
+        (y, mult-one-l y))
+      (λ (m : ℕ)
+         (ih : Π (r y : ℕ), Divides (aaPow2 m) (mult (succ (mult two r)) y) -> Divides (aaPow2 m) y)
+         (r y : ℕ)
+         (hdiv : Divides (aaPow2 (succ m)) (mult (succ (mult two r)) y)),
+        +-rec (Σ (q : ℕ), Path ℕ y (mult two q)) (Σ (k : ℕ), Path ℕ y (succ (mult two k)))
+          (Divides (aaPow2 (succ m)) y)
+          (λ (ev : Σ (q : ℕ), Path ℕ y (mult two q)),
+            div-double-pow2 m ev.1 y ev.2
+              (ih r ev.1
+                (hdiv.1,
+                 mult-cancel-pos one
+                   (mult (aaPow2 m) hdiv.1)
+                   (mult (succ (mult two r)) ev.1)
+                   (pcomp ℕ (mult two (mult (aaPow2 m) hdiv.1))
+                            (mult (aaPow2 (succ m)) hdiv.1)
+                            (mult two (mult (succ (mult two r)) ev.1))
+                     (mult-assoc two (aaPow2 m) hdiv.1)
+                     (pcomp ℕ (mult (aaPow2 (succ m)) hdiv.1)
+                              (mult (succ (mult two r)) y)
+                              (mult two (mult (succ (mult two r)) ev.1))
+                       hdiv.2
+                       (pcomp ℕ (mult (succ (mult two r)) y)
+                                (mult (succ (mult two r)) (mult two ev.1))
+                                (mult two (mult (succ (mult two r)) ev.1))
+                         (cong ℕ ℕ (mult (succ (mult two r))) y (mult two ev.1) ev.2)
+                         (mult-left-comm (succ (mult two r)) two ev.1)))))))
+          (λ (od : Σ (k : ℕ), Path ℕ y (succ (mult two k))),
+            ind₀ (Divides (aaPow2 (succ m)) y)
+              (evenNeqOdd (mult (aaPow2 m) hdiv.1) (aaOddMultOdd r od.1).1
+                (pcomp ℕ (mult two (mult (aaPow2 m) hdiv.1))
+                         (mult (succ (mult two r)) y)
+                         (succ (mult two (aaOddMultOdd r od.1).1))
+                  (pcomp ℕ (mult two (mult (aaPow2 m) hdiv.1))
+                           (mult (aaPow2 (succ m)) hdiv.1)
+                           (mult (succ (mult two r)) y)
+                    (mult-assoc two (aaPow2 m) hdiv.1) hdiv.2)
+                  (pcomp ℕ (mult (succ (mult two r)) y)
+                           (mult (succ (mult two r)) (succ (mult two od.1)))
+                           (succ (mult two (aaOddMultOdd r od.1).1))
+                    (cong ℕ ℕ (mult (succ (mult two r))) y (succ (mult two od.1)) od.2)
+                    (aaOddMultOdd r od.1).2))))
+          (evenOrOdd y))
+
+-- Unconditional Adams-Atiyah (1966) Ring-to-Arithmetic Theorem (0 axioms!):
+-- From 2^m · (2^m - 1) · betaAbs = 3^m · (3^m - 1) · (2·alphaHalf + 1) and m ≥ 1,
+-- deduce 2^m | (3^m - 1), hence m ∈ {1, 2, 4} and n = 2m - 1 ∈ {1, 3, 7}!
+def adamsAtiyahDivFromEq (m alphaHalf betaAbs : ℕ)
+    (heq : Path ℕ (mult (aaPow2 m) (mult (hopfPred (aaPow2 m)) betaAbs))
+                  (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf)))))
+  : Divides (aaPow2 m) (hopfPred (pow3 m))
+ := (λ (p3 : Σ (r : ℕ), Path ℕ (pow3 m) (succ (mult two r))),
+      (λ (podd : Σ (c : ℕ), Path ℕ (mult (succ (mult two p3.1)) (succ (mult two alphaHalf))) (succ (mult two c))),
+        pow2-div-odd-factor m podd.1 (hopfPred (pow3 m))
+          (mult (hopfPred (aaPow2 m)) betaAbs,
+           pcomp ℕ (mult (aaPow2 m) (mult (hopfPred (aaPow2 m)) betaAbs))
+                   (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf))))
+                   (mult (succ (mult two podd.1)) (hopfPred (pow3 m)))
+             heq
+             (pcomp ℕ (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf))))
+                      (mult (mult (pow3 m) (succ (mult two alphaHalf))) (hopfPred (pow3 m)))
+                      (mult (succ (mult two podd.1)) (hopfPred (pow3 m)))
+               (pcomp ℕ (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf))))
+                        (mult (pow3 m) (mult (succ (mult two alphaHalf)) (hopfPred (pow3 m))))
+                        (mult (mult (pow3 m) (succ (mult two alphaHalf))) (hopfPred (pow3 m)))
+                 (cong ℕ ℕ (mult (pow3 m))
+                   (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf)))
+                   (mult (succ (mult two alphaHalf)) (hopfPred (pow3 m)))
+                   (mult-comm (hopfPred (pow3 m)) (succ (mult two alphaHalf))))
+                 (mult-assoc (pow3 m) (succ (mult two alphaHalf)) (hopfPred (pow3 m))))
+               (cong ℕ ℕ (λ (w : ℕ), mult w (hopfPred (pow3 m)))
+                 (mult (pow3 m) (succ (mult two alphaHalf)))
+                 (succ (mult two podd.1))
+                 (pcomp ℕ (mult (pow3 m) (succ (mult two alphaHalf)))
+                          (mult (succ (mult two p3.1)) (succ (mult two alphaHalf)))
+                          (succ (mult two podd.1))
+                   (cong ℕ ℕ (λ (w : ℕ), mult w (succ (mult two alphaHalf))) (pow3 m) (succ (mult two p3.1)) p3.2)
+                   podd.2)))))
+      (aaOddMultOdd p3.1 alphaHalf))
+    (pow3-is-odd m)
+
+def adamsAtiyahEquationToAllowedM (m alphaHalf betaAbs : ℕ) (hpos : ¬ (Path ℕ m zero))
+    (heq : Path ℕ (mult (aaPow2 m) (mult (hopfPred (aaPow2 m)) betaAbs))
+                  (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf)))))
+  : AdamsAllowedM m
+ := adamsAtiyahArithmetic m hpos (adamsAtiyahDivFromEq m alphaHalf betaAbs heq)
+
+def adamsAtiyahEquationToAllowedDim (m alphaHalf betaAbs : ℕ) (hpos : ¬ (Path ℕ m zero))
+    (heq : Path ℕ (mult (aaPow2 m) (mult (hopfPred (aaPow2 m)) betaAbs))
+                  (mult (pow3 m) (mult (hopfPred (pow3 m)) (succ (mult two alphaHalf)))))
+  : AllowedDimension (hopfPred (mult two m))
+ := adamsMToAllowedDim m (adamsAtiyahEquationToAllowedM m alphaHalf betaAbs hpos heq)
+
+-- Direct bridge from adams.anders AdamsAtiyahTwoCellKData to AllowedDimension (2m - 1) (0 axioms!)
+def adamsAtiyahKDataToAllowedDim (K : abring) (D : KaroubiLambdaAdamsData K) (m : ℕ)
+    (hpos : ¬ (Path ℕ m zero)) (KD : AdamsAtiyahTwoCellKData K D m)
+  : AllowedDimension (hopfPred (mult two m))
+ := adamsAtiyahEquationToAllowedDim m KD.2.2.2.2.1 KD.2.2.2.2.2.1 hpos KD.2.2.2.2.2.2
+
+-- K-theory bridge for all positive spheres: any H-space on S^{k+1} is odd-dimensional (n = 2m - 1, m ≥ 1)
+-- and its Hopf cofiber C_f carries AdamsAtiyahTwoCellKData (from bott.anders + adams.anders).
+def AdamsAtiyahKTheoryBridge : U₁
+ := Π (k : ℕ), HSpace (sphere (succ k)) ->
+      (Σ (m : ℕ)
+         (hpos : ¬ (Path ℕ m zero))
+         (hdim : Path ℕ (succ k) (hopfPred (mult two m)))
+         (K : abring)
+         (D : KaroubiLambdaAdamsData K),
+         AdamsAtiyahTwoCellKData K D m)
+
+-- Unconditional Theorem (0 axioms): AdamsAtiyahKTheoryBridge ⟹ HopfInvariantOneObstruction!
+def hopfOneFromAdamsAtiyah (B : AdamsAtiyahKTheoryBridge) : HopfInvariantOneObstruction
+ := λ (k : ℕ) (h : HSpace (sphere (succ k))),
+      subst ℕ AllowedDimension
+        (hopfPred (mult two (B k h).1)) (succ k)
+        (sym ℕ (succ k) (hopfPred (mult two (B k h).1)) (B k h).2.2.1)
+        (adamsAtiyahKDataToAllowedDim
+          (B k h).2.2.2.1 (B k h).2.2.2.2.1 (B k h).1 (B k h).2.1 (B k h).2.2.2.2.2)
+
+-- Wave 3 corollary: BSU(2) delooping + mere conjugation ⟹ HSpaceExists seven (0 axioms!)
+def witness7FromBSU2 (B : BSU2Data) (C : ‖_‖₋₁ (BSU2Conjugation B)) : HSpaceExists seven
+ := truncProp-rec (BSU2Conjugation B)
+      (HSpaceExists seven) (hspaceExistsIsProp seven)
+      (λ (c : BSU2Conjugation B),
+        trunc₁ (HSpace (sphere seven)) zero (S7-hspace-from-bsu2 B c))
+      C
+
+def witness7FromFracture (F : FractureSquareDatum)
+    (C : ‖_‖₋₁ (BSU2Conjugation (deloopFromFracture F))) : HSpaceExists seven
+ := witness7FromBSU2 (deloopFromFracture F) C
+
+-- End-to-end Sphere H-Space Classification from Adams-Atiyah K-theory + BSU(2) (0 axioms!)
+def sphereHSpaceClassFromAdamsAtiyah
+    (KBridge : AdamsAtiyahKTheoryBridge)
+    (B : BSU2Data)
+    (C : ‖_‖₋₁ (BSU2Conjugation B))
+  : MereClassification
+ := (necessityFromHopfOne (hopfOneFromAdamsAtiyah KBridge),
+     (witness0, (witness1, (witness3, witness7FromBSU2 B C))))
+
+def sphereHSpaceFromAdamsAtiyah
+    (KBridge : AdamsAtiyahKTheoryBridge)
+    (B : BSU2Data)
+    (C : ‖_‖₋₁ (BSU2Conjugation B))
+    (n : ℕ)
+  : equiv (HSpaceExists n) (AllowedDimension n)
+ := mereEquivAt (sphereHSpaceClassFromAdamsAtiyah KBridge B C) n
+

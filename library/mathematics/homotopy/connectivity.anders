@@ -18,6 +18,7 @@ import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
 import library/foundations/univalent/extensionality
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
@@ -2651,3 +2652,349 @@ def amalgConstruct (G H K0 : group) (f : grouphom K0 G) (g : grouphom K0 H)
         λ (Q : group) (u : grouphom G Q) (v : grouphom H Q)
           (agree : amalgAgree G H K0 Q f g u v),
           amalgContr G H K0 Q f g u v agree))))
+
+------------------------------------------------------------------------
+-- 5. Constructive Connectivity Calculus & Blakers-Massey ⟹ Freudenthal
+--    Zero-axiom cubical proofs:
+--    - Functoriality & equivalence invariance of ||A||_n and isConnType n
+--    - Exact HoTT-Book indexing: BlakersMasseyExact ⟹ FreudenthalExact
+--    - Unconditional BlakersMasseyData ⟹ FreudenthalData via
+--      pushout(1, 1, A) ≃ ΣA and pullback(po₁, po₂) ≃ Ω(ΣA)
+------------------------------------------------------------------------
+
+-- General n-truncation functoriality: ||A||_n -> ||B||_n
+def truncMapN (n : ℕ) (A B : U) (f : A -> B) : ‖_‖ A n -> ‖_‖ B n
+ := trunc-ind A n (λ (_ : ‖_‖ A n), ‖_‖ B n)
+      (λ (a : A), trunc₁ B n (f a))
+      (λ (_ : sphere n -> hs (sphere n) A) (nF : sphere n -> ‖_‖ B n), trunc₂ B n nF)
+      (λ (_ : sphere n -> hs (sphere n) A) (nF : sphere n -> ‖_‖ B n) (s : sphere n), trunc₃ B n nF s)
+
+def truncMapNId (n : ℕ) (A : U) (z : ‖_‖ A n)
+  : Path (‖_‖ A n) (truncMapN n A A (λ (a : A), a) z) z
+ := trunc-ind A n (λ (x : ‖_‖ A n), Path (‖_‖ A n) (truncMapN n A A (λ (a : A), a) x) x)
+      (λ (a : A), idp (‖_‖ A n) (trunc₁ A n a))
+      (λ (f : sphere n -> hs (sphere n) A)
+         (ih : Π (s : sphere n), Path (‖_‖ A n) (truncMapN n A A (λ (a : A), a) (f s)) (f s)),
+         <i> trunc₂ A n (λ (s : sphere n), ih s @ i))
+      (λ (f : sphere n -> hs (sphere n) A)
+         (ih : Π (s : sphere n), Path (‖_‖ A n) (truncMapN n A A (λ (a : A), a) (f s)) (f s))
+         (s : sphere n),
+         <i j> trunc₃ A n (λ (t : sphere n), ih t @ j) s @ i)
+      z
+
+def truncMapNComp (n : ℕ) (A B C : U) (f : A -> B) (g : B -> C) (z : ‖_‖ A n)
+  : Path (‖_‖ C n)
+      (truncMapN n A C (λ (a : A), g (f a)) z)
+      (truncMapN n B C g (truncMapN n A B f z))
+ := trunc-ind A n
+      (λ (x : ‖_‖ A n),
+        Path (‖_‖ C n)
+          (truncMapN n A C (λ (a : A), g (f a)) x)
+          (truncMapN n B C g (truncMapN n A B f x)))
+      (λ (a : A), idp (‖_‖ C n) (trunc₁ C n (g (f a))))
+      (λ (h : sphere n -> hs (sphere n) A)
+         (ih : Π (s : sphere n),
+           Path (‖_‖ C n)
+             (truncMapN n A C (λ (a : A), g (f a)) (h s))
+             (truncMapN n B C g (truncMapN n A B f (h s)))),
+         <i> trunc₂ C n (λ (s : sphere n), ih s @ i))
+      (λ (h : sphere n -> hs (sphere n) A)
+         (ih : Π (s : sphere n),
+           Path (‖_‖ C n)
+             (truncMapN n A C (λ (a : A), g (f a)) (h s))
+             (truncMapN n B C g (truncMapN n A B f (h s))))
+         (s : sphere n),
+         <i j> trunc₃ C n (λ (t : sphere n), ih t @ j) s @ i)
+      z
+
+def truncMapNHomotopy (n : ℕ) (A B : U) (f g : A -> B)
+    (H : Π (a : A), Path B (f a) (g a)) (z : ‖_‖ A n)
+  : Path (‖_‖ B n) (truncMapN n A B f z) (truncMapN n A B g z)
+ := <i> truncMapN n A B (λ (a : A), H a @ i) z
+
+def truncEquivN (n : ℕ) (A B : U) (e : equiv A B) : equiv (‖_‖ A n) (‖_‖ B n)
+ := (truncMapN n A B e.1,
+     isoToEquiv (‖_‖ A n) (‖_‖ B n)
+       (truncMapN n A B e.1)
+       (truncMapN n B A (inv-equiv A B e))
+       (λ (y : ‖_‖ B n),
+         pcomp (‖_‖ B n)
+           (truncMapN n A B e.1 (truncMapN n B A (inv-equiv A B e) y))
+           (truncMapN n B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+           y
+           (sym (‖_‖ B n)
+             (truncMapN n B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+             (truncMapN n A B e.1 (truncMapN n B A (inv-equiv A B e) y))
+             (truncMapNComp n B A B (inv-equiv A B e) e.1 y))
+           (pcomp (‖_‖ B n)
+             (truncMapN n B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+             (truncMapN n B B (λ (b : B), b) y)
+             y
+             (truncMapNHomotopy n B B (λ (b : B), e.1 (inv-equiv A B e b)) (λ (b : B), b)
+               (ret-equiv A B e) y)
+             (truncMapNId n B y)))
+       (λ (x : ‖_‖ A n),
+         pcomp (‖_‖ A n)
+           (truncMapN n B A (inv-equiv A B e) (truncMapN n A B e.1 x))
+           (truncMapN n A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+           x
+           (sym (‖_‖ A n)
+             (truncMapN n A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+             (truncMapN n B A (inv-equiv A B e) (truncMapN n A B e.1 x))
+             (truncMapNComp n A B A e.1 (inv-equiv A B e) x))
+           (pcomp (‖_‖ A n)
+             (truncMapN n A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+             (truncMapN n A A (λ (a : A), a) x)
+             x
+             (truncMapNHomotopy n A A (λ (a : A), inv-equiv A B e (e.1 a)) (λ (a : A), a)
+               (sec-equiv A B e) x)
+             (truncMapNId n A x))))
+
+-- Contractibility is preserved along equivalences
+def isContrEquiv (A B : U) (e : equiv A B) (cA : isContr A) : isContr B
+ := (e.1 cA.1,
+     λ (b : B),
+       pcomp B (e.1 cA.1) (e.1 (inv-equiv A B e b)) b
+         (cong A B e.1 cA.1 (inv-equiv A B e b) (cA.2 (inv-equiv A B e b)))
+         (ret-equiv A B e b))
+
+-- n-connectedness is invariant under equivalence
+def isConnTypeEquiv (n : ℕ) (A B : U) (e : equiv A B) (cA : isConnType n A) : isConnType n B
+ := isContrEquiv (‖_‖ A n) (‖_‖ B n) (truncEquivN n A B e) cA
+
+-- Every inhabited type is (-1)-connected (isConnType zero)
+def isConnZeroOfInhabited (A : U) (a0 : A) : isConnType zero A
+ := (trunc₁ A zero a0, λ (z : ‖_‖₋₁ A), isProp-trunc-neg1 A (trunc₁ A zero a0) z)
+
+-- Canonical basepoint of sphere n (0₂ for S⁰, north for S^{k+1})
+def spherePtConn (n : ℕ) : sphere n
+ := ℕ-ind sphere 0₂ (λ (k : ℕ) (_ : sphere k), north k) n
+
+-- Homotopy invariance of n-connected maps (1-line via funext!)
+def isConnMapHomotopy (n : ℕ) (A B : U) (f g : A -> B)
+    (H : Π (a : A), Path B (f a) (g a)) (cf : isConnMap n A B f)
+  : isConnMap n A B g
+ := subst (A -> B) (isConnMap n A B) f g (funext A B f g H) cf
+
+-- Unconditional 6-line univalence proof: post-composing with an equivalence preserves n-connectedness!
+def isConnMapPostEquiv (n : ℕ) (A B C : U) (f : A -> B) (e : equiv B C)
+    (cf : isConnMap n A B f)
+  : isConnMap n A C (λ (a : A), e.1 (f a))
+ := subst (B -> C) (λ (F : B -> C), isConnMap n A C (λ (a : A), F (f a)))
+      (trans B C (ua B C e)) e.1 (ua-β B C e)
+      (transp
+        (<i> isConnMap n A (ua B C e @ i)
+               (λ (a : A), transp (<j> ua B C e @ (i ∧ j)) (-i) (f a)))
+        0 cf)
+
+-- Fiber of the terminal map A -> 1 over any u : 1 is equivalent to A
+def fiberTerminalEquiv (A : U) (u : 𝟏) : equiv (fiber A 𝟏 (λ (_ : A), ★) u) A
+ := (λ (z : fiber A 𝟏 (λ (_ : A), ★) u), z.1,
+     isoToEquiv (fiber A 𝟏 (λ (_ : A), ★) u) A
+       (λ (z : fiber A 𝟏 (λ (_ : A), ★) u), z.1)
+       (λ (a : A), (a, <i> 𝟏-contr u @ -i))
+       (λ (a : A), idp A a)
+       (λ (z : fiber A 𝟏 (λ (_ : A), ★) u),
+         <i> (z.1, propSet 𝟏 (λ (x y : 𝟏), pcomp 𝟏 x ★ y (𝟏-contr x) (sym 𝟏 y ★ (𝟏-contr y)))
+                     ★ u (<i> 𝟏-contr u @ -i) z.2 @ i)))
+
+def isConnTypeToTerminalMap (n : ℕ) (A : U) (cA : isConnType n A)
+  : isConnMap n A 𝟏 (λ (_ : A), ★)
+ := λ (u : 𝟏),
+      isConnTypeEquiv n A (fiber A 𝟏 (λ (_ : A), ★) u)
+        (invEquiv (fiber A 𝟏 (λ (_ : A), ★) u) A (fiberTerminalEquiv A u)) cA
+
+-- Exact HoTT-Book-indexed Blakers-Massey & Freudenthal (where isConnType (succ k) = k-connected)
+def BlakersMasseyExact (A B C : U) (f : C -> A) (g : C -> B) (m n : ℕ) : U
+ := isConnMap (succ m) C A f ->
+    isConnMap (succ n) C B g ->
+    isConnMap (succ (plus m n)) C
+      (pullback A B (pushout A B C f g) (po₁ A B C f g) (po₂ A B C f g))
+      (pushoutGapMap A B C f g)
+
+def FreudenthalExact (A : U) (a0 : A) (n : ℕ) : U
+ := isConnType (succ n) A ->
+    isConnMap (succ (plus n n)) A (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A)) (suspUnit A a0)
+
+-- Definitional equivalence: pushout(1, 1, A) ≡ Σ A!
+def suspPushoutEquiv (A : U) : equiv (pushout 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)) (𝚺 A)
+ := idEquiv (𝚺 A)
+
+-- Step 1: pullback(po₁, po₂ : 1 -> P) ≃ Path P (po₁ ★) (po₂ ★)
+def pbTerminalEquiv (P : U) (f g : 𝟏 -> P)
+  : equiv (pullback 𝟏 𝟏 P f g) (Path P (f ★) (g ★))
+ := (λ (z : pullback 𝟏 𝟏 P f g),
+      pcomp P (f ★) (f z.1) (g ★)
+        (cong 𝟏 P f ★ z.1 (sym 𝟏 z.1 ★ (𝟏-contr z.1)))
+        (pcomp P (f z.1) (g z.2.1) (g ★) z.2.2 (cong 𝟏 P g z.2.1 ★ (𝟏-contr z.2.1))),
+     isoToEquiv (pullback 𝟏 𝟏 P f g) (Path P (f ★) (g ★))
+       (λ (z : pullback 𝟏 𝟏 P f g),
+         pcomp P (f ★) (f z.1) (g ★)
+           (cong 𝟏 P f ★ z.1 (sym 𝟏 z.1 ★ (𝟏-contr z.1)))
+           (pcomp P (f z.1) (g z.2.1) (g ★) z.2.2 (cong 𝟏 P g z.2.1 ★ (𝟏-contr z.2.1))))
+       (λ (p : Path P (f ★) (g ★)), (★, (★, p)))
+       (λ (p : Path P (f ★) (g ★)),
+         pcomp (Path P (f ★) (g ★))
+           (pcomp P (f ★) (f ★) (g ★) (idp P (f ★)) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))))
+           (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))
+           p
+           (sym (Path P (f ★) (g ★))
+             (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))
+             (pcomp P (f ★) (f ★) (g ★) (idp P (f ★)) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))))
+             (comp-Path-left P (f ★) (g ★) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))))
+           (sym (Path P (f ★) (g ★)) p (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))) (comp-Path-right P (f ★) (g ★) p)))
+       (λ (z : pullback 𝟏 𝟏 P f g),
+         1-ind (λ (u : 𝟏), Π (v : 𝟏) (p : Path P (f u) (g v)),
+                 Path (pullback 𝟏 𝟏 P f g)
+                   (★, (★, pcomp P (f ★) (f u) (g ★)
+                             (cong 𝟏 P f ★ u (sym 𝟏 u ★ (𝟏-contr u)))
+                             (pcomp P (f u) (g v) (g ★) p (cong 𝟏 P g v ★ (𝟏-contr v)))))
+                   (u, (v, p)))
+           (1-ind (λ (v : 𝟏), Π (p : Path P (f ★) (g v)),
+                    Path (pullback 𝟏 𝟏 P f g)
+                      (★, (★, pcomp P (f ★) (f ★) (g ★) (idp P (f ★))
+                                (pcomp P (f ★) (g v) (g ★) p (cong 𝟏 P g v ★ (𝟏-contr v)))))
+                      (★, (v, p)))
+             (λ (p : Path P (f ★) (g ★)),
+               <i> (★, (★,
+                     pcomp (Path P (f ★) (g ★))
+                       (pcomp P (f ★) (f ★) (g ★) (idp P (f ★)) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))))
+                       (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))
+                       p
+                       (sym (Path P (f ★) (g ★))
+                         (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))
+                         (pcomp P (f ★) (f ★) (g ★) (idp P (f ★)) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))))
+                         (comp-Path-left P (f ★) (g ★) (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★)))))
+                       (sym (Path P (f ★) (g ★)) p (pcomp P (f ★) (g ★) (g ★) p (idp P (g ★))) (comp-Path-right P (f ★) (g ★) p)) @ i))))
+           z.1 z.2.1 z.2.2))
+
+-- Step 2: post-composition by (q)⁻¹ gives Path X a b ≃ Path X a a
+def pathPostCompEquiv (X : U) (a b : X) (q : Path X a b)
+  : equiv (Path X a b) (Path X a a)
+ := (λ (p : Path X a b), pcomp X a b a p (sym X a b q),
+     isoToEquiv (Path X a b) (Path X a a)
+       (λ (p : Path X a b), pcomp X a b a p (sym X a b q))
+       (λ (l : Path X a a), pcomp X a a b l q)
+       (λ (l : Path X a a),
+         pcomp (Path X a a)
+           (pcomp X a b a (pcomp X a a b l q) (sym X a b q))
+           (pcomp X a a a l (pcomp X a b a q (sym X a b q)))
+           l
+           (comp-Path-assoc X a a b a l q (sym X a b q))
+           (pcomp (Path X a a)
+             (pcomp X a a a l (pcomp X a b a q (sym X a b q)))
+             (pcomp X a a a l (idp X a))
+             l
+             (cong (Path X a a) (Path X a a) (pcomp X a a a l)
+               (pcomp X a b a q (sym X a b q)) (idp X a) (comp-inv-Path⁻¹ X a b q))
+             (sym (Path X a a) l (pcomp X a a a l (idp X a)) (comp-Path-right X a a l))))
+       (λ (p : Path X a b),
+         pcomp (Path X a b)
+           (pcomp X a a b (pcomp X a b a p (sym X a b q)) q)
+           (pcomp X a b b p (pcomp X b a b (sym X a b q) q))
+           p
+           (comp-Path-assoc X a b a b p (sym X a b q) q)
+           (pcomp (Path X a b)
+             (pcomp X a b b p (pcomp X b a b (sym X a b q) q))
+             (pcomp X a b b p (idp X b))
+             p
+             (cong (Path X b b) (Path X a b) (pcomp X a b b p)
+               (pcomp X b a b (sym X a b q) q) (idp X b) (comp-inv-Path X a b q))
+             (sym (Path X a b) p (pcomp X a b b p (idp X b)) (comp-Path-right X a b p)))))
+
+-- Local equivalence composition (avoiding extra imports)
+def connCompEquiv (A B C : U) (e1 : equiv A B) (e2 : equiv B C) : equiv A C
+ := (λ (a : A), e2.1 (e1.1 a),
+     isoToEquiv A C
+       (λ (a : A), e2.1 (e1.1 a))
+       (λ (c : C), inv-equiv A B e1 (inv-equiv B C e2 c))
+       (λ (c : C),
+         pcomp C (e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c)))) (e2.1 (inv-equiv B C e2 c)) c
+           (cong B C e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c))) (inv-equiv B C e2 c)
+             (ret-equiv A B e1 (inv-equiv B C e2 c)))
+           (ret-equiv B C e2 c))
+       (λ (a : A),
+         pcomp A (inv-equiv A B e1 (inv-equiv B C e2 (e2.1 (e1.1 a)))) (inv-equiv A B e1 (e1.1 a)) a
+           (cong B A (inv-equiv A B e1) (inv-equiv B C e2 (e2.1 (e1.1 a))) (e1.1 a)
+             (sec-equiv B C e2 (e1.1 a)))
+           (sec-equiv A B e1 a)))
+
+-- Composite equivalence: Pullback(po₁, po₂ : 1 -> pushout(1, 1, A)) ≃ Ω(Σ A, north)
+def suspPullbackToLoopEquiv (A : U) (a0 : A)
+  : equiv (pullback 𝟏 𝟏 (pushout 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+             (po₁ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+             (po₂ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)))
+          (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+ := connCompEquiv
+      (pullback 𝟏 𝟏 (pushout 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+        (po₁ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+        (po₂ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)))
+      (Path (𝚺 A) (𝜎₁ A) (𝜎₂ A))
+      (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+      (pbTerminalEquiv (𝚺 A)
+        (po₁ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+        (po₂ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)))
+      (pathPostCompEquiv (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₃ A a0))
+
+-- Homotopy identifying (suspPullbackToLoopEquiv ∘ pushoutGapMap) with suspUnit A a0!
+def suspGapToUnitHomotopy (A : U) (a0 : A) (a : A)
+  : Path (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+      ((suspPullbackToLoopEquiv A a0).1 (pushoutGapMap 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★) a))
+      (suspUnit A a0 a)
+ := cong (Path (𝚺 A) (𝜎₁ A) (𝜎₂ A)) (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+      (λ (p : Path (𝚺 A) (𝜎₁ A) (𝜎₂ A)), pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₁ A) p (sym (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₃ A a0)))
+      (pcomp (𝚺 A) (𝜎₁ A) (𝜎₁ A) (𝜎₂ A) (idp (𝚺 A) (𝜎₁ A))
+        (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A))))
+      (𝜎₃ A a)
+      (pcomp (Path (𝚺 A) (𝜎₁ A) (𝜎₂ A))
+        (pcomp (𝚺 A) (𝜎₁ A) (𝜎₁ A) (𝜎₂ A) (idp (𝚺 A) (𝜎₁ A))
+          (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A))))
+        (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A)))
+        (𝜎₃ A a)
+        (sym (Path (𝚺 A) (𝜎₁ A) (𝜎₂ A))
+          (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A)))
+          (pcomp (𝚺 A) (𝜎₁ A) (𝜎₁ A) (𝜎₂ A) (idp (𝚺 A) (𝜎₁ A))
+            (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A))))
+          (comp-Path-left (𝚺 A) (𝜎₁ A) (𝜎₂ A)
+            (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A)))))
+        (sym (Path (𝚺 A) (𝜎₁ A) (𝜎₂ A)) (𝜎₃ A a)
+          (pcomp (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₂ A) (𝜎₃ A a) (idp (𝚺 A) (𝜎₂ A)))
+          (comp-Path-right (𝚺 A) (𝜎₁ A) (𝜎₂ A) (𝜎₃ A a))))
+
+-- UNCONDITIONAL THEOREM (0 axioms): Blakers-Massey ⟹ Freudenthal Suspension Theorem!
+def blakersMasseyToFreudenthal (A : U) (a0 : A) (n : ℕ)
+    (bm : BlakersMasseyExact 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★) n n)
+  : FreudenthalExact A a0 n
+ := λ (cA : isConnType (succ n) A),
+      isConnMapHomotopy (succ (plus n n)) A (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+        (λ (a : A), (suspPullbackToLoopEquiv A a0).1 (pushoutGapMap 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★) a))
+        (suspUnit A a0)
+        (suspGapToUnitHomotopy A a0)
+        (isConnMapPostEquiv (succ (plus n n)) A
+          (pullback 𝟏 𝟏 (pushout 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+            (po₁ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+            (po₂ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)))
+          (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+          (pushoutGapMap 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+          (suspPullbackToLoopEquiv A a0)
+          (bm (isConnTypeToTerminalMap (succ n) A cA)
+              (isConnTypeToTerminalMap (succ n) A cA)))
+
+-- Also for the unshifted BlakersMasseyData / FreudenthalData interface (0 axioms!)
+def blakersMasseyToFreudenthalData (A : U) (a0 : A) (n : ℕ)
+    (bm : BlakersMasseyData 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★) n n)
+  : FreudenthalData A a0 n
+ := λ (cA : isConnType n A),
+      isConnMapHomotopy (plus n n) A (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+        (λ (a : A), (suspPullbackToLoopEquiv A a0).1 (pushoutGapMap 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★) a))
+        (suspUnit A a0)
+        (suspGapToUnitHomotopy A a0)
+        (isConnMapPostEquiv (plus n n) A
+          (pullback 𝟏 𝟏 (pushout 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+            (po₁ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+            (po₂ 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★)))
+          (Path (𝚺 A) (𝜎₁ A) (𝜎₁ A))
+          (pushoutGapMap 𝟏 𝟏 A (λ (_ : A), ★) (λ (_ : A), ★))
+          (suspPullbackToLoopEquiv A a0)
+          (bm (isConnTypeToTerminalMap n A cA)
+              (isConnTypeToTerminalMap n A cA)))

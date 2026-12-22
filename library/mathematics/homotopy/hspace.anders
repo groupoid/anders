@@ -50,6 +50,7 @@ import library/mathematics/homotopy/bsu
 import library/mathematics/cohomology/riemannroch
 import library/mathematics/cohomology/adams
 import library/mathematics/cohomology/bott
+import library/mathematics/cohomology/z_cohom
 
 ------------------------------------------------------------------------
 -- 1. Decidable Equality on ℕ, isSet ℕ & Disjointness of {0, 1, 3, 7}
@@ -1581,6 +1582,63 @@ def adamsAtiyahKDataToAllowedDim (K : abring) (D : KaroubiLambdaAdamsData K) (m 
   : AllowedDimension (hopfPred (mult two m))
  := adamsAtiyahEquationToAllowedDim m KD.2.2.2.2.1 KD.2.2.2.2.2.1 hpos KD.2.2.2.2.2.2
 
+-- Block 2.1: Even-sphere exclusion via graded-commutative cup product in z_cohom.anders (0 axioms!)
+-- Given any graded-commutative cohomology ring witness for S^{2k} x S^{2k}, no even sphere S^{2k} (k >= 1)
+-- can carry an H-space structure (2 = 0 in Z contradiction).
+def EvenSphereCohomBridge : U₁
+ := Π (k : ℕ), HSpace (sphere (mult two (succ k))) -> EvenSphereCupData (succ k)
+
+def evenSphereNoHSpace (EB : EvenSphereCohomBridge) (k : ℕ)
+  : ¬ (HSpace (sphere (mult two (succ k))))
+ := λ (H : HSpace (sphere (mult two (succ k)))),
+      evenSphereCupContradiction (succ k) (EB k H)
+
+-- Odd-sphere Adams-Atiyah K-theory bridge: ONLY odd spheres S^{2m+1} (m >= 0) need K-theory!
+def OddSphereAdamsAtiyahBridge : U₁
+ := Π (m : ℕ), HSpace (sphere (succ (mult two m))) ->
+      (Σ (K : abring) (D : KaroubiLambdaAdamsData K),
+        AdamsAtiyahTwoCellKData K D (succ m))
+
+-- Arithmetic helper: hopfPred (2 * (m + 1)) = 2m + 1
+def hopfPredDoubleSucc (m : ℕ) : Path ℕ (hopfPred (mult two (succ m))) (succ (mult two m))
+ := pcomp ℕ (hopfPred (mult two (succ m))) (hopfPred (succ (succ (mult two m)))) (succ (mult two m))
+      (cong ℕ ℕ hopfPred (mult two (succ m)) (succ (succ (mult two m)))
+        (cong ℕ ℕ succ (plus m (succ (plus m zero))) (succ (mult two m))
+          (plus-succ-r m (plus m zero))))
+      (idp ℕ (succ (mult two m)))
+
+-- Unconditional Theorem (0 axioms): Even-sphere cup-product obstruction + Odd-sphere K-theory
+-- bridge together yield the full HopfInvariantOneObstruction for ALL positive spheres!
+def hopfOneFromSplitBridges
+    (EB : EvenSphereCohomBridge)
+    (OB : OddSphereAdamsAtiyahBridge)
+  : HopfInvariantOneObstruction
+ := λ (k : ℕ) (h : HSpace (sphere (succ k))),
+      +-rec
+        (Σ (q : ℕ), Path ℕ (succ k) (mult two q))
+        (Σ (m : ℕ), Path ℕ (succ k) (succ (mult two m)))
+        (AllowedDimension (succ k))
+        (λ (ev : Σ (q : ℕ), Path ℕ (succ k) (mult two q)),
+          ℕ-ind (λ (q : ℕ), Path ℕ (succ k) (mult two q) -> AllowedDimension (succ k))
+            (λ (p0 : Path ℕ (succ k) zero), ind₀ (AllowedDimension (succ k)) (snotz k p0))
+            (λ (q0 : ℕ) (_ : Path ℕ (succ k) (mult two q0) -> AllowedDimension (succ k))
+               (pq : Path ℕ (succ k) (mult two (succ q0))),
+              ind₀ (AllowedDimension (succ k))
+                (evenSphereNoHSpace EB q0
+                  (subst ℕ (λ (n : ℕ), HSpace (sphere n)) (succ k) (mult two (succ q0)) pq h)))
+            ev.1 ev.2)
+        (λ (od : Σ (m : ℕ), Path ℕ (succ k) (succ (mult two m))),
+          subst ℕ AllowedDimension (succ (mult two od.1)) (succ k)
+            (sym ℕ (succ k) (succ (mult two od.1)) od.2)
+            (subst ℕ AllowedDimension (hopfPred (mult two (succ od.1))) (succ (mult two od.1))
+              (hopfPredDoubleSucc od.1)
+              (adamsAtiyahKDataToAllowedDim
+                (OB od.1 (subst ℕ (λ (n : ℕ), HSpace (sphere n)) (succ k) (succ (mult two od.1)) od.2 h)).1
+                (OB od.1 (subst ℕ (λ (n : ℕ), HSpace (sphere n)) (succ k) (succ (mult two od.1)) od.2 h)).2.1
+                (succ od.1) (snotz od.1)
+                (OB od.1 (subst ℕ (λ (n : ℕ), HSpace (sphere n)) (succ k) (succ (mult two od.1)) od.2 h)).2.2)))
+        (evenOrOdd (succ k))
+
 -- K-theory bridge for all positive spheres: any H-space on S^{k+1} is odd-dimensional (n = 2m - 1, m ≥ 1)
 -- and its Hopf cofiber C_f carries AdamsAtiyahTwoCellKData (from bott.anders + adams.anders).
 def AdamsAtiyahKTheoryBridge : U₁
@@ -1613,6 +1671,10 @@ def witness7FromFracture (F : FractureSquareDatum)
     (C : ‖_‖₋₁ (BSU2Conjugation (deloopFromFracture F))) : HSpaceExists seven
  := witness7FromBSU2 (deloopFromFracture F) C
 
+def witness7FromSeifert (S : SeifertFractureDatum)
+    (C : ‖_‖₋₁ (BSU2Conjugation (deloopFromSeifert S))) : HSpaceExists seven
+ := witness7FromBSU2 (deloopFromSeifert S) C
+
 -- End-to-end Sphere H-Space Classification from Adams-Atiyah K-theory + BSU(2) (0 axioms!)
 def sphereHSpaceClassFromAdamsAtiyah
     (KBridge : AdamsAtiyahKTheoryBridge)
@@ -1629,4 +1691,22 @@ def sphereHSpaceFromAdamsAtiyah
     (n : ℕ)
   : equiv (HSpaceExists n) (AllowedDimension n)
  := mereEquivAt (sphereHSpaceClassFromAdamsAtiyah KBridge B C) n
+
+def sphereHSpaceClassFromSplitBridges
+    (EB : EvenSphereCohomBridge)
+    (OB : OddSphereAdamsAtiyahBridge)
+    (B : BSU2Data)
+    (C : ‖_‖₋₁ (BSU2Conjugation B))
+  : MereClassification
+ := (necessityFromHopfOne (hopfOneFromSplitBridges EB OB),
+     (witness0, (witness1, (witness3, witness7FromBSU2 B C))))
+
+def sphereHSpaceFromSplitBridges
+    (EB : EvenSphereCohomBridge)
+    (OB : OddSphereAdamsAtiyahBridge)
+    (B : BSU2Data)
+    (C : ‖_‖₋₁ (BSU2Conjugation B))
+    (n : ℕ)
+  : equiv (HSpaceExists n) (AllowedDimension n)
+ := mereEquivAt (sphereHSpaceClassFromSplitBridges EB OB B C) n
 

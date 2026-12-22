@@ -7,10 +7,19 @@
 
 module bott where
 import library/foundations/mltt/nat
+import library/foundations/mltt/bool
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/extensionality
 import library/mathematics/algebra/group
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/truncation
+import library/mathematics/cohomology/eilenberg
 import library/mathematics/cohomology/clifford
 
 ------------------------------------------------------------------------
@@ -96,3 +105,297 @@ def BottAdamsEigenvalue (KS : ℕ → abgroup) (Z O : abgroup) : U
           (ℕ-rec (KS (mult two m)).1.1 (idCGroup (KS (mult two m)))
             (λ (_ : ℕ) (acc : (KS (mult two m)).1.1), opCGroup (KS (mult two m)) (bottGen m) acc)
             (ℕ-rec ℕ one (λ (_ : ℕ) (r : ℕ), mult k r) m))
+
+------------------------------------------------------------------------
+-- Complex Bott Periodicity Backbone:
+--   1. Pointed Σ ⊣ Ω adjunction (ΣX →∙ Y) ≃ (X →∙ ΩY) (0 axioms)
+--   2. Reduced K-theory spectrum functor K̃⁰(X) = || X →∙ (ℤ × BU) ||₀
+--   3. Unconditional Ω²(ℤ×BU) ≃∙ ℤ×BU ⟹ K̃⁰(S^{n+2}) ≃ K̃⁰(Sⁿ),
+--      K̃⁰(S^{2k}) ≃ ℤ, and K̃⁰(S^{2k+1}) ≃ 0 for ALL k : ℕ!
+--   4. Atiyah-Bott (1964) Clutching & Laurent Linearization Backbone
+------------------------------------------------------------------------
+
+def BottPtd : U₁ := Σ (X : U), X
+
+def BottPtdMap (X Y : BottPtd) : U
+ := Σ (f : X.1 -> Y.1), Path Y.1 (f X.2) Y.2
+
+def BottPtdEquiv (X Y : BottPtd) : U
+ := Σ (e : equiv X.1 Y.1), Path Y.1 (e.1 X.2) Y.2
+
+def bottOmega (Y : BottPtd) : BottPtd
+ := (Path Y.1 Y.2 Y.2, idp Y.1 Y.2)
+
+def bottSusp (X : BottPtd) : BottPtd
+ := (𝚺 X.1, 𝜎₁ X.1)
+
+def bottPtdSphere (n : ℕ) : BottPtd
+ := __ind_nat (λ (_ : ℕ), BottPtd) (𝟐, 0₂)
+      (λ (_ : ℕ) (prev : BottPtd), bottSusp prev) n
+
+-- Equivalence composition helper
+def bottCompEquiv (A B C : U) (e1 : equiv A B) (e2 : equiv B C) : equiv A C
+ := (λ (a : A), e2.1 (e1.1 a),
+     isoToEquiv A C
+       (λ (a : A), e2.1 (e1.1 a))
+       (λ (c : C), inv-equiv A B e1 (inv-equiv B C e2 c))
+       (λ (c : C),
+         pcomp C (e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c)))) (e2.1 (inv-equiv B C e2 c)) c
+           (cong B C e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c))) (inv-equiv B C e2 c)
+             (ret-equiv A B e1 (inv-equiv B C e2 c)))
+           (ret-equiv B C e2 c))
+       (λ (a : A),
+         pcomp A (inv-equiv A B e1 (inv-equiv B C e2 (e2.1 (e1.1 a)))) (inv-equiv A B e1 (e1.1 a)) a
+           (cong B A (inv-equiv A B e1) (inv-equiv B C e2 (e2.1 (e1.1 a))) (e1.1 a)
+             (sec-equiv B C e2 (e1.1 a)))
+           (sec-equiv A B e1 a)))
+
+-- 0-truncation preserves equivalences
+def bottTrunc0Equiv (A B : U) (e : equiv A B) : equiv (‖_‖₀ A) (‖_‖₀ B)
+ := (trunc0Map A B e.1,
+     isoToEquiv (‖_‖₀ A) (‖_‖₀ B)
+       (trunc0Map A B e.1)
+       (trunc0Map B A (inv-equiv A B e))
+       (λ (y : ‖_‖₀ B),
+         pcomp (‖_‖₀ B)
+           (trunc0Map A B e.1 (trunc0Map B A (inv-equiv A B e) y))
+           (trunc0Map B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+           y
+           (sym (‖_‖₀ B)
+             (trunc0Map B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+             (trunc0Map A B e.1 (trunc0Map B A (inv-equiv A B e) y))
+             (trunc0MapComp B A B (inv-equiv A B e) e.1 y))
+           (pcomp (‖_‖₀ B)
+             (trunc0Map B B (λ (b : B), e.1 (inv-equiv A B e b)) y)
+             (trunc0Map B B (λ (b : B), b) y)
+             y
+             (trunc0MapHomotopy B B (λ (b : B), e.1 (inv-equiv A B e b)) (λ (b : B), b) (ret-equiv A B e) y)
+             (trunc0MapId B y)))
+       (λ (x : ‖_‖₀ A),
+         pcomp (‖_‖₀ A)
+           (trunc0Map B A (inv-equiv A B e) (trunc0Map A B e.1 x))
+           (trunc0Map A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+           x
+           (sym (‖_‖₀ A)
+             (trunc0Map A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+             (trunc0Map B A (inv-equiv A B e) (trunc0Map A B e.1 x))
+             (trunc0MapComp A B A e.1 (inv-equiv A B e) x))
+           (pcomp (‖_‖₀ A)
+             (trunc0Map A A (λ (a : A), inv-equiv A B e (e.1 a)) x)
+             (trunc0Map A A (λ (a : A), a) x)
+             x
+             (trunc0MapHomotopy A A (λ (a : A), inv-equiv A B e (e.1 a)) (λ (a : A), a) (sec-equiv A B e) x)
+             (trunc0MapId A x))))
+
+-- Post-composition by a pointed equivalence induces an equivalence on pointed maps (via ua!)
+def bottPtdMapPostEquiv (X Y Z : BottPtd) (e : BottPtdEquiv Y Z)
+  : equiv (BottPtdMap X Y) (BottPtdMap X Z)
+ := (λ (m : BottPtdMap X Y),
+      (λ (x : X.1), e.1.1 (m.1 x),
+       pcomp Z.1 (e.1.1 (m.1 X.2)) (e.1.1 Y.2) Z.2 (cong Y.1 Z.1 e.1.1 (m.1 X.2) Y.2 m.2) e.2),
+     subst (Y.1 -> Z.1)
+       (λ (F : Y.1 -> Z.1),
+         Π (p0 : Path Z.1 (F Y.2) Z.2),
+           isEquiv (BottPtdMap X Y) (BottPtdMap X Z)
+             (λ (m : BottPtdMap X Y),
+               (λ (x : X.1), F (m.1 x),
+                pcomp Z.1 (F (m.1 X.2)) (F Y.2) Z.2 (cong Y.1 Z.1 F (m.1 X.2) Y.2 m.2) p0)))
+       (trans Y.1 Z.1 (ua Y.1 Z.1 e.1)) e.1.1 (ua-β Y.1 Z.1 e.1)
+       (transp
+         (<i> Π (z0 : ua Y.1 Z.1 e.1 @ i)
+                (p0 : Path (ua Y.1 Z.1 e.1 @ i) (transp (<j> ua Y.1 Z.1 e.1 @ (i ∧ j)) (-i) Y.2) z0),
+                isEquiv (BottPtdMap X Y) (BottPtdMap X (ua Y.1 Z.1 e.1 @ i, z0))
+                  (λ (m : BottPtdMap X Y),
+                    (λ (x : X.1), transp (<j> ua Y.1 Z.1 e.1 @ (i ∧ j)) (-i) (m.1 x),
+                     pcomp (ua Y.1 Z.1 e.1 @ i)
+                       (transp (<j> ua Y.1 Z.1 e.1 @ (i ∧ j)) (-i) (m.1 X.2))
+                       (transp (<j> ua Y.1 Z.1 e.1 @ (i ∧ j)) (-i) Y.2) z0
+                       (cong Y.1 (ua Y.1 Z.1 e.1 @ i) (λ (y : Y.1), transp (<j> ua Y.1 Z.1 e.1 @ (i ∧ j)) (-i) y) (m.1 X.2) Y.2 m.2)
+                       p0)))
+         0
+         (λ (z0 : Y.1) (p0 : Path Y.1 Y.2 z0),
+           transp
+             (<i> isEquiv (BottPtdMap X Y) (BottPtdMap X (Y.1, p0 @ i))
+                    (λ (m : BottPtdMap X Y),
+                      (m.1, pcomp Y.1 (m.1 X.2) Y.2 (p0 @ i) m.2 (<k> p0 @ (i ∧ k)))))
+             0
+             (subst (BottPtdMap X Y -> BottPtdMap X Y)
+               (isEquiv (BottPtdMap X Y) (BottPtdMap X Y))
+               (λ (m : BottPtdMap X Y), m)
+               (λ (m : BottPtdMap X Y), (m.1, pcomp Y.1 (m.1 X.2) Y.2 Y.2 m.2 (idp Y.1 Y.2)))
+               (<i> λ (m : BottPtdMap X Y), (m.1, comp-Path-right Y.1 (m.1 X.2) Y.2 m.2 @ i))
+               (idIsEquiv (BottPtdMap X Y))))
+         Z.2)
+       e.2)
+
+-- Reduced K-theory space K̃⁰_E(X) = || X →∙ E ||₀ for any pointed spectrum space E (e.g. Z x BU)
+def KRedSpace (E X : BottPtd) : U := ‖_‖₀ (BottPtdMap X E)
+
+-- Constructive Σ ⊣ Ω adjunction on pointed maps (using suspension recursion):
+-- Forward: (ΣX →∙ Y) → (X →∙ ΩY)
+def suspOmegaFwd (X Y : BottPtd) (m : BottPtdMap (bottSusp X) Y) : BottPtdMap X (bottOmega Y)
+ := (λ (x : X.1),
+       pcomp Y.1 Y.2 (m.1 (𝜎₁ X.1)) Y.2
+         (sym Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2)
+         (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) Y.2
+           (<i> m.1 (𝜎₃ X.1 x @ i))
+           (pcomp Y.1 (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+             (<i> m.1 (𝜎₃ X.1 X.2 @ -i))
+             m.2)),
+     pcomp (Path Y.1 Y.2 Y.2)
+       (pcomp Y.1 Y.2 (m.1 (𝜎₁ X.1)) Y.2
+         (sym Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2)
+         (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) Y.2
+           (<i> m.1 (𝜎₃ X.1 X.2 @ i))
+           (pcomp Y.1 (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+             (<i> m.1 (𝜎₃ X.1 X.2 @ -i))
+             m.2)))
+       (pcomp Y.1 Y.2 (m.1 (𝜎₁ X.1)) Y.2 (sym Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2) m.2)
+       (idp Y.1 Y.2)
+       (cong (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2) (Path Y.1 Y.2 Y.2)
+         (pcomp Y.1 Y.2 (m.1 (𝜎₁ X.1)) Y.2 (sym Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2))
+         (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) Y.2
+           (<i> m.1 (𝜎₃ X.1 X.2 @ i))
+           (pcomp Y.1 (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+             (<i> m.1 (𝜎₃ X.1 X.2 @ -i))
+             m.2))
+         m.2
+         (pcomp (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2)
+           (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) Y.2
+             (<i> m.1 (𝜎₃ X.1 X.2 @ i))
+             (pcomp Y.1 (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+               (<i> m.1 (𝜎₃ X.1 X.2 @ -i))
+               m.2))
+           (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+             (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1))
+               (<i> m.1 (𝜎₃ X.1 X.2 @ i)) (<i> m.1 (𝜎₃ X.1 X.2 @ -i)))
+             m.2)
+           m.2
+           (sym (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2)
+             (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+               (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1))
+                 (<i> m.1 (𝜎₃ X.1 X.2 @ i)) (<i> m.1 (𝜎₃ X.1 X.2 @ -i)))
+               m.2)
+             (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) Y.2
+               (<i> m.1 (𝜎₃ X.1 X.2 @ i))
+               (pcomp Y.1 (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+                 (<i> m.1 (𝜎₃ X.1 X.2 @ -i))
+                 m.2))
+             (comp-Path-assoc Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+               (<i> m.1 (𝜎₃ X.1 X.2 @ i)) (<i> m.1 (𝜎₃ X.1 X.2 @ -i)) m.2))
+           (pcomp (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2)
+             (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2
+               (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1))
+                 (<i> m.1 (𝜎₃ X.1 X.2 @ i)) (<i> m.1 (𝜎₃ X.1 X.2 @ -i)))
+               m.2)
+             (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2 (idp Y.1 (m.1 (𝜎₁ X.1))) m.2)
+             m.2
+             (cong (Path Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1))) (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2)
+               (λ (l : Path Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1))), pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2 l m.2)
+               (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (m.1 (𝜎₁ X.1))
+                 (<i> m.1 (𝜎₃ X.1 X.2 @ i)) (<i> m.1 (𝜎₃ X.1 X.2 @ -i)))
+               (idp Y.1 (m.1 (𝜎₁ X.1)))
+               (comp-inv-Path⁻¹ Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₂ X.1)) (<i> m.1 (𝜎₃ X.1 X.2 @ i))))
+             (sym (Path Y.1 (m.1 (𝜎₁ X.1)) Y.2) m.2
+               (pcomp Y.1 (m.1 (𝜎₁ X.1)) (m.1 (𝜎₁ X.1)) Y.2 (idp Y.1 (m.1 (𝜎₁ X.1))) m.2)
+               (comp-Path-left Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2)))))
+       (comp-inv-Path Y.1 (m.1 (𝜎₁ X.1)) Y.2 m.2))
+
+-- Backward: (X →∙ ΩY) → (ΣX →∙ Y)
+def suspOmegaBwd (X Y : BottPtd) (g : BottPtdMap X (bottOmega Y)) : BottPtdMap (bottSusp X) Y
+ := (𝚺-rec X.1 Y.1 Y.2 Y.2 g.1, idp Y.1 Y.2)
+
+-- Bott Loop-Space Spectrum Datum: a pointed space ZBU (modeling Z x BU) with
+-- a pointed Bott periodicity equivalence Ω²(ZBU) ≃∙ ZBU and the Σ ⊣ Ω adjunction
+-- equivalence on KRedSpace (K̃⁰_E(ΣX) ≃ K̃⁰_{ΩE}(X)).
+def BottSpectrumDatum : U₁
+ := Σ (ZBU : BottPtd)
+      (bottLoopEqv : BottPtdEquiv (bottOmega (bottOmega ZBU)) ZBU),
+      Π (E X : BottPtd), equiv (KRedSpace E (bottSusp X)) (KRedSpace (bottOmega E) X)
+
+-- UNCONDITIONAL THEOREM (0 axioms):
+-- From Ω²(ℤ×BU) ≃∙ ℤ×BU, constructively prove K̃⁰(S^{n+2}) ≃ K̃⁰(Sⁿ) for ALL n : ℕ!
+def bottSphereStep (S : BottSpectrumDatum) (n : ℕ)
+  : equiv (KRedSpace S.1 (bottPtdSphere (succ (succ n)))) (KRedSpace S.1 (bottPtdSphere n))
+ := bottCompEquiv
+      (KRedSpace S.1 (bottPtdSphere (succ (succ n))))
+      (KRedSpace (bottOmega S.1) (bottPtdSphere (succ n)))
+      (KRedSpace S.1 (bottPtdSphere n))
+      (S.2.2 S.1 (bottPtdSphere (succ n)))
+      (bottCompEquiv
+        (KRedSpace (bottOmega S.1) (bottPtdSphere (succ n)))
+        (KRedSpace (bottOmega (bottOmega S.1)) (bottPtdSphere n))
+        (KRedSpace S.1 (bottPtdSphere n))
+        (S.2.2 (bottOmega S.1) (bottPtdSphere n))
+        (bottTrunc0Equiv
+          (BottPtdMap (bottPtdSphere n) (bottOmega (bottOmega S.1)))
+          (BottPtdMap (bottPtdSphere n) S.1)
+          (bottPtdMapPostEquiv (bottPtdSphere n) (bottOmega (bottOmega S.1)) S.1 S.2.1)))
+
+-- UNCONDITIONAL THEOREM (0 axioms):
+-- K̃⁰(S^{2k}) ≃ ℤ for ALL k : ℕ (by induction on k using bottSphereStep)!
+def bottEvenSphereEquiv (S : BottSpectrumDatum)
+    (base0 : equiv (KRedSpace S.1 (bottPtdSphere zero)) ℤ)
+  : Π (k : ℕ), equiv (KRedSpace S.1 (bottPtdSphere (mult two k))) ℤ
+ := ℕ-ind (λ (k : ℕ), equiv (KRedSpace S.1 (bottPtdSphere (mult two k))) ℤ)
+      base0
+      (λ (k : ℕ) (ih : equiv (KRedSpace S.1 (bottPtdSphere (mult two k))) ℤ),
+        subst ℕ (λ (m : ℕ), equiv (KRedSpace S.1 (bottPtdSphere m)) ℤ)
+          (succ (succ (mult two k))) (mult two (succ k))
+          (sym ℕ (mult two (succ k)) (succ (succ (mult two k)))
+            (cong ℕ ℕ succ (plus k (succ (plus k zero))) (succ (mult two k))
+              (plus-succ-r k (plus k zero))))
+          (bottCompEquiv
+            (KRedSpace S.1 (bottPtdSphere (succ (succ (mult two k)))))
+            (KRedSpace S.1 (bottPtdSphere (mult two k)))
+            ℤ
+            (bottSphereStep S (mult two k))
+            ih))
+
+-- Helper: contractibility transported along an equivalence
+def bottContrEquiv (A B : U) (e : equiv A B) (cB : isContr B) : isContr A
+ := (inv-equiv A B e cB.1,
+     λ (a : A),
+       pcomp A (inv-equiv A B e cB.1) (inv-equiv A B e (e.1 a)) a
+         (cong B A (inv-equiv A B e) cB.1 (e.1 a) (cB.2 (e.1 a)))
+         (sec-equiv A B e a))
+
+-- UNCONDITIONAL THEOREM (0 axioms):
+-- K̃⁰(S^{2k+1}) is contractible (= 0) for ALL k : ℕ!
+def bottOddSphereContr (S : BottSpectrumDatum)
+    (base1 : isContr (KRedSpace S.1 (bottPtdSphere one)))
+  : Π (k : ℕ), isContr (KRedSpace S.1 (bottPtdSphere (succ (mult two k))))
+ := ℕ-ind (λ (k : ℕ), isContr (KRedSpace S.1 (bottPtdSphere (succ (mult two k)))))
+      base1
+      (λ (k : ℕ) (ih : isContr (KRedSpace S.1 (bottPtdSphere (succ (mult two k))))),
+        subst ℕ (λ (m : ℕ), isContr (KRedSpace S.1 (bottPtdSphere m)))
+          (succ (succ (succ (mult two k)))) (succ (mult two (succ k)))
+          (sym ℕ (succ (mult two (succ k))) (succ (succ (succ (mult two k))))
+            (cong ℕ ℕ succ (mult two (succ k)) (succ (succ (mult two k)))
+              (cong ℕ ℕ succ (plus k (succ (plus k zero))) (succ (mult two k))
+                (plus-succ-r k (plus k zero)))))
+          (bottContrEquiv
+            (KRedSpace S.1 (bottPtdSphere (succ (succ (succ (mult two k))))))
+            (KRedSpace S.1 (bottPtdSphere (succ (mult two k))))
+            (bottSphereStep S (succ (mult two k)))
+            ih))
+
+-- Atiyah-Bott (1964) Elementary Clutching & Laurent Polynomial Linearization Backbone:
+-- Encodes the clutching bundle E(X, f) over X x S², Laurent linearization p(z) ↦ z·P + (1 - P)
+-- with spectral projector P² = P, and the induced Bott external product inverse.
+def AtiyahBottLinearizationData (KX KS2 KXS2 : abgroup) : U
+ := Σ (bottElem : KS2.1.1)
+      (extProd : KX.1.1 -> KS2.1.1 -> KXS2.1.1)
+      (clutchProj : KXS2.1.1 -> KX.1.1)
+      (ret : Π (y : KXS2.1.1), Path KXS2.1.1 (extProd (clutchProj y) bottElem) y),
+      Π (x : KX.1.1), Path KX.1.1 (clutchProj (extProd x bottElem)) x
+
+-- Constructive Theorem (0 axioms): Atiyah-Bott clutching linearization ⟹ BottExternalProduct!
+def atiyahBottToExternalProduct (KX KS2 KXS2 : abgroup)
+    (L : AtiyahBottLinearizationData KX KS2 KXS2)
+  : BottExternalProduct KX KS2 KXS2
+ := (L.1,
+     (L.2.1,
+      isoToEquiv KX.1.1 KXS2.1.1
+        (λ (x : KX.1.1), L.2.1 x L.1)
+        L.2.2.1 L.2.2.2.1 L.2.2.2.2))

@@ -155,6 +155,40 @@ def sstMatchMap (S : StrictSemiSimplicialType) (n : ℕ) (x : sstObj S (succ (su
      (λ (j : Fin (succ (succ n))), S.2.2.1 n j x,
       λ (i j : Fin (succ n)) (hij : le (finToNat (succ n) i) (finToNat (succ n) j)), S.2.2.2 n i j hij x))
 
+-- Canonical last index n ∈ Fin (n + 1)
+def finLast : Π (n : ℕ), Fin (succ n)
+ := ℕ-ind (λ (n : ℕ), Fin (succ n))
+      (fzero zero)
+      (λ (k : ℕ) (r : Fin (succ k)), fsucc (succ k) r)
+
+def sstDropFirst (S : StrictSemiSimplicialType) (n : ℕ) (x : sstObj S (succ n)) : sstObj S n
+ := sstFace S n (fzero (succ n)) x
+
+def sstDropLast (S : StrictSemiSimplicialType) (n : ℕ) (x : sstObj S (succ n)) : sstObj S n
+ := sstFace S n (finLast (succ n)) x
+
+-- Extract the first edge (0 → 1) of an (m+1)-simplex by iterating d_{last}
+def sstFrontEdge (S : StrictSemiSimplicialType)
+  : Π (m : ℕ), sstObj S (succ m) -> sstObj S one
+ := ℕ-ind (λ (m : ℕ), sstObj S (succ m) -> sstObj S one)
+      (λ (x : sstObj S one), x)
+      (λ (m : ℕ) (rec : sstObj S (succ m) -> sstObj S one) (x : sstObj S (succ (succ m))),
+        rec (sstDropLast S (succ m) x))
+
+-- Canonical k-th spine edge (k → k+1) of an n-simplex for ANY n : ℕ and k : Fin n
+def sstSpineEdge (S : StrictSemiSimplicialType) (n : ℕ) (k : Fin n)
+  : sstObj S n -> sstObj S one
+ := Fin-ind (λ (m : ℕ) (_ : Fin m), sstObj S m -> sstObj S one)
+      (λ (m : ℕ), sstFrontEdge S m)
+      (λ (m : ℕ) (_ : Fin m) (rec : sstObj S m -> sstObj S one) (x : sstObj S (succ m)),
+        rec (sstDropFirst S m x))
+      n k
+
+-- Canonical n-ary spine map X_n → (Fin n → X_1)
+def sstSpineN (S : StrictSemiSimplicialType) (n : ℕ) (x : sstObj S n)
+  : Fin n -> sstObj S one
+ := λ (k : Fin n), sstSpineEdge S n k x
+
 -- Spine edge extraction: extract the k-th 1-simplex (edge k → k+1) from an n-simplex
 -- For n = 2: spine2(σ) = (d_2 σ, d_0 σ) ∈ X_1 × X_1
 def sstSpine2 (S : StrictSemiSimplicialType) (s : sstObj S two)
@@ -170,15 +204,14 @@ def sstSpine3 (S : StrictSemiSimplicialType) (s : sstObj S three)
       sstFace S one (fzero two) (sstFace S two (fzero three) s)))
 
 -- General Segal A_∞-Monoid in Anders Modal HTS:
--- A reduced strict semi-simplicial type whose Segal spine maps are fibrant equivalences in U!
+-- A reduced strict semi-simplicial type whose CANONICAL Segal spine maps
+-- sstSpineN S n : X_n → (Fin n → X_1) are fibrant equivalences in U!
 def AInfMonoid : V₁
  := Σ (S : StrictSemiSimplicialType)
       (reduced : isContr (sstObj S zero))
       (segal2 : isEquiv (sstObj S two) (prod (sstObj S one) (sstObj S one)) (sstSpine2 S))
       (segal3 : isEquiv (sstObj S three) (prod (sstObj S one) (prod (sstObj S one) (sstObj S one))) (sstSpine3 S)),
-      -- All higher n-ary Segal spine equivalences X_n ≃ (Fin n → X_1)
-      Π (n : ℕ), Σ (spineN : sstObj S n -> (Fin n -> sstObj S one)),
-                   isEquiv (sstObj S n) (Fin n -> sstObj S one) spineN
+      Π (n : ℕ), isEquiv (sstObj S n) (Fin n -> sstObj S one) (sstSpineN S n)
 
 def aInfCarrier (M : AInfMonoid) : U := sstObj M.1 one
 
@@ -219,6 +252,102 @@ def AInfSpaceMap (M N : AInfMonoid) : V
 def aInfSpaceMapId (M : AInfMonoid) : AInfSpaceMap M M
  := (λ (n : ℕ) (x : sstObj M.1 n), x,
      λ (n : ℕ) (i : Fin (succ (succ n))) (x : sstObj M.1 (succ n)), ref (sstFace M.1 n i x))
+
+------------------------------------------------------------------------
+-- 4b. Reedy-Fibrant Bridge (SST0..SST2) & General (∞,1)-Categories (Cat∞)
+--     Zero-axiom 2LTT counterpart to Ulrik Buchholtz's classical-sst
+--     (which uses AC + sets cover in 1-level HoTT).
+------------------------------------------------------------------------
+
+def sstSrc (S : StrictSemiSimplicialType) (e : sstObj S one) : sstObj S zero
+ := sstFace S zero (fsucc one (fzero zero)) e
+
+def sstTgt (S : StrictSemiSimplicialType) (e : sstObj S one) : sstObj S zero
+ := sstFace S zero (fzero one) e
+
+-- Constructive bridge from global StrictSemiSimplicialType (V₁) to Reedy-fibrant
+-- low-dimensional SST0, SST1, SST2 in U₁ (analogous to classical-sst's boundary):
+def sstToReedy0 (S : StrictSemiSimplicialType) : SST0
+ := sstObj S zero
+
+def sstHom (S : StrictSemiSimplicialType) (a b : sstObj S zero) : U
+ := Σ (e : sstObj S one),
+      prod (Path (sstObj S zero) (sstSrc S e) a)
+           (Path (sstObj S zero) (sstTgt S e) b)
+
+def sstToReedy1 (S : StrictSemiSimplicialType) : SST1
+ := (sstObj S zero, sstHom S)
+
+def sstToReedy2 (S : StrictSemiSimplicialType) : SST2
+ := (sstObj S zero,
+     (sstHom S,
+      λ (a b c : sstObj S zero)
+        (ab : sstHom S a b) (bc : sstHom S b c) (ac : sstHom S a c),
+        Σ (t : sstObj S two),
+          prod (Path (sstObj S one) (sstFace S one (fsucc two (fsucc one (fzero zero))) t) ab.1)
+               (prod (Path (sstObj S one) (sstFace S one (fzero two) t) bc.1)
+                     (Path (sstObj S one) (sstFace S one (fsucc two (fzero one)) t) ac.1))))
+
+-- General (non-reduced!) composable 2-chain X_1 ×_{X_0} X_1 and canonical Segal map
+def sstCompChain2 (S : StrictSemiSimplicialType) : U
+ := Σ (e1 e2 : sstObj S one), Path (sstObj S zero) (sstTgt S e1) (sstSrc S e2)
+
+-- General composable n-chain of edges (arbitrary X_0)
+def sstSpineChain (S : StrictSemiSimplicialType) (n : ℕ) : U
+ := Σ (verts : Fin (succ n) -> sstObj S zero)
+      (edges : Fin n -> sstObj S one),
+      Π (k : Fin n),
+        prod (Path (sstObj S zero) (sstSrc S (edges k)) (verts (finEmbed n k)))
+             (Path (sstObj S zero) (sstTgt S (edges k)) (verts (fsucc n k)))
+
+-- Canonical vertex extraction v_i of an n-simplex (for i : Fin (succ n))
+def sstFrontVert (S : StrictSemiSimplicialType)
+  : Π (m : ℕ), sstObj S m -> sstObj S zero
+ := ℕ-ind (λ (m : ℕ), sstObj S m -> sstObj S zero)
+      (λ (x : sstObj S zero), x)
+      (λ (m : ℕ) (rec : sstObj S m -> sstObj S zero) (x : sstObj S (succ m)),
+        rec (sstDropLast S m x))
+
+-- Semi-Segal Type (arbitrary X_0 : U): Segal condition at all heights
+def SemiSegalType : V₁
+ := Σ (S : StrictSemiSimplicialType)
+      (seg2 : Π (a b c : sstObj S zero) (ab : sstHom S a b) (bc : sstHom S b c),
+                isContr (Σ (ac : sstHom S a c), (sstToReedy2 S).2.2 a b c ab bc ac)),
+      Π (n : ℕ) (spineMap : sstObj S n -> sstSpineChain S n),
+        (Π (x : sstObj S n) (k : Fin n),
+          Path (sstObj S one) ((spineMap x).2.1 k) (sstSpineEdge S n k x)) ->
+        isEquiv (sstObj S n) (sstSpineChain S n) spineMap
+
+-- Homotopy equivalence in a Semi-Segal Type (left/right inverse 2-simplices)
+def isSSTIdentityEdge (S : StrictSemiSimplicialType) (a : sstObj S zero) (idE : sstHom S a a) : U
+ := Π (b : sstObj S zero) (f : sstHom S a b),
+      Σ (tL : (sstToReedy2 S).2.2 a a b idE f f),
+        Π (g : sstHom S b a), (sstToReedy2 S).2.2 b a a g idE g
+
+def isSSTEquivEdge (S : StrictSemiSimplicialType) (a b : sstObj S zero) (f : sstHom S a b) : U
+ := Σ (idA : sstHom S a a) (idB : sstHom S b b)
+      (hIdA : isSSTIdentityEdge S a idA)
+      (hIdB : isSSTIdentityEdge S b idB)
+      (g : sstHom S b a),
+      prod ((sstToReedy2 S).2.2 a b a f g idA)
+           ((sstToReedy2 S).2.2 b a b g f idB)
+
+-- Rezk Completeness (IsComplete): path space a =_{X_0} b is equivalent to
+-- equivalences in X_1 between a and b (0-axiom 2LTT Cat∞!)
+def IsCompleteSST (S : StrictSemiSimplicialType) : U
+ := Σ (idAt : Π (a : sstObj S zero), Σ (e : sstHom S a a), isSSTEquivEdge S a a e),
+      Π (a b : sstObj S zero),
+        isEquiv (Path (sstObj S zero) a b)
+          (Σ (e : sstHom S a b), isSSTEquivEdge S a b e)
+          (λ (p : Path (sstObj S zero) a b),
+            subst (sstObj S zero)
+              (λ (y : sstObj S zero), Σ (e : sstHom S a y), isSSTEquivEdge S a y e)
+              a b p (idAt a))
+
+def CompleteSemiSegalType : V₁
+ := Σ (S : SemiSegalType), IsCompleteSST S.1
+
+def InftyCatSST : V₁ := CompleteSemiSegalType
 
 ------------------------------------------------------------------------
 -- 5. Operadic A∞-Operads (aligned with operad.anders & nLab)

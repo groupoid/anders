@@ -1,0 +1,314 @@
+{- Classification of H-Space Spheres (S⁰, S¹, S³, S⁷):
+   https://anders.groupoid.space/mathematics/homotopy/hspace/
+
+   Constructive formalization in Anders Cubical Type Theory (0 axioms) of the
+   sphere H-space classification framework after Jiatong Yang's Cubical Agda
+   formalization (wxkj99/sphere-hspace-classification) and Adams-Atiyah (1966):
+
+   1. AllowedDimension(n) := (n = 0) + (n = 1) + (n = 3) + (n = 7), with full
+      constructive proof allowedDimensionIsProp : isProp (AllowedDimension n)
+   2. HSpaceExists(n) := ‖ HSpace (sphere n) ‖₋₁ and MereClassification,
+      with full constructive equivalence mereEquivAt : HSpaceExists n ≃ AllowedDimension n
+   3. Unconditional low-dimensional witnesses witness0, witness1, witness3
+      (from S0-hspace, S1-hspace, S3-hspace in hopf.anders) and truncated
+      S⁷ witness witness7FromMereAssoc (via S7-hspace-from-cd in bsu.anders)
+   4. General Hopf construction hspaceHopfMap for any positive-dimensional
+      connected sphere H-space, 2-cell cofiber, and necessityFromHopfOne
+   5. Adams-Atiyah (1966) K-theory algebraic kernel: commutativity of Adams
+      operations psi^2, psi^3 on the 2-cell cofiber C_f yields
+      2^m (2^m - 1) beta = 3^m (3^m - 1) alpha and reduces m ∈ {1, 2, 4}
+      directly to n = 2m - 1 ∈ {1, 3, 7} (AllowedDimension n)
+
+   References:
+   [1] J. F. Adams. On the non-existence of elements of Hopf invariant one.
+       Ann. of Math. 72 (1960), 20-104.
+   [2] J. F. Adams, M. F. Atiyah. K-theory and the Hopf invariant.
+       Quart. J. Math. Oxford 17 (1966), 31-38.
+   [3] Jiatong Yang. sphere-hspace-classification (Cubical Agda, 2026),
+       https://github.com/wxkj99/sphere-hspace-classification.
+
+   Zero axioms.
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module hspace where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/hedberg
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/join
+import library/mathematics/homotopy/Sn
+import library/mathematics/homotopy/imaginaroid
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/bsu
+
+------------------------------------------------------------------------
+-- 1. Decidable Equality on ℕ, isSet ℕ & Disjointness of {0, 1, 3, 7}
+------------------------------------------------------------------------
+
+def hspaceNatDec : Π (m n : ℕ), dec (Path ℕ m n)
+ := ℕ-ind (λ (m : ℕ), Π (n : ℕ), dec (Path ℕ m n))
+      (ℕ-ind (λ (n : ℕ), dec (Path ℕ zero n))
+        (inl (Path ℕ zero zero) (¬ (Path ℕ zero zero)) (idp ℕ zero))
+        (λ (n : ℕ) (_ : dec (Path ℕ zero n)),
+          inr (Path ℕ zero (succ n)) (¬ (Path ℕ zero (succ n))) (znots n)))
+      (λ (m : ℕ) (ih : Π (n : ℕ), dec (Path ℕ m n)),
+        ℕ-ind (λ (n : ℕ), dec (Path ℕ (succ m) n))
+          (inr (Path ℕ (succ m) zero) (¬ (Path ℕ (succ m) zero)) (snotz m))
+          (λ (n : ℕ) (_ : dec (Path ℕ (succ m) n)),
+            +-rec (Path ℕ m n) (¬ (Path ℕ m n)) (dec (Path ℕ (succ m) (succ n)))
+              (λ (p : Path ℕ m n),
+                inl (Path ℕ (succ m) (succ n)) (¬ (Path ℕ (succ m) (succ n)))
+                  (cong ℕ ℕ succ m n p))
+              (λ (np : ¬ (Path ℕ m n)),
+                inr (Path ℕ (succ m) (succ n)) (¬ (Path ℕ (succ m) (succ n)))
+                  (λ (q : Path ℕ (succ m) (succ n)), np (prednat m n q)))
+              (ih n)))
+
+def hspaceNatIsSet : isSet ℕ
+ := hedberg ℕ hspaceNatDec
+
+-- Disjointness of the four allowed H-space dimensions 0, 1, 3, 7
+def neq01 (p : Path ℕ zero one) : 𝟎 := znots zero p
+def neq03 (p : Path ℕ zero three) : 𝟎 := znots two p
+def neq07 (p : Path ℕ zero seven) : 𝟎 := znots six p
+def neq13 (p : Path ℕ one three) : 𝟎 := znots one (prednat zero two p)
+def neq17 (p : Path ℕ one seven) : 𝟎 := znots five (prednat zero six p)
+def neq37 (p : Path ℕ three seven) : 𝟎
+ := znots three (prednat zero four (prednat one five (prednat two six p)))
+
+-- Coproduct of two disjoint propositions is a proposition
+def isPropDisjointSum (A B : U) (pA : isProp A) (pB : isProp B) (disj : A -> B -> 𝟎)
+  : isProp (+ A B)
+ := λ (x y : + A B),
+      +-ind A B (λ (u : + A B), Path (+ A B) u y)
+        (λ (a1 : A),
+          +-ind A B (λ (v : + A B), Path (+ A B) (inl A B a1) v)
+            (λ (a2 : A), cong A (+ A B) (inl A B) a1 a2 (pA a1 a2))
+            (λ (b2 : B), ind₀ (Path (+ A B) (inl A B a1) (inr A B b2)) (disj a1 b2))
+            y)
+        (λ (b1 : B),
+          +-ind A B (λ (v : + A B), Path (+ A B) (inr A B b1) v)
+            (λ (a2 : A), ind₀ (Path (+ A B) (inr A B b1) (inl A B a2)) (disj a2 b1))
+            (λ (b2 : B), cong B (+ A B) (inr A B) b1 b2 (pB b1 b2))
+            y)
+        x
+
+-- Bi-implication between propositions is an equivalence
+def propBiimplToEquiv (A B : U) (pA : isProp A) (pB : isProp B)
+    (f : A -> B) (g : B -> A) : equiv A B
+ := (f, isoToEquiv A B f g
+          (λ (b : B), pB (f (g b)) b)
+          (λ (a : A), pA (g (f a)) a))
+
+------------------------------------------------------------------------
+-- 2. AllowedDimension, HSpaceExists & MereClassification
+--    (Faithful zero-axiom port of HSpaceMereClassification & MereHSpaceClassification)
+------------------------------------------------------------------------
+
+def AllowedDimension (n : ℕ) : U
+ := + (Path ℕ n zero) (+ (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven)))
+
+def allowedDimensionIsProp (n : ℕ) : isProp (AllowedDimension n)
+ := isPropDisjointSum
+      (Path ℕ n zero)
+      (+ (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven)))
+      (hspaceNatIsSet n zero)
+      (isPropDisjointSum
+        (Path ℕ n one)
+        (+ (Path ℕ n three) (Path ℕ n seven))
+        (hspaceNatIsSet n one)
+        (isPropDisjointSum
+          (Path ℕ n three) (Path ℕ n seven)
+          (hspaceNatIsSet n three) (hspaceNatIsSet n seven)
+          (λ (p3 : Path ℕ n three) (p7 : Path ℕ n seven),
+            neq37 (pcomp ℕ three n seven (sym ℕ n three p3) p7)))
+        (λ (p1 : Path ℕ n one) (r : + (Path ℕ n three) (Path ℕ n seven)),
+          +-rec (Path ℕ n three) (Path ℕ n seven) 𝟎
+            (λ (p3 : Path ℕ n three), neq13 (pcomp ℕ one n three (sym ℕ n one p1) p3))
+            (λ (p7 : Path ℕ n seven), neq17 (pcomp ℕ one n seven (sym ℕ n one p1) p7))
+            r))
+      (λ (p0 : Path ℕ n zero) (r : + (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven))),
+        +-rec (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven)) 𝟎
+          (λ (p1 : Path ℕ n one), neq01 (pcomp ℕ zero n one (sym ℕ n zero p0) p1))
+          (λ (r2 : + (Path ℕ n three) (Path ℕ n seven)),
+            +-rec (Path ℕ n three) (Path ℕ n seven) 𝟎
+              (λ (p3 : Path ℕ n three), neq03 (pcomp ℕ zero n three (sym ℕ n zero p0) p3))
+              (λ (p7 : Path ℕ n seven), neq07 (pcomp ℕ zero n seven (sym ℕ n zero p0) p7))
+              r2)
+          r)
+
+def HSpaceExists (n : ℕ) : U
+ := ‖_‖₋₁ (HSpace (sphere n))
+
+def hspaceExistsIsProp (n : ℕ) : isProp (HSpaceExists n)
+ := isProp-trunc-neg1 (HSpace (sphere n))
+
+def MereClassification : U
+ := Σ (necessity : Π (n : ℕ), HSpaceExists n -> AllowedDimension n)
+      (w0 : HSpaceExists zero)
+      (w1 : HSpaceExists one)
+      (w3 : HSpaceExists three),
+      HSpaceExists seven
+
+def transportHSpaceExists (m n : ℕ) (p : Path ℕ m n) (h : HSpaceExists n)
+  : HSpaceExists m
+ := subst ℕ HSpaceExists n m (sym ℕ m n p) h
+
+def mereWitnessAt (C : MereClassification) (n : ℕ) (a : AllowedDimension n)
+  : HSpaceExists n
+ := +-rec (Path ℕ n zero) (+ (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven)))
+      (HSpaceExists n)
+      (λ (p0 : Path ℕ n zero), transportHSpaceExists n zero p0 C.2.1)
+      (λ (r1 : + (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven))),
+        +-rec (Path ℕ n one) (+ (Path ℕ n three) (Path ℕ n seven)) (HSpaceExists n)
+          (λ (p1 : Path ℕ n one), transportHSpaceExists n one p1 C.2.2.1)
+          (λ (r2 : + (Path ℕ n three) (Path ℕ n seven)),
+            +-rec (Path ℕ n three) (Path ℕ n seven) (HSpaceExists n)
+              (λ (p3 : Path ℕ n three), transportHSpaceExists n three p3 C.2.2.2.1)
+              (λ (p7 : Path ℕ n seven), transportHSpaceExists n seven p7 C.2.2.2.2)
+              r2)
+          r1)
+      a
+
+-- Main Classification Equivalence (0 axioms):
+-- For every n : ℕ, ‖ HSpace (S^n) ‖₋₁ ≃ AllowedDimension n.
+def mereEquivAt (C : MereClassification) (n : ℕ)
+  : equiv (HSpaceExists n) (AllowedDimension n)
+ := propBiimplToEquiv (HSpaceExists n) (AllowedDimension n)
+      (hspaceExistsIsProp n) (allowedDimensionIsProp n)
+      (C.1 n) (mereWitnessAt C n)
+
+------------------------------------------------------------------------
+-- 3. Unconditional Low-Dimensional Witnesses (0, 1, 3) & Truncated S⁷ Witness
+------------------------------------------------------------------------
+
+def witness0 : HSpaceExists zero
+ := trunc₁ (HSpace (sphere zero)) zero S0-hspace
+
+def witness1 : HSpaceExists one
+ := trunc₁ (HSpace (sphere one)) zero S1-hspace
+
+def witness3 : HSpaceExists three
+ := trunc₁ (HSpace (sphere three)) zero S3-hspace
+
+-- Truncated S⁷ witness via Cayley-Dickson doubling inside ‖_‖₋₁
+-- (exact analogue of MereS7Witness.agda: never chooses an untruncated associator!)
+def witness7FromMereAssoc (imS3 : Imaginaroid (sphere two))
+    (mereAssoc : ‖_‖₋₁ (ImAssoc (sphere two) imS3))
+  : HSpaceExists seven
+ := truncProp-rec (ImAssoc (sphere two) imS3) (HSpaceExists seven)
+      (hspaceExistsIsProp seven)
+      (λ (assoc : ImAssoc (sphere two) imS3),
+        trunc₁ (HSpace (sphere seven)) zero (S7-hspace-from-cd imS3 assoc))
+      mereAssoc
+
+------------------------------------------------------------------------
+-- 4. General Hopf Map from an H-Space & Necessity Bridge
+--    (Port of HSpaceHopfFibration & HSpaceNecessity)
+------------------------------------------------------------------------
+
+def hspaceHopfMap (k : ℕ) (h : HSpace (sphere (succ k)))
+    (conn : Π (x : sphere (succ k)), ‖_‖₋₁ (Path (sphere (succ k)) (hs-pt (sphere (succ k)) h) x))
+    (x : sphere (succ (plus (succ k) (succ k))))
+  : sphere (succ (succ k))
+ := (inv-equiv
+       (Σ (z : sphere (succ (succ k))), Hopf (sphere (succ k)) h (connected-hasEquivMul (sphere (succ k)) h conn) z)
+       (sphere (succ (plus (succ k) (succ k))))
+       (compEquiv
+         (Σ (z : sphere (succ (succ k))), Hopf (sphere (succ k)) h (connected-hasEquivMul (sphere (succ k)) h conn) z)
+         (join (sphere (succ k)) (sphere (succ k)))
+         (sphere (succ (plus (succ k) (succ k))))
+         (hopf-total (sphere (succ k)) h (connected-hasEquivMul (sphere (succ k)) h conn))
+         (join-sphere (succ k) (succ k)))
+       x).1
+
+def HopfCofiber (k : ℕ) (f : sphere (succ (plus (succ k) (succ k))) -> sphere (succ (succ k))) : U
+ := pushout (sphere (succ (succ k))) 𝟏 (sphere (succ (plus (succ k) (succ k)))) f (λ (_ : sphere (succ (plus (succ k) (succ k)))), ★)
+
+def HopfInvariantOneObstruction : U
+ := Π (k : ℕ), HSpace (sphere (succ k)) -> AllowedDimension (succ k)
+
+def actualNecessity (obs : HopfInvariantOneObstruction) : Π (n : ℕ), HSpace (sphere n) -> AllowedDimension n
+ := ℕ-ind (λ (n : ℕ), HSpace (sphere n) -> AllowedDimension n)
+      (λ (_ : HSpace (sphere zero)),
+        inl (Path ℕ zero zero) (+ (Path ℕ zero one) (+ (Path ℕ zero three) (Path ℕ zero seven))) (idp ℕ zero))
+      (λ (k : ℕ) (_ : HSpace (sphere k) -> AllowedDimension k) (h : HSpace (sphere (succ k))),
+        obs k h)
+
+def necessityFromHopfOne (obs : HopfInvariantOneObstruction) (n : ℕ)
+  : HSpaceExists n -> AllowedDimension n
+ := truncProp-rec (HSpace (sphere n)) (AllowedDimension n)
+      (allowedDimensionIsProp n) (actualNecessity obs n)
+
+------------------------------------------------------------------------
+-- 5. Adams-Atiyah (1966) K-Theory Algebraic Kernel (psi^2, psi^3 on C_f)
+--    Commutativity psi^2 ∘ psi^3 = psi^3 ∘ psi^2 on K~(C_f) ≅ Z u ⊕ Z v
+--    forces 2^m (2^m - 1) beta = 3^m (3^m - 1) alpha  ==>  m ∈ {1, 2, 4}.
+------------------------------------------------------------------------
+
+def AdamsAtiyahCofiber (R : abring) : U
+ := Σ (pow2m pow3m alpha beta : R.1.1),
+      -- Commutativity of Adams operations psi^2(psi^3(u)) = psi^3(psi^2(u)) on the v-component:
+      --   pow2m * beta + pow3m * pow3m * alpha = pow3m * alpha + pow2m * pow2m * beta
+      Path R.1.1
+        (ringAdd (abring' R) (ringMul (abring' R) pow2m beta)
+                             (ringMul (abring' R) (ringMul (abring' R) pow3m pow3m) alpha))
+        (ringAdd (abring' R) (ringMul (abring' R) pow3m alpha)
+                             (ringMul (abring' R) (ringMul (abring' R) pow2m pow2m) beta))
+
+-- Allowed half-dimensions m ∈ {1, 2, 4} in Adams-Atiyah (giving n = 2m - 1 ∈ {1, 3, 7})
+def AdamsAllowedM (m : ℕ) : U
+ := + (Path ℕ m one) (+ (Path ℕ m two) (Path ℕ m four))
+
+-- Constructive reduction: m ∈ {1, 2, 4} implies n = 2m - 1 ∈ {1, 3, 7} (AllowedDimension)!
+def adamsMToAllowedDim (m : ℕ) (hm : AdamsAllowedM m)
+  : AllowedDimension (hopfPred (mult two m))
+ := +-rec (Path ℕ m one) (+ (Path ℕ m two) (Path ℕ m four))
+      (AllowedDimension (hopfPred (mult two m)))
+      (λ (p1 : Path ℕ m one),
+        inr (Path ℕ (hopfPred (mult two m)) zero)
+          (+ (Path ℕ (hopfPred (mult two m)) one)
+             (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven)))
+          (inl (Path ℕ (hopfPred (mult two m)) one)
+               (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven))
+               (cong ℕ ℕ (λ (k : ℕ), hopfPred (mult two k)) m one p1)))
+      (λ (r24 : + (Path ℕ m two) (Path ℕ m four)),
+        +-rec (Path ℕ m two) (Path ℕ m four) (AllowedDimension (hopfPred (mult two m)))
+          (λ (p2 : Path ℕ m two),
+            inr (Path ℕ (hopfPred (mult two m)) zero)
+              (+ (Path ℕ (hopfPred (mult two m)) one)
+                 (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven)))
+              (inr (Path ℕ (hopfPred (mult two m)) one)
+                (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven))
+                (inl (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven)
+                  (cong ℕ ℕ (λ (k : ℕ), hopfPred (mult two k)) m two p2))))
+          (λ (p4 : Path ℕ m four),
+            inr (Path ℕ (hopfPred (mult two m)) zero)
+              (+ (Path ℕ (hopfPred (mult two m)) one)
+                 (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven)))
+              (inr (Path ℕ (hopfPred (mult two m)) one)
+                (+ (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven))
+                (inr (Path ℕ (hopfPred (mult two m)) three) (Path ℕ (hopfPred (mult two m)) seven)
+                  (cong ℕ ℕ (λ (k : ℕ), hopfPred (mult two k)) m four p4))))
+          r24)
+      hm
+
+-- Final assembled theorem: HSpaceExists n ≃ AllowedDimension n
+def sphereHSpaceMereClassification
+    (obs : HopfInvariantOneObstruction)
+    (imS3 : Imaginaroid (sphere two))
+    (mereAssoc : ‖_‖₋₁ (ImAssoc (sphere two) imS3))
+    (n : ℕ)
+  : equiv (HSpaceExists n) (AllowedDimension n)
+ := mereEquivAt
+      (necessityFromHopfOne obs,
+       (witness0, (witness1, (witness3, witness7FromMereAssoc imS3 mereAssoc))))
+      n

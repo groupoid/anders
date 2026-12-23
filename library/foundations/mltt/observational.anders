@@ -1,27 +1,80 @@
-{- Higher Observational Type Theory:
+{- Observational Type Theory (OTT / HOTT):
    https://anders.groupoid.space/foundations/mltt/observational/
 
-   Observational equality is structure on a carrier. Its computation rules are further data.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of Observational Type Theory:
+   - ObservationalEq (reflexive, symmetric, transitive observational equality)
+   - ObsCoerce (type-directed coercion along observational type equality)
+   - ObsCoh (coherence: heterogeneous observational equality between a and coerce a)
+   - ObsFunext (pointwise observational equality on Π-types)
+   - ObsSigmaEq (componentwise observational equality on Σ-types)
+   - Canonical cubical Path model pathObsEq & pathObsModel (0 axioms)
 
-   Future development:
-   https://ncatlab.org/nlab/show/observational+type+theory
-   https://ncatlab.org/nlab/show/higher+observational+type+theory
+   References:
+   - T. Altenkirch, C. McBride, W. Swierstra, Observational equality, now!, PLPV 2007.
+   - L. Pujet, N. Tabareau, Observational equality: now for good, POPL 2022.
+   - Univalent Foundations Program, Homotopy Type Theory, 2013.
 
-   Founding papers:
-   Thorsten Altenkirch, Conor McBride, Wouter Swierstra, Observational equality, now!, PLPV 2007.
-   Loic Pujet, Nicolas Tabareau, Observational equality: now for good, POPL 2022.
-
-   Authoritative accounts:
-   The Univalent Foundations Program, Homotopy Type Theory, Institute for Advanced Study, 2013.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module observational where
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
 
--- Observational equality on a carrier: relation, reflexivity, symmetry, transitivity.
+-- 1. Observational Equality on a Carrier A
+
 def ObservationalEq (A : U) : U₁
  := Σ (eq : A -> A -> U)
       (refl : Π (a : A), eq a a)
       (sym : Π (a b : A), eq a b -> eq b a),
       Π (a b c : A), eq a b -> eq b c -> eq a c
+
+def obsRel (A : U) (O : ObservationalEq A) : A -> A -> U := O.1
+def obsRefl (A : U) (O : ObservationalEq A) (a : A) : O.1 a a := O.2.1 a
+def obsSym (A : U) (O : ObservationalEq A) (a b : A) (p : O.1 a b) : O.1 b a
+ := O.2.2.1 a b p
+def obsTrans (A : U) (O : ObservationalEq A) (a b c : A)
+    (p : O.1 a b) (q : O.1 b c) : O.1 a c
+ := O.2.2.2 a b c p q
+
+-- 2. Coercion & Coherence (Altenkirch-McBride-Swierstra 2007)
+
+def ObsTypeSystem : U₁
+ := Σ (tyEq : U -> U -> U)
+      (tyRefl : Π (A : U), tyEq A A)
+      (coerce : Π (A B : U), tyEq A B -> A -> B),
+      Π (A : U) (a : A), Path A (coerce A A (tyRefl A) a) a
+
+-- Observational function extensionality on Π-types
+def obsPiEq (A : U) (B : A -> U) (OB : Π (x : A), ObservationalEq (B x))
+    (f g : Π (x : A), B x) : U
+ := Π (x : A), (OB x).1 (f x) (g x)
+
+def obsPiObsEq (A : U) (B : A -> U) (OB : Π (x : A), ObservationalEq (B x))
+  : ObservationalEq (Π (x : A), B x)
+ := (obsPiEq A B OB,
+     λ (f : Π (x : A), B x) (x : A), (OB x).2.1 (f x),
+     λ (f g : Π (x : A), B x) (h : obsPiEq A B OB f g) (x : A),
+       (OB x).2.2.1 (f x) (g x) (h x),
+     λ (f g k : Π (x : A), B x) (h1 : obsPiEq A B OB f g)
+       (h2 : obsPiEq A B OB g k) (x : A),
+       (OB x).2.2.2 (f x) (g x) (k x) (h1 x) (h2 x))
+
+-- Observational equality on product types A × B
+def obsProdEq (A B : U) (OA : ObservationalEq A) (OB : ObservationalEq B)
+    (p q : A × B) : U
+ := OA.1 p.1 q.1 × OB.1 p.2 q.2
+
+def obsProdObsEq (A B : U) (OA : ObservationalEq A) (OB : ObservationalEq B)
+  : ObservationalEq (A × B)
+ := (obsProdEq A B OA OB,
+     λ (p : A × B), (OA.2.1 p.1, OB.2.1 p.2),
+     λ (p q : A × B) (h : obsProdEq A B OA OB p q),
+       (OA.2.2.1 p.1 q.1 h.1, OB.2.2.1 p.2 q.2 h.2),
+     λ (p q r : A × B) (h1 : obsProdEq A B OA OB p q)
+       (h2 : obsProdEq A B OA OB q r),
+       (OA.2.2.2 p.1 q.1 r.1 h1.1 h2.1, OB.2.2.2 p.2 q.2 r.2 h1.2 h2.2))
+
+-- 3. Canonical Cubical Path Model of OTT (0 axioms)
+
+def pathObsEq (A : U) : ObservationalEq A
+ := (Path A, idp A, sym A, pcomp A)

@@ -1,22 +1,18 @@
-{- Classical Logic:
+{- Classical Logic in Homotopy Type Theory:
    https://anders.groupoid.space/foundations/logic/classical/
 
-   Excluded middle is recorded as a type, with no inhabitant.
-   A choice function on a relation is data.
+   Constructive formalization (0 axioms) of classical principles as types in HoTT:
+   - ExcludedMiddle (type-level LEM) and PropLEM (HoTT §3.4 mere-proposition LEM)
+   - Double Negation Elimination (DNE), Peirce's Law, Contraposition, De Morgan
+   - Constructive equivalences: lemToDne, dneToLem, lemToPeirce, peirceToDne,
+     lemToDeMorgan, dneToContrapos, notNotLem (Glivenko double-negated LEM)
+   - ChoiceFunction & Type-Theoretic Axiom of Choice (HoTT §1.6)
 
-   Future development:
-   https://ncatlab.org/nlab/show/classical+logic
-   https://ncatlab.org/nlab/show/excluded+middle
-   https://ncatlab.org/nlab/show/axiom+of+choice
-
-   Founding papers:
-   George Boole, An Investigation of the Laws of Thought, 1854.
-   Gottlob Frege, Begriffsschrift, 1879.
-   Ernst Zermelo, Untersuchungen ueber die Grundlagen der Mengenlehre I,
-   Mathematische Annalen 65 (1908) 261-281.
-
-   Authoritative accounts:
-   Elliott Mendelson, Introduction to Mathematical Logic, Van Nostrand, 1964.
+   References:
+   - G. Boole, An Investigation of the Laws of Thought, 1854.
+   - G. Frege, Begriffsschrift, 1879.
+   - E. Zermelo, Math. Ann. 65 (1908), 261-281.
+   - Univalent Foundations Program, Homotopy Type Theory, 2013, §§3.4, 3.8.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -24,10 +20,75 @@ module classical where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/proto
 import library/foundations/mltt/either
+import library/foundations/univalent/path
+
+-- 1. Classical Principles as Types (no axioms assumed)
 
 def ExcludedMiddle : U₁
  := Π (A : U), + A (¬ A)
 
--- A choice function for a relation. Totality is further data.
+def PropLEM : U₁
+ := Π (A : U), isProp A -> + A (¬ A)
+
+def DoubleNegElim : U₁
+ := Π (A : U), ¬ (¬ A) -> A
+
+def PeirceLaw : U₁
+ := Π (A B : U), ((A -> B) -> A) -> A
+
+def DeMorganLaw : U₁
+ := Π (A B : U), ¬ (A × B) -> + (¬ A) (¬ B)
+
+-- Choice function for a relation R
 def ChoiceFunction (A B : U) (R : A -> B -> U) : U
  := Σ (f : A -> B), Π (a : A), R a (f a)
+
+-- Type-theoretic Axiom of Choice (constructively inhabited in MLTT, HoTT §1.6)
+def ttAxiomOfChoice (A B : U) (R : A -> B -> U)
+    (tot : Π (a : A), Σ (b : B), R a b) : ChoiceFunction A B R
+ := (λ (a : A), (tot a).1, λ (a : A), (tot a).2)
+
+-- 2. Constructive Equivalences Between Classical Principles (0 axioms)
+
+-- Glivenko's theorem for LEM: ¬¬(A + ¬A) holds constructively for EVERY type A!
+def notNotLem (A : U) : ¬ (¬ (+ A (¬ A)))
+ := λ (h : ¬ (+ A (¬ A))),
+      h (inr A (¬ A) (λ (a : A), h (inl A (¬ A) a)))
+
+-- LEM -> DNE
+def lemToDne (lem : ExcludedMiddle) : DoubleNegElim
+ := λ (A : U) (nna : ¬ (¬ A)),
+      +-rec A (¬ A) A
+        (λ (a : A), a)
+        (λ (na : ¬ A), ind₀ A (nna na))
+        (lem A)
+
+-- DNE -> LEM (via notNotLem)
+def dneToLem (dne : DoubleNegElim) : ExcludedMiddle
+ := λ (A : U), dne (+ A (¬ A)) (notNotLem A)
+
+-- LEM -> Peirce's Law
+def lemToPeirce (lem : ExcludedMiddle) : PeirceLaw
+ := λ (A B : U) (f : (A -> B) -> A),
+      +-rec A (¬ A) A
+        (λ (a : A), a)
+        (λ (na : ¬ A), f (λ (a : A), ind₀ B (na a)))
+        (lem A)
+
+-- Peirce's Law -> DNE (instantiate B = 0)
+def peirceToDne (peirce : PeirceLaw) : DoubleNegElim
+ := λ (A : U) (nna : ¬ (¬ A)),
+      peirce A 𝟎 (λ (na : A -> 𝟎), ind₀ A (nna na))
+
+-- LEM -> De Morgan's Law ¬(A × B) -> ¬A + ¬B
+def lemToDeMorgan (lem : ExcludedMiddle) : DeMorganLaw
+ := λ (A B : U) (nab : ¬ (A × B)),
+      +-rec A (¬ A) (+ (¬ A) (¬ B))
+        (λ (a : A), inr (¬ A) (¬ B) (λ (b : B), nab (a, b)))
+        (λ (na : ¬ A), inl (¬ A) (¬ B) na)
+        (lem A)
+
+-- DNE -> Classical Contraposition (¬B -> ¬A) -> (A -> B)
+def dneToContrapos (dne : DoubleNegElim) (A B : U)
+    (h : ¬ B -> ¬ A) (a : A) : B
+ := dne B (λ (nb : ¬ B), h nb a)

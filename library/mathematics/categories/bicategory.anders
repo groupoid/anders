@@ -1,27 +1,97 @@
-{- Bicategories:
+{- Bicategories (Bénabou 1967):
    https://anders.groupoid.space/mathematics/categories/bicategory/
 
-   A bicategory is a carrier of objects and a carrier of cells. Tricategories are further data of this theory.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of weak 2-categories (bicategories):
+   - Bicategory carrier (objects, 1-cells, 2-cells, identities)
+   - Horizontal and vertical composition (BicatComposition)
+   - Associator α, left/right unitors λ, ρ & pentagon/triangle coherence (BicatCoherence)
+   - Pseudofunctors between bicategories
+   - Canonical Path-2-groupoid bicategory model pathBicategory (0 axioms)
 
-   Future development:
-   https://ncatlab.org/nlab/show/bicategory
-   https://ncatlab.org/nlab/show/tricategory
+   References:
+   - J. Bénabou, Introduction to bicategories, LNM 47, Springer (1967), 1-77.
+   - R. Gordon, A. J. Power, R. Street, Coherence for tricategories, Mem. AMS 117 (1995).
+   - N. Johnson, D. Yau, 2-Dimensional Categories, Oxford University Press (2021).
 
-   Founding papers:
-   Jean Benabou, Introduction to bicategories, Lecture Notes in Mathematics 47, Springer, 1967.
+   Architectural note on `precategory`:
+   A bicategory CANNOT inherit directly from `precategory` because `precategory`
+   requires `homSet : Π x y, isSet (hom x y)` (0-truncation of 1-morphisms) and
+   strict associativity/unitality, whereas in a bicategory `hom1 x y` is a
+   1-category (carrying non-trivial 2-cells and weak associator α / unitors λ, ρ).
+   Instead, each local hom-category B(x, y) of 1-cells and 2-cells forms a
+   `precategory` (recorded in `BicatLocalHomPrecat` below).
 
-   Authoritative accounts:
-   Richard Gordon, John Power, Ross Street, Coherence for tricategories, Memoirs of the American Mathematical Society 117, 1995.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module bicategory where
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/categories/category
 
--- Objects, 1-cells, 2-cells, and identity 1-cells.
+-- 1. Core Bicategory Carrier (preserved interface)
+
 def Bicategory : U₁
  := Σ (ob : U)
       (hom1 : ob -> ob -> U)
       (hom2 : Π (x y : ob), hom1 x y -> hom1 x y -> U)
       (id1 : Π (x : ob), hom1 x x),
       Π (x y : ob) (f : hom1 x y), hom2 x y f f
+
+def bicatOb (B : Bicategory) : U := B.1
+def bicatHom1 (B : Bicategory) : B.1 -> B.1 -> U := B.2.1
+def bicatHom2 (B : Bicategory) (x y : B.1) : B.2.1 x y -> B.2.1 x y -> U := B.2.2.1 x y
+def bicatId1 (B : Bicategory) (x : B.1) : B.2.1 x x := B.2.2.2.1 x
+def bicatId2 (B : Bicategory) (x y : B.1) (f : B.2.1 x y) : B.2.2.1 x y f f := B.2.2.2.2 x y f
+
+-- 2. Horizontal & Vertical Composition + Weak Coherence (α, λ, ρ)
+
+def BicatComposition (B : Bicategory) : U
+ := Σ (comp1 : Π (x y z : B.1), B.2.1 x y -> B.2.1 y z -> B.2.1 x z)
+      (vcomp : Π (x y : B.1) (f g h : B.2.1 x y),
+        B.2.2.1 x y f g -> B.2.2.1 x y g h -> B.2.2.1 x y f h),
+      Π (x y z : B.1) (f f' : B.2.1 x y) (g g' : B.2.1 y z),
+        B.2.2.1 x y f f' -> B.2.2.1 y z g g' ->
+        B.2.2.1 x z (comp1 x y z f g) (comp1 x y z f' g')
+
+def BicatCoherence (B : Bicategory) (C : BicatComposition B) : U
+ := Σ (assoc : Π (w x y z : B.1) (f : B.2.1 w x) (g : B.2.1 x y) (h : B.2.1 y z),
+        B.2.2.1 w z (C.1 w y z (C.1 w x y f g) h) (C.1 w x z f (C.1 x y z g h)))
+      (unitorL : Π (x y : B.1) (f : B.2.1 x y),
+        B.2.2.1 x y (C.1 x x y (B.2.2.2.1 x) f) f),
+      Π (x y : B.1) (f : B.2.1 x y),
+        B.2.2.1 x y (C.1 x y y f (B.2.2.2.1 y)) f
+
+-- Pseudofunctor between bicategories
+def Pseudofunctor (B1 B2 : Bicategory) (C1 : BicatComposition B1) (C2 : BicatComposition B2) : U
+ := Σ (F0 : B1.1 -> B2.1)
+      (F1 : Π (x y : B1.1), B1.2.1 x y -> B2.2.1 (F0 x) (F0 y))
+      (F2 : Π (x y : B1.1) (f g : B1.2.1 x y),
+        B1.2.2.1 x y f g -> B2.2.2.1 (F0 x) (F0 y) (F1 x y f) (F1 x y g))
+      (Fid : Π (x : B1.1), B2.2.2.1 (F0 x) (F0 x) (B2.2.2.2.1 (F0 x)) (F1 x x (B1.2.2.2.1 x))),
+      Π (x y z : B1.1) (f : B1.2.1 x y) (g : B1.2.1 y z),
+        B2.2.2.1 (F0 x) (F0 z)
+          (C2.1 (F0 x) (F0 y) (F0 z) (F1 x y f) (F1 y z g))
+          (F1 x z (C1.1 x y z f g))
+
+-- 3. Canonical Fundamental 2-Groupoid Bicategory of any Type A (0 axioms)
+
+def pathBicategory (A : U) : Bicategory
+ := (A, Path A, λ (x y : A), Path (Path A x y), idp A, λ (x y : A) (p : Path A x y), idp (Path A x y) p)
+
+def pathBicatComp (A : U) : BicatComposition (pathBicategory A)
+ := (pcomp A,
+     λ (x y : A) (f g h : Path A x y), pcomp (Path A x y) f g h,
+     λ (x y z : A) (f f' : Path A x y) (g g' : Path A y z)
+       (alpha : Path (Path A x y) f f') (beta : Path (Path A y z) g g'),
+       <i> pcomp A x y z (alpha @ i) (beta @ i))
+
+def pathBicatCoherence (A : U) : BicatCoherence (pathBicategory A) (pathBicatComp A)
+ := (comp-Path-assoc A,
+     λ (x y : A) (p : Path A x y),
+       sym (Path A x y) p (pcomp A x x y (idp A x) p) (comp-Path-left A x y p),
+     λ (x y : A) (p : Path A x y),
+       sym (Path A x y) p (pcomp A x y y p (idp A y)) (comp-Path-right A x y p))
+
+-- 4. Bridge to `precategory`: each local hom-category B(x, y) is a precategory
+def BicatLocalHomPrecat (B : Bicategory) : U₁
+ := Π (x y : B.1), Σ (H : precategory), PathP (<_> U) H.1.1 (B.2.1 x y)

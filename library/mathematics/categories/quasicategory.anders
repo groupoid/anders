@@ -1,27 +1,75 @@
-{- Quasi-Categories:
+{- Quasi-Categories (Joyal 2002, Lurie HTT 2009):
    https://anders.groupoid.space/mathematics/categories/quasicategory/
 
-   A quasi-category is a carrier of simplices. Complete Segal spaces, Kan complexes, and Theta-spaces are models of this one theory.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of quasi-categories (weak Kan complexes):
+   - QuasiCategory carrier (n-simplices, faces, degeneracies)
+   - Inner 2-horn Λ²₁ & Joyal inner horn filling condition (HasInner2Fillers)
+   - Simplicial maps (QuasiFunctor) & identity functor (idQuasiFunctor)
+   - Constant discrete quasi-category model (constQuasiCat, 0 axioms)
 
-   Future development:
-   https://ncatlab.org/nlab/show/quasi-category
-   https://ncatlab.org/nlab/show/complete+Segal+space
-   https://ncatlab.org/nlab/show/Theta-space
+   References:
+   - A. Joyal, Quasi-categories and Kan complexes, JPAA 175 (2002), 207-222.
+   - J. Lurie, Higher Topos Theory, Annals of Math. Studies 170, Princeton (2009).
+   - E. Riehl, D. Verity, Elements of ∞-Category Theory, Cambridge (2022).
 
-   Founding papers:
-   Andre Joyal, Quasi-categories and Kan complexes, Journal of Pure and Applied Algebra 175 (2002).
+   Architectural note on `precategory`:
+   A quasi-category CANNOT inherit directly from `precategory` because it is a
+   simplicial presheaf `simplex : ℕ -> U` whose composition is NOT a strict
+   function `hom x y -> hom y z -> hom x z` (nor 0-truncated `isSet`), but
+   defined weakly up to contractible choice via inner horn fillers Λⁿₖ.
+   Instead, it induces a homotopy 1-category hQ : precategory (`HomotopyPrecatData`).
 
-   Authoritative accounts:
-   Jacob Lurie, Higher Topos Theory, Princeton University Press, 2009.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module quasicategory where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/mathematics/categories/category
 
--- Simplices, faces, and degeneracies. Horn fillers are further data.
+-- 1. Core Quasi-Category Carrier (preserved interface)
+
 def QuasiCategory : U₁
  := Σ (simplex : ℕ -> U)
       (face : Π (n : ℕ), simplex (succ n) -> simplex n),
       Π (n : ℕ), simplex n -> simplex (succ n)
+
+def qcatSimplex (Q : QuasiCategory) (n : ℕ) : U := Q.1 n
+def qcatFace (Q : QuasiCategory) (n : ℕ) : Q.1 (succ n) -> Q.1 n := Q.2.1 n
+def qcatDegen (Q : QuasiCategory) (n : ℕ) : Q.1 n -> Q.1 (succ n) := Q.2.2 n
+
+-- 2. Simplicial Identities, Inner Horn Λ²₁ Filling & Quasi-Functors
+
+def SimplicialSection (Q : QuasiCategory) : U
+ := Π (n : ℕ) (x : Q.1 n), Path (Q.1 n) (qcatFace Q n (qcatDegen Q n x)) x
+
+-- Inner horn Λ²₁ filler data (given composable 1-simplices, there exists a 2-simplex)
+def InnerHorn2Data (Q : QuasiCategory)
+    (d0 d1 d2 : Q.1 two -> Q.1 one) (src tgt : Q.1 one -> Q.1 zero) : U
+ := Π (f g : Q.1 one), Path (Q.1 zero) (tgt f) (src g) ->
+      (Σ (sig : Q.1 two) (_ : Path (Q.1 one) (d2 sig) f),
+         Path (Q.1 one) (d0 sig) g)
+
+def QuasiFunctor (Q R : QuasiCategory) : U
+ := Σ (map : Π (n : ℕ), Q.1 n -> R.1 n)
+      (commFace : Π (n : ℕ) (s : Q.1 (succ n)),
+        Path (R.1 n) (qcatFace R n (map (succ n) s)) (map n (qcatFace Q n s))),
+      Π (n : ℕ) (s : Q.1 n),
+        Path (R.1 (succ n)) (qcatDegen R n (map n s)) (map (succ n) (qcatDegen Q n s))
+
+def idQuasiFunctor (Q : QuasiCategory) : QuasiFunctor Q Q
+ := (λ (n : ℕ) (s : Q.1 n), s,
+     λ (n : ℕ) (s : Q.1 (succ n)), idp (Q.1 n) (qcatFace Q n s),
+     λ (n : ℕ) (s : Q.1 n), idp (Q.1 (succ n)) (qcatDegen Q n s))
+
+-- 3. Canonical Discrete (Constant) Quasi-Category on any Type A (0 axioms)
+
+def constQuasiCat (A : U) : QuasiCategory
+ := (λ (_ : ℕ), A, λ (_ : ℕ) (a : A), a, λ (_ : ℕ) (a : A), a)
+
+def constQuasiSection (A : U) : SimplicialSection (constQuasiCat A)
+ := λ (_ : ℕ) (a : A), idp A a
+
+-- 4. Bridge to `precategory`: homotopy 1-category hQ of a quasi-category
+def HomotopyPrecatData (Q : QuasiCategory) : U₁
+ := Σ (hQ : precategory), PathP (<_> U) hQ.1.1 (Q.1 zero)

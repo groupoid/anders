@@ -1,30 +1,101 @@
-{- Large Precategories:
+{- Large Precategories & Univalent 1-Categories:
    https://anders.groupoid.space/mathematics/categories/category1/
-   https://ncatlab.org/nlab/show/locally+small+category
 
-   Precategory structure on the large graph cat₁. Terminal objects and
-   cospan cones live in limits.anders. The elementary topos lives in
-   topoi/elementary.anders.
+   Precategory structure on the large graph cat₁ (objects in U₁, hom-sets in U),
+   large functors, categorical isomorphisms, Rezk univalence (HoTT §9.1),
+   and opposite large precategories (0 axioms).
 
-   HoTT 9.1 Categories and precategories
+   References:
+   - Univalent Foundations Program, Homotopy Type Theory (2013), Ch. 9.
+   - B. Ahrens, K. Kapulkin, M. Shulman, Univalent categories and the Rezk completion,
+     Math. Struct. Comput. Sci. 25(5) (2015), 1010-1039.
+
+   Architectural note on `precategory`:
+   `precategory1` mirrors every axiom of `precategory` (including `homSet : isSet`),
+   but CANNOT inherit directly from `precategory` due to universe stratification:
+   `precategory` lives over `cat : U₁` (objects in U), whereas `precategory1`
+   lives over `cat₁ : U₂` (large categories with objects in U₁, homs in U).
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module category1 where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/equiv
 import library/mathematics/categories/category
 
-def isPrecategory1 (C: cat₁) : U₁ := Σ
-    (id: Π (x: C.1), C.2 x x)
-    (∘: Π (x y z: C.1), C.2 x y -> C.2 y z -> C.2 x z)
-    (homSet: Π (x y: C.1), isSet (C.2 x y))
-    (∘-left: Π (x y: C.1) (f: C.2 x y), Path (C.2 x y) (∘ x x y (id x) f) f)
-    (∘-right: Π (x y: C.1) (f: C.2 x y), Path (C.2 x y) (∘ x y y f (id y)) f)
-    (∘-assoc: Π (x y z w: C.1) (f: C.2 x y) (g: C.2 y z) (h: C.2 z w),
-       Path (C.2 x w) (∘ x z w (∘ x y z f g) h) (∘ x y w f (∘ y z w g h)))
-    (∘-assoc-inv: Π (x y z w: C.1) (f: C.2 x y) (g: C.2 y z) (h: C.2 z w),
-       Path (C.2 x w) (∘ x y w f (∘ y z w g h)) (∘ x z w (∘ x y z f g) h)),
-    Π (x: C.1), Path (C.2 x x) (∘ x x x (id x) (id x)) (id x)
+-- 1. Large Precategory Structure on cat₁ (preserved interface)
 
-def precategory1 : U₂ := Σ (C: cat₁), isPrecategory1 C
+def isPrecategory1 (C : cat₁) : U₁ := Σ
+    (id : Π (x : C.1), C.2 x x)
+    (∘ : Π (x y z : C.1), C.2 x y -> C.2 y z -> C.2 x z)
+    (homSet : Π (x y : C.1), isSet (C.2 x y))
+    (∘-left : Π (x y : C.1) (f : C.2 x y), Path (C.2 x y) (∘ x x y (id x) f) f)
+    (∘-right : Π (x y : C.1) (f : C.2 x y), Path (C.2 x y) (∘ x y y f (id y)) f)
+    (∘-assoc : Π (x y z w : C.1) (f : C.2 x y) (g : C.2 y z) (h : C.2 z w),
+       Path (C.2 x w) (∘ x z w (∘ x y z f g) h) (∘ x y w f (∘ y z w g h)))
+    (∘-assoc-inv : Π (x y z w : C.1) (f : C.2 x y) (g : C.2 y z) (h : C.2 z w),
+       Path (C.2 x w) (∘ x y w f (∘ y z w g h)) (∘ x z w (∘ x y z f g) h)),
+    Π (x : C.1), Path (C.2 x x) (∘ x x x (id x) (id x)) (id x)
+
+def precategory1 : U₂ := Σ (C : cat₁), isPrecategory1 C
+
+-- 2. Projections (Eliminators) for Large Precategories
+
+def cat1Ob (C : precategory1) : U₁ := C.1.1
+def cat1Hom (C : precategory1) (x y : C.1.1) : U := C.1.2 x y
+def cat1Id (C : precategory1) (x : C.1.1) : C.1.2 x x := C.2.1 x
+def cat1Comp (C : precategory1) (x y z : C.1.1)
+    (f : C.1.2 x y) (g : C.1.2 y z) : C.1.2 x z
+ := C.2.2.1 x y z f g
+
+-- 3. Large Functors & Categorical Isomorphisms
+
+def Functor1 (C D : precategory1) : U₁
+ := Σ (obMap : C.1.1 -> D.1.1)
+      (homMap : Π (x y : C.1.1), C.1.2 x y -> D.1.2 (obMap x) (obMap y))
+      (mapId : Π (x : C.1.1), Path (D.1.2 (obMap x) (obMap x)) (homMap x x (cat1Id C x)) (cat1Id D (obMap x))),
+      Π (x y z : C.1.1) (f : C.1.2 x y) (g : C.1.2 y z),
+        Path (D.1.2 (obMap x) (obMap z))
+          (homMap x z (cat1Comp C x y z f g))
+          (cat1Comp D (obMap x) (obMap y) (obMap z) (homMap x y f) (homMap y z g))
+
+def idFunctor1 (C : precategory1) : Functor1 C C
+ := (λ (x : C.1.1), x,
+     λ (x y : C.1.1) (f : C.1.2 x y), f,
+     λ (x : C.1.1), idp (C.1.2 x x) (cat1Id C x),
+     λ (x y z : C.1.1) (f : C.1.2 x y) (g : C.1.2 y z),
+       idp (C.1.2 x z) (cat1Comp C x y z f g))
+
+def Iso1 (C : precategory1) (x y : C.1.1) : U
+ := Σ (f : C.1.2 x y)
+      (g : C.1.2 y x)
+      (ret : Path (C.1.2 x x) (cat1Comp C x y x f g) (cat1Id C x)),
+      Path (C.1.2 y y) (cat1Comp C y x y g f) (cat1Id C y)
+
+def idIso1 (C : precategory1) (x : C.1.1) : Iso1 C x x
+ := (cat1Id C x, cat1Id C x, C.2.2.2.2.2.2.2.2 x, C.2.2.2.2.2.2.2.2 x)
+
+def idToIso1 (C : precategory1) (x y : C.1.1) (p : PathP (<_> C.1.1) x y) : Iso1 C x y
+ := transp (<i> Iso1 C x (p @ i)) 0 (idIso1 C x)
+
+-- Rezk Univalence for large 1-categories (HoTT §9.1.6): isoToId1 inverse of idToIso1
+def isUnivalent1 (C : precategory1) : U₁
+ := Π (x y : C.1.1),
+      Σ (isoToId : Iso1 C x y -> PathP (<_> C.1.1) x y)
+        (sec : Π (e : Iso1 C x y), Path (Iso1 C x y) (idToIso1 C x y (isoToId e)) e),
+        Π (p : PathP (<_> C.1.1) x y), PathP (<_> PathP (<_> C.1.1) x y) (isoToId (idToIso1 C x y p)) p
+
+-- Opposite large precategory C^op (0 axioms)
+def opPrecategory1 (C : precategory1) : precategory1
+ := ((C.1.1, λ (x y : C.1.1), C.1.2 y x),
+     (C.2.1,
+      λ (x y z : C.1.1) (f : C.1.2 y x) (g : C.1.2 z y), C.2.2.1 z y x g f,
+      λ (x y : C.1.1), C.2.2.2.1 y x,
+      λ (x y : C.1.1) (f : C.1.2 y x), C.2.2.2.2.2.1 y x f,
+      λ (x y : C.1.1) (f : C.1.2 y x), C.2.2.2.2.1 y x f,
+      λ (x y z w : C.1.1) (f : C.1.2 y x) (g : C.1.2 z y) (h : C.1.2 w z),
+        C.2.2.2.2.2.2.2.1 w z y x h g f,
+      λ (x y z w : C.1.1) (f : C.1.2 y x) (g : C.1.2 z y) (h : C.1.2 w z),
+        C.2.2.2.2.2.2.1 w z y x h g f,
+      C.2.2.2.2.2.2.2.2))

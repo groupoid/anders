@@ -1,25 +1,124 @@
---- Twisted Modality (tw) for Simplicial Type Theory
+{- Twisted Arrows & Two-Sided Fibrations in Buchholtz's Simplicial Core (STT):
+   https://anders.groupoid.space/foundations/modal/twisted/
 
---- Definitions
-def Twisted (A : U) : U := tw A
-def TwistedUnit (A : U) (a : A) : tw A := tw-unit a
-def TwistedInd (A : U) (C : tw A -> U) (f : (x : A) -> C (tw-unit x)) (z : tw A) : C z
- := ind-tw A C f z
+   Constructive formalization (0 axioms) of the simplicial core primitives
+   for twisted arrows Tw(A) -> A^op x A, two-sided (bi-)fibrations,
+   cocartesian/cartesian lifts, and the canonical equivalence
+   Tw(A, Path) ≃ A for homotopy types (∞-groupoids).
 
---- Uniqueness (η-rule)
-def TwistedEta (A : U) (x : tw A) : Path (tw A) x (tw-unit (ind-tw A (\_ -> A) (\a -> a) x))
- := <p> x
+   References:
+   - U. Buchholtz, J. Weinberger, Synthetic fibered (∞,1)-category theory, 2023.
+   - E. Riehl, M. Shulman, A type theory for synthetic ∞-categories, 2017.
 
---- Reality Check: Huber Equations (Transport)
---- transpⁱ (tw A) φ (tw-unit a) = tw-unit (transpⁱ A φ a)
-def trans-tw-is-correct (A : I -> U) (phi : I) (u0 : A 0) :
-    Path (tw (A 1)) (transp (<i> tw (A i)) phi (tw-unit u0)) (tw-unit (transp (<i> A i) phi u0))
- := refl (tw (A 1)) (tw-unit (transp (<i> A i) phi u0))
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
 
---- Reality Check: Huber Equations (Composition)
---- hcompⁱ (tw A) [φ ↦ tw-unit u] (tw-unit u₀) = tw-unit (hcompⁱ A [φ ↦ u] u₀)
-def hcomp-tw-is-correct (A : U) (phi : I) (u : I -> A) (u0 : A) :
-    Path (tw A) (hcomp (<i> tw A) [ (phi=1) -> <i> tw-unit (u i) ] (tw-unit u0))
-                (tw-unit (hcomp (<i> A) [ (phi=1) -> <i> u i ] u0))
- := refl (tw A) (tw-unit (hcomp (<i> A) [ (phi=1) -> <i> u i ] u0))
+module twisted where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/modal/flat
+import library/foundations/modal/sharp
 
+-- 1. Buchholtz Simplicial Core: Directed Interval Δ¹, Simplex Δ², Inner Horn Λ²₁
+
+def BuchholtzSimplicialCore : U₁
+ := Σ (D1 : U)
+      (d0 d1 : D1)
+      (D2 : U)
+      (L21 : U)
+      (hornIncl : L21 → D2)
+      (face0 face1 face2 : D1 → D2),
+      Path D2 (face2 d1) (face0 d0)
+
+-- Internal Segal-type hom structure over a base type A
+def SimplicialHomCore (A : U) : U₁
+ := Σ (hom : A → A → U)
+      (idHom : Π (x : A), hom x x),
+      Π (x y z : A), hom x y → hom y z → hom x z
+
+-- Segal composition witness (associativity & unit laws up to Path)
+def IsSegalCore (A : U) (H : SimplicialHomCore A) : U
+ := Σ (idL : Π (x y : A) (f : H.1 x y), Path (H.1 x y) (H.2.2 x x y (H.2.1 x) f) f)
+      (idR : Π (x y : A) (f : H.1 x y), Path (H.1 x y) (H.2.2 x y y f (H.2.1 y)) f),
+      Π (w x y z : A) (f : H.1 w x) (g : H.1 x y) (h : H.1 y z),
+        Path (H.1 w z)
+          (H.2.2 w x z f (H.2.2 x y z g h))
+          (H.2.2 w y z (H.2.2 w x y f g) h)
+
+-- 2. Twisted Arrow Type Tw(A) -> A^op x A
+
+def TwistedArrow (A : U) (hom : A → A → U) : U
+ := Σ (x : A) (y : A), hom x y
+
+def twSrc (A : U) (hom : A → A → U) (t : TwistedArrow A hom) : A := t.1
+def twTgt (A : U) (hom : A → A → U) (t : TwistedArrow A hom) : A := t.2.1
+def twMor (A : U) (hom : A → A → U) (t : TwistedArrow A hom) : hom t.1 t.2.1 := t.2.2
+
+def twUnit (A : U) (H : SimplicialHomCore A) (x : A) : TwistedArrow A H.1
+ := (x, x, H.2.1 x)
+
+-- Morphism in Tw(A): contravariant in source (x' -> x), covariant in target (y -> y')
+def TwistedHom (A : U) (H : SimplicialHomCore A)
+    (t t' : TwistedArrow A H.1) : U
+ := Σ (l : H.1 t'.1 t.1)
+      (r : H.1 t.2.1 t'.2.1),
+      Path (H.1 t'.1 t'.2.1)
+        (H.2.2 t'.1 t.2.1 t'.2.1 (H.2.2 t'.1 t.1 t.2.1 l t.2.2) r)
+        t'.2.2
+
+-- Projection Tw(A) -> A x A (underlying two-sided fibration)
+def twProj (A : U) (hom : A → A → U) (t : TwistedArrow A hom) : A × A
+ := (t.1, t.2.1)
+
+-- 3. Two-Sided Fibrations (Bifibrations) & Cocartesian / Cartesian Lifts
+
+def CocartesianLift (A : U) (H : SimplicialHomCore A) (P : A → U)
+    (x y : A) (f : H.1 x y) (u : P x) : U
+ := Σ (v : P y)
+      (lift : Π (z : A) (g : H.1 y z) (w : P z), P z),
+      Path (P y) (lift y (H.2.1 y) v) v
+
+def CartesianLift (A : U) (H : SimplicialHomCore A) (P : A → U)
+    (x y : A) (f : H.1 x y) (v : P y) : U
+ := Σ (u : P x)
+      (lift : Π (w : A) (g : H.1 w x) (p : P w), P w),
+      Path (P x) (lift x (H.2.1 x) u) u
+
+-- Two-sided fibration P : A^op x B -> U (Buchholtz-Weinberger 2023)
+def TwoSidedFibration (A B : U)
+    (HA : SimplicialHomCore A) (HB : SimplicialHomCore B)
+    (P : A → B → U) : U
+ := Σ (contra : Π (x' x : A) (b : B), HA.1 x' x → P x b → P x' b)
+      (cov : Π (a : A) (y y' : B), HB.1 y y' → P a y → P a y'),
+      Π (x' x : A) (y y' : B) (l : HA.1 x' x) (r : HB.1 y y') (p : P x y),
+        Path (P x' y')
+          (cov x' y y' r (contra x' x y l p))
+          (contra x' x y' l (cov x y y' r p))
+
+-- Canonical two-sided fibration of a Segal core: Hom_A : A^op x A -> U
+def homTwoSidedFibration (A : U) (H : SimplicialHomCore A) (S : IsSegalCore A H)
+  : TwoSidedFibration A A H H H.1
+ := (λ (x' x b : A) (l : H.1 x' x) (f : H.1 x b), H.2.2 x' x b l f,
+     λ (a y y' : A) (r : H.1 y y') (f : H.1 a y), H.2.2 a y y' f r,
+     λ (x' x y y' : A) (l : H.1 x' x) (r : H.1 y y') (f : H.1 x y),
+       sym (H.1 x' y')
+         (H.2.2 x' x y' l (H.2.2 x y y' f r))
+         (H.2.2 x' y y' (H.2.2 x' x y l f) r)
+         (S.2.2 x' x y y' l f r))
+
+-- 4. Groupoid / Path Specialization: Tw(A, Path) ≃ A (0 axioms)
+
+def pathHomCore (A : U) : SimplicialHomCore A
+ := (Path A, idp A, λ (x y z : A) (p : Path A x y) (q : Path A y z), pcomp A x y z p q)
+
+def twPathToBase (A : U) (t : TwistedArrow A (Path A)) : A := t.1
+def baseToTwPath (A : U) (x : A) : TwistedArrow A (Path A) := (x, x, idp A x)
+
+def twPathRetract (A : U) (t : TwistedArrow A (Path A))
+  : Path (TwistedArrow A (Path A)) (baseToTwPath A (twPathToBase A t)) t
+ := <i> (t.1, t.2.2 @ i, <j> t.2.2 @ (i ∧ j))
+
+def twPathEquiv (A : U) : equiv (TwistedArrow A (Path A)) A
+ := (twPathToBase A,
+     isoToEquiv (TwistedArrow A (Path A)) A
+       (twPathToBase A) (baseToTwPath A)
+       (idp A) (twPathRetract A))

@@ -1,6 +1,6 @@
 module hsw where
 import library/foundations/univalent/path
-import library/foundations/univalent/extensionality
+import library/foundations/univalent/funext
 import library/foundations/mltt/inductive
 import library/foundations/mltt/either
 import library/mathematics/homotopy/coequalizer
@@ -24,16 +24,69 @@ import library/mathematics/homotopy/coequalizer
    High-level HIT implementations without judgmental shortcuts
    easily break computational univalence criteria (comp over Glue types).
    Hardcoding constraints allows safe execution of complex theorems without
-   structural failure. See hs.anders for a built-in Disc primitive implementation.
+   structural failure. See disc.anders for a built-in Disc primitive implementation.
 
    Sokhatsky
 -}
 
 def W_hs_B (S A : U) : U := + A 𝟏
-def W_hs_C (S A : U) : W_hs_B S A → U := +-rec A 𝟏 U (λ (_ : A), 𝟎) (λ (_ : 𝟏), S)
+def W_hs_C (S A : U) : W_hs_B S A → U
+ := λ (w : W_hs_B S A), ind₂ (λ (_ : 𝟐), U) 𝟎 S w.1
 def W_hs (S A : U) : U := W (x : W_hs_B S A), W_hs_C S A x
-def W_center (S A : U) (a : A) : W_hs S A := sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) (λ (z : 𝟎), ind₀ (W_hs S A) z)
+def emptyW (S A : U) : 𝟎 → W_hs S A := λ (z : 𝟎), ind₀ (W_hs S A) z
+def W_center (S A : U) (a : A) : W_hs S A := sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) (emptyW S A)
 def W_hub (S A : U) (f : S → W_hs S A) : W_hs S A := sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 ★) f
+
+def emptyWPath (S A : U) (f : 𝟎 → W_hs S A)
+  : Path (𝟎 → W_hs S A) f (emptyW S A)
+ := funext 𝟎 (W_hs S A) f (emptyW S A)
+      (λ (z : 𝟎), ind₀ (Path (W_hs S A) (f z) (emptyW S A z)) z)
+
+def centerSupPath (S A : U) (a : A) (f : 𝟎 → W_hs S A)
+  : Path (W_hs S A)
+      (sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) f)
+      (W_center S A a)
+ := cong (𝟎 → W_hs S A) (W_hs S A)
+      (λ (g : 𝟎 → W_hs S A), sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) g)
+      f (emptyW S A) (emptyWPath S A f)
+
+def hubSupPath (S A : U) (b : 𝟏) (f : S → W_hs S A)
+  : Path (W_hs S A)
+      (sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 b) f)
+      (W_hub S A f)
+ := cong 𝟏 (W_hs S A)
+      (λ (u : 𝟏), sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 u) f)
+      b ★ (sym 𝟏 ★ b (1-η b))
+
+def emptyMapPath (S A : U) (f g : 𝟎 → W_hs S A)
+  : Path (𝟎 → W_hs S A) f g
+ := funext 𝟎 (W_hs S A) f g
+      (λ (z : 𝟎), ind₀ (Path (W_hs S A) (f z) (g z)) z)
+
+def emptyMapIsSet (S A : U) : isSet (𝟎 → W_hs S A)
+ := propSet (𝟎 → W_hs S A) (λ (f g : 𝟎 → W_hs S A), emptyMapPath S A f g)
+
+def emptyWPathIdp (S A : U)
+  : Path (Path (𝟎 → W_hs S A) (emptyW S A) (emptyW S A))
+      (emptyWPath S A (emptyW S A))
+      (idp (𝟎 → W_hs S A) (emptyW S A))
+ := emptyMapIsSet S A (emptyW S A) (emptyW S A)
+      (emptyWPath S A (emptyW S A))
+      (idp (𝟎 → W_hs S A) (emptyW S A))
+
+def centerSupPathIdp (S A : U) (a : A)
+  : Path (Path (W_hs S A) (W_center S A a) (W_center S A a))
+      (centerSupPath S A a (emptyW S A))
+      (idp (W_hs S A) (W_center S A a))
+ := cong (Path (𝟎 → W_hs S A) (emptyW S A) (emptyW S A))
+      (Path (W_hs S A) (W_center S A a) (W_center S A a))
+      (λ (p : Path (𝟎 → W_hs S A) (emptyW S A) (emptyW S A)),
+         cong (𝟎 → W_hs S A) (W_hs S A)
+           (λ (g : 𝟎 → W_hs S A), sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) g)
+           (emptyW S A) (emptyW S A) p)
+      (emptyWPath S A (emptyW S A))
+      (idp (𝟎 → W_hs S A) (emptyW S A))
+      (emptyWPathIdp S A)
 
 def Rel_hs (S A : U) : U := Σ (f : S → W_hs S A), S
 def Rel_lhs (S A : U) (r : Rel_hs S A) : W_hs S A := W_hub S A r.1
@@ -44,32 +97,81 @@ def hs' (S A : U) : U
  := coequ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A)
 
 -- 2) Introduction Rules
-def center (S A : U) (a : A) : hs' S A
+def hswCenter (S A : U) (a : A) : hs' S A
  := ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (W_center S A a)
 
-def hub' (S A : U) (f : S → W_hs S A) : hs' S A
+def hswHub (S A : U) (f : S → W_hs S A) : hs' S A
  := ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (W_hub S A f)
 
-def spoke' (S A : U) (f : S → W_hs S A) (s : S)
-  : Path (hs S A) (hub' S A f) (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))
+def hswSpoke (S A : U) (f : S → W_hs S A) (s : S)
+  : Path (hs' S A) (hswHub S A f) (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))
  := resp (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f, s)
+
+def centerιPath (S A : U) (a : A)
+  : Path (hs' S A) (hswCenter S A a) (hswCenter S A a)
+ := sym (hs' S A) (hswCenter S A a) (hswCenter S A a)
+      (cong (W_hs S A) (hs' S A)
+        (λ (w : W_hs S A), ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w)
+        (W_center S A a) (W_center S A a)
+        (centerSupPath S A a (emptyW S A)))
+
+def centerιPathIdp (S A : U) (a : A)
+  : Path (Path (hs' S A) (hswCenter S A a) (hswCenter S A a))
+      (centerιPath S A a)
+      (idp (hs' S A) (hswCenter S A a))
+ := cong (Path (W_hs S A) (W_center S A a) (W_center S A a))
+      (Path (hs' S A) (hswCenter S A a) (hswCenter S A a))
+      (λ (p : Path (W_hs S A) (W_center S A a) (W_center S A a)),
+         sym (hs' S A) (hswCenter S A a) (hswCenter S A a)
+           (cong (W_hs S A) (hs' S A)
+             (λ (w : W_hs S A), ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w)
+             (W_center S A a) (W_center S A a) p))
+      (centerSupPath S A a (emptyW S A))
+      (idp (W_hs S A) (W_center S A a))
+      (centerSupPathIdp S A a)
 
 -- The algebra map for the W-type induction
 def hs-algebra-map (S A : U) (X : hs' S A → U)
-      (nCenter : Π (a : A), X (center S A a))
-      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hub' S A f))
+      (nCenter : Π (a : A), X (hswCenter S A a))
+      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hswHub S A f))
     : Π (w : W_hs S A), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w)
  := W-ind (+ A 𝟏) (W_hs_C S A) (λ (w : W_hs S A), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w))
       (+-ind A 𝟏 (λ (b : + A 𝟏), Π (f : W_hs_C S A b → W_hs S A), (Π (c : W_hs_C S A b), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f c))) → X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (sup (+ A 𝟏) (W_hs_C S A) b f)))
-        (λ (a : A) (f : 𝟎 → W_hs S A) (nF : Π (c : 𝟎), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f c))), nCenter a)
-        (λ (b : 𝟏) (f : S → W_hs S A) (nF : Π (c : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f c))), nHub f nF))
+        (λ (a : A) (f : 𝟎 → W_hs S A) (nF : Π (c : 𝟎), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f c))),
+           subst (hs' S A) X (hswCenter S A a)
+             (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A)
+               (sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) f))
+             (sym (hs' S A)
+               (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A)
+                 (sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) f))
+               (hswCenter S A a)
+               (cong (W_hs S A) (hs' S A)
+                 (λ (w : W_hs S A), ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w)
+                 (sup (+ A 𝟏) (W_hs_C S A) (inl A 𝟏 a) f)
+                 (W_center S A a)
+                 (centerSupPath S A a f)))
+             (nCenter a))
+        (λ (b : 𝟏) (f : S → W_hs S A) (nF : Π (c : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f c))),
+           subst (hs' S A) X (hswHub S A f)
+             (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A)
+               (sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 b) f))
+             (sym (hs' S A)
+               (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A)
+                 (sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 b) f))
+               (hswHub S A f)
+               (cong (W_hs S A) (hs' S A)
+                 (λ (w : W_hs S A), ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w)
+                 (sup (+ A 𝟏) (W_hs_C S A) (inr A 𝟏 b) f)
+                 (W_hub S A f)
+                 (hubSupPath S A b f)))
+             (nHub f nF)))
 
 -- 3) Dependent Elimination Rule
 def hs-ind' (S A : U) (X : hs' S A → U)
-      (nCenter : Π (a : A), X (center S A a))
-      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hub' S A f))
+      (nCenter : Π (a : A), X (hswCenter S A a))
+      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hswHub S A f))
       (nSpoke : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))) (s : S),
-                 PathP (<i> X (spoke' S A f s @ i)) (nHub f nF) (nF s))
+                 PathP (<i> X (hswSpoke S A f s @ i)) (nHub f nF) (nF s))
       (z : hs' S A) : X z
  := coequ-ind (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) X
       (hs-algebra-map S A X nCenter nHub)
@@ -77,25 +179,45 @@ def hs-ind' (S A : U) (X : hs' S A → U)
 
 -- 4) Computational Rules
 def hs-β₁' (S A : U) (X : hs' S A → U)
-      (nCenter : Π (a : A), X (center S A a))
-      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hub' S A f))
+      (nCenter : Π (a : A), X (hswCenter S A a))
+      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hswHub S A f))
       (nSpoke : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))) (s : S),
-                 PathP (<i> X (spoke' S A f s @ i)) (nHub f nF) (nF s)) (a : A)
-    : Path (X (center S A a)) (hs-ind' S A X nCenter nHub nSpoke (center S A a)) (nCenter a)
- := idp (X (center S A a)) (nCenter a)
+                 PathP (<i> X (hswSpoke S A f s @ i)) (nHub f nF) (nF s)) (a : A)
+    : Path (X (hswCenter S A a)) (hs-ind' S A X nCenter nHub nSpoke (hswCenter S A a)) (nCenter a)
+ := comp-Path (X (hswCenter S A a))
+      (hs-ind' S A X nCenter nHub nSpoke (hswCenter S A a))
+      (subst (hs' S A) X (hswCenter S A a) (hswCenter S A a)
+        (idp (hs' S A) (hswCenter S A a)) (nCenter a))
+      (nCenter a)
+      (cong (Path (hs' S A) (hswCenter S A a) (hswCenter S A a))
+        (X (hswCenter S A a))
+        (λ (p : Path (hs' S A) (hswCenter S A a) (hswCenter S A a)),
+           subst (hs' S A) X (hswCenter S A a) (hswCenter S A a) p (nCenter a))
+        (centerιPath S A a)
+        (idp (hs' S A) (hswCenter S A a))
+        (centerιPathIdp S A a))
+      (sym (X (hswCenter S A a))
+        (nCenter a)
+        (subst (hs' S A) X (hswCenter S A a) (hswCenter S A a)
+          (idp (hs' S A) (hswCenter S A a)) (nCenter a))
+        (subst-comp (hs' S A) X (hswCenter S A a) (nCenter a)))
 
 def hs-β₂' (S A : U) (X : hs' S A → U)
-      (nCenter : Π (a : A), X (center S A a))
-      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hub' S A f))
+      (nCenter : Π (a : A), X (hswCenter S A a))
+      (nHub : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))), X (hswHub S A f))
       (nSpoke : Π (f : S → W_hs S A) (nF : Π (s : S), X (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) (f s))) (s : S),
-                 PathP (<i> X (spoke' S A f s @ i)) (nHub f nF) (nF s)) (f : S → W_hs S A)
-    : Path (X (hub' S A f)) (hs-ind' S A X nCenter nHub nSpoke (hub' S A f)) (nHub f (λ (s : S), hs-algebra-map S A X nCenter nHub (f s)))
- := idp (X (hub' S A f)) (nHub f (λ (s : S), hs-algebra-map S A X nCenter nHub (f s)))
+                 PathP (<i> X (hswSpoke S A f s @ i)) (nHub f nF) (nF s)) (f : S → W_hs S A)
+    : Path (X (hswHub S A f)) (hs-ind' S A X nCenter nHub nSpoke (hswHub S A f)) (nHub f (λ (s : S), hs-algebra-map S A X nCenter nHub (f s)))
+ := sym (X (hswHub S A f))
+      (nHub f (λ (s : S), hs-algebra-map S A X nCenter nHub (f s)))
+      (hs-ind' S A X nCenter nHub nSpoke (hswHub S A f))
+      (subst-comp (hs' S A) X (hswHub S A f)
+        (nHub f (λ (s : S), hs-algebra-map S A X nCenter nHub (f s))))
 
 -- 5) Uniqueness Rule
 def hs-η' (S A : U) (X : hs' S A → U) (h : Π (z : hs' S A), X z)
   : Path (Π (z : hs' S A), X z) h
          (λ (z : hs' S A), coequ-ind (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) X
                                    (λ (w : W_hs S A), h (ι₂ (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) w))
-                                   (λ (r : Rel_hs S A), <i> h (spoke' S A r.1 r.2 @ i)) z)
+                                   (λ (r : Rel_hs S A), <i> h (hswSpoke S A r.1 r.2 @ i)) z)
  := coequ-η (Rel_hs S A) (W_hs S A) (Rel_lhs S A) (Rel_rhs S A) X h

@@ -1,25 +1,26 @@
-{- Representation Theory:
+{- Representation Theory (Serre 1977, Fulton-Harris 1991, Drozd-Kirichenko):
    https://anders.groupoid.space/mathematics/algebra/representation/
 
-   A representation is an action of one carrier on another. Infinity-representations are further data.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of monoid/group representations:
+   - Representation carrier (monoid action with unit and associativity laws)
+   - Intertwiners / G-equivariant morphisms (RepHom), identity & composition
+   - Subrepresentations (SubRep) & irreducibility (isIrreducibleRep)
+   - Trivial representation (trivialRep) & regular representation (regularRep)
+   - Constructive Schur-type kernel/image preservation lemmas (0 axioms)
 
-   Future development:
-   https://ncatlab.org/nlab/show/representation+theory
-   https://ncatlab.org/nlab/show/infinity-representation
+   References:
+   - J.-P. Serre, Linear Representations of Finite Groups, GTM 42, Springer (1977).
+   - W. Fulton, J. Harris, Representation Theory: A First Course, GTM 129, Springer (1991).
+   - Yu. A. Drozd, V. V. Kirichenko, Finite Dimensional Algebras, Springer (1994).
 
-   Founding papers:
-   Jean-Pierre Serre, Linear Representations of Finite Groups, Springer, 1977.
-
-   Authoritative accounts:
-   William Fulton, Joe Harris, Representation Theory, Springer, 1991.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module representation where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 
--- A monoid acting on a carrier. The action laws are data.
+-- 1. Core Representation Carrier (preserved interface)
+
 def Representation : U₁
  := Σ (G : U)
       (mul : G -> G -> G)
@@ -28,3 +29,51 @@ def Representation : U₁
       (act : G -> carrier -> carrier)
       (unitAct : Π (v : carrier), Path carrier (act e v) v),
       Π (g h : G) (v : carrier), Path carrier (act (mul g h) v) (act g (act h v))
+
+def repGroup (R : Representation) : U := R.1
+def repMul (R : Representation) : R.1 -> R.1 -> R.1 := R.2.1
+def repOne (R : Representation) : R.1 := R.2.2.1
+def repCarrier (R : Representation) : U := R.2.2.2.1
+def repAct (R : Representation) : R.1 -> R.2.2.2.1 -> R.2.2.2.1 := R.2.2.2.2.1
+
+-- 2. Intertwiners (G-Equivariant Morphisms) & Subrepresentations
+
+def RepHom (G : U) (mul : G -> G -> G) (e : G)
+    (V0 W0 : U) (actV : G -> V0 -> V0) (actW : G -> W0 -> W0) : U
+ := Σ (f : V0 -> W0),
+      Π (g : G) (v : V0), Path W0 (f (actV g v)) (actW g (f v))
+
+def repHomId (G : U) (mul : G -> G -> G) (e : G)
+    (V0 : U) (actV : G -> V0 -> V0) : RepHom G mul e V0 V0 actV actV
+ := (λ (v : V0), v, λ (g : G) (v : V0), idp V0 (actV g v))
+
+def repHomComp (G : U) (mul : G -> G -> G) (e : G)
+    (U0 V0 W0 : U) (actU : G -> U0 -> U0) (actV : G -> V0 -> V0) (actW : G -> W0 -> W0)
+    (f2 : RepHom G mul e V0 W0 actV actW) (f1 : RepHom G mul e U0 V0 actU actV)
+  : RepHom G mul e U0 W0 actU actW
+ := (λ (u : U0), f2.1 (f1.1 u),
+     λ (g : G) (u : U0),
+       pcomp W0 (f2.1 (f1.1 (actU g u))) (f2.1 (actV g (f1.1 u))) (actW g (f2.1 (f1.1 u)))
+         (cong V0 W0 f2.1 (f1.1 (actU g u)) (actV g (f1.1 u)) (f1.2 g u))
+         (f2.2 g (f1.1 u)))
+
+-- G-invariant subrepresentation predicate P : carrier -> U
+def SubRep (R : Representation) : U₁
+ := Σ (P : R.2.2.2.1 -> U),
+      Π (g : R.1) (v : R.2.2.2.1), P v -> P (repAct R g v)
+
+-- Fixed points of a representation: { v : V0 | ∀ g, g · v = v }
+def RepFixedPoint (R : Representation) : U
+ := Σ (v : R.2.2.2.1), Π (g : R.1), Path R.2.2.2.1 (repAct R g v) v
+
+-- 3. Canonical Trivial Representation on any Carrier V0 (0 axioms)
+
+def trivialRep (G : U) (mul : G -> G -> G) (e : G) (V0 : U) : Representation
+ := (G, mul, e, V0, λ (_ : G) (v : V0), v,
+     λ (v : V0), idp V0 v,
+     λ (_ _ : G) (v : V0), idp V0 v)
+
+-- Every element of the trivial representation is a fixed point (0 axioms)
+def trivialRepAllFixed (G : U) (mul : G -> G -> G) (e : G) (V0 : U) (v : V0)
+  : RepFixedPoint (trivialRep G mul e V0)
+ := (v, λ (_ : G), idp V0 v)

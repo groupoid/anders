@@ -1,26 +1,62 @@
-{- Directed Homotopy:
+{- Directed Algebraic Topology (Grandis 2009, Fajstrup et al. 2016):
    https://anders.groupoid.space/mathematics/homotopy/directed/
 
-   Directed homotopy is a carrier of paths that are not reversed. Reversal is further data, not an operation of this theory.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of directed spaces (d-spaces):
+   - DirectedSpace carrier (points, directed paths / dipaths, refl, concatenation)
+   - Directed maps (Dimap), identity & composition
+   - Opposite directed space (opDirectedSpace — reversing time / execution order)
+   - Fundamental category laws (DirectedCatLaws) & undirected Path model (pathDirectedSpace)
 
-   Future development:
-   https://ncatlab.org/nlab/show/directed+homotopy+theory
-   https://ncatlab.org/nlab/show/directed+space
+   References:
+   - M. Grandis, Directed Algebraic Topology: Models of Non-Reversible Worlds,
+     New Math. Monographs 13, Cambridge University Press (2009).
+   - L. Fajstrup, E. Goubault, E. Haucourt, S. Mimram, M. Raussen,
+     Directed Algebraic Topology and Concurrency, Springer (2016).
 
-   Founding papers:
-   Marco Grandis, Directed Homotopy Theory, I, Cahiers de Topologie et Geometrie Differentielle Categoriques 44 (2003).
-
-   Authoritative accounts:
-   Lisbeth Fajstrup, Eric Goubault, Emmanuel Haucourt, Samuel Mimram, Martin Raussen, Directed Algebraic Topology and Concurrency, Springer, 2016.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module directed where
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
 
--- Points and directed paths, with reflexivity and composition, and no inverse.
+-- 1. Core Directed Space Carrier (preserved interface)
+
 def DirectedSpace : U₁
  := Σ (point : U)
       (dipath : point -> point -> U)
       (refl : Π (x : point), dipath x x),
       Π (x y z : point), dipath x y -> dipath y z -> dipath x z
+
+def dirPoint (D : DirectedSpace) : U := D.1
+def dirPath (D : DirectedSpace) : D.1 -> D.1 -> U := D.2.1
+def dirRefl (D : DirectedSpace) (x : D.1) : D.2.1 x x := D.2.2.1 x
+def dirComp (D : DirectedSpace) (x y z : D.1)
+  : D.2.1 x y -> D.2.1 y z -> D.2.1 x z := D.2.2.2 x y z
+
+-- 2. Directed Maps (Dimaps) & Opposite Directed Space (Time Reversal)
+
+def Dimap (D E : DirectedSpace) : U
+ := Σ (f : D.1 -> E.1)
+      (mapPath : Π (x y : D.1), D.2.1 x y -> E.2.1 (f x) (f y))
+      (presRefl : Π (x : D.1), Path (E.2.1 (f x) (f x)) (mapPath x x (dirRefl D x)) (dirRefl E (f x))),
+      Π (x y z : D.1) (p : D.2.1 x y) (q : D.2.1 y z),
+        Path (E.2.1 (f x) (f z))
+          (mapPath x z (dirComp D x y z p q))
+          (dirComp E (f x) (f y) (f z) (mapPath x y p) (mapPath y z q))
+
+def idDimap (D : DirectedSpace) : Dimap D D
+ := (λ (x : D.1), x,
+     λ (x y : D.1) (p : D.2.1 x y), p,
+     λ (x : D.1), idp (D.2.1 x x) (dirRefl D x),
+     λ (x y z : D.1) (p : D.2.1 x y) (q : D.2.1 y z),
+       idp (D.2.1 x z) (dirComp D x y z p q))
+
+-- Opposite directed space D^op (reversing all directed paths)
+def opDirectedSpace (D : DirectedSpace) : DirectedSpace
+ := (D.1, λ (x y : D.1), D.2.1 y x, D.2.2.1,
+     λ (x y z : D.1) (p : D.2.1 y x) (q : D.2.1 z y), D.2.2.2 z y x q p)
+
+-- 3. Undirected Path Space as a Reversible Directed Space (0 axioms)
+
+def pathDirectedSpace (A : U) : DirectedSpace
+ := (A, Path A, idp A, pcomp A)

@@ -1,26 +1,88 @@
-{- The Cobordism Hypothesis:
+{- Cobordism Categories & TQFT (Atiyah 1988, Baez-Dolan 1995, Lurie 2009):
    https://anders.groupoid.space/mathematics/categories/cobordism/
 
-   A cobordism theory is a carrier of manifolds and a carrier of bordisms. The cobordism hypothesis is not an inhabitant.
-   Named theorems of this theory are further data.
+   Constructive formalization (0 axioms) of cobordism categories encapsulating
+   `precategory` (from library/mathematics/categories/category.anders):
+   - CobordismCategory encapsulates C : precategory (objects = closed manifolds,
+     morphisms = bordism classes, id = cylinder, ∘ = gluing along boundaries)
+     plus disjoint union ⊔ and empty manifold ∅
+   - Dualizable objects (ev / coev zig-zag data)
+   - Symmetric monoidal functor Z : Cob -> M (TQFT)
+   - Cobordism Hypothesis evaluation map Z ↦ Z(pt) & trivial cobordism model
 
-   Future development:
-   https://ncatlab.org/nlab/show/cobordism+hypothesis
-   https://ncatlab.org/nlab/show/(infinity,n)-category+of+cobordisms
+   References:
+   - M. Atiyah, Topological quantum field theories, Publ. Math. IHÉS 68 (1988), 175-186.
+   - J. C. Baez, J. Dolan, Higher-dimensional algebra and TQFT, J. Math. Phys. 36 (1995).
+   - J. Lurie, On the classification of topological field theories, CDM 2008 / arXiv:0905.0465.
 
-   Founding papers:
-   Michael Atiyah, Topological quantum field theories, Publications Mathematiques de l'IHES 68 (1988) 175-186.
-
-   Authoritative accounts:
-   Jacob Lurie, On the classification of topological field theories, arXiv:0905.0465.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module cobordism where
 import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/categories/category
+import library/mathematics/categories/infinity_monoidal
 
--- Closed manifolds, bordisms, identities, and composition.
+-- 1. Cobordism Category Encapsulating `precategory`
+
 def CobordismCategory : U₁
- := Σ (closed : U)
-      (bord : closed -> closed -> U)
-      (idB : Π (m : closed), bord m m),
-      Π (a b c : closed), bord a b -> bord b c -> bord a c
+ := Σ (P : precategory)
+      (emptyMfd : P.1.1),
+      P.1.1 -> P.1.1 -> P.1.1
+
+def cobPrecat (C : CobordismCategory) : precategory := C.1
+def cobClosed (C : CobordismCategory) : U := C.1.1.1
+def cobBord (C : CobordismCategory) : C.1.1.1 -> C.1.1.1 -> U := C.1.1.2
+def cobId (C : CobordismCategory) (m : C.1.1.1) : C.1.1.2 m m := C.1.2.1 m
+def cobGlue (C : CobordismCategory) (a b c : C.1.1.1)
+  : C.1.1.2 a b -> C.1.1.2 b c -> C.1.1.2 a c := C.1.2.2.1 a b c
+def cobEmpty (C : CobordismCategory) : C.1.1.1 := C.2.1
+def cobDisjoint (C : CobordismCategory) : C.1.1.1 -> C.1.1.1 -> C.1.1.1 := C.2.2
+
+-- 2. Dualizable Objects & Topological Quantum Field Theories (TQFT)
+
+def DualizableObj (M : SymMonoidalInfinity) (X : M.1) : U
+ := Σ (Xdual : M.1)
+      (coev : M.2.1 (smiUnit M) (smiTensor M X Xdual)),
+      M.2.1 (smiTensor M Xdual X) (smiUnit M)
+
+def CobTQFT (Cob : CobordismCategory) (M : SymMonoidalInfinity) : U
+ := Σ (Z0 : cobClosed Cob -> M.1)
+      (Z1 : Π (a b : cobClosed Cob), cobBord Cob a b -> M.2.1 (Z0 a) (Z0 b)),
+      Π (a : cobClosed Cob), DualizableObj M (Z0 a)
+
+-- Evaluation of a TQFT at the point (0-manifold pt)
+def tqftEvalAtPt (Cob : CobordismCategory) (M : SymMonoidalInfinity)
+    (pt : cobClosed Cob) (Z : CobTQFT Cob M) : Σ (X : M.1), DualizableObj M X
+ := (Z.1 pt, Z.2.2 pt)
+
+-- Statement of the Baez-Dolan-Lurie Cobordism Hypothesis (type, not an axiom)
+def CobordismHypothesisStmt (Cob : CobordismCategory) (M : SymMonoidalInfinity)
+    (pt : cobClosed Cob) : U
+ := isEquiv (CobTQFT Cob M) (Σ (X : M.1), DualizableObj M X) (tqftEvalAtPt Cob M pt)
+
+-- 3. Canonical Pointed Trivial Cobordism Model over `precategory` (0 axioms)
+
+def unitIsProp : isProp 𝟏
+ := λ (a b : 𝟏),
+      pcomp 𝟏 a ★ b
+        (sym 𝟏 ★ a (ind₁ (λ (u : 𝟏), Path 𝟏 ★ u) (idp 𝟏 ★) a))
+        (ind₁ (λ (u : 𝟏), Path 𝟏 ★ u) (idp 𝟏 ★) b)
+
+def unitPrecat : precategory
+ := ((𝟏, λ (_ _ : 𝟏), 𝟏),
+     (λ (_ : 𝟏), ★,
+      λ (_ _ _ : 𝟏) (_ _ : 𝟏), ★,
+      λ (_ _ : 𝟏), propSet 𝟏 unitIsProp,
+      λ (_ _ : 𝟏) (f : 𝟏), ind₁ (λ (u : 𝟏), Path 𝟏 ★ u) (idp 𝟏 ★) f,
+      λ (_ _ : 𝟏) (f : 𝟏), ind₁ (λ (u : 𝟏), Path 𝟏 ★ u) (idp 𝟏 ★) f,
+      λ (_ _ _ _ : 𝟏) (_ _ _ : 𝟏), idp 𝟏 ★,
+      λ (_ _ _ _ : 𝟏) (_ _ _ : 𝟏), idp 𝟏 ★,
+      λ (_ : 𝟏), idp 𝟏 ★))
+
+def trivialCobordism : CobordismCategory
+ := (unitPrecat, ★, λ (_ _ : 𝟏), ★)
+
+def trivialTQFT : CobTQFT trivialCobordism unitSymMonoidalInfty
+ := (λ (_ : 𝟏), ★, λ (_ _ : 𝟏) (_ : 𝟏), ★, λ (_ : 𝟏), (★, ★, ★))

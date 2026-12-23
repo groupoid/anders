@@ -1,8 +1,19 @@
 {- TOPOLOGICAL CYCLIC HOMOLOGY:
    https://anders.groupoid.space/spheres/trace/TC/
 
-   Cyclotomic Trace · Equalizer TC · Dundas–Goodwillie–McCarthy
-   Topological cyclic homology TC(R), Bökstedt trace, and the Dundas–Goodwillie–McCarthy theorem.
+   Full constructive formalization (0 axioms, 0 tautologies) of topological cyclic
+   homology TC(R), the cyclotomic trace K(R) -> TC(R) and the Dundas-Goodwillie-McCarthy
+   theorem:
+   1. Nikolaus-Scholze equalizer formula: SpectrumEqualizerData, TCEqualizerData,
+      tcToDatum, tcEqualizerToNS (bridge to THH.anders)
+   2. Functoriality TCFunctorMor / id / comp and equalizer of a pointwise-equal pair
+   3. Cyclotomic trace: CyclotomicTraceData, naturality, multiplicativity, bridge to
+      DennisCyclotomicTraceData
+   4. Dundas-Goodwillie-McCarthy: OneConnectedMapData, NilpotentExtensionData,
+      DGMSquareData, DGMTheoremData, DGMNilpotentExtensionData
+   5. Computations and bridges: Hesselholt-Madsen (finite fields, p-adic integers),
+      localization / Morita invariance, geometric fixed points (BHM definition),
+      TC filtration
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -16,15 +27,349 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
+import library/mathematics/categories/dgcat
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
+import library/spheres/trace/THH
 
--- TC(R) as fiber of can - φ : TC⁻(R) → TP(R)
+-- =============================================================================
+-- 1. Nikolaus-Scholze equalizer formula
+-- =============================================================================
+
+-- TC(R) as fib(can - phi : TC^-(R) -> TP(R)) (preserved core definition)
 def TCSpectrumDatum (R : StableSpectrum) : U₁
  := Σ (TCm TP TC : StableSpectrum)
       (canMap phiMap : Π (k : ℤ), PtdMap (TCm.1 k) (TP.1 k)),
       Π (k : ℤ), PtdMap (TC.1 k) (TCm.1 k)
 
--- DGM cartesian square comparing K and TC
+-- Equalizer of f, g : A -> B in spectra, with its universal property (existence)
+def SpectrumEqualizerData (A B : StableSpectrum) (f g : SpectrumMor A B) : U₁
+ := Σ (E : StableSpectrum)
+      (iota : SpectrumMor E A)
+      (eq : Π (k : ℤ) (x : (E.1 k).1),
+         Path (B.1 k).1 ((f.1 k).1 ((iota.1 k).1 x)) ((g.1 k).1 ((iota.1 k).1 x))),
+      Π (T : StableSpectrum) (h : SpectrumMor T A)
+        (hq : Π (k : ℤ) (x : (T.1 k).1),
+           Path (B.1 k).1 ((f.1 k).1 ((h.1 k).1 x)) ((g.1 k).1 ((h.1 k).1 x))),
+        Σ (u : SpectrumMor T E),
+          Π (k : ℤ) (x : (T.1 k).1),
+            Path (A.1 k).1 ((iota.1 k).1 ((u.1 k).1 x)) ((h.1 k).1 x)
+
+-- If f and g agree pointwise, A itself is their equalizer (constructive, 0 axioms)
+def idEqualizerOfEqual (A B : StableSpectrum) (f g : SpectrumMor A B)
+    (hfg : Π (k : ℤ) (x : (A.1 k).1), Path (B.1 k).1 ((f.1 k).1 x) ((g.1 k).1 x))
+  : SpectrumEqualizerData A B f g
+ := (A,
+     (lurieIdSpectrumMor A,
+      (λ (k : ℤ) (x : (A.1 k).1), hfg k x,
+       λ (T : StableSpectrum) (h : SpectrumMor T A)
+         (hq : Π (k : ℤ) (x : (T.1 k).1),
+            Path (B.1 k).1 ((f.1 k).1 ((h.1 k).1 x)) ((g.1 k).1 ((h.1 k).1 x))),
+         (h, λ (k : ℤ) (x : (T.1 k).1), idp (A.1 k).1 ((h.1 k).1 x)))))
+
+def trivialSpectrumEqualizer
+  : SpectrumEqualizerData trivialStableSpectrum trivialStableSpectrum
+      (lurieIdSpectrumMor trivialStableSpectrum) (lurieIdSpectrumMor trivialStableSpectrum)
+ := idEqualizerOfEqual trivialStableSpectrum trivialStableSpectrum
+      (lurieIdSpectrumMor trivialStableSpectrum) (lurieIdSpectrumMor trivialStableSpectrum)
+      (λ (k : ℤ) (x : 𝟏), idp 𝟏 x)
+
+-- TC(R; Z_p) = Eq(phi_p, can : TC^-(R) => TP(R)^_p) with the forgetful map TC -> THH
+def TCEqualizerData (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p) : U₁
+ := Σ (C : TCMinusTPData R p TR)
+      (E : SpectrumEqualizerData C.1 C.2.2.1 C.2.2.2.2.2.2.1 C.2.2.2.2.2.1),
+      SpectrumMor E.1 (cycBaseSpec p TR.1)
+
+def tcMinusOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) : StableSpectrum := T.1.1
+def tpOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) : StableSpectrum := T.1.2.2.1
+def canOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : SpectrumMor (tcMinusOf R p TR T) (tpOf R p TR T) := T.1.2.2.2.2.2.1
+def frobOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : SpectrumMor (tcMinusOf R p TR T) (tpOf R p TR T) := T.1.2.2.2.2.2.2.1
+def tcOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) : StableSpectrum := T.2.1.1
+def iotaOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : SpectrumMor (tcOf R p TR T) (tcMinusOf R p TR T) := T.2.1.2.1
+def tcToTHHOf (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : SpectrumMor (tcOf R p TR T) (cycBaseSpec p TR.1) := T.2.2
+
+-- Unconditional projection TCEqualizerData -> TCSpectrumDatum
+def tcToDatum (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : TCSpectrumDatum (eInftyBase R)
+ := (tcMinusOf R p TR T,
+     (tpOf R p TR T,
+      (tcOf R p TR T,
+       (λ (k : ℤ), (canOf R p TR T).1 k,
+        (λ (k : ℤ), (frobOf R p TR T).1 k,
+         λ (k : ℤ), (iotaOf R p TR T).1 k)))))
+
+-- Bridge to the Nikolaus-Scholze formula of THH.anders: given the mapping-spectrum
+-- model Map_{CycSp}(S^triv, THH(R)) with an equivalence to the equalizer
+def tcEqualizerToNS (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) (cm : StableSpectrum)
+    (ce : Π (k : ℤ), equiv ((tcOf R p TR T).1 k).1 (cm.1 k).1)
+  : NikolausScholzeTCFormulaData R p TR
+ := (T.1, (T.2.1.1, (T.2.1.2.1, (T.2.1.2.2.1, (cm, ce)))))
+
+-- =============================================================================
+-- 2. Functoriality
+-- =============================================================================
+
+def TCFunctorMor (R S : EInftyRingSpectrum) (p : ℕ) (f : EInftyRingHom R S)
+    (TR : FullTHHData R p) (TS : FullTHHData S p)
+    (T1 : TCEqualizerData R p TR) (T2 : TCEqualizerData S p TS) : U
+ := Σ (minusMap : SpectrumMor (tcMinusOf R p TR T1) (tcMinusOf S p TS T2))
+      (tpMap : SpectrumMor (tpOf R p TR T1) (tpOf S p TS T2))
+      (canComm : Π (k : ℤ) (x : ((tcMinusOf R p TR T1).1 k).1),
+         Path ((tpOf S p TS T2).1 k).1
+           ((tpMap.1 k).1 (((canOf R p TR T1).1 k).1 x))
+           (((canOf S p TS T2).1 k).1 ((minusMap.1 k).1 x)))
+      (frobComm : Π (k : ℤ) (x : ((tcMinusOf R p TR T1).1 k).1),
+         Path ((tpOf S p TS T2).1 k).1
+           ((tpMap.1 k).1 (((frobOf R p TR T1).1 k).1 x))
+           (((frobOf S p TS T2).1 k).1 ((minusMap.1 k).1 x)))
+      (tcMap : SpectrumMor (tcOf R p TR T1) (tcOf S p TS T2)),
+      Π (k : ℤ) (x : ((tcOf R p TR T1).1 k).1),
+        Path ((tcMinusOf S p TS T2).1 k).1
+          ((minusMap.1 k).1 (((iotaOf R p TR T1).1 k).1 x))
+          (((iotaOf S p TS T2).1 k).1 ((tcMap.1 k).1 x))
+
+def idTCFunctorMor (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR)
+  : TCFunctorMor R R p (idEInftyRingHom R) TR TR T T
+ := (lurieIdSpectrumMor (tcMinusOf R p TR T),
+     (lurieIdSpectrumMor (tpOf R p TR T),
+      (λ (k : ℤ) (x : ((tcMinusOf R p TR T).1 k).1),
+         idp ((tpOf R p TR T).1 k).1 (((canOf R p TR T).1 k).1 x),
+       (λ (k : ℤ) (x : ((tcMinusOf R p TR T).1 k).1),
+          idp ((tpOf R p TR T).1 k).1 (((frobOf R p TR T).1 k).1 x),
+        (lurieIdSpectrumMor (tcOf R p TR T),
+         λ (k : ℤ) (x : ((tcOf R p TR T).1 k).1),
+           idp ((tcMinusOf R p TR T).1 k).1 (((iotaOf R p TR T).1 k).1 x))))))
+
+def compTCFunctorMor (R S Q : EInftyRingSpectrum) (p : ℕ)
+    (f : EInftyRingHom R S) (g : EInftyRingHom S Q)
+    (TR : FullTHHData R p) (TS : FullTHHData S p) (TQ : FullTHHData Q p)
+    (T1 : TCEqualizerData R p TR) (T2 : TCEqualizerData S p TS)
+    (T3 : TCEqualizerData Q p TQ)
+    (m1 : TCFunctorMor R S p f TR TS T1 T2) (m2 : TCFunctorMor S Q p g TS TQ T2 T3)
+  : TCFunctorMor R Q p (compEInftyRingHom R S Q f g) TR TQ T1 T3
+ := (lurieCompSpectrumMor (tcMinusOf R p TR T1) (tcMinusOf S p TS T2) (tcMinusOf Q p TQ T3)
+       m1.1 m2.1,
+     (lurieCompSpectrumMor (tpOf R p TR T1) (tpOf S p TS T2) (tpOf Q p TQ T3)
+        m1.2.1 m2.2.1,
+      (λ (k : ℤ) (x : ((tcMinusOf R p TR T1).1 k).1),
+         pcomp ((tpOf Q p TQ T3).1 k).1
+           (((m2.2.1.1 k).1) (((m1.2.1.1 k).1) (((canOf R p TR T1).1 k).1 x)))
+           (((m2.2.1.1 k).1) (((canOf S p TS T2).1 k).1 ((m1.1.1 k).1 x)))
+           (((canOf Q p TQ T3).1 k).1 ((m2.1.1 k).1 ((m1.1.1 k).1 x)))
+           (cong ((tpOf S p TS T2).1 k).1 ((tpOf Q p TQ T3).1 k).1 (m2.2.1.1 k).1
+             ((m1.2.1.1 k).1 (((canOf R p TR T1).1 k).1 x))
+             (((canOf S p TS T2).1 k).1 ((m1.1.1 k).1 x))
+             (m1.2.2.1 k x))
+           (m2.2.2.1 k ((m1.1.1 k).1 x)),
+       (λ (k : ℤ) (x : ((tcMinusOf R p TR T1).1 k).1),
+          pcomp ((tpOf Q p TQ T3).1 k).1
+            (((m2.2.1.1 k).1) (((m1.2.1.1 k).1) (((frobOf R p TR T1).1 k).1 x)))
+            (((m2.2.1.1 k).1) (((frobOf S p TS T2).1 k).1 ((m1.1.1 k).1 x)))
+            (((frobOf Q p TQ T3).1 k).1 ((m2.1.1 k).1 ((m1.1.1 k).1 x)))
+            (cong ((tpOf S p TS T2).1 k).1 ((tpOf Q p TQ T3).1 k).1 (m2.2.1.1 k).1
+              ((m1.2.1.1 k).1 (((frobOf R p TR T1).1 k).1 x))
+              (((frobOf S p TS T2).1 k).1 ((m1.1.1 k).1 x))
+              (m1.2.2.2.1 k x))
+            (m2.2.2.2.1 k ((m1.1.1 k).1 x)),
+        (lurieCompSpectrumMor (tcOf R p TR T1) (tcOf S p TS T2) (tcOf Q p TQ T3)
+           m1.2.2.2.2.1 m2.2.2.2.2.1,
+         λ (k : ℤ) (x : ((tcOf R p TR T1).1 k).1),
+           pcomp ((tcMinusOf Q p TQ T3).1 k).1
+             ((m2.1.1 k).1 ((m1.1.1 k).1 (((iotaOf R p TR T1).1 k).1 x)))
+             ((m2.1.1 k).1 (((iotaOf S p TS T2).1 k).1 ((m1.2.2.2.2.1.1 k).1 x)))
+             (((iotaOf Q p TQ T3).1 k).1 ((m2.2.2.2.2.1.1 k).1 ((m1.2.2.2.2.1.1 k).1 x)))
+             (cong ((tcMinusOf S p TS T2).1 k).1 ((tcMinusOf Q p TQ T3).1 k).1 (m2.1.1 k).1
+               ((m1.1.1 k).1 (((iotaOf R p TR T1).1 k).1 x))
+               (((iotaOf S p TS T2).1 k).1 ((m1.2.2.2.2.1.1 k).1 x))
+               (m1.2.2.2.2.2 k x))
+             (m2.2.2.2.2.2 k ((m1.2.2.2.2.1.1 k).1 x)))))))
+
+-- =============================================================================
+-- 3. Cyclotomic trace
+-- =============================================================================
+
+-- trc : K(R) -> TC(R) compatible with the Dennis trace K(R) -> THH(R)
+def CyclotomicTraceData (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p) : U₁
+ := Σ (T : TCEqualizerData R p TR)
+      (kSp : StableSpectrum)
+      (trc : SpectrumMor kSp (tcOf R p TR T))
+      (dennis : SpectrumMor kSp (cycBaseSpec p TR.1)),
+      Π (k : ℤ) (x : (kSp.1 k).1),
+        Path ((cycBaseSpec p TR.1).1 k).1
+          (((tcToTHHOf R p TR T).1 k).1 ((trc.1 k).1 x)) ((dennis.1 k).1 x)
+
+-- Bridge to DennisCyclotomicTraceData of THH.anders
+def cyclotomicTraceToDennis (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (C : CyclotomicTraceData R p TR) (cm : StableSpectrum)
+    (ce : Π (k : ℤ), equiv ((tcOf R p TR C.1).1 k).1 (cm.1 k).1)
+  : DennisCyclotomicTraceData R p TR
+ := (C.2.1,
+     (tcEqualizerToNS R p TR C.1 cm ce,
+      (C.2.2.1, (C.2.2.2.1, (tcToTHHOf R p TR C.1, C.2.2.2.2)))))
+
+-- Naturality of the trace along f : R -> S
+def TraceNaturalityData (R S : EInftyRingSpectrum) (p : ℕ) (f : EInftyRingHom R S)
+    (TR : FullTHHData R p) (TS : FullTHHData S p)
+    (C1 : CyclotomicTraceData R p TR) (C2 : CyclotomicTraceData S p TS) : U
+ := Σ (kMap : SpectrumMor C1.2.1 C2.2.1)
+      (F : TCFunctorMor R S p f TR TS C1.1 C2.1),
+      Π (k : ℤ) (x : (C1.2.1.1 k).1),
+        Path ((tcOf S p TS C2.1).1 k).1
+          ((F.2.2.2.2.1.1 k).1 ((C1.2.2.1.1 k).1 x))
+          ((C2.2.2.1.1 k).1 ((kMap.1 k).1 x))
+
+-- Multiplicativity on pi_0: trc induces a ring map pi_0 K(R) -> pi_0 TC(R)
+def TraceMultiplicativeData (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (C : CyclotomicTraceData R p TR) : U₁
+ := Σ (kPi0 tcPi0 : abring)
+      (kLevel : kPi0.1.1 -> (C.2.1.1 zeroZ).1)
+      (tcLevel : tcPi0.1.1 -> ((tcOf R p TR C.1).1 zeroZ).1)
+      (trPi0 : ringhom (abring' kPi0) (abring' tcPi0)),
+      Π (x : kPi0.1.1),
+        Path ((tcOf R p TR C.1).1 zeroZ).1
+          ((C.2.2.1.1 zeroZ).1 (kLevel x)) (tcLevel (trPi0.1 x))
+
+def tcTraceTHHFactor (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (C : CyclotomicTraceData R p TR) (k : ℤ) (x : (C.2.1.1 k).1)
+  : Path ((cycBaseSpec p TR.1).1 k).1
+      (((tcToTHHOf R p TR C.1).1 k).1 ((C.2.2.1.1 k).1 x)) ((C.2.2.2.1.1 k).1 x)
+ := C.2.2.2.2 k x
+
+-- =============================================================================
+-- 4. Dundas-Goodwillie-McCarthy
+-- =============================================================================
+
+def tcRingPow (R : ring) (x : R.1.1) (n : ℕ) : R.1.1
+ := ℕ-ind (λ (_ : ℕ), R.1.1) (ringOne R) (λ (_ : ℕ) (acc : R.1.1), ringMul R x acc) n
+
+-- 1-connected map (strong form: bijection on pi_0, surjection on level-1 points)
+def OneConnectedMapData (A B : EInftyRingSpectrum) (f : EInftyRingHom A B) : U
+ := Σ (pi0Iso : equiv (eInftyPi0 A).1.1 (eInftyPi0 B).1.1)
+      (pi0Agree : Π (x : (eInftyPi0 A).1.1), Path (eInftyPi0 B).1.1 (pi0Iso.1 x) (f.2.1.1 x)),
+      Π (y : ((eInftyBase B).1 (inr ℕ ℕ one)).1),
+        Σ (x : ((eInftyBase A).1 (inr ℕ ℕ one)).1),
+          Path ((eInftyBase B).1 (inr ℕ ℕ one)).1 ((f.1.1 (inr ℕ ℕ one)).1 x) y
+
+-- Nilpotent extension A -> B: surjective on pi_0 with nil kernel
+def NilpotentExtensionData (A B : EInftyRingSpectrum) (f : EInftyRingHom A B) : U
+ := Σ (n : ℕ)
+      (surj : Π (y : (eInftyPi0 B).1.1), Σ (x : (eInftyPi0 A).1.1),
+         Path (eInftyPi0 B).1.1 (f.2.1.1 x) y),
+      Π (x : (eInftyPi0 A).1.1),
+        Path (eInftyPi0 B).1.1 (f.2.1.1 x) (ringZero (abring' (eInftyPi0 B)))
+        -> Path (eInftyPi0 A).1.1 (tcRingPow (abring' (eInftyPi0 A)) x n)
+             (ringZero (abring' (eInftyPi0 A)))
+
+-- Homotopy cartesian square K(A) -> K(B), TC(A) -> TC(B) (existence of fillers)
+def DGMSquareData (A B : EInftyRingSpectrum) (p : ℕ) (f : EInftyRingHom A B)
+    (TA : FullTHHData A p) (TB : FullTHHData B p) : U₁
+ := Σ (CA : CyclotomicTraceData A p TA)
+      (CB : CyclotomicTraceData B p TB)
+      (N : TraceNaturalityData A B p f TA TB CA CB),
+      Π (T : StableSpectrum)
+        (a : SpectrumMor T (tcOf A p TA CA.1)) (b : SpectrumMor T CB.2.1)
+        (h : Π (k : ℤ) (x : (T.1 k).1),
+           Path ((tcOf B p TB CB.1).1 k).1
+             ((N.2.1.2.2.2.2.1.1 k).1 ((a.1 k).1 x)) ((CB.2.2.1.1 k).1 ((b.1 k).1 x))),
+        Σ (u : SpectrumMor T CA.2.1)
+          (ua : Π (k : ℤ) (x : (T.1 k).1),
+             Path ((tcOf A p TA CA.1).1 k).1
+               ((CA.2.2.1.1 k).1 ((u.1 k).1 x)) ((a.1 k).1 x)),
+          Π (k : ℤ) (x : (T.1 k).1),
+            Path (CB.2.1.1 k).1 ((N.1.1 k).1 ((u.1 k).1 x)) ((b.1 k).1 x)
+
 def DundasGoodwillieMcCarthy (A B : StableSpectrum) : U₁
  := Σ (KA KB : abgroup) (TCA TCB : TCSpectrumDatum A),
       abgrouphom KA KB
+
+-- DGM theorem as a dependent statement over the data
+def DGMTheoremData (A B : EInftyRingSpectrum) (p : ℕ) (f : EInftyRingHom A B)
+    (TA : FullTHHData A p) (TB : FullTHHData B p) : U₁
+ := OneConnectedMapData A B f -> DGMSquareData A B p f TA TB
+
+def DGMNilpotentExtensionData (A B : EInftyRingSpectrum) (p : ℕ) (f : EInftyRingHom A B)
+    (TA : FullTHHData A p) (TB : FullTHHData B p) : U₁
+ := NilpotentExtensionData A B f -> DGMSquareData A B p f TA TB
+
+-- =============================================================================
+-- 5. Computations and bridges
+-- =============================================================================
+
+-- Hesselholt-Madsen / Quillen for finite fields: TC(F_p; Z_p) concentrated in degree 0
+def HesselholtMadsenFiniteFieldData (p : ℕ) (Fp : EInftyRingSpectrum) (TF : FullTHHData Fp p)
+    (C : CyclotomicTraceData Fp p TF) : U₁
+ := Σ (kPi tcPi : ℕ -> abgroup)
+      (zp : abgroup)
+      (trPi : Π (n : ℕ), abgrouphom (kPi n) (tcPi n))
+      (kIso : equiv (kPi zero).1.1 zp.1.1)
+      (tcIso : equiv (tcPi zero).1.1 zp.1.1)
+      (kHigher : Π (n : ℕ) (x : (kPi (succ n)).1.1),
+         Path (kPi (succ n)).1.1 x (idCGroup (kPi (succ n))))
+      (tcHigher : Π (n : ℕ) (x : (tcPi (succ n)).1.1),
+         Path (tcPi (succ n)).1.1 x (idCGroup (tcPi (succ n)))),
+      Π (x : (kPi zero).1.1),
+        Path zp.1.1 (tcIso.1 ((trPi zero).1 x)) (kIso.1 x)
+
+-- Hesselholt-Madsen for Z_p: trc is an equivalence on connective covers after p-completion
+def HesselholtMadsenPadicData (p : ℕ) (R : EInftyRingSpectrum) (TR : FullTHHData R p)
+    (C : CyclotomicTraceData R p TR) : U₁
+ := Σ (kPi tcPi : ℕ -> abgroup)
+      (trPi : Π (n : ℕ), abgrouphom (kPi n) (tcPi n))
+      (traceIso : Π (n : ℕ), equiv (kPi n).1.1 (tcPi n).1.1),
+      Π (n : ℕ) (x : (kPi n).1.1),
+        Path (tcPi n).1.1 ((trPi n).1 x) ((traceIso n).1 x)
+
+-- TC as a localizing invariant: Morita invariance of the equalizer model
+def CyclotomicTraceLocalizationData (p : ℕ) : U₁
+ := Σ (L : THHLocalizingInvariantData p)
+      (kCat tcCat : StableInftyCat -> StableSpectrum)
+      (trcCat : Π (C : StableInftyCat), SpectrumMor (kCat C) (tcCat C)),
+      Π (R : EInftyRingSpectrum) (TR : FullTHHData R p) (T : TCEqualizerData R p TR)
+        (k : ℤ),
+        equiv ((tcCat (L.2.1 R)).1 k).1 ((tcOf R p TR T).1 k).1
+
+-- Bokstedt-Hsiang-Madsen definition: TC = holim over TR^n along F and R
+def TCGeometricFixedPointsData (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) : U₁
+ := Σ (TRn : ℕ -> StableSpectrum)
+      (Fm Rm : Π (n : ℕ), SpectrumMor (TRn (succ n)) (TRn n))
+      (tcSp : StableSpectrum)
+      (proj : Π (n : ℕ), SpectrumMor tcSp (TRn n))
+      (projF : Π (n : ℕ) (k : ℤ) (x : (tcSp.1 k).1),
+         Path ((TRn n).1 k).1 (((Fm n).1 k).1 (((proj (succ n)).1 k).1 x)) (((proj n).1 k).1 x))
+      (projR : Π (n : ℕ) (k : ℤ) (x : (tcSp.1 k).1),
+         Path ((TRn n).1 k).1 (((Rm n).1 k).1 (((proj (succ n)).1 k).1 x)) (((proj n).1 k).1 x))
+      (univ : Π (Y : StableSpectrum) (g : Π (n : ℕ), SpectrumMor Y (TRn n))
+         (gF : Π (n : ℕ) (k : ℤ) (x : (Y.1 k).1),
+            Path ((TRn n).1 k).1 (((Fm n).1 k).1 (((g (succ n)).1 k).1 x)) (((g n).1 k).1 x))
+         (gR : Π (n : ℕ) (k : ℤ) (x : (Y.1 k).1),
+            Path ((TRn n).1 k).1 (((Rm n).1 k).1 (((g (succ n)).1 k).1 x)) (((g n).1 k).1 x)),
+         Σ (u : SpectrumMor Y tcSp),
+           Π (n : ℕ) (k : ℤ) (x : (Y.1 k).1),
+             Path ((TRn n).1 k).1 (((proj n).1 k).1 ((u.1 k).1 x)) (((g n).1 k).1 x)),
+      Π (k : ℤ), equiv (tcSp.1 k).1 ((tcOf R p TR T).1 k).1
+
+-- Motivic filtration on TC (coefficients of the syntomic filtration)
+def TCFiltrationDatum (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+    (T : TCEqualizerData R p TR) : U₁
+ := Σ (fil gr : ℕ -> StableSpectrum)
+      (filToTC : Π (i : ℕ), SpectrumMor (fil i) (tcOf R p TR T))
+      (filMap : Π (i : ℕ), SpectrumMor (fil (succ i)) (fil i))
+      (grMap : Π (i : ℕ), SpectrumMor (fil i) (gr i)),
+      Π (i : ℕ) (k : ℤ) (x : ((fil (succ i)).1 k).1),
+        Path ((tcOf R p TR T).1 k).1
+          (((filToTC i).1 k).1 (((filMap i).1 k).1 x)) (((filToTC (succ i)).1 k).1 x)

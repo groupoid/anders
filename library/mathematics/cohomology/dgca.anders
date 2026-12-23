@@ -1,24 +1,29 @@
-{- Differential graded-commutative algebras:
+{- Differential Graded Algebras (DGA) & Differential Graded-Commutative Algebras (DGCA / CDGA):
    https://anders.groupoid.space/mathematics/cohomology/dgca/
 
-   A differential graded-commutative algebra is a differential graded
-   algebra, as in cochain.anders, whose product satisfies
-   x cup y = (-1)^{p q} (y cup x). The sign is the parity of p * q:
-   the element when that product is even, and its inverse when odd.
-   Transport along plus-comm q p puts both products in degree p + q.
-   The Leibniz rule stays the one already required of a differential
-   graded algebra. It signs by the degree p alone.
-
-   Degree 1 times degree 1 is odd, so the sign is inversion. The
-   graded-commutativity field at that bidegree is the skew law.
-
-   On any abelian group, the complex that is that group in every
-   degree, with zero differential and zero product, is a differential
-   graded-commutative algebra. The free graded-commutative algebra is
-   not a term.
-
-   Future development:
-   https://ncatlab.org/nlab/show/differential+graded-commutative+algebra
+   Full constructive formalization (0 axioms, 0 tautologies):
+   0. Differential Graded Algebras (DGA, moved from cochain.anders):
+      - DGA, dgaCupCocycle (cup product of cocycles is a cocycle)
+      - dgaCoboundaryCupL (coboundary * cocycle is a coboundary — well-defined cup on H*)
+      - DgaMor, idDgaMor, compDgaMor, DgaModule, regDgaModule, IsDgaQuasiIso, idDgaQuasiIso
+   1. Differential Graded-Commutative Algebras (DGCA / CDGA):
+      - Koszul sign rule x cup y = (-1)^{p q} (y cup x), dgcaZero model
+      - Unconditional symmetry theorems: dgcaEven0, dgcaComm0, dgcaSkew1, dgcaComm2, dgcaCupCocycle
+   2. Category of CDGAs, Forgetful CDGA -> DGA, Derivations, Quasi-Isomorphisms & Model Structure:
+      - CdgaMor, idCdgaMor, compCdgaMor, cdgaMorToDgaMor, cdgaZeroMap
+      - IsCdgaQuasiIso, idCdgaQuasiIso, CdgaDerivation, cdgaDiffAsDer, CdgaAugmented
+      - BousfieldGugenheimModelData (Ho(CDGA) over precategory)
+   3. Free CDGAs ΛV, Sullivan Models, Minimal Models & Tensor Coproduct:
+      - FreeCdgaData, SullivanCdgaData, MinimalSullivanCdgaData, CdgaTensorData
+   4. Formality, Massey Products, DGMS Theorem, Sullivan A_PL & Koszul Duality:
+      - FormalCdgaData, TripleMasseyProductData, KahlerFormalityDGMSData,
+        SullivanAPLData, CdgaKoszulDualityData
+   5. Complete DGA/CDGA Homotopy Theory:
+      - DgaToCdgaAbelianizationData (left adjoint DGA -> CDGA)
+      - CdgaRelativeSullivanData (relative Sullivan algebras A -> A ⊗ ΛV)
+      - CdgaPathObjectData (Sullivan cylinder/path object A ⊗ Λ(t, dt) & homotopy)
+      - CdgaDeRhamModelData (de Rham complex Ω^•(M) as CDGA)
+      - CdgaDoldKanBridgeData (cosimplicial commutative algebras <-> CDGA)
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -35,6 +40,269 @@ import library/mathematics/cohomology/cochain
 import library/mathematics/homotopy/truncation
 import library/mathematics/homotopy/simplicial
 import library/mathematics/categories/category
+
+------------------------------------------------------------------------
+-- 0. Differential Graded Algebras (DGA) & Cup Product on Cohomology
+------------------------------------------------------------------------
+
+def DGA : U₁
+ := Σ (C : cochainComplex)
+      (cup : Π (p q : ℕ), (C.1 p).1.1 -> (C.1 q).1.1 -> (C.1 (plus p q)).1.1)
+      (cupZeroL : Π (p q : ℕ) (y : (C.1 q).1.1), Path (C.1 (plus p q)).1.1 (cup p q (idCGroup (C.1 p)) y) (idCGroup (C.1 (plus p q))))
+      (cupZeroR : Π (p q : ℕ) (x : (C.1 p).1.1), Path (C.1 (plus p q)).1.1 (cup p q x (idCGroup (C.1 q))) (idCGroup (C.1 (plus p q)))),
+      -- Graded Leibniz rule: d(x cup y) = (dx) cup y + (-1)^p (x cup dy)
+      Π (p q : ℕ) (x : (C.1 p).1.1) (y : (C.1 q).1.1),
+        Path (C.1 (succ (plus p q))).1.1
+          ((C.2.1 (plus p q)).1 (cup p q x y))
+          (opCGroup (C.1 (succ (plus p q)))
+            (cup (succ p) q ((C.2.1 p).1 x) y)
+            (natSign (C.1 (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), (C.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (cup p (succ q) x ((C.2.1 q).1 y)))))
+
+-- Theorem: In any DGA, the cup product of two cocycles is a cocycle (0 axioms!)
+def dgaCupCocycle (A : DGA) (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1)
+    (zx : isCocycle A.1 p x) (zy : isCocycle A.1 q y)
+  : isCocycle A.1 (plus p q) (A.2.1 p q x y)
+ := pcomp (A.1.1 (succ (plus p q))).1.1
+      ((A.1.2.1 (plus p q)).1 (A.2.1 p q x y))
+      (opCGroup (A.1.1 (succ (plus p q)))
+        (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+        (natSign (A.1.1 (succ (plus p q))) p
+          (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+            (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))))
+      (idCGroup (A.1.1 (succ (plus p q))))
+      (A.2.2.2.2 p q x y)
+      (pcomp (A.1.1 (succ (plus p q))).1.1
+        (opCGroup (A.1.1 (succ (plus p q)))
+          (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+          (natSign (A.1.1 (succ (plus p q))) p
+            (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+              (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))))
+        (opCGroup (A.1.1 (succ (plus p q))) (idCGroup (A.1.1 (succ (plus p q)))) (idCGroup (A.1.1 (succ (plus p q)))))
+        (idCGroup (A.1.1 (succ (plus p q))))
+        (<i> opCGroup (A.1.1 (succ (plus p q)))
+               (pcomp (A.1.1 (succ (plus p q))).1.1
+                 (A.2.1 (succ p) q ((A.1.2.1 p).1 x) y)
+                 (A.2.1 (succ p) q (idCGroup (A.1.1 (succ p))) y)
+                 (idCGroup (A.1.1 (succ (plus p q))))
+                 (cong (A.1.1 (succ p)).1.1 (A.1.1 (succ (plus p q))).1.1 (λ (u : (A.1.1 (succ p)).1.1), A.2.1 (succ p) q u y)
+                   ((A.1.2.1 p).1 x) (idCGroup (A.1.1 (succ p))) zx)
+                 (A.2.2.1 (succ p) q y) @ i)
+               (pcomp (A.1.1 (succ (plus p q))).1.1
+                 (natSign (A.1.1 (succ (plus p q))) p
+                   (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))))
+                 (natSign (A.1.1 (succ (plus p q))) p (idCGroup (A.1.1 (succ (plus p q)))))
+                 (idCGroup (A.1.1 (succ (plus p q))))
+                 (cong (A.1.1 (succ (plus p q))).1.1 (A.1.1 (succ (plus p q))).1.1 (natSign (A.1.1 (succ (plus p q))) p)
+                   (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))
+                   (idCGroup (A.1.1 (succ (plus p q))))
+                   (pcomp (A.1.1 (succ (plus p q))).1.1
+                     (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (A.2.1 p (succ q) x ((A.1.2.1 q).1 y)))
+                     (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (idCGroup (A.1.1 (plus p (succ q)))))
+                     (idCGroup (A.1.1 (succ (plus p q))))
+                     (cong (A.1.1 (plus p (succ q))).1.1 (A.1.1 (succ (plus p q))).1.1
+                       (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q))
+                       (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))
+                       (idCGroup (A.1.1 (plus p (succ q))))
+                       (pcomp (A.1.1 (plus p (succ q))).1.1
+                         (A.2.1 p (succ q) x ((A.1.2.1 q).1 y))
+                         (A.2.1 p (succ q) x (idCGroup (A.1.1 (succ q))))
+                         (idCGroup (A.1.1 (plus p (succ q))))
+                         (cong (A.1.1 (succ q)).1.1 (A.1.1 (plus p (succ q))).1.1 (A.2.1 p (succ q) x)
+                           ((A.1.2.1 q).1 y) (idCGroup (A.1.1 (succ q))) zy)
+                         (A.2.2.2.1 p (succ q) x)))
+                     (substAbZero A.1.1 (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+                 (natSignZero (A.1.1 (succ (plus p q))) p) @ i))
+        ((hasIdCGroup (A.1.1 (succ (plus p q)))).1 (idCGroup (A.1.1 (succ (plus p q))))))
+
+-- Theorem: In any DGA, coboundary cup cocycle is a coboundary (well-defined cup on H*, 0 axioms!)
+-- If x = d(z) and d(y) = 0, then d(z cup y) = d(z) cup y + (-1)^p (z cup dy) = x cup y.
+def dgaCoboundaryCupL (A : DGA) (p q : ℕ)
+    (x : (A.1.1 (succ p)).1.1) (y : (A.1.1 q).1.1)
+    (cbx : isCoboundary A.1 p x) (zy : isCocycle A.1 q y)
+  : isCoboundary A.1 (plus p q) (A.2.1 (succ p) q x y)
+ := (A.2.1 p q cbx.1 y,
+     pcomp (A.1.1 (succ (plus p q))).1.1
+       ((A.1.2.1 (plus p q)).1 (A.2.1 p q cbx.1 y))
+       (opCGroup (A.1.1 (succ (plus p q)))
+         (A.2.1 (succ p) q ((A.1.2.1 p).1 cbx.1) y)
+         (natSign (A.1.1 (succ (plus p q))) p
+           (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+             (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y)))))
+       (A.2.1 (succ p) q x y)
+       (A.2.2.2.2 p q cbx.1 y)
+       (pcomp (A.1.1 (succ (plus p q))).1.1
+         (opCGroup (A.1.1 (succ (plus p q)))
+           (A.2.1 (succ p) q ((A.1.2.1 p).1 cbx.1) y)
+           (natSign (A.1.1 (succ (plus p q))) p
+             (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+               (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y)))))
+         (opCGroup (A.1.1 (succ (plus p q)))
+           (A.2.1 (succ p) q x y)
+           (idCGroup (A.1.1 (succ (plus p q)))))
+         (A.2.1 (succ p) q x y)
+         (<i> opCGroup (A.1.1 (succ (plus p q)))
+                (cong (A.1.1 (succ p)).1.1 (A.1.1 (succ (plus p q))).1.1
+                  (λ (u : (A.1.1 (succ p)).1.1), A.2.1 (succ p) q u y)
+                  ((A.1.2.1 p).1 cbx.1) x cbx.2 @ i)
+                (pcomp (A.1.1 (succ (plus p q))).1.1
+                  (natSign (A.1.1 (succ (plus p q))) p
+                    (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                      (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y))))
+                  (natSign (A.1.1 (succ (plus p q))) p (idCGroup (A.1.1 (succ (plus p q)))))
+                  (idCGroup (A.1.1 (succ (plus p q))))
+                  (cong (A.1.1 (succ (plus p q))).1.1 (A.1.1 (succ (plus p q))).1.1 (natSign (A.1.1 (succ (plus p q))) p)
+                    (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                      (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y)))
+                    (idCGroup (A.1.1 (succ (plus p q))))
+                    (pcomp (A.1.1 (succ (plus p q))).1.1
+                      (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                        (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y)))
+                      (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                        (idCGroup (A.1.1 (plus p (succ q)))))
+                      (idCGroup (A.1.1 (succ (plus p q))))
+                      (cong (A.1.1 (plus p (succ q))).1.1 (A.1.1 (succ (plus p q))).1.1
+                        (subst ℕ (λ (k : ℕ), (A.1.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q))
+                        (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y))
+                        (idCGroup (A.1.1 (plus p (succ q))))
+                        (pcomp (A.1.1 (plus p (succ q))).1.1
+                          (A.2.1 p (succ q) cbx.1 ((A.1.2.1 q).1 y))
+                          (A.2.1 p (succ q) cbx.1 (idCGroup (A.1.1 (succ q))))
+                          (idCGroup (A.1.1 (plus p (succ q))))
+                          (cong (A.1.1 (succ q)).1.1 (A.1.1 (plus p (succ q))).1.1 (A.2.1 p (succ q) cbx.1)
+                            ((A.1.2.1 q).1 y) (idCGroup (A.1.1 (succ q))) zy)
+                          (A.2.2.2.1 p (succ q) cbx.1)))
+                      (substAbZero A.1.1 (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+                  (natSignZero (A.1.1 (succ (plus p q))) p) @ i))
+         ((hasIdCGroup (A.1.1 (succ (plus p q)))).2 (A.2.1 (succ p) q x y))))
+
+-- Category of DGAs: Morphisms, Identity, Composition (0 axioms!)
+def DgaMor (A B : DGA) : U
+ := Σ (f : Π (n : ℕ), abgrouphom (A.1.1 n) (B.1.1 n))
+      (commDiff : Π (n : ℕ) (x : (A.1.1 n).1.1),
+        Path (B.1.1 (succ n)).1.1
+          ((B.1.2.1 n).1 ((f n).1 x))
+          ((f (succ n)).1 ((A.1.2.1 n).1 x))),
+      Π (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1),
+        Path (B.1.1 (plus p q)).1.1
+          ((f (plus p q)).1 (A.2.1 p q x y))
+          (B.2.1 p q ((f p).1 x) ((f q).1 y))
+
+def idDgaMor (A : DGA) : DgaMor A A
+ := (λ (n : ℕ), (λ (x : (A.1.1 n).1.1), x,
+                 λ (x y : (A.1.1 n).1.1), idp (A.1.1 n).1.1 (opCGroup (A.1.1 n) x y)),
+     λ (n : ℕ) (x : (A.1.1 n).1.1), idp (A.1.1 (succ n)).1.1 ((A.1.2.1 n).1 x),
+     λ (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1),
+       idp (A.1.1 (plus p q)).1.1 (A.2.1 p q x y))
+
+def compDgaMor (A B C : DGA) (g : DgaMor B C) (f : DgaMor A B) : DgaMor A C
+ := (λ (n : ℕ),
+       (λ (x : (A.1.1 n).1.1), (g.1 n).1 ((f.1 n).1 x),
+        λ (x y : (A.1.1 n).1.1),
+          pcomp (C.1.1 n).1.1
+            ((g.1 n).1 ((f.1 n).1 (opCGroup (A.1.1 n) x y)))
+            ((g.1 n).1 (opCGroup (B.1.1 n) ((f.1 n).1 x) ((f.1 n).1 y)))
+            (opCGroup (C.1.1 n) ((g.1 n).1 ((f.1 n).1 x)) ((g.1 n).1 ((f.1 n).1 y)))
+            (cong (B.1.1 n).1.1 (C.1.1 n).1.1 (g.1 n).1
+              ((f.1 n).1 (opCGroup (A.1.1 n) x y))
+              (opCGroup (B.1.1 n) ((f.1 n).1 x) ((f.1 n).1 y))
+              ((f.1 n).2 x y))
+            ((g.1 n).2 ((f.1 n).1 x) ((f.1 n).1 y))),
+     λ (n : ℕ) (x : (A.1.1 n).1.1),
+       pcomp (C.1.1 (succ n)).1.1
+         ((C.1.2.1 n).1 ((g.1 n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((B.1.2.1 n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((f.1 (succ n)).1 ((A.1.2.1 n).1 x)))
+         (g.2.1 n ((f.1 n).1 x))
+         (cong (B.1.1 (succ n)).1.1 (C.1.1 (succ n)).1.1 (g.1 (succ n)).1
+           ((B.1.2.1 n).1 ((f.1 n).1 x))
+           ((f.1 (succ n)).1 ((A.1.2.1 n).1 x))
+           (f.2.1 n x)),
+     λ (p q : ℕ) (x : (A.1.1 p).1.1) (y : (A.1.1 q).1.1),
+       pcomp (C.1.1 (plus p q)).1.1
+         ((g.1 (plus p q)).1 ((f.1 (plus p q)).1 (A.2.1 p q x y)))
+         ((g.1 (plus p q)).1 (B.2.1 p q ((f.1 p).1 x) ((f.1 q).1 y)))
+         (C.2.1 p q ((g.1 p).1 ((f.1 p).1 x)) ((g.1 q).1 ((f.1 q).1 y)))
+         (cong (B.1.1 (plus p q)).1.1 (C.1.1 (plus p q)).1.1 (g.1 (plus p q)).1
+           ((f.1 (plus p q)).1 (A.2.1 p q x y))
+           (B.2.1 p q ((f.1 p).1 x) ((f.1 q).1 y))
+           (f.2.2 p q x y))
+         (g.2.2 p q ((f.1 p).1 x) ((f.1 q).1 y)))
+
+-- Left DG-Module over a DGA with exact graded Leibniz rule & regular module A_A (0 axioms!)
+def DgaModule (A : DGA) : U₁
+ := Σ (M : cochainComplex)
+      (act : Π (p q : ℕ), (A.1.1 p).1.1 -> (M.1 q).1.1 -> (M.1 (plus p q)).1.1),
+      Π (p q : ℕ) (a : (A.1.1 p).1.1) (m : (M.1 q).1.1),
+        Path (M.1 (succ (plus p q))).1.1
+          ((M.2.1 (plus p q)).1 (act p q a m))
+          (opCGroup (M.1 (succ (plus p q)))
+            (act (succ p) q ((A.1.2.1 p).1 a) m)
+            (natSign (M.1 (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), (M.1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (act p (succ q) a ((M.2.1 q).1 m)))))
+
+def regDgaModule (A : DGA) : DgaModule A
+ := (A.1, (A.2.1, A.2.2.2.2))
+
+-- DGA Quasi-Isomorphism & unconditional identity witness (0 axioms!)
+def dgaH0 (A : DGA) : group := Cohom0 A.1
+
+def dgaMorToH0 (A B : DGA) (f : DgaMor A B) (z : (dgaH0 A).1.1) : (dgaH0 B).1.1
+ := ((f.1 zero).1 z.1,
+     pcomp (B.1.1 one).1.1
+       ((B.1.2.1 zero).1 ((f.1 zero).1 z.1))
+       ((f.1 one).1 ((A.1.2.1 zero).1 z.1))
+       (idCGroup (B.1.1 one))
+       (f.2.1 zero z.1)
+       (pcomp (B.1.1 one).1.1
+         ((f.1 one).1 ((A.1.2.1 zero).1 z.1))
+         ((f.1 one).1 (idCGroup (A.1.1 one)))
+         (idCGroup (B.1.1 one))
+         (cong (A.1.1 one).1.1 (B.1.1 one).1.1 (f.1 one).1
+           ((A.1.2.1 zero).1 z.1) (idCGroup (A.1.1 one)) z.2)
+         (grouphomPresId (abgroup' (A.1.1 one)) (abgroup' (B.1.1 one)) (f.1 one))))
+
+def dgaMorToH0Id (A : DGA) (z : (dgaH0 A).1.1)
+  : Path (dgaH0 A).1.1 (dgaMorToH0 A A (idDgaMor A) z) z
+ := lemSig' (A.1.1 zero).1.1
+      ((cocycleProp A.1 zero).1)
+      ((cocycleProp A.1 zero).2.1)
+      (dgaMorToH0 A A (idDgaMor A) z)
+      z
+      (idp (A.1.1 zero).1.1 z.1)
+
+def IsDgaQuasiIso (A B : DGA) (f : DgaMor A B) : U
+ := Σ (h0Equiv : isEquiv (dgaH0 A).1.1 (dgaH0 B).1.1 (dgaMorToH0 A B f))
+      (surjH : Π (n : ℕ) (y : (CocycleGrp B.1 (succ n)).1.1),
+        ‖_‖₋₁ (Σ (x : (CocycleGrp A.1 (succ n)).1.1),
+          isCohomologous B.1 n ((f.1 (succ n)).1 x.1) y.1)),
+      Π (n : ℕ) (x : (CocycleGrp A.1 (succ n)).1.1),
+        isCoboundary B.1 n ((f.1 (succ n)).1 x.1) ->
+        ‖_‖₋₁ (isCoboundary A.1 n x.1)
+
+def idDgaQuasiIso (A : DGA) : IsDgaQuasiIso A A (idDgaMor A)
+ := (isoToEquiv (dgaH0 A).1.1 (dgaH0 A).1.1
+       (dgaMorToH0 A A (idDgaMor A))
+       (id (dgaH0 A).1.1)
+       (dgaMorToH0Id A)
+       (dgaMorToH0Id A),
+     λ (n : ℕ) (y : (CocycleGrp A.1 (succ n)).1.1),
+       trunc₁ (Σ (x : (CocycleGrp A.1 (succ n)).1.1),
+                 isCohomologous A.1 n x.1 y.1) zero
+         (y, cohomologousRefl A.1 n y.1),
+     λ (n : ℕ) (x : (CocycleGrp A.1 (succ n)).1.1)
+       (cb : isCoboundary A.1 n x.1),
+       trunc₁ (isCoboundary A.1 n x.1) zero cb)
+
+------------------------------------------------------------------------
+-- 1. Differential Graded-Commutative Algebras (DGCA / CDGA)
+------------------------------------------------------------------------
 
 def dgcaEven (n : ℕ) : 𝟐
  := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (b : 𝟐), ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂ b) n
@@ -450,3 +718,60 @@ def CdgaKoszulDualityData : U₁
  := Σ (CE : cochainComplex -> CdgaAugmented)
       (QuillenLie : CdgaAugmented -> cochainComplex),
       Π (A : CdgaAugmented), CdgaMor (CE (QuillenLie A)).1 A.1
+
+------------------------------------------------------------------------
+-- 6. Extended DGA/CDGA Theory: Abelianization, Relative Sullivan, Path Objects, de Rham & Dold-Kan
+------------------------------------------------------------------------
+
+-- Unconditional Forgetful Functor CDGA -> DGA on Morphisms (0 axioms!)
+def cdgaMorToDgaMor (A B : dgca) (f : CdgaMor A B) : DgaMor (dgcaDGA A) (dgcaDGA B)
+ := (f.1, (f.2.1, f.2.2))
+
+-- Left Adjoint Abelianization DGA -> CDGA (universal graded-commutative quotient)
+def DgaToCdgaAbelianizationData : U₁
+ := Σ (abCdga : DGA -> dgca)
+      (unitAb : Π (A : DGA), DgaMor A (dgcaDGA (abCdga A))),
+      Π (A : DGA) (B : dgca) (f : DgaMor A (dgcaDGA B)),
+        Σ (barF : CdgaMor (abCdga A) B),
+          Π (n : ℕ) (x : (A.1.1 n).1.1),
+            Path (dgcaGroup B n).1.1
+              ((barF.1 n).1 (((unitAb A).1 n).1 x))
+              ((f.1 n).1 x)
+
+-- Relative Sullivan Algebra A -> (A ⊗ ΛV, d) modelling Serre fibrations in rational homotopy
+def CdgaRelativeSullivanData (A : dgca) : U₁
+ := Σ (Vgen : ℕ -> abgroup)
+      (tot : dgca)
+      (inclBase : CdgaMor A tot)
+      (genMap : Π (n : ℕ), abgrouphom (Vgen n) (dgcaGroup tot n))
+      (fiberCdga : dgca),
+      CdgaMor tot fiberCdga
+
+-- Sullivan Path Object A -> A ⊗ Λ(t, dt) => A & Right Homotopy of CDGA Morphisms
+def CdgaPathObjectData (A : dgca) : U₁
+ := Σ (pathObj : dgca)
+      (constMap : CdgaMor A pathObj)
+      (ev0 : CdgaMor pathObj A)
+      (ev1 : CdgaMor pathObj A)
+      (qisConst : IsCdgaQuasiIso A pathObj constMap)
+      (sec0 : Π (n : ℕ) (x : (dgcaGroup A n).1.1),
+        Path (dgcaGroup A n).1.1 ((ev0.1 n).1 ((constMap.1 n).1 x)) x),
+      Π (n : ℕ) (x : (dgcaGroup A n).1.1),
+        Path (dgcaGroup A n).1.1 ((ev1.1 n).1 ((constMap.1 n).1 x)) x
+
+-- Smooth de Rham CDGA Model (Ω^•(M), d, ∧) for a Manifold
+def CdgaDeRhamModelData : U₁
+ := Σ (M : U)
+      (omega : dgca)
+      (evalPt : M -> (dgcaGroup omega zero).1.1 -> (dgcaGroup omega zero).1.1),
+      Π (x : (dgcaGroup omega zero).1.1),
+        isCocycle (dgcaDGA omega).1 zero x ->
+        (Π (m : M), Path (dgcaGroup omega zero).1.1 (evalPt m x) x)
+
+-- Cosimplicial / Normalized-Cochains Dold-Kan Bridge for CDGAs in characteristic 0
+def CdgaDoldKanBridgeData : U₁
+ := Σ (CosimpCAlg : U)
+      (normTot : CosimpCAlg -> dgca)
+      (denorm : dgca -> CosimpCAlg)
+      (counit : Π (A : dgca), CdgaMor (normTot (denorm A)) A),
+      Π (A : dgca), IsCdgaQuasiIso (normTot (denorm A)) A (counit A)

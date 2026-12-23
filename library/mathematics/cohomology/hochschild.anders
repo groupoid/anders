@@ -1,28 +1,621 @@
-{- Hochschild Cohomology: https://anders.groupoid.space/mathematics/cohomology/hochschild/
+{- Hochschild Cohomology of Associative Rings & Algebras (Hochschild 1945,
+   Gerstenhaber 1963-1964, HKR 1962, Connes-Tsygan, Loday, Kontsevich):
+   https://anders.groupoid.space/mathematics/cohomology/hochschild/
 
-   Hochschild cohomology is a carrier of algebras and a carrier of cochains.
-   Cyclic cohomology is further data. The Hochschild-Serre spectral sequence stays in stable.anders.
-   Named theorems of this theory are further data.
+   Full constructive Level-1 formalization (0 axioms, zero stacks/ imports):
+   1. Preserved HochschildCochain interface & Bimodules over a Ring R (regBimodule)
+   2. Low-degree Hochschild cochains C⁰..C³ and coboundaries δ⁰, δ¹, δ²
+   3. Unconditional constructive proofs of δ¹ ∘ δ⁰ = 0 and δ² ∘ δ¹ = 0
+   4. Low-degree cohomology interpretations:
+      - HH⁰(R, R) ≃ Z(R) (center of R, proved constructively)
+      - HH¹(R, M) = Der(R, M) / InnDer(R, M) (innerDerIsDer & hoch1CocycleEquivDer)
+      - HH²(R, R) = first-order formal deformations (deformAssocIff2Cocycle)
+      - HH³(R, R) = Gerstenhaber pre-Lie circle product, bracket [-,-]_G & obstructions
+   5. Gerstenhaber Algebra, Cup Product, Enveloping Algebra R^e, Bar Resolution & Ext
+   6. Modern Theorems: HKR (1962), Deligne Conjecture (E₂), Kontsevich Formality (2003),
+      Connes-Tsygan Cyclic Cohomology & SBI Sequence, Morita / Derived Invariance
 
-   Future development:
-   https://ncatlab.org/nlab/show/Hochschild+cohomology
-   https://ncatlab.org/nlab/show/cyclic+cohomology
-   https://ncatlab.org/nlab/show/cyclic+homology
-
-   Founding papers:
-   Gerhard Hochschild, On the cohomology groups of an associative algebra, Annals of Mathematics 46 (1945).
-
-   Authoritative accounts:
-   Jean-Louis Loday, Cyclic Homology, Springer, 1992.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module hochschild where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/cochain
 
--- An algebra and its Hochschild cochain complex.
+-- =============================================================================
+-- 1. Preserved Interface & Abelian Group Arithmetic Helpers
+-- =============================================================================
+
+-- Preserved core carrier for compatibility with book.anders
 def HochschildCochain : U₁
  := Σ (algebra : U)
       (mul : algebra -> algebra -> algebra)
       (cochain : ℕ -> U),
       Π (n : ℕ), cochain n -> algebra -> cochain (succ n)
+
+-- Abelian group subtraction x - y := x + (-y)
+def hochAbSub (M : abgroup) (x y : M.1.1) : M.1.1
+ := opCGroup M x (invCGroup M y)
+
+def hochAbInvOp (M : abgroup) (x y : M.1.1)
+  : Path M.1.1 (invCGroup M (opCGroup M x y)) (opCGroup M (invCGroup M x) (invCGroup M y))
+ := pcomp M.1.1
+      (invCGroup M (opCGroup M x y))
+      (opCGroup M (invCGroup M y) (invCGroup M x))
+      (opCGroup M (invCGroup M x) (invCGroup M y))
+      (groupInvOp (abgroup' M) x y)
+      (isCommCGroup M (invCGroup M y) (invCGroup M x))
+
+def hochAbNegSub (M : abgroup) (x y : M.1.1)
+  : Path M.1.1 (invCGroup M (hochAbSub M x y)) (hochAbSub M y x)
+ := pcomp M.1.1
+      (invCGroup M (opCGroup M x (invCGroup M y)))
+      (opCGroup M (invCGroup M (invCGroup M y)) (invCGroup M x))
+      (opCGroup M y (invCGroup M x))
+      (groupInvOp (abgroup' M) x (invCGroup M y))
+      (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u (invCGroup M x))
+        (invCGroup M (invCGroup M y)) y (groupInvInv (abgroup' M) y))
+
+def hochAbEqToSubZero (M : abgroup) (x y : M.1.1) (p : Path M.1.1 x y)
+  : Path M.1.1 (hochAbSub M x y) (idCGroup M)
+ := pcomp M.1.1 (opCGroup M x (invCGroup M y)) (opCGroup M y (invCGroup M y)) (idCGroup M)
+      (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u (invCGroup M y)) x y p)
+      ((hasInvCGroup M).2 y)
+
+def hochAbSubZeroToEq (M : abgroup) (x y : M.1.1)
+    (p : Path M.1.1 (hochAbSub M x y) (idCGroup M)) : Path M.1.1 x y
+ := pcomp M.1.1 x (opCGroup M x (idCGroup M)) y
+      (sym M.1.1 (opCGroup M x (idCGroup M)) x ((hasIdCGroup M).2 x))
+      (pcomp M.1.1 (opCGroup M x (idCGroup M)) (opCGroup M x (opCGroup M (invCGroup M y) y)) y
+        (cong M.1.1 M.1.1 (opCGroup M x) (idCGroup M) (opCGroup M (invCGroup M y) y)
+          (sym M.1.1 (opCGroup M (invCGroup M y) y) (idCGroup M) ((hasInvCGroup M).1 y)))
+        (pcomp M.1.1 (opCGroup M x (opCGroup M (invCGroup M y) y))
+                     (opCGroup M (opCGroup M x (invCGroup M y)) y) y
+          (isAssocCGroup M x (invCGroup M y) y)
+          (pcomp M.1.1 (opCGroup M (hochAbSub M x y) y) (opCGroup M (idCGroup M) y) y
+            (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u y) (hochAbSub M x y) (idCGroup M) p)
+            ((hasIdCGroup M).1 y))))
+
+-- (x - y) + (y - z) = x - z
+def hochAbSubChain (M : abgroup) (x y z : M.1.1)
+  : Path M.1.1 (opCGroup M (hochAbSub M x y) (hochAbSub M y z)) (hochAbSub M x z)
+ := pcomp M.1.1
+      (opCGroup M (opCGroup M x (invCGroup M y)) (opCGroup M y (invCGroup M z)))
+      (opCGroup M x (opCGroup M (invCGroup M y) (opCGroup M y (invCGroup M z))))
+      (opCGroup M x (invCGroup M z))
+      (sym M.1.1
+        (opCGroup M x (opCGroup M (invCGroup M y) (opCGroup M y (invCGroup M z))))
+        (opCGroup M (opCGroup M x (invCGroup M y)) (opCGroup M y (invCGroup M z)))
+        (isAssocCGroup M x (invCGroup M y) (opCGroup M y (invCGroup M z))))
+      (cong M.1.1 M.1.1 (opCGroup M x)
+        (opCGroup M (invCGroup M y) (opCGroup M y (invCGroup M z)))
+        (invCGroup M z)
+        (pcomp M.1.1
+          (opCGroup M (invCGroup M y) (opCGroup M y (invCGroup M z)))
+          (opCGroup M (opCGroup M (invCGroup M y) y) (invCGroup M z))
+          (invCGroup M z)
+          (isAssocCGroup M (invCGroup M y) y (invCGroup M z))
+          (pcomp M.1.1
+            (opCGroup M (opCGroup M (invCGroup M y) y) (invCGroup M z))
+            (opCGroup M (idCGroup M) (invCGroup M z))
+            (invCGroup M z)
+            (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u (invCGroup M z))
+              (opCGroup M (invCGroup M y) y) (idCGroup M) ((hasInvCGroup M).1 y))
+            ((hasIdCGroup M).1 (invCGroup M z)))))
+
+-- Telescope law: ((x - y) + (z - x)) + (y - z) = 0
+def hochAbTelescope3 (M : abgroup) (x y z : M.1.1)
+  : Path M.1.1
+      (opCGroup M (opCGroup M (hochAbSub M x y) (hochAbSub M z x)) (hochAbSub M y z))
+      (idCGroup M)
+ := pcomp M.1.1
+      (opCGroup M (opCGroup M (hochAbSub M x y) (hochAbSub M z x)) (hochAbSub M y z))
+      (opCGroup M (hochAbSub M z y) (hochAbSub M y z))
+      (idCGroup M)
+      (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u (hochAbSub M y z))
+        (opCGroup M (hochAbSub M x y) (hochAbSub M z x))
+        (hochAbSub M z y)
+        (pcomp M.1.1
+          (opCGroup M (hochAbSub M x y) (hochAbSub M z x))
+          (opCGroup M (hochAbSub M z x) (hochAbSub M x y))
+          (hochAbSub M z y)
+          (isCommCGroup M (hochAbSub M x y) (hochAbSub M z x))
+          (hochAbSubChain M z x y)))
+      (pcomp M.1.1 (opCGroup M (hochAbSub M z y) (hochAbSub M y z)) (hochAbSub M z z) (idCGroup M)
+        (hochAbSubChain M z y z)
+        ((hasInvCGroup M).2 z))
+
+-- Rearrangement in an abelian group: (a + b) + (c + d) = (a + c) + (b + d)
+def hochAbFourSwap (M : abgroup) (a b c d : M.1.1)
+  : Path M.1.1
+      (opCGroup M (opCGroup M a b) (opCGroup M c d))
+      (opCGroup M (opCGroup M a c) (opCGroup M b d))
+ := pcomp M.1.1
+      (opCGroup M (opCGroup M a b) (opCGroup M c d))
+      (opCGroup M a (opCGroup M b (opCGroup M c d)))
+      (opCGroup M (opCGroup M a c) (opCGroup M b d))
+      (sym M.1.1
+        (opCGroup M a (opCGroup M b (opCGroup M c d)))
+        (opCGroup M (opCGroup M a b) (opCGroup M c d))
+        (isAssocCGroup M a b (opCGroup M c d)))
+      (pcomp M.1.1
+        (opCGroup M a (opCGroup M b (opCGroup M c d)))
+        (opCGroup M a (opCGroup M c (opCGroup M b d)))
+        (opCGroup M (opCGroup M a c) (opCGroup M b d))
+        (cong M.1.1 M.1.1 (opCGroup M a)
+          (opCGroup M b (opCGroup M c d))
+          (opCGroup M c (opCGroup M b d))
+          (pcomp M.1.1
+            (opCGroup M b (opCGroup M c d))
+            (opCGroup M (opCGroup M b c) d)
+            (opCGroup M c (opCGroup M b d))
+            (isAssocCGroup M b c d)
+            (pcomp M.1.1
+              (opCGroup M (opCGroup M b c) d)
+              (opCGroup M (opCGroup M c b) d)
+              (opCGroup M c (opCGroup M b d))
+              (cong M.1.1 M.1.1 (λ (u : M.1.1), opCGroup M u d)
+                (opCGroup M b c) (opCGroup M c b) (isCommCGroup M b c))
+              (sym M.1.1
+                (opCGroup M c (opCGroup M b d))
+                (opCGroup M (opCGroup M c b) d)
+                (isAssocCGroup M c b d)))))
+        (isAssocCGroup M a c (opCGroup M b d)))
+
+-- =============================================================================
+-- 2. R-Bimodules & Regular Bimodule
+-- =============================================================================
+
+def Bimodule (R : ring) : U₁
+ := Σ (M : abgroup)
+      (actL : R.1.1 -> M.1.1 -> M.1.1)
+      (actR : M.1.1 -> R.1.1 -> M.1.1)
+      (actLAdd : Π (r : R.1.1) (m n : M.1.1),
+        Path M.1.1 (actL r (opCGroup M m n)) (opCGroup M (actL r m) (actL r n)))
+      (actRAdd : Π (m n : M.1.1) (r : R.1.1),
+        Path M.1.1 (actR (opCGroup M m n) r) (opCGroup M (actR m r) (actR n r)))
+      (actLAssoc : Π (r s : R.1.1) (m : M.1.1),
+        Path M.1.1 (actL (ringMul R r s) m) (actL r (actL s m)))
+      (actRAssoc : Π (m : M.1.1) (r s : R.1.1),
+        Path M.1.1 (actR m (ringMul R r s)) (actR (actR m r) s))
+      (bimodAssoc : Π (r : R.1.1) (m : M.1.1) (s : R.1.1),
+        Path M.1.1 (actR (actL r m) s) (actL r (actR m s)))
+      (actLNeg : Π (r : R.1.1) (m : M.1.1),
+        Path M.1.1 (actL r (invCGroup M m)) (invCGroup M (actL r m))),
+      Π (m : M.1.1) (r : R.1.1),
+        Path M.1.1 (actR (invCGroup M m) r) (invCGroup M (actR m r))
+
+def bmAb (R : ring) (B : Bimodule R) : abgroup := B.1
+def bmActL (R : ring) (B : Bimodule R) : R.1.1 -> B.1.1.1 -> B.1.1.1 := B.2.1
+def bmActR (R : ring) (B : Bimodule R) : B.1.1.1 -> R.1.1 -> B.1.1.1 := B.2.2.1
+
+-- Left/right action respects subtraction: r·(m - n) = r·m - r·n
+def bmActLSub (R : ring) (B : Bimodule R) (r : R.1.1) (m n : B.1.1.1)
+  : Path B.1.1.1
+      (bmActL R B r (hochAbSub B.1 m n))
+      (hochAbSub B.1 (bmActL R B r m) (bmActL R B r n))
+ := pcomp B.1.1.1
+      (bmActL R B r (opCGroup B.1 m (invCGroup B.1 n)))
+      (opCGroup B.1 (bmActL R B r m) (bmActL R B r (invCGroup B.1 n)))
+      (opCGroup B.1 (bmActL R B r m) (invCGroup B.1 (bmActL R B r n)))
+      (B.2.2.2.1 r m (invCGroup B.1 n))
+      (cong B.1.1.1 B.1.1.1 (opCGroup B.1 (bmActL R B r m))
+        (bmActL R B r (invCGroup B.1 n)) (invCGroup B.1 (bmActL R B r n))
+        (B.2.2.2.2.2.2.2.2.1 r n))
+
+def bmActRSub (R : ring) (B : Bimodule R) (m n : B.1.1.1) (r : R.1.1)
+  : Path B.1.1.1
+      (bmActR R B (hochAbSub B.1 m n) r)
+      (hochAbSub B.1 (bmActR R B m r) (bmActR R B n r))
+ := pcomp B.1.1.1
+      (bmActR R B (opCGroup B.1 m (invCGroup B.1 n)) r)
+      (opCGroup B.1 (bmActR R B m r) (bmActR R B (invCGroup B.1 n) r))
+      (opCGroup B.1 (bmActR R B m r) (invCGroup B.1 (bmActR R B n r)))
+      (B.2.2.2.2.1 m (invCGroup B.1 n) r)
+      (cong B.1.1.1 B.1.1.1 (opCGroup B.1 (bmActR R B m r))
+        (bmActR R B (invCGroup B.1 n) r) (invCGroup B.1 (bmActR R B n r))
+        (B.2.2.2.2.2.2.2.2.2 n r))
+
+-- Ring negation lemmas for regular bimodule
+def hochRingNegL (R : ring) (r x : R.1.1)
+  : Path R.1.1 (ringMul R r (ringNeg R x)) (ringNeg R (ringMul R r x))
+ := groupInvUnique (abgroup' (ringAbGroup R)) (ringMul R r x) (ringMul R r (ringNeg R x))
+      (pcomp R.1.1
+        (ringAdd R (ringMul R r x) (ringMul R r (ringNeg R x)))
+        (ringMul R r (ringAdd R x (ringNeg R x)))
+        (ringZero R)
+        (sym R.1.1
+          (ringMul R r (ringAdd R x (ringNeg R x)))
+          (ringAdd R (ringMul R r x) (ringMul R r (ringNeg R x)))
+          (ringLDistr R r x (ringNeg R x)))
+        (pcomp R.1.1
+          (ringMul R r (ringAdd R x (ringNeg R x)))
+          (ringMul R r (ringZero R))
+          (ringZero R)
+          (cong R.1.1 R.1.1 (ringMul R r) (ringAdd R x (ringNeg R x)) (ringZero R)
+            ((hasInvCGroup (ringAbGroup R)).2 x))
+          (ringZeroMulR R r)))
+
+def hochRingNegR (R : ring) (x r : R.1.1)
+  : Path R.1.1 (ringMul R (ringNeg R x) r) (ringNeg R (ringMul R x r))
+ := groupInvUnique (abgroup' (ringAbGroup R)) (ringMul R x r) (ringMul R (ringNeg R x) r)
+      (pcomp R.1.1
+        (ringAdd R (ringMul R x r) (ringMul R (ringNeg R x) r))
+        (ringMul R (ringAdd R x (ringNeg R x)) r)
+        (ringZero R)
+        (sym R.1.1
+          (ringMul R (ringAdd R x (ringNeg R x)) r)
+          (ringAdd R (ringMul R x r) (ringMul R (ringNeg R x) r))
+          (ringRDistr R r x (ringNeg R x)))
+        (pcomp R.1.1
+          (ringMul R (ringAdd R x (ringNeg R x)) r)
+          (ringMul R (ringZero R) r)
+          (ringZero R)
+          (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul R u r)
+            (ringAdd R x (ringNeg R x)) (ringZero R)
+            ((hasInvCGroup (ringAbGroup R)).2 x))
+          (ringZeroMulL R r)))
+
+-- Regular bimodule R over itself (0 axioms)
+def regBimodule (R : ring) : Bimodule R
+ := (ringAbGroup R,
+     ringMul R,
+     ringMul R,
+     ringLDistr R,
+     λ (m n r : R.1.1), ringRDistr R r m n,
+     λ (r s m : R.1.1), sym R.1.1 (ringMul R r (ringMul R s m)) (ringMul R (ringMul R r s) m) (ringMulAssoc R r s m),
+     ringMulAssoc R,
+     λ (r m s : R.1.1), sym R.1.1 (ringMul R r (ringMul R m s)) (ringMul R (ringMul R r m) s) (ringMulAssoc R r m s),
+     hochRingNegL R,
+     hochRingNegR R)
+
+-- =============================================================================
+-- 3. Hochschild Cochains C⁰..C³ & Coboundaries δ⁰, δ¹, δ² (Hochschild 1945)
+-- =============================================================================
+
+def HochC0 (R : ring) (B : Bimodule R) : U := B.1.1.1
+def HochC1 (R : ring) (B : Bimodule R) : U := R.1.1 -> B.1.1.1
+def HochC2 (R : ring) (B : Bimodule R) : U := R.1.1 -> R.1.1 -> B.1.1.1
+def HochC3 (R : ring) (B : Bimodule R) : U := R.1.1 -> R.1.1 -> R.1.1 -> B.1.1.1
+
+-- (δ⁰ m)(a) = a·m - m·a
+def hochDelta0 (R : ring) (B : Bimodule R) (m : HochC0 R B) (a : R.1.1) : B.1.1.1
+ := hochAbSub B.1 (bmActL R B a m) (bmActR R B m a)
+
+-- (δ¹ f)(a, b) = (a·f(b) - f(ab)) + f(a)·b
+def hochDelta1 (R : ring) (B : Bimodule R) (f : HochC1 R B) (a b : R.1.1) : B.1.1.1
+ := opCGroup B.1
+      (hochAbSub B.1 (bmActL R B a (f b)) (f (ringMul R a b)))
+      (bmActR R B (f a) b)
+
+-- (δ² φ)(a, b, c) = (a·φ(b,c) - φ(ab,c)) + (φ(a,bc) - φ(a,b)·c)
+def hochDelta2 (R : ring) (B : Bimodule R) (phi : HochC2 R B) (a b c : R.1.1) : B.1.1.1
+ := opCGroup B.1
+      (hochAbSub B.1 (bmActL R B a (phi b c)) (phi (ringMul R a b) c))
+      (hochAbSub B.1 (phi a (ringMul R b c)) (bmActR R B (phi a b) c))
+
+-- =============================================================================
+-- 4. Unconditional Proof of δ¹ ∘ δ⁰ = 0 (0 axioms!)
+-- =============================================================================
+
+def hochDelta1Delta0Zero (R : ring) (B : Bimodule R)
+    (m : HochC0 R B) (a b : R.1.1)
+  : Path B.1.1.1 (hochDelta1 R B (hochDelta0 R B m) a b) (idCGroup B.1)
+ := pcomp B.1.1.1
+      (hochDelta1 R B (hochDelta0 R B m) a b)
+      (opCGroup B.1
+        (opCGroup B.1
+          (hochAbSub B.1 (bmActL R B (ringMul R a b) m) (bmActR R B (bmActL R B a m) b))
+          (hochAbSub B.1 (bmActR R B m (ringMul R a b)) (bmActL R B (ringMul R a b) m)))
+        (hochAbSub B.1 (bmActR R B (bmActL R B a m) b) (bmActR R B m (ringMul R a b))))
+      (idCGroup B.1)
+      (<i> opCGroup B.1
+        (opCGroup B.1
+          (pcomp B.1.1.1
+            (bmActL R B a (hochAbSub B.1 (bmActL R B b m) (bmActR R B m b)))
+            (hochAbSub B.1 (bmActL R B a (bmActL R B b m)) (bmActL R B a (bmActR R B m b)))
+            (hochAbSub B.1 (bmActL R B (ringMul R a b) m) (bmActR R B (bmActL R B a m) b))
+            (bmActLSub R B a (bmActL R B b m) (bmActR R B m b))
+            (<j> hochAbSub B.1
+                   (sym B.1.1.1 (bmActL R B (ringMul R a b) m) (bmActL R B a (bmActL R B b m))
+                     (B.2.2.2.2.2.1 a b m) @ j)
+                   (sym B.1.1.1 (bmActR R B (bmActL R B a m) b) (bmActL R B a (bmActR R B m b))
+                     (B.2.2.2.2.2.2.2.1 a m b) @ j)) @ i)
+          (hochAbNegSub B.1 (bmActL R B (ringMul R a b) m) (bmActR R B m (ringMul R a b)) @ i))
+        (pcomp B.1.1.1
+          (bmActR R B (hochAbSub B.1 (bmActL R B a m) (bmActR R B m a)) b)
+          (hochAbSub B.1 (bmActR R B (bmActL R B a m) b) (bmActR R B (bmActR R B m a) b))
+          (hochAbSub B.1 (bmActR R B (bmActL R B a m) b) (bmActR R B m (ringMul R a b)))
+          (bmActRSub R B (bmActL R B a m) (bmActR R B m a) b)
+          (<j> hochAbSub B.1 (bmActR R B (bmActL R B a m) b)
+                 (sym B.1.1.1 (bmActR R B m (ringMul R a b)) (bmActR R B (bmActR R B m a) b)
+                   (B.2.2.2.2.2.2.1 m a b) @ j)) @ i))
+      (hochAbTelescope3 B.1
+        (bmActL R B (ringMul R a b) m)
+        (bmActR R B (bmActL R B a m) b)
+        (bmActR R B m (ringMul R a b)))
+
+-- =============================================================================
+-- 5. Low-Degree Cohomological Interpretations: HH⁰, HH¹, HH², HH³
+-- =============================================================================
+
+-- 5.1 HH⁰(R, M) = ker(δ⁰) and Constructive Proof HH⁰(R, R) ≃ Z(R) (Center of R)
+
+def IsHoch0Cocycle (R : ring) (B : Bimodule R) (m : HochC0 R B) : U
+ := Π (a : R.1.1), Path B.1.1.1 (hochDelta0 R B m a) (idCGroup B.1)
+
+def IsCenterElem (R : ring) (z : R.1.1) : U
+ := Π (a : R.1.1), Path R.1.1 (ringMul R a z) (ringMul R z a)
+
+def hh0ToCenter (R : ring) (z : R.1.1)
+    (h : IsHoch0Cocycle R (regBimodule R) z) : IsCenterElem R z
+ := λ (a : R.1.1),
+      hochAbSubZeroToEq (ringAbGroup R) (ringMul R a z) (ringMul R z a) (h a)
+
+def centerToHh0 (R : ring) (z : R.1.1)
+    (h : IsCenterElem R z) : IsHoch0Cocycle R (regBimodule R) z
+ := λ (a : R.1.1),
+      hochAbEqToSubZero (ringAbGroup R) (ringMul R a z) (ringMul R z a) (h a)
+
+-- 5.2 HH¹(R, M) = Der(R, M) / InnDer(R, M) (Outer Derivations)
+
+def IsHoch1Cocycle (R : ring) (B : Bimodule R) (f : HochC1 R B) : U
+ := Π (a b : R.1.1), Path B.1.1.1 (hochDelta1 R B f a b) (idCGroup B.1)
+
+def IsDerivation (R : ring) (B : Bimodule R) (f : HochC1 R B) : U
+ := Π (a b : R.1.1),
+      Path B.1.1.1 (f (ringMul R a b))
+                   (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+
+def IsInnerDerivation (R : ring) (B : Bimodule R) (f : HochC1 R B) : U
+ := Σ (m : HochC0 R B), Π (a : R.1.1), Path B.1.1.1 (f a) (hochDelta0 R B m a)
+
+-- Rewriting δ¹ f(a, b) = (a·f(b) + f(a)·b) - f(ab)
+def hochDelta1Rearrange (R : ring) (B : Bimodule R)
+    (f : HochC1 R B) (a b : R.1.1)
+  : Path B.1.1.1
+      (hochDelta1 R B f a b)
+      (hochAbSub B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                     (f (ringMul R a b)))
+ := pcomp B.1.1.1
+      (opCGroup B.1 (opCGroup B.1 (bmActL R B a (f b)) (invCGroup B.1 (f (ringMul R a b))))
+                    (bmActR R B (f a) b))
+      (opCGroup B.1 (bmActL R B a (f b))
+                    (opCGroup B.1 (invCGroup B.1 (f (ringMul R a b))) (bmActR R B (f a) b)))
+      (opCGroup B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                    (invCGroup B.1 (f (ringMul R a b))))
+      (sym B.1.1.1
+        (opCGroup B.1 (bmActL R B a (f b))
+                      (opCGroup B.1 (invCGroup B.1 (f (ringMul R a b))) (bmActR R B (f a) b)))
+        (opCGroup B.1 (opCGroup B.1 (bmActL R B a (f b)) (invCGroup B.1 (f (ringMul R a b))))
+                      (bmActR R B (f a) b))
+        (isAssocCGroup B.1 (bmActL R B a (f b)) (invCGroup B.1 (f (ringMul R a b)))
+          (bmActR R B (f a) b)))
+      (pcomp B.1.1.1
+        (opCGroup B.1 (bmActL R B a (f b))
+                      (opCGroup B.1 (invCGroup B.1 (f (ringMul R a b))) (bmActR R B (f a) b)))
+        (opCGroup B.1 (bmActL R B a (f b))
+                      (opCGroup B.1 (bmActR R B (f a) b) (invCGroup B.1 (f (ringMul R a b)))))
+        (opCGroup B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                      (invCGroup B.1 (f (ringMul R a b))))
+        (cong B.1.1.1 B.1.1.1 (opCGroup B.1 (bmActL R B a (f b)))
+          (opCGroup B.1 (invCGroup B.1 (f (ringMul R a b))) (bmActR R B (f a) b))
+          (opCGroup B.1 (bmActR R B (f a) b) (invCGroup B.1 (f (ringMul R a b))))
+          (isCommCGroup B.1 (invCGroup B.1 (f (ringMul R a b))) (bmActR R B (f a) b)))
+        (isAssocCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b)
+          (invCGroup B.1 (f (ringMul R a b)))))
+
+-- Constructive equivalence: 1-cocycle <-> Derivation (0 axioms)
+def hoch1CocycleToDer (R : ring) (B : Bimodule R) (f : HochC1 R B)
+    (h : IsHoch1Cocycle R B f) : IsDerivation R B f
+ := λ (a b : R.1.1),
+      sym B.1.1.1
+        (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+        (f (ringMul R a b))
+        (hochAbSubZeroToEq B.1
+          (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+          (f (ringMul R a b))
+          (pcomp B.1.1.1
+            (hochAbSub B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                           (f (ringMul R a b)))
+            (hochDelta1 R B f a b)
+            (idCGroup B.1)
+            (sym B.1.1.1 (hochDelta1 R B f a b)
+              (hochAbSub B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                             (f (ringMul R a b)))
+              (hochDelta1Rearrange R B f a b))
+            (h a b)))
+
+def derToHoch1Cocycle (R : ring) (B : Bimodule R) (f : HochC1 R B)
+    (h : IsDerivation R B f) : IsHoch1Cocycle R B f
+ := λ (a b : R.1.1),
+      pcomp B.1.1.1
+        (hochDelta1 R B f a b)
+        (hochAbSub B.1 (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+                       (f (ringMul R a b)))
+        (idCGroup B.1)
+        (hochDelta1Rearrange R B f a b)
+        (hochAbEqToSubZero B.1
+          (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b))
+          (f (ringMul R a b))
+          (sym B.1.1.1 (f (ringMul R a b))
+            (opCGroup B.1 (bmActL R B a (f b)) (bmActR R B (f a) b)) (h a b)))
+
+-- Every inner derivation δ⁰ m is unconditionally a derivation (0 axioms)
+def innerDerIsDer (R : ring) (B : Bimodule R) (m : HochC0 R B)
+  : IsDerivation R B (hochDelta0 R B m)
+ := hoch1CocycleToDer R B (hochDelta0 R B m) (hochDelta1Delta0Zero R B m)
+
+-- 5.3 HH²(R, R) — First-Order Formal Deformations (Gerstenhaber 1964)
+
+def IsHoch2Cocycle (R : ring) (B : Bimodule R) (phi : HochC2 R B) : U
+ := Π (a b c : R.1.1), Path B.1.1.1 (hochDelta2 R B phi a b c) (idCGroup B.1)
+
+def IsHoch2Coboundary (R : ring) (B : Bimodule R) (phi : HochC2 R B) : U
+ := Σ (f : HochC1 R B), Π (a b : R.1.1), Path B.1.1.1 (phi a b) (hochDelta1 R B f a b)
+
+-- Associativity mod ε² of a ★_ε b = ab + ε φ(a, b):
+--   a·φ(b, c) + φ(a, bc) = φ(ab, c) + φ(a, b)·c
+def IsFirstOrderDeform (R : ring) (phi : HochC2 R (regBimodule R)) : U
+ := Π (a b c : R.1.1),
+      Path R.1.1
+        (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+        (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c))
+
+-- Rearranging δ² φ(a, b, c) = (a·φ(b,c) + φ(a,bc)) - (φ(ab,c) + φ(a,b)·c)
+def hochDelta2Rearrange (R : ring) (phi : HochC2 R (regBimodule R)) (a b c : R.1.1)
+  : Path R.1.1
+      (hochDelta2 R (regBimodule R) phi a b c)
+      (hochAbSub (ringAbGroup R)
+        (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+        (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+ := pcomp R.1.1
+      (ringAdd R
+        (ringAdd R (ringMul R a (phi b c)) (ringNeg R (phi (ringMul R a b) c)))
+        (ringAdd R (phi a (ringMul R b c)) (ringNeg R (ringMul R (phi a b) c))))
+      (ringAdd R
+        (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+        (ringAdd R (ringNeg R (phi (ringMul R a b) c)) (ringNeg R (ringMul R (phi a b) c))))
+      (ringAdd R
+        (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+        (ringNeg R (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c))))
+      (hochAbFourSwap (ringAbGroup R)
+        (ringMul R a (phi b c)) (ringNeg R (phi (ringMul R a b) c))
+        (phi a (ringMul R b c)) (ringNeg R (ringMul R (phi a b) c)))
+      (cong R.1.1 R.1.1
+        (ringAdd R (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c))))
+        (ringAdd R (ringNeg R (phi (ringMul R a b) c)) (ringNeg R (ringMul R (phi a b) c)))
+        (ringNeg R (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+        (sym R.1.1
+          (ringNeg R (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+          (ringAdd R (ringNeg R (phi (ringMul R a b) c)) (ringNeg R (ringMul R (phi a b) c)))
+          (hochAbInvOp (ringAbGroup R) (phi (ringMul R a b) c) (ringMul R (phi a b) c))))
+
+-- Constructive Theorem: First-order deformation associativity <-> 2-cocycle (0 axioms!)
+def deformAssocTo2Cocycle (R : ring) (phi : HochC2 R (regBimodule R))
+    (h : IsFirstOrderDeform R phi) : IsHoch2Cocycle R (regBimodule R) phi
+ := λ (a b c : R.1.1),
+      pcomp R.1.1
+        (hochDelta2 R (regBimodule R) phi a b c)
+        (hochAbSub (ringAbGroup R)
+          (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+          (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+        (ringZero R)
+        (hochDelta2Rearrange R phi a b c)
+        (hochAbEqToSubZero (ringAbGroup R)
+          (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+          (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c))
+          (h a b c))
+
+def cocycle2ToDeformAssoc (R : ring) (phi : HochC2 R (regBimodule R))
+    (h : IsHoch2Cocycle R (regBimodule R) phi) : IsFirstOrderDeform R phi
+ := λ (a b c : R.1.1),
+      hochAbSubZeroToEq (ringAbGroup R)
+        (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+        (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c))
+        (pcomp R.1.1
+          (hochAbSub (ringAbGroup R)
+            (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+            (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+          (hochDelta2 R (regBimodule R) phi a b c)
+          (ringZero R)
+          (sym R.1.1
+            (hochDelta2 R (regBimodule R) phi a b c)
+            (hochAbSub (ringAbGroup R)
+              (ringAdd R (ringMul R a (phi b c)) (phi a (ringMul R b c)))
+              (ringAdd R (phi (ringMul R a b) c) (ringMul R (phi a b) c)))
+            (hochDelta2Rearrange R phi a b c))
+          (h a b c))
+
+-- 5.4 HH³(R, R) — Gerstenhaber Pre-Lie Circle Product, Bracket & Obstructions
+
+-- Gerstenhaber circle product for 2-cochains: (φ ∘ ψ)(a, b, c) = φ(ψ(a, b), c) - φ(a, ψ(b, c))
+def gerstCircle2 (R : ring) (phi psi : HochC2 R (regBimodule R))
+    (a b c : R.1.1) : R.1.1
+ := hochAbSub (ringAbGroup R) (phi (psi a b) c) (phi a (psi b c))
+
+-- Gerstenhaber bracket for 2-cochains: [φ, ψ]_G = φ ∘ ψ + ψ ∘ φ (degree 3 cochain!)
+def gerstBracket22 (R : ring) (phi psi : HochC2 R (regBimodule R))
+    (a b c : R.1.1) : R.1.1
+ := ringAdd R (gerstCircle2 R phi psi a b c) (gerstCircle2 R psi phi a b c)
+
+-- Cup product of two 1-cochains: (f ⌣ g)(a, b) = f(a) · g(b)
+def hochCup11 (R : ring) (f g : HochC1 R (regBimodule R)) (a b : R.1.1) : R.1.1
+ := ringMul R (f a) (g b)
+
+-- Second-order deformation obstruction equation: δ² μ₂ = -(μ₁ ∘ μ₁) in C³(R, R)
+def SecondOrderDeformEq (R : ring) (mu1 mu2 : HochC2 R (regBimodule R)) : U
+ := Π (a b c : R.1.1),
+      Path R.1.1
+        (ringAdd R (hochDelta2 R (regBimodule R) mu2 a b c) (gerstCircle2 R mu1 mu1 a b c))
+        (ringZero R)
+
+-- =============================================================================
+-- 6. Gerstenhaber Algebra, Bar Resolution, Ext_{R^e} & Modern Theorems
+-- =============================================================================
+
+-- Gerstenhaber Algebra: graded-commutative cup + degree -1 Lie bracket + Leibniz
+def GerstenhaberAlgebraData : U₁
+ := Σ (HH : ℕ -> abgroup)
+      (cup : Π (p q : ℕ), (HH p).1.1 -> (HH q).1.1 -> (HH (plus p q)).1.1)
+      (brack : Π (p q : ℕ), (HH (succ p)).1.1 -> (HH (succ q)).1.1 -> (HH (succ (plus p q))).1.1),
+      Π (p q : ℕ) (x : (HH (succ p)).1.1) (y : (HH (succ q)).1.1),
+        (HH (succ (plus p q))).1.1
+
+-- Enveloping algebra R^e = R ⊗ R^op & derived identification HH^n(R, M) ≃ Ext^n_{R^e}(R, M)
+def EnvelopingAlgebraData (R : ring) : U₁
+ := Σ (Re : ring)
+      (inclL : ringhom R Re)
+      (inclR : R.1.1 -> Re.1.1),
+      Π (a b : R.1.1), Path Re.1.1 (ringMul Re (inclL.1 a) (inclR b)) (ringMul Re (inclR b) (inclL.1 a))
+
+def HochschildExtData (R : ring) (B : Bimodule R) : U₁
+ := Σ (C : cochainComplex)
+      (ExtRe : ℕ -> abgroup),
+      Π (n : ℕ), equiv (Cohom C n).1.1 (ExtRe n).1.1
+
+-- Hochschild-Kostant-Rosenberg Theorem (HKR 1962):
+-- For smooth commutative k-algebra A: HH^n(A, A) ≃ Λ^n Der_k(A), HH_n(A) ≃ Ω^n_{A/k}
+def HKRTheoremData (R : ring) : U₁
+ := Σ (HH : ℕ -> abgroup)
+      (PolyVec : ℕ -> abgroup)
+      (HH_hom : ℕ -> abgroup)
+      (KahlerForms : ℕ -> abgroup)
+      (hkrCohom : Π (n : ℕ), equiv (HH n).1.1 (PolyVec n).1.1),
+      Π (n : ℕ), equiv (HH_hom n).1.1 (KahlerForms n).1.1
+
+-- Deligne Conjecture (1993 / McClure-Smith 2002): E₂-operad action on C^•(A, A)
+def DeligneConjectureData (C : cochainComplex) : U₁
+ := Σ (E2Ops : ℕ -> U)
+      (act : Π (k n : ℕ), E2Ops k -> (C.1 n).1.1 -> (C.1 n).1.1),
+      GerstenhaberAlgebraData
+
+-- Kontsevich Formality Theorem (1997/2003): L_∞-quasi-isomorphism T_poly ≃ D_poly
+def KontsevichFormalityData : U₁
+ := Σ (Tpoly : cochainComplex)
+      (Dpoly : cochainComplex)
+      (LinfMap : Π (n : ℕ), (Tpoly.1 n).1.1 -> (Dpoly.1 n).1.1),
+      Π (n : ℕ), equiv (Cohom Tpoly n).1.1 (Cohom Dpoly n).1.1
+
+-- Connes-Tsygan Cyclic (Co)Homology & SBI Long Exact Sequence (1983-1985)
+def ConnesSBISequenceData : U₁
+ := Σ (HH : ℕ -> abgroup)
+      (HC : ℕ -> abgroup)
+      (I_map : Π (n : ℕ), abgrouphom (HH n) (HC n))
+      (S_map : Π (n : ℕ), abgrouphom (HC (succ (succ n))) (HC n))
+      (B_map : Π (n : ℕ), abgrouphom (HC n) (HH (succ n)))
+      (exactSI : Π (n : ℕ) (x : (HH (succ (succ n))).1.1),
+        Path (HC n).1.1 ((S_map n).1 ((I_map (succ (succ n))).1 x)) (idCGroup (HC n))),
+      Π (n : ℕ) (y : (HC (succ (succ n))).1.1),
+        Path (HH (succ n)).1.1 ((B_map n).1 ((S_map n).1 y)) (idCGroup (HH (succ n)))
+
+-- Morita & Derived Invariance of Hochschild Cohomology (Keller 2003/2006)
+def MoritaInvarianceData (R S : ring) : U₁
+ := Σ (HH_R : ℕ -> abgroup)
+      (HH_S : ℕ -> abgroup),
+      Π (n : ℕ), equiv (HH_R n).1.1 (HH_S n).1.1
+

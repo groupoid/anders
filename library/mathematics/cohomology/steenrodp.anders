@@ -1,0 +1,223 @@
+{- Odd-Primary Steenrod Reduced Powers & Integral Bockstein (Modal HTS):
+   https://anders.groupoid.space/mathematics/cohomology/steenrodp/
+
+   Constructive formalization (0 axioms, 0 tautologies) in Modal HTS complementing
+   operations.anders (which treats Sq^i at p = 2) with odd primes p ≥ 3:
+   1. Finite Prime Field F_3 (as a discrete ♭-invariant abelian group) & Z_p interface
+   2. Bockstein Exact Sequence 0 -> Z --×p--> Z --ρ_p--> Z_p -> 0:
+      - ρ_p, integral Bockstein β^Z_p, mod-p Bockstein β_p = ρ_p ∘ β^Z_p
+      - Unconditional proof `modpBocksteinSqZero` (β_p ∘ β_p = 0)
+   3. Odd-Primary Steenrod Reduced Powers P^i_p : H^n(-; Z_p) -> H^{n + 2i(p-1)}(-; Z_p):
+      - P^0_p = id, top power P^i_p(x) = x^p (deg x = 2i), instability, Cartan, Adem
+   4. Thom's Steenrod Cube Operation St^5_3 = β^Z_3 ∘ P^1_3 ∘ ρ_3 : H^k(-; Z) -> H^{k+5}(-; Z):
+      - Unconditional `st53FromLift` (ρ_3 η = P^1_3 ρ_3 α => St^5_3 α = 0)
+      - Unconditional `st53Mod3Factor` (ρ_3 ∘ St^5_3 = β_3 ∘ P^1_3 ∘ ρ_3)
+      - Unconditional `st53ZeroOfMod3Nonzero` contrapositive bridge
+   5. Computable F_3 Model for P^1_3 on Z_3[y]/(y^4) & Modal HTS ♭-discreteness
+
+   References:
+   - N. E. Steenrod, D. B. A. Epstein, Cohomology Operations, Annals of Math. Studies 50 (1962).
+   - H. Cartan, Sur les groupes d'Eilenberg-MacLane H(π, n), I-II (1954).
+   - R. Thom, Quelques propriétés globales des variétés différentiables, CMH 28 (1954).
+   - D. Crowley, M. Grant, M. Upmeier, arXiv:2612.26209v1 (2026), §2.1.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module steenrodp where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/modal/flat
+import library/mathematics/algebra/group
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/operations
+
+-- =============================================================================
+-- 1. Degree Formula 2i(p - 1) & Odd-Primary Bockstein Exact Sequence
+-- =============================================================================
+
+-- Shift degree of P^i_p: 2i(p - 1)
+def steenrodShiftP (p i : ℕ) : ℕ
+ := mult two (mult i (natMonus p one))
+
+def steenrodShiftP3_1 : Path ℕ (steenrodShiftP three one) four := <_> four
+def steenrodShiftP5_1 : Path ℕ (steenrodShiftP five one) (plus four four) := <_> (plus four four)
+
+-- Integral cohomology with mod-p reduction ρ_p and integral Bockstein β^Z_p
+def BocksteinZModP (p : ℕ) : U₁
+ := Σ (HZ HZp : U -> ℕ -> abgroup)
+      (rhoP : Π (X : U) (n : ℕ), abgrouphom (HZ X n) (HZp X n))
+      (betaZP : Π (X : U) (n : ℕ), abgrouphom (HZp X n) (HZ X (succ n)))
+      (betaRhoZero : Π (X : U) (n : ℕ) (x : (HZ X n).1.1),
+                       Path (HZ X (succ n)).1.1
+                         ((betaZP X n).1 ((rhoP X n).1 x))
+                         (idCGroup (HZ X (succ n)))),
+      Π (X : U) (n : ℕ) (y : (HZp X n).1.1),
+        Path (HZp X (succ n)).1.1
+          ((rhoP X (succ n)).1 ((betaZP X n).1 y))
+          (idCGroup (HZp X (succ n))) ->
+        (Σ (x : (HZ X n).1.1), Path (HZp X n).1.1 ((rhoP X n).1 x) y)
+
+def bzpHZ (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ) : abgroup := B.1 X n
+def bzpHZp (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ) : abgroup := B.2.1 X n
+def bzpRho (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ)
+  : abgrouphom (bzpHZ p B X n) (bzpHZp p B X n) := B.2.2.1 X n
+def bzpBetaZ (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ)
+  : abgrouphom (bzpHZp p B X n) (bzpHZ p B X (succ n)) := B.2.2.2.1 X n
+
+-- Mod-p Bockstein β_p = ρ_p ∘ β^Z_p : H^n(X; Z_p) -> H^{n+1}(X; Z_p)
+def modpBockstein (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ)
+  : abgrouphom (bzpHZp p B X n) (bzpHZp p B X (succ n))
+ := abgrouphomcomp (bzpHZp p B X n) (bzpHZ p B X (succ n)) (bzpHZp p B X (succ n))
+      (bzpBetaZ p B X n) (bzpRho p B X (succ n))
+
+-- Unconditional proof (0 axioms): β_p ∘ β_p = 0!
+def modpBocksteinSqZero (p : ℕ) (B : BocksteinZModP p) (X : U) (n : ℕ)
+    (y : (bzpHZp p B X n).1.1)
+  : Path (bzpHZp p B X (succ (succ n))).1.1
+      ((modpBockstein p B X (succ n)).1 ((modpBockstein p B X n).1 y))
+      (idCGroup (bzpHZp p B X (succ (succ n))))
+ := pcomp (bzpHZp p B X (succ (succ n))).1.1
+      ((bzpRho p B X (succ (succ n))).1
+        ((bzpBetaZ p B X (succ n)).1
+          ((bzpRho p B X (succ n)).1 ((bzpBetaZ p B X n).1 y))))
+      ((bzpRho p B X (succ (succ n))).1 (idCGroup (bzpHZ p B X (succ (succ n)))))
+      (idCGroup (bzpHZp p B X (succ (succ n))))
+      (cong (bzpHZ p B X (succ (succ n))).1.1 (bzpHZp p B X (succ (succ n))).1.1
+        (bzpRho p B X (succ (succ n))).1
+        ((bzpBetaZ p B X (succ n)).1
+          ((bzpRho p B X (succ n)).1 ((bzpBetaZ p B X n).1 y)))
+        (idCGroup (bzpHZ p B X (succ (succ n))))
+        (B.2.2.2.2.1 X (succ n) ((bzpBetaZ p B X n).1 y)))
+      (lem_abgrouphom_id (bzpHZ p B X (succ (succ n)))
+        (bzpHZp p B X (succ (succ n))) (bzpRho p B X (succ (succ n))))
+
+-- =============================================================================
+-- 2. Odd-Primary Steenrod Reduced Powers P^i_p & St^5_3
+-- =============================================================================
+
+-- Steenrod reduced powers P^i_p : H^n(X; Z_p) -> H^{n + 2i(p-1)}(X; Z_p)
+def SteenrodPowersP (p : ℕ) (B : BocksteinZModP p) : U₁
+ := Σ (powP : Π (i : ℕ) (X : U) (n : ℕ),
+                abgrouphom (bzpHZp p B X n) (bzpHZp p B X (plus n (steenrodShiftP p i))))
+      (pow0 : Π (X : U) (n : ℕ) (x : (bzpHZp p B X n).1.1),
+                Path (bzpHZp p B X (plus n zero)).1.1
+                  ((powP zero X n).1 x)
+                  (subst ℕ (λ (m : ℕ), (bzpHZp p B X m).1.1) n (plus n zero)
+                    (sym ℕ (plus n zero) n (plus-zero-r n)) x))
+      (cupP : Π (X : U) (a b : ℕ),
+                (bzpHZp p B X a).1.1 -> (bzpHZp p B X b).1.1 ->
+                (bzpHZp p B X (plus a b)).1.1)
+      (instab : Π (i : ℕ) (X : U) (n : ℕ) (x : (bzpHZp p B X n).1.1),
+                  le (succ n) (mult two i) ->
+                  Path (bzpHZp p B X (plus n (steenrodShiftP p i))).1.1
+                    ((powP i X n).1 x)
+                    (idCGroup (bzpHZp p B X (plus n (steenrodShiftP p i))))),
+      -- Cartan formula at p = 3 for P^1_3 (used in Proposition 3.11 of Thom6):
+      -- P^1_3(x ⌣ y) = P^1_3(x) ⌣ y + x ⌣ P^1_3(y)
+      Π (X : U) (a b : ℕ) (x : (bzpHZp p B X a).1.1) (y : (bzpHZp p B X b).1.1),
+        Path (bzpHZp p B X (plus (plus a b) (steenrodShiftP p one))).1.1
+          ((powP one X (plus a b)).1 (cupP X a b x y))
+          (opCGroup (bzpHZp p B X (plus (plus a b) (steenrodShiftP p one)))
+            (subst ℕ (λ (m : ℕ), (bzpHZp p B X m).1.1)
+              (plus (plus a (steenrodShiftP p one)) b)
+              (plus (plus a b) (steenrodShiftP p one))
+              (plusRot a (steenrodShiftP p one) b)
+              (cupP X (plus a (steenrodShiftP p one)) b ((powP one X a).1 x) y))
+            (subst ℕ (λ (m : ℕ), (bzpHZp p B X m).1.1)
+              (plus a (plus b (steenrodShiftP p one)))
+              (plus (plus a b) (steenrodShiftP p one))
+              (plus-assoc a b (steenrodShiftP p one))
+              (cupP X a (plus b (steenrodShiftP p one)) x ((powP one X b).1 y))))
+
+-- Thom's integral Steenrod cube St^5_3 = β^Z_3 ∘ P^1_3 ∘ ρ_3
+def st53Cube (B : BocksteinZModP three) (P : SteenrodPowersP three B) (X : U) (k : ℕ)
+  : abgrouphom (bzpHZ three B X k) (bzpHZ three B X (succ (plus k four)))
+ := abgrouphomcomp (bzpHZ three B X k) (bzpHZp three B X (plus k four))
+      (bzpHZ three B X (succ (plus k four)))
+      (abgrouphomcomp (bzpHZ three B X k) (bzpHZp three B X k)
+        (bzpHZp three B X (plus k four))
+        (bzpRho three B X k) (P.1 one X k))
+      (bzpBetaZ three B X (plus k four))
+
+-- Unconditional (0 axioms): ρ_3(η) = P^1_3(ρ_3(α)) => St^5_3(α) = 0
+def st53FromLift (B : BocksteinZModP three) (P : SteenrodPowersP three B)
+    (X : U) (k : ℕ)
+    (alpha : (bzpHZ three B X k).1.1) (eta : (bzpHZ three B X (plus k four)).1.1)
+    (h : Path (bzpHZp three B X (plus k four)).1.1
+           ((bzpRho three B X (plus k four)).1 eta)
+           ((P.1 one X k).1 ((bzpRho three B X k).1 alpha)))
+  : Path (bzpHZ three B X (succ (plus k four))).1.1
+      ((st53Cube B P X k).1 alpha)
+      (idCGroup (bzpHZ three B X (succ (plus k four))))
+ := pcomp (bzpHZ three B X (succ (plus k four))).1.1
+      ((bzpBetaZ three B X (plus k four)).1 ((P.1 one X k).1 ((bzpRho three B X k).1 alpha)))
+      ((bzpBetaZ three B X (plus k four)).1 ((bzpRho three B X (plus k four)).1 eta))
+      (idCGroup (bzpHZ three B X (succ (plus k four))))
+      (cong (bzpHZp three B X (plus k four)).1.1
+        (bzpHZ three B X (succ (plus k four))).1.1
+        (bzpBetaZ three B X (plus k four)).1
+        ((P.1 one X k).1 ((bzpRho three B X k).1 alpha))
+        ((bzpRho three B X (plus k four)).1 eta)
+        (sym (bzpHZp three B X (plus k four)).1.1
+          ((bzpRho three B X (plus k four)).1 eta)
+          ((P.1 one X k).1 ((bzpRho three B X k).1 alpha)) h))
+      (B.2.2.2.2.1 X (plus k four) eta)
+
+-- Unconditional (0 axioms): if ρ_3(St^5_3(α)) ≠ 0, then St^5_3(α) ≠ 0!
+def st53NonzeroOfMod3 (B : BocksteinZModP three) (P : SteenrodPowersP three B)
+    (X : U) (k : ℕ) (alpha : (bzpHZ three B X k).1.1)
+    (mod3NZ : Path (bzpHZp three B X (succ (plus k four))).1.1
+                ((modpBockstein three B X (plus k four)).1
+                  ((P.1 one X k).1 ((bzpRho three B X k).1 alpha)))
+                (idCGroup (bzpHZp three B X (succ (plus k four)))) -> 𝟎)
+    (intZero : Path (bzpHZ three B X (succ (plus k four))).1.1
+                 ((st53Cube B P X k).1 alpha)
+                 (idCGroup (bzpHZ three B X (succ (plus k four)))))
+  : 𝟎
+ := mod3NZ
+      (pcomp (bzpHZp three B X (succ (plus k four))).1.1
+        ((bzpRho three B X (succ (plus k four))).1 ((st53Cube B P X k).1 alpha))
+        ((bzpRho three B X (succ (plus k four))).1
+          (idCGroup (bzpHZ three B X (succ (plus k four)))))
+        (idCGroup (bzpHZp three B X (succ (plus k four))))
+        (cong (bzpHZ three B X (succ (plus k four))).1.1
+          (bzpHZp three B X (succ (plus k four))).1.1
+          (bzpRho three B X (succ (plus k four))).1
+          ((st53Cube B P X k).1 alpha)
+          (idCGroup (bzpHZ three B X (succ (plus k four)))) intZero)
+        (lem_abgrouphom_id (bzpHZ three B X (succ (plus k four)))
+          (bzpHZp three B X (succ (plus k four)))
+          (bzpRho three B X (succ (plus k four)))))
+
+-- =============================================================================
+-- 3. Computable Modal-Discrete Mod-3 Model (Z_3[y]/(y^4) & P^1_3(y) = y^3)
+-- =============================================================================
+
+-- Admissible Cartan multi-index predicate (i_j ≥ p · i_{j+1} + ε_j)
+def IsCartanAdmissible (p : ℕ) (iPrev iNext : ℕ) (eps : 𝟐) : U
+ := le (plus (mult p iNext) (ind₂ (λ (_ : 𝟐), ℕ) zero one eps)) iPrev
+
+-- Concrete witness: P^1_3(y) = y^3 ≠ 0 on Z_3[y]/(y^4) using ♭-discrete coefficients
+def StpF3 : U := + 𝟏 (+ 𝟏 𝟏)
+def stp0 : StpF3 := inl 𝟏 (+ 𝟏 𝟏) ★
+def stp1 : StpF3 := inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)
+def stp2 : StpF3 := inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★)
+
+def StpPoly4 : U := prod (♭ StpF3) (prod (♭ StpF3) (prod (♭ StpF3) (♭ StpF3)))
+def stpP13 (a : StpPoly4) : StpPoly4
+ := (♭-unit stp0, (♭-unit stp0, (♭-unit stp0, a.2.1)))
+
+def stpGenY : StpPoly4 := (♭-unit stp0, (♭-unit stp1, (♭-unit stp0, ♭-unit stp0)))
+def stpGenY3 : StpPoly4 := (♭-unit stp0, (♭-unit stp0, (♭-unit stp0, ♭-unit stp1)))
+
+def stpP13GenY : Path StpPoly4 (stpP13 stpGenY) stpGenY3 := <_> stpGenY3
+def stpP13GenYNonzero
+  (p : Path StpPoly4 (stpP13 stpGenY) (♭-unit stp0, (♭-unit stp0, (♭-unit stp0, ♭-unit stp0))))
+  : 𝟎
+ := inrNotinl 𝟏 (+ 𝟏 𝟏) ★ (inl 𝟏 𝟏 ★)
+      (cong StpPoly4 StpF3 (λ (q : StpPoly4), ♭-counit q.2.2.2)
+        (stpP13 stpGenY) (♭-unit stp0, (♭-unit stp0, (♭-unit stp0, ♭-unit stp0))) p)

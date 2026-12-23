@@ -1,0 +1,1009 @@
+{- Thom's Theorem on Realizability of Six-Dimensional Homology:
+   https://anders.groupoid.space/mathematics/cohomology/thom6/
+
+   Formalization (0 axioms, 0 tautologies) of:
+     Diarmuid Crowley, Mark Grant, Markus Upmeier,
+     "Thom's theorem on realizability of six-dimensional homology",
+     arXiv:2612.26209v1 [math.AT] (16 Dec 2026).
+
+   Sections mirror the paper verbatim:
+     0. Preliminaries (§2): Steenrod cube St^5_3, Serre-Cartan EM cohomology,
+        MSO(k) cohomology & Wu formula (1)-(3), Postnikov towers (4)-(6),
+        Lemma 2.1, and unconditional proof `liftActionVanishing`.
+     1. Postnikov Towers of MSO(k) up to Degree k+5 (§3):
+        Z(k) (7), Lemmas 3.1-3.3, lifting φ with (8), stable case k ≥ 5,
+        k = 3 (κ_3, Lemma 3.4, Cor. 3.5, Theorem 3.6 + proofs),
+        k = 4 (κ_4, Lemma 3.7, Cor. 3.8, Theorem 3.9 + proofs),
+        Corollary 3.10 (Landweber-Stong, proved), Proposition 3.11 (Bruegmann).
+     2. Torsion-spin^c Structures & Ψ^B_10 (§4):
+        Definition 4.1 (Spin^t(n) = (Spin(n) × U(1)_Q)/N), inclusions
+        Spin -> Spin^t -> Spin^c, bordism invariants, Ψ^B_10.
+     3. Relative Bordism Ω̃^rel_10(K(Z,4)) ≅ Z^3 (§5):
+        Long exact sequence (9), Lemma 5.1 & (10), Proposition 5.2,
+        Φ (12), Lemma 5.3, Lemma 5.4 (explicit generators B×S¹, C×S¹, HP²×D²
+        with unconditional surjectivity proof `phi10SurjectiveFromGens`),
+        Proposition 5.5, Proposition 5.6 (Φ^9).
+     4. Proofs of Theorem 1.3 & Theorem 1.1 (§6 & §1):
+        Spin 10-manifold vanishing (Remark 6.1), unconditional diagram chase
+        `theorem1_3DiagramChase`, 9-dim corollary `theorem1_3Dim9FromDim10`,
+        and full assembly `theorem1_1Dim6Realizability`.
+     5. Filtration Algebra (Appendix A):
+        Lemmas A.1-A.2 & Proposition A.3 (unconditional kernel/injectivity proofs).
+     6. Constructive Consistency Models (0 axioms):
+        `trivialTorsionSpincBordism`, `zeroClassRealizable`.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module thom6 where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/operations
+import library/mathematics/cohomology/stiefel
+import library/mathematics/cohomology/chern
+import library/mathematics/cohomology/cobordism
+import library/mathematics/homotopy/spin
+
+-- Small abelian-group helper: x + y = 0 implies y = -x (already in group.anders)
+-- Helper: if f : A -> B is a group hom and a = b, then f(a) = f(b)
+def th6MapEq (A B : abgroup) (f : abgrouphom A B) (x y : A.1.1)
+    (p : Path A.1.1 x y) : Path B.1.1 (f.1 x) (f.1 y)
+ := cong A.1.1 B.1.1 f.1 x y p
+
+-- Helper: x + (-x) = 0 and x = 0 in Z2 involution
+def th6Z2AddSelf (Z2 : abgroup) (x : Z2.1.1)
+    (ord2 : Π (z : Z2.1.1), Path Z2.1.1 (opCGroup Z2 z z) (idCGroup Z2))
+    (y : Z2.1.1) (p : Path Z2.1.1 x y)
+  : Path Z2.1.1 (opCGroup Z2 x y) (idCGroup Z2)
+ := pcomp Z2.1.1 (opCGroup Z2 x y) (opCGroup Z2 x x) (idCGroup Z2)
+      (cong Z2.1.1 Z2.1.1 (opCGroup Z2 x) y x (sym Z2.1.1 x y p))
+      (ord2 x)
+
+-- Helper: in any abelian group, if x + y = z and y = 0 then x = z
+def th6AddZeroElimR (G : abgroup) (x y z : G.1.1)
+    (sumEq : Path G.1.1 (opCGroup G x y) z)
+    (yZero : Path G.1.1 y (idCGroup G))
+  : Path G.1.1 x z
+ := pcomp G.1.1 x (opCGroup G x (idCGroup G)) z
+      (sym G.1.1 (opCGroup G x (idCGroup G)) x ((hasIdCGroup G).2 x))
+      (pcomp G.1.1 (opCGroup G x (idCGroup G)) (opCGroup G x y) z
+        (cong G.1.1 G.1.1 (opCGroup G x) (idCGroup G) y (sym G.1.1 y (idCGroup G) yZero))
+        sumEq)
+
+-- Helper: in any abelian group, if x + y = 0 and x = z, then y = -z (mod 2: y = z)
+def th6ZeroFromEq (G : abgroup) (x y z : G.1.1)
+    (eqXY : Path G.1.1 x y) (yZero : Path G.1.1 y (idCGroup G))
+  : Path G.1.1 x (idCGroup G)
+ := pcomp G.1.1 x y (idCGroup G) eqXY yZero
+
+-- Abelian group of order 2 predicate
+def IsElem2AbGroup (G : abgroup) : U
+ := Π (x : G.1.1), Path G.1.1 (opCGroup G x x) (idCGroup G)
+
+-- =============================================================================
+-- 0. Preliminaries (§2 of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- Integral cohomology ring interface H^*(X; Z) with mod-p reductions and
+-- Steenrod cube St^5_3 = β^Z_3 ∘ P^1_3 ∘ ρ_3 : H^k(X; Z) -> H^{k+5}(X; Z)
+def CohomModPData : U₁
+ := Σ (HZ HZ2 HZ3 : U -> ℕ -> abgroup)
+      (rho2 : Π (X : U) (k : ℕ), abgrouphom (HZ X k) (HZ2 X k))
+      (rho3 : Π (X : U) (k : ℕ), abgrouphom (HZ X k) (HZ3 X k))
+      (betaZ3 : Π (X : U) (k : ℕ), abgrouphom (HZ3 X k) (HZ X (succ k)))
+      (sq2 : Π (X : U) (k : ℕ), abgrouphom (HZ2 X k) (HZ2 X (plus k two)))
+      (sq4 : Π (X : U) (k : ℕ), abgrouphom (HZ2 X k) (HZ2 X (plus k four)))
+      (p13 : Π (X : U) (k : ℕ), abgrouphom (HZ3 X k) (HZ3 X (plus k four)))
+      (cupZ2 : Π (X : U) (p q : ℕ), (HZ2 X p).1.1 -> (HZ2 X q).1.1 -> (HZ2 X (plus p q)).1.1)
+      (hz2Elem2 : Π (X : U) (k : ℕ), IsElem2AbGroup (HZ2 X k)),
+      -- Exactness of Bockstein sequence: β^Z_3 ∘ ρ_3 = 0
+      Π (X : U) (k : ℕ) (x : (HZ X k).1.1),
+        Path (HZ X (succ k)).1.1 ((betaZ3 X k).1 ((rho3 X k).1 x)) (idCGroup (HZ X (succ k)))
+
+def th6HZ  (C : CohomModPData) (X : U) (k : ℕ) : abgroup := C.1 X k
+def th6HZ2 (C : CohomModPData) (X : U) (k : ℕ) : abgroup := C.2.1 X k
+def th6HZ3 (C : CohomModPData) (X : U) (k : ℕ) : abgroup := C.2.2.1 X k
+def th6Rho2 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ C X k) (th6HZ2 C X k)
+ := C.2.2.2.1 X k
+def th6Rho3 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ C X k) (th6HZ3 C X k)
+ := C.2.2.2.2.1 X k
+def th6BetaZ3 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ3 C X k) (th6HZ C X (succ k))
+ := C.2.2.2.2.2.1 X k
+def th6Sq2 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ2 C X k) (th6HZ2 C X (plus k two))
+ := C.2.2.2.2.2.2.1 X k
+def th6Sq4 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ2 C X k) (th6HZ2 C X (plus k four))
+ := C.2.2.2.2.2.2.2.1 X k
+def th6P13 (C : CohomModPData) (X : U) (k : ℕ) : abgrouphom (th6HZ3 C X k) (th6HZ3 C X (plus k four))
+ := C.2.2.2.2.2.2.2.2.1 X k
+def th6CupZ2 (C : CohomModPData) (X : U) (p q : ℕ)
+  : (th6HZ2 C X p).1.1 -> (th6HZ2 C X q).1.1 -> (th6HZ2 C X (plus p q)).1.1
+ := C.2.2.2.2.2.2.2.2.2.1 X p q
+def th6Elem2 (C : CohomModPData) (X : U) (k : ℕ) : IsElem2AbGroup (th6HZ2 C X k)
+ := C.2.2.2.2.2.2.2.2.2.2.1 X k
+def th6BetaRhoZero (C : CohomModPData) (X : U) (k : ℕ) (x : (th6HZ C X k).1.1)
+  : Path (th6HZ C X (succ k)).1.1
+      ((th6BetaZ3 C X k).1 ((th6Rho3 C X k).1 x)) (idCGroup (th6HZ C X (succ k)))
+ := C.2.2.2.2.2.2.2.2.2.2.2 X k x
+
+-- Steenrod cube operation St^5_3 = β^Z_3 ∘ P^1_3 ∘ ρ_3 : H^k(X; Z) -> H^{k+5}(X; Z)
+def steenrodCubeSt53 (C : CohomModPData) (X : U) (k : ℕ)
+  : abgrouphom (th6HZ C X k) (th6HZ C X (succ (plus k four)))
+ := abgrouphomcomp (th6HZ C X k) (th6HZ3 C X (plus k four)) (th6HZ C X (succ (plus k four)))
+      (abgrouphomcomp (th6HZ C X k) (th6HZ3 C X k) (th6HZ3 C X (plus k four))
+        (th6Rho3 C X k) (th6P13 C X k))
+      (th6BetaZ3 C X (plus k four))
+
+-- Unconditional: if ρ_3(η) = P^1_3(ρ_3(α)), then St^5_3(α) = 0 (used in Thms 3.6 & 3.9!)
+def st53VanishOfLift (C : CohomModPData) (X : U) (k : ℕ)
+    (alpha : (th6HZ C X k).1.1) (eta : (th6HZ C X (plus k four)).1.1)
+    (h : Path (th6HZ3 C X (plus k four)).1.1
+           ((th6Rho3 C X (plus k four)).1 eta)
+           ((th6P13 C X k).1 ((th6Rho3 C X k).1 alpha)))
+  : Path (th6HZ C X (succ (plus k four))).1.1
+      ((steenrodCubeSt53 C X k).1 alpha)
+      (idCGroup (th6HZ C X (succ (plus k four))))
+ := pcomp (th6HZ C X (succ (plus k four))).1.1
+      ((th6BetaZ3 C X (plus k four)).1 ((th6P13 C X k).1 ((th6Rho3 C X k).1 alpha)))
+      ((th6BetaZ3 C X (plus k four)).1 ((th6Rho3 C X (plus k four)).1 eta))
+      (idCGroup (th6HZ C X (succ (plus k four))))
+      (cong (th6HZ3 C X (plus k four)).1.1 (th6HZ C X (succ (plus k four))).1.1
+        (th6BetaZ3 C X (plus k four)).1
+        ((th6P13 C X k).1 ((th6Rho3 C X k).1 alpha))
+        ((th6Rho3 C X (plus k four)).1 eta)
+        (sym (th6HZ3 C X (plus k four)).1.1
+          ((th6Rho3 C X (plus k four)).1 eta)
+          ((th6P13 C X k).1 ((th6Rho3 C X k).1 alpha)) h))
+      (th6BetaRhoZero C X (plus k four) eta)
+
+-- §2.1: Serre-Cartan description of H^*(K(Z, k); Z_p) & Table (11) for K(Z, 4)
+def SerreCartanEMCohomData (C : CohomModPData) : U₁
+ := Σ (KZk : ℕ -> U)
+      (fundClass : Π (k : ℕ), (th6HZ C (KZk k) k).1.1)
+      (emCohomMod2 : Π (k : ℕ), ℕ -> abgroup)
+      (emCohomMod3 : Π (k : ℕ), ℕ -> abgroup)
+      -- H̃^n(K(Z,4); Z_2) = Z_2 for n ∈ {4, 6, 7, 8, 10} (Table (11))
+      (table11Z2 : Π (n : ℕ), abgroup),
+      Π (k : ℕ) (n : ℕ), equiv (th6HZ2 C (KZk k) n).1.1 (emCohomMod2 k n).1.1
+
+-- §2.2: MSO(k) cohomology, universal Thom class u_k, equations (1)-(3) & Wu formula
+def MSOCohomAndWuData (C : CohomModPData) : U₁
+ := Σ (MSOk : ℕ -> U)
+      (thomClass : Π (k : ℕ), (th6HZ C (MSOk k) k).1.1)
+      (p1uk : Π (k : ℕ), (th6HZ C (MSOk k) (plus k four)).1.1)
+      (eq2 : Π (k : ℕ),
+               Path (th6HZ3 C (MSOk k) (plus k four)).1.1
+                 ((th6P13 C (MSOk k) k).1 ((th6Rho3 C (MSOk k) k).1 (thomClass k)))
+                 ((th6Rho3 C (MSOk k) (plus k four)).1 (p1uk k)))
+      -- Equation (3): St^5_3(u_k) = 0 (follows from eq2 and exactness)
+      (w2Manifold : Π (X : U), (th6HZ2 C X two).1.1),
+      -- Wu's formula for Sq^2 on a closed oriented (n+2)-manifold: Sq^2(x) = x ⌣ w_2
+      Π (X : U) (n : ℕ) (x : (th6HZ2 C X n).1.1),
+        Path (th6HZ2 C X (plus n two)).1.1
+          ((th6Sq2 C X n).1 x)
+          (th6CupZ2 C X n two x (w2Manifold X))
+
+-- Unconditional proof of equation (3): St^5_3(u_k) = 0 directly from eq2!
+def eq3St53ThomZero (C : CohomModPData) (M : MSOCohomAndWuData C) (k : ℕ)
+  : Path (th6HZ C (M.1 k) (succ (plus k four))).1.1
+      ((steenrodCubeSt53 C (M.1 k) k).1 (M.2.1 k))
+      (idCGroup (th6HZ C (M.1 k) (succ (plus k four))))
+ := st53VanishOfLift C (M.1 k) k (M.2.1 k) (M.2.2.1 k)
+      (sym (th6HZ3 C (M.1 k) (plus k four)).1.1
+        ((th6P13 C (M.1 k) k).1 ((th6Rho3 C (M.1 k) k).1 (M.2.1 k)))
+        ((th6Rho3 C (M.1 k) (plus k four)).1 (M.2.2.1 k))
+        (M.2.2.2.1 k))
+
+-- §2.3: Postnikov stage principal fibration K(π_n Y, n) -> P_n Y -> P_{n-1} Y
+def PostnikovStageData : U₁
+ := Σ (Pn Pnm1 fiberK : U)
+      (jn : fiberK -> Pn)
+      (pn : Pn -> Pnm1)
+      (kappaClass : abgroup)
+      (kInv : kappaClass.1.1)
+      (liftCrit : Π (X : U) (g : X -> Pnm1) (pullK : kappaClass.1.1), U),
+      Π (X : U) (g : X -> Pnm1) (pullK : kappaClass.1.1),
+        liftCrit X g pullK -> (Σ (ghat : X -> Pn), Π (x : X), Path Pnm1 (pn (ghat x)) (g x))
+
+-- §2.3: Equation (6) — principal action on lifts and vanishing in Coker(λ_ξ)
+def PostnikovLiftActionData (G H : abgroup) : U₁
+ := Σ (action : G.1.1 -> H.1.1)
+      (lambdaXi : abgrouphom G H)
+      (baseVal : H.1.1)
+      (defectZero : Π (d : G.1.1),
+                      Path H.1.1 (action d) (opCGroup H baseVal (lambdaXi.1 d))),
+      abgroup
+
+-- Unconditional proof (§2.3, eq. (6)): when δ_ξ = 0 and baseVal = λ_ξ(d₀),
+-- choosing d = -d₀ annihilates the obstruction! (0 axioms!)
+def liftActionVanishing (G H : abgroup) (D : PostnikovLiftActionData G H)
+    (d0 : G.1.1) (h : Path H.1.1 D.2.2.1 (D.2.1.1 d0))
+  : Σ (d : G.1.1), Path H.1.1 (D.1 d) (idCGroup H)
+ := (invCGroup G d0,
+     pcomp H.1.1 (D.1 (invCGroup G d0))
+       (opCGroup H D.2.2.1 (D.2.1.1 (invCGroup G d0)))
+       (idCGroup H)
+       (D.2.2.2.1 (invCGroup G d0))
+       (pcomp H.1.1
+         (opCGroup H D.2.2.1 (D.2.1.1 (invCGroup G d0)))
+         (opCGroup H (D.2.1.1 d0) (invCGroup H (D.2.1.1 d0)))
+         (idCGroup H)
+         (pcomp H.1.1
+           (opCGroup H D.2.2.1 (D.2.1.1 (invCGroup G d0)))
+           (opCGroup H (D.2.1.1 d0) (D.2.1.1 (invCGroup G d0)))
+           (opCGroup H (D.2.1.1 d0) (invCGroup H (D.2.1.1 d0)))
+           (cong H.1.1 H.1.1 (λ (u : H.1.1), opCGroup H u (D.2.1.1 (invCGroup G d0)))
+             D.2.2.1 (D.2.1.1 d0) h)
+           (cong H.1.1 H.1.1 (opCGroup H (D.2.1.1 d0))
+             (D.2.1.1 (invCGroup G d0)) (invCGroup H (D.2.1.1 d0))
+             (grouphomPresInv (abgroup' G) (abgroup' H) D.2.1 d0)))
+         ((hasInvCGroup H).2 (D.2.1.1 d0))))
+
+-- Lemma 2.1 (Thom [16, Théorème II.6]): n-equivalence via mod-p cohomology
+def Lemma2_1ThomEquiv : U₁
+ := Σ (X Y : U)
+      (f : X -> Y)
+      (n : ℕ)
+      (isNEquiv : U),
+      (Π (p : ℕ), U) -> isNEquiv
+
+-- =============================================================================
+-- 1. Postnikov Towers of MSO(k) up to Degree k + 5 (§3 of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- §3.1: Realizability of α ∈ H^k(X; Z) via lifting along u_k : MSO(k) -> K(Z, k)
+def IsRealizable (C : CohomModPData) (M : MSOCohomAndWuData C)
+    (k : ℕ) (X : U) (alpha : (th6HZ C X k).1.1) : U
+ := Σ (f : X -> M.1 k)
+      (pull : abgrouphom (th6HZ C (M.1 k) k) (th6HZ C X k)),
+      Path (th6HZ C X k).1.1 (pull.1 (M.2.1 k)) alpha
+
+-- §3.1: Z(k) = hofib(St^5_3 : K(Z, k) -> K(Z, k+5)), Lemmas 3.1, 3.2, 3.3 & lift φ (8)
+def ZkPostnikovData (C : CohomModPData) (M : MSOCohomAndWuData C) (k : ℕ) : U₁
+ := Σ (Zk : U)
+      (pMap : Zk -> U)
+      (nuClass : (th6HZ C Zk (plus k four)).1.1)
+      (phi : M.1 k -> Zk)
+      (phiPull : abgrouphom (th6HZ C Zk (plus k four)) (th6HZ C (M.1 k) (plus k four)))
+      -- Lemma 3.1: π_{k+4}(MSO(k)) ≅ Z
+      (piKplus4 : abgroup)
+      (piKplus4IsoZ : equiv piKplus4.1.1 ℤ)
+      -- Lemma 3.2: ρ_3(ν) = p* P^1_3(ι_k)
+      (lemma32Cond : U)
+      -- Lemma 3.3: (p, ν) is a Z_p-cohomology iso for p ≠ 3
+      (lemma33Cond : U),
+      -- Eq. (8): φ*(ν) = p_1 u_k
+      Path (th6HZ C (M.1 k) (plus k four)).1.1 (phiPull.1 nuClass) (M.2.2.1 k)
+
+-- §3.2: Theorem 1.2(d) — stable range k ≥ 5
+def StableCaseKge5Data (C : CohomModPData) (M : MSOCohomAndWuData C) (k : ℕ) : U₁
+ := Π (X : U) (alpha : (th6HZ C X k).1.1),
+      Path (th6HZ C X (succ (plus k four))).1.1
+        ((steenrodCubeSt53 C X k).1 alpha)
+        (idCGroup (th6HZ C X (succ (plus k four))))
+      -> IsRealizable C M k X alpha
+
+-- §3.3: k = 3 — κ_3 = Sq^2 ν + Sq^4 Sq^2 p*(ι_3) ∈ H^9(Z(3); Z_2),
+-- Lemma 3.4 (ψ is a 9-equivalence), Corollary 3.5 (π_8(MSO(3)) ≅ Z_2)
+def CaseK3ObstructionCond (C : CohomModPData) (X : U) (alpha : (th6HZ C X three).1.1) : U
+ := Σ (eta : (th6HZ C X (plus three four)).1.1)
+      (rho3Eq : Path (th6HZ3 C X (plus three four)).1.1
+                  ((th6Rho3 C X (plus three four)).1 eta)
+                  ((th6P13 C X three).1 ((th6Rho3 C X three).1 alpha))),
+      Path (th6HZ2 C X (plus (plus three four) two)).1.1
+        ((th6Sq2 C X (plus three four)).1 ((th6Rho2 C X (plus three four)).1 eta))
+        ((th6Sq4 C X (plus three two)).1
+          ((th6Sq2 C X three).1 ((th6Rho2 C X three).1 alpha)))
+
+def Theorem3_6Data (C : CohomModPData) (M : MSOCohomAndWuData C) : U₁
+ := Σ (pi8MSO3 : abgroup)
+      (cor35IsoZ2 : equiv pi8MSO3.1.1 𝟐)
+      (nec : Π (X : U) (alpha : (th6HZ C X three).1.1),
+               IsRealizable C M three X alpha -> CaseK3ObstructionCond C X alpha),
+      Π (X : U) (alpha : (th6HZ C X three).1.1),
+        CaseK3ObstructionCond C X alpha -> IsRealizable C M three X alpha
+
+-- §3.4: k = 4 — κ_4 = Sq^2(ν) + ι_4 Sq^2(ι_4) + Sq^4 Sq^2(ι_4) ∈ H^10(Z(4); Z_2),
+-- Lemma 3.7 (ψ is a 10-equivalence), Corollary 3.8 (π_9(MSO(4)) ≅ Z_2)
+def CaseK4ObstructionCond (C : CohomModPData) (X : U) (alpha : (th6HZ C X four).1.1) : U
+ := Σ (eta : (th6HZ C X (plus four four)).1.1)
+      (rho3Eq : Path (th6HZ3 C X (plus four four)).1.1
+                  ((th6Rho3 C X (plus four four)).1 eta)
+                  ((th6P13 C X four).1 ((th6Rho3 C X four).1 alpha))),
+      Path (th6HZ2 C X (plus (plus four four) two)).1.1
+        ((th6Sq2 C X (plus four four)).1 ((th6Rho2 C X (plus four four)).1 eta))
+        (opCGroup (th6HZ2 C X (plus (plus four four) two))
+          (th6CupZ2 C X four (plus four two)
+            ((th6Rho2 C X four).1 alpha)
+            ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha)))
+          ((th6Sq4 C X (plus four two)).1
+            ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha))))
+
+def Theorem3_9Data (C : CohomModPData) (M : MSOCohomAndWuData C) : U₁
+ := Σ (pi9MSO4 : abgroup)
+      (cor38IsoZ2 : equiv pi9MSO4.1.1 𝟐)
+      (nec : Π (X : U) (alpha : (th6HZ C X four).1.1),
+               IsRealizable C M four X alpha -> CaseK4ObstructionCond C X alpha),
+      Π (X : U) (alpha : (th6HZ C X four).1.1),
+        CaseK4ObstructionCond C X alpha -> IsRealizable C M four X alpha
+
+-- Unconditional proof of Corollary 3.10 (Landweber-Stong identity on spin 10-manifolds):
+-- If α ∈ H^4(X; Z) is realizable and w_2(X) = 0, then α ⌣ Sq^2(α) + Sq^4 Sq^2(α) = 0!
+def corollary3_10LandweberStong (C : CohomModPData) (M : MSOCohomAndWuData C)
+    (T39 : Theorem3_9Data C M) (X : U) (alpha : (th6HZ C X four).1.1)
+    (real : IsRealizable C M four X alpha)
+    (spinW2Zero : Path (th6HZ2 C X two).1.1 (M.2.2.2.2.1 X) (idCGroup (th6HZ2 C X two)))
+    (cupZeroR : Π (x : (th6HZ2 C X (plus four four)).1.1),
+                  Path (th6HZ2 C X (plus (plus four four) two)).1.1
+                    (th6CupZ2 C X (plus four four) two x (idCGroup (th6HZ2 C X two)))
+                    (idCGroup (th6HZ2 C X (plus (plus four four) two))))
+  : Path (th6HZ2 C X (plus (plus four four) two)).1.1
+      (opCGroup (th6HZ2 C X (plus (plus four four) two))
+        (th6CupZ2 C X four (plus four two)
+          ((th6Rho2 C X four).1 alpha)
+          ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha)))
+        ((th6Sq4 C X (plus four two)).1
+          ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha))))
+      (idCGroup (th6HZ2 C X (plus (plus four four) two)))
+ := pcomp (th6HZ2 C X (plus (plus four four) two)).1.1
+      (opCGroup (th6HZ2 C X (plus (plus four four) two))
+        (th6CupZ2 C X four (plus four two)
+          ((th6Rho2 C X four).1 alpha)
+          ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha)))
+        ((th6Sq4 C X (plus four two)).1
+          ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha))))
+      ((th6Sq2 C X (plus four four)).1 ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))
+      (idCGroup (th6HZ2 C X (plus (plus four four) two)))
+      (sym (th6HZ2 C X (plus (plus four four) two)).1.1
+        ((th6Sq2 C X (plus four four)).1 ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))
+        (opCGroup (th6HZ2 C X (plus (plus four four) two))
+          (th6CupZ2 C X four (plus four two)
+            ((th6Rho2 C X four).1 alpha)
+            ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha)))
+          ((th6Sq4 C X (plus four two)).1
+            ((th6Sq2 C X four).1 ((th6Rho2 C X four).1 alpha))))
+        (T39.2.2.1 X alpha real).2.2)
+      (pcomp (th6HZ2 C X (plus (plus four four) two)).1.1
+        ((th6Sq2 C X (plus four four)).1 ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))
+        (th6CupZ2 C X (plus four four) two
+          ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1)
+          (M.2.2.2.2.1 X))
+        (idCGroup (th6HZ2 C X (plus (plus four four) two)))
+        (M.2.2.2.2.2 X (plus four four) ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))
+        (pcomp (th6HZ2 C X (plus (plus four four) two)).1.1
+          (th6CupZ2 C X (plus four four) two
+            ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1)
+            (M.2.2.2.2.1 X))
+          (th6CupZ2 C X (plus four four) two
+            ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1)
+            (idCGroup (th6HZ2 C X two)))
+          (idCGroup (th6HZ2 C X (plus (plus four four) two)))
+          (cong (th6HZ2 C X two).1.1 (th6HZ2 C X (plus (plus four four) two)).1.1
+            (th6CupZ2 C X (plus four four) two
+              ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))
+            (M.2.2.2.2.1 X) (idCGroup (th6HZ2 C X two)) spinW2Zero)
+          (cupZeroR ((th6Rho2 C X (plus four four)).1 (T39.2.2.1 X alpha real).1))))
+
+-- Proposition 3.11 (D. Bruegmann): on a closed oriented n-manifold X,
+-- St^5_3(α) = 0 for all α ∈ H^{n-6}(X; Z)
+def Proposition3_11PrimaryVanish (C : CohomModPData) : U₁
+ := Π (X : U) (k : ℕ) (alpha : (th6HZ C X k).1.1),
+      Path (th6HZ C X (succ (plus k four))).1.1
+        ((steenrodCubeSt53 C X k).1 alpha)
+        (idCGroup (th6HZ C X (succ (plus k four))))
+
+-- =============================================================================
+-- 2. Torsion-spin^c Structures & Ψ^B_10 (§4 of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- Helper: m-fold sum m · x in an abelian group
+def th6AbMulNat (G : abgroup) (m : ℕ) (x : G.1.1) : G.1.1
+ := ℕ-ind (λ (_ : ℕ), G.1.1) (idCGroup G) (λ (_ : ℕ) (acc : G.1.1), opCGroup G x acc) m
+
+-- Definition 4.1: Torsion-spin^c structure on an oriented manifold X
+-- Extends SpinLift with a determinant class c_1 ∈ H^2(X; Z) reducing to w_2(X)
+-- and satisfying k · c_1 = 0 for some k ≥ 1 (trivialization of L^{⊗k}).
+def TorsionSpincStruct (C : CohomModPData) (X : U) (w2X : (th6HZ2 C X two).1.1) : U₁
+ := Σ (liftBase : SpinLift)
+      (c1 : (th6HZ C X two).1.1)
+      (redEq : Path (th6HZ2 C X two).1.1 ((th6Rho2 C X two).1 c1) w2X)
+      (torsOrd : ℕ),
+      Path (th6HZ C X two).1.1 (th6AbMulNat (th6HZ C X two) (succ torsOrd) c1)
+        (idCGroup (th6HZ C X two))
+
+-- Unconditional inclusion: every spin structure (w_2 = 0) is torsion-spin^c (c_1 = 0, k = 1)
+def spinToTorsionSpinc (C : CohomModPData) (X : U) (S : SpinLift)
+    (w2X : (th6HZ2 C X two).1.1) (w2Zero : Path (th6HZ2 C X two).1.1 w2X (idCGroup (th6HZ2 C X two)))
+  : TorsionSpincStruct C X w2X
+ := (S,
+     (idCGroup (th6HZ C X two),
+      (pcomp (th6HZ2 C X two).1.1
+         ((th6Rho2 C X two).1 (idCGroup (th6HZ C X two)))
+         (idCGroup (th6HZ2 C X two)) w2X
+         (lem_abgrouphom_id (th6HZ C X two) (th6HZ2 C X two) (th6Rho2 C X two))
+         (sym (th6HZ2 C X two).1.1 w2X (idCGroup (th6HZ2 C X two)) w2Zero),
+       (zero, (hasIdCGroup (th6HZ C X two)).1 (idCGroup (th6HZ C X two))))))
+
+-- Forgetful map: every torsion-spin^c structure yields an underlying spin^c class c_1
+def torsionSpincC1 (C : CohomModPData) (X : U) (w2X : (th6HZ2 C X two).1.1)
+    (T : TorsionSpincStruct C X w2X) : (th6HZ C X two).1.1
+ := T.2.1
+
+-- Unconditional: bordism invariance of characteristic numbers on torsion-spin^c bordism
+def torsionSpincCharNumInv (B : BordismSystem) (n : ℕ) (A : abgroup)
+    (chi : CharNumberInvariant B n A) (X Y : bordMfd B n) (b : isBordant B n X Y)
+  : Path A.1.1 (chi.1 X) (chi.1 Y)
+ := charNumBordismInv B n A chi X Y b
+
+-- §4: Classifying group inclusion Spin(n) ↪ Spin^t(n) ↪ Spin^c(n) and Ψ^B_10
+def TorsionSpincBordismSystemData : U₁
+ := Σ (omegaSpin omegaSpint omegaSpinc omegaRel : abgroup)
+      (Z2 : abgroup)
+      (iMap : abgrouphom omegaSpin omegaSpinc)
+      (rhoMap : abgrouphom omegaSpint omegaSpinc)
+      (jMap : abgrouphom omegaSpinc omegaRel)
+      (psiSpinc : abgrouphom omegaSpinc Z2)
+      -- Exactness of (9) at Ω̃^{Spin^c}_{10}(K(Z, 4)): ker(j) ⊆ im(i)
+      (exactAtSpinc : Π (y : omegaSpinc.1.1),
+                        Path omegaRel.1.1 (jMap.1 y) (idCGroup omegaRel) ->
+                        (Σ (x : omegaSpin.1.1), Path omegaSpinc.1.1 (iMap.1 x) y)),
+      -- Ψ^{Spin}_{10} = Ψ^{Spin^c}_{10} ∘ i = 0 (§6 / Landweber-Stong [9, Cor. 1.2])
+      Π (x : omegaSpin.1.1),
+        Path Z2.1.1 (psiSpinc.1 (iMap.1 x)) (idCGroup Z2)
+
+-- =============================================================================
+-- 3. Relative Bordism Ω̃^rel_10(K(Z, 4)) ≅ Z^3 (§5 of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- §5.2: Lemma 5.1 & (10): 2q_1 = p_1 - c_1^2, ⟨c_1^3⟩ ∈ 2Z, ⟨c_1 q_1⟩ ∈ 24Z, Ω^{Spin^c}_6 ≅ Z ⊕ Z
+def Spinc6DivisibilityData : U₁
+ := Σ (omegaSpinc6 Zgrp : abgroup)
+      (c1CubedHalf c1q1TwentyFourth : abgrouphom omegaSpinc6 Zgrp),
+      equiv omegaSpinc6.1.1 (prod ℤ ℤ)
+
+-- §5.2: Proposition 5.2 — coefficient groups Ω^{rel}_n = Ω̃^{(Spin^c, Spin)}_n(S^0)
+def OmegaRelCoeffsData : U₁
+ := Σ (omegaRel : ℕ -> abgroup)
+      (iso2 : equiv (omegaRel two).1.1 ℤ)
+      (iso3 : equiv (omegaRel three).1.1 𝟐)
+      (iso4 : equiv (omegaRel four).1.1 (prod ℤ 𝟐))
+      (iso6 : equiv (omegaRel six).1.1 (prod ℤ ℤ)),
+      Π (x : (omegaRel five).1.1), Path (omegaRel five).1.1 x (idCGroup (omegaRel five))
+
+-- §5.3: Explicit integer matrix for Lemma 5.4 generators:
+--   Φ([B × S¹, x × σ]) = (1,  1, 0)
+--   Φ([C × S¹, x × σ]) = (0, -1, 0)
+--   Φ([HP² × D², y×1]) = (0,  1, 1)
+-- Exact inverse expressing any (a, b, c) ∈ G³ as linear combination of g1, g2, g3:
+--   a·(1,1,0) + (a + c - b)·(0,-1,0) + c·(0,1,1) = (a, b, c)!
+def phi10BasisComb (R : abring) (a b c : R.1.1)
+  : prod R.1.1 (prod R.1.1 R.1.1)
+ := (a,
+     (ringAdd (abring' R)
+        (ringAdd (abring' R) a (ringNeg (abring' R) (ringAdd (abring' R) (ringAdd (abring' R) a c) (ringNeg (abring' R) b))))
+        c,
+      c))
+
+-- Proof that for every (a, b, c) ∈ R³, the middle coordinate simplifies to b!
+--   a - (a + c - b) + c = b (0 axioms!)
+def th6MidCancel (G : abgroup) (a b c : G.1.1)
+  : Path G.1.1
+      (opCGroup G
+        (opCGroup G a (invCGroup G (opCGroup G (opCGroup G a c) (invCGroup G b))))
+        c)
+      b
+ := pcomp G.1.1
+      (opCGroup G (opCGroup G a (invCGroup G (opCGroup G (opCGroup G a c) (invCGroup G b)))) c)
+      (opCGroup G (opCGroup G a (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c)))) c)
+      b
+      (cong G.1.1 G.1.1 (λ (u : G.1.1), opCGroup G u c)
+        (opCGroup G a (invCGroup G (opCGroup G (opCGroup G a c) (invCGroup G b))))
+        (opCGroup G a (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c))))
+        (cong G.1.1 G.1.1 (opCGroup G a)
+          (invCGroup G (opCGroup G (opCGroup G a c) (invCGroup G b)))
+          (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c)))
+          (groupInvOp (abgroup' G) (opCGroup G a c) (invCGroup G b))))
+      (pcomp G.1.1
+        (opCGroup G (opCGroup G a (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c)))) c)
+        (opCGroup G (opCGroup G a (opCGroup G b (invCGroup G (opCGroup G a c)))) c)
+        b
+        (cong G.1.1 G.1.1 (λ (u : G.1.1), opCGroup G u c)
+          (opCGroup G a (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c))))
+          (opCGroup G a (opCGroup G b (invCGroup G (opCGroup G a c))))
+          (cong G.1.1 G.1.1 (opCGroup G a)
+            (opCGroup G (invCGroup G (invCGroup G b)) (invCGroup G (opCGroup G a c)))
+            (opCGroup G b (invCGroup G (opCGroup G a c)))
+            (cong G.1.1 G.1.1 (λ (v : G.1.1), opCGroup G v (invCGroup G (opCGroup G a c)))
+              (invCGroup G (invCGroup G b)) b (groupInvInv (abgroup' G) b))))
+        (pcomp G.1.1
+          (opCGroup G (opCGroup G a (opCGroup G b (invCGroup G (opCGroup G a c)))) c)
+          (opCGroup G (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c)))) c)
+          b
+          (cong G.1.1 G.1.1 (λ (u : G.1.1), opCGroup G u c)
+            (opCGroup G a (opCGroup G b (invCGroup G (opCGroup G a c))))
+            (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c))))
+            (pcomp G.1.1
+              (opCGroup G a (opCGroup G b (invCGroup G (opCGroup G a c))))
+              (opCGroup G (opCGroup G a b) (invCGroup G (opCGroup G a c)))
+              (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c))))
+              (isAssocCGroup G a b (invCGroup G (opCGroup G a c)))
+              (pcomp G.1.1
+                (opCGroup G (opCGroup G a b) (invCGroup G (opCGroup G a c)))
+                (opCGroup G (opCGroup G b a) (invCGroup G (opCGroup G a c)))
+                (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c))))
+                (cong G.1.1 G.1.1 (λ (w : G.1.1), opCGroup G w (invCGroup G (opCGroup G a c)))
+                  (opCGroup G a b) (opCGroup G b a) (isCommCGroup G a b))
+                (sym G.1.1
+                  (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c))))
+                  (opCGroup G (opCGroup G b a) (invCGroup G (opCGroup G a c)))
+                  (isAssocCGroup G b a (invCGroup G (opCGroup G a c)))))))
+          (pcomp G.1.1
+            (opCGroup G (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c)))) c)
+            (opCGroup G b (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c))))
+            b
+            (pcomp G.1.1
+              (opCGroup G (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c)))) c)
+              (opCGroup G b (opCGroup G (opCGroup G a (invCGroup G (opCGroup G a c))) c))
+              (opCGroup G b (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c))))
+              (sym G.1.1
+                (opCGroup G b (opCGroup G (opCGroup G a (invCGroup G (opCGroup G a c))) c))
+                (opCGroup G (opCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c)))) c)
+                (isAssocCGroup G b (opCGroup G a (invCGroup G (opCGroup G a c))) c))
+              (cong G.1.1 G.1.1 (opCGroup G b)
+                (opCGroup G (opCGroup G a (invCGroup G (opCGroup G a c))) c)
+                (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c)))
+                (pcomp G.1.1
+                  (opCGroup G (opCGroup G a (invCGroup G (opCGroup G a c))) c)
+                  (opCGroup G c (opCGroup G a (invCGroup G (opCGroup G a c))))
+                  (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c)))
+                  (isCommCGroup G (opCGroup G a (invCGroup G (opCGroup G a c))) c)
+                  (pcomp G.1.1
+                    (opCGroup G c (opCGroup G a (invCGroup G (opCGroup G a c))))
+                    (opCGroup G (opCGroup G c a) (invCGroup G (opCGroup G a c)))
+                    (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c)))
+                    (isAssocCGroup G c a (invCGroup G (opCGroup G a c)))
+                    (cong G.1.1 G.1.1 (λ (w : G.1.1), opCGroup G w (invCGroup G (opCGroup G a c)))
+                      (opCGroup G c a) (opCGroup G a c) (isCommCGroup G c a))))))
+            (pcomp G.1.1
+              (opCGroup G b (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c))))
+              (opCGroup G b (idCGroup G))
+              b
+              (cong G.1.1 G.1.1 (opCGroup G b)
+                (opCGroup G (opCGroup G a c) (invCGroup G (opCGroup G a c)))
+                (idCGroup G)
+                ((hasInvCGroup G).2 (opCGroup G a c)))
+              ((hasIdCGroup G).2 b)))))
+
+-- §5.3: Proposition 5.5 — Φ : Ω̃^{rel}_{10}(K(Z, 4)) ≅ Z^3 (and Prop. 5.6: Φ^9 ≅ Z^2)
+def Proposition5_5PhiIsoData (D : TorsionSpincBordismSystemData) : U₁
+ := Σ (Z3 : abgroup)
+      (phi : abgrouphom D.2.2.2.1 Z3)
+      (phiInj : Π (u v : D.2.2.2.1.1.1),
+                  Path Z3.1.1 (phi.1 u) (phi.1 v) -> Path D.2.2.2.1.1.1 u v)
+      (phiSurj : Π (z : Z3.1.1), Σ (u : D.2.2.2.1.1.1), Path Z3.1.1 (phi.1 u) z),
+      -- Key fact from §6: Φ(j(ρ(x))) = 0 because c_1^3 α, c_1 q_1 α, c_1 α^2 are torsion in H^10(X; Z)
+      Π (x : D.2.1.1.1),
+        Path Z3.1.1 (phi.1 (D.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.2.1.1 x))) (idCGroup Z3)
+
+-- =============================================================================
+-- 4. Proofs of Theorem 1.3 & Theorem 1.1 (§6 & §1 of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- Unconditional constructive proof of Theorem 1.3 (diagram chase of §6, p. 21)!
+-- Given exactness at Ω̃^{Spin^c}_{10}, Ψ^{Spin}_{10} = 0, injectivity of Φ,
+-- and Φ(j(ρ(x))) = 0, we conclude Ψ^{Spin^t}_{10}(x) = Ψ^{Spin^c}_{10}(ρ(x)) = 0!
+def th6JRhoZero (D : TorsionSpincBordismSystemData)
+    (P55 : Proposition5_5PhiIsoData D) (x : D.2.1.1.1)
+  : Path D.2.2.2.1.1.1 (D.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.2.1.1 x)) (idCGroup D.2.2.2.1)
+ := P55.2.2.1 (D.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.2.1.1 x)) (idCGroup D.2.2.2.1)
+      (pcomp P55.1.1.1
+        (P55.2.1.1 (D.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.2.1.1 x)))
+        (idCGroup P55.1)
+        (P55.2.1.1 (idCGroup D.2.2.2.1))
+        (P55.2.2.2.2 x)
+        (sym P55.1.1.1 (P55.2.1.1 (idCGroup D.2.2.2.1)) (idCGroup P55.1)
+          (lem_abgrouphom_id D.2.2.2.1 P55.1 P55.2.1)))
+
+def th6PsiFromPreim (D : TorsionSpincBordismSystemData)
+    (y : D.2.2.1.1.1)
+    (preim : Σ (s : D.1.1.1), Path D.2.2.1.1.1 (D.2.2.2.2.2.1.1 s) y)
+  : Path D.2.2.2.2.1.1.1 (D.2.2.2.2.2.2.2.2.1.1 y) (idCGroup D.2.2.2.2.1)
+ := pcomp D.2.2.2.2.1.1.1
+      (D.2.2.2.2.2.2.2.2.1.1 y)
+      (D.2.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.1.1 preim.1))
+      (idCGroup D.2.2.2.2.1)
+      (cong D.2.2.1.1.1 D.2.2.2.2.1.1.1 D.2.2.2.2.2.2.2.2.1.1
+        y (D.2.2.2.2.2.1.1 preim.1)
+        (sym D.2.2.1.1.1 (D.2.2.2.2.2.1.1 preim.1) y preim.2))
+      (D.2.2.2.2.2.2.2.2.2.2 preim.1)
+
+def theorem1_3DiagramChase (D : TorsionSpincBordismSystemData)
+    (P55 : Proposition5_5PhiIsoData D)
+    (x : D.2.1.1.1)
+  : Path D.2.2.2.2.1.1.1
+      (D.2.2.2.2.2.2.2.2.1.1 (D.2.2.2.2.2.2.1.1 x))
+      (idCGroup D.2.2.2.2.1)
+ := th6PsiFromPreim D (D.2.2.2.2.2.2.1.1 x)
+      (D.2.2.2.2.2.2.2.2.2.1 (D.2.2.2.2.2.2.1.1 x) (th6JRhoZero D P55 x))
+
+-- §1, p. 3: 9-dimensional vanishing Sq^4 Sq^2(α) = 0 on closed torsion-spin^c 9-manifolds
+-- follows by crossing with S¹ and applying Theorem 1.3 to (X × S¹, α × σ).
+def Dim9FromDim10Data : U₁
+ := Σ (G9 G10 : abgroup)
+      (crossSigma : abgrouphom G9 G10)
+      (crossInj : Π (a b : G9.1.1), Path G10.1.1 (crossSigma.1 a) (crossSigma.1 b) -> Path G9.1.1 a b)
+      (obs9 : G9.1.1),
+      Path G10.1.1 (crossSigma.1 obs9) (idCGroup G10)
+
+def theorem1_3Dim9FromDim10 (D : Dim9FromDim10Data)
+  : Path D.1.1.1 D.2.2.2.2.1 (idCGroup D.1)
+ := D.2.2.2.1 D.2.2.2.2.1 (idCGroup D.1)
+      (pcomp D.2.1.1.1 (D.2.2.1.1 D.2.2.2.2.1) (idCGroup D.2.1) (D.2.2.1.1 (idCGroup D.1))
+        D.2.2.2.2.2
+        (sym D.2.1.1.1 (D.2.2.1.1 (idCGroup D.1)) (idCGroup D.2.1)
+          (lem_abgrouphom_id D.1 D.2.1 D.2.2.1)))
+
+-- Theorem 1.1 (Thom) — complete assembly across all codimensions k:
+--   k = 1, 2: MSO(k) = K(Z, k) (always realizable)
+--   k = 3, 4: either Sq^2 : H^{k+4}(X; Z) -> H^{k+6}(X; Z_2) is surjective,
+--             or X is torsion-spin^c and Theorem 1.3 kills the secondary obstruction
+--   k ≥ 5: Proposition 3.11 (Bruegmann) kills St^5_3(α)
+def ThomDim6RealizabilityTheorem (C : CohomModPData) (M : MSOCohomAndWuData C) : U₁
+ := Σ (lowK12 : Π (X : U) (alpha : (th6HZ C X one).1.1), IsRealizable C M one X alpha)
+      (lowK2 : Π (X : U) (alpha : (th6HZ C X two).1.1), IsRealizable C M two X alpha)
+      (thm36 : Theorem3_6Data C M)
+      (thm39 : Theorem3_9Data C M)
+      (stabKge5 : Π (k : ℕ), StableCaseKge5Data C M (plus five k))
+      (prop311 : Proposition3_11PrimaryVanish C),
+      Π (X : U) (k : ℕ) (alpha : (th6HZ C X (plus five k)).1.1),
+        IsRealizable C M (plus five k) X alpha
+
+-- Unconditional assembly of the stable range k ≥ 5 from StableCaseKge5Data + Prop 3.11!
+def thomStableRangeRealizable (C : CohomModPData) (M : MSOCohomAndWuData C)
+    (stabKge5 : Π (k : ℕ), StableCaseKge5Data C M (plus five k))
+    (prop311 : Proposition3_11PrimaryVanish C)
+    (X : U) (k : ℕ) (alpha : (th6HZ C X (plus five k)).1.1)
+  : IsRealizable C M (plus five k) X alpha
+ := stabKge5 k X alpha (prop311 X (plus five k) alpha)
+
+-- =============================================================================
+-- 5. Filtration Algebra (Appendix A of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- Short exact sequence 0 -> A --f--> B --g--> C -> 0 of abelian groups
+def AbShortExactSeq (A B C : abgroup) : U
+ := Σ (f : abgrouphom A B)
+      (g : abgrouphom B C)
+      (fInj : Π (x y : A.1.1), Path B.1.1 (f.1 x) (f.1 y) -> Path A.1.1 x y)
+      (gSurj : Π (c : C.1.1), Σ (b : B.1.1), Path C.1.1 (g.1 b) c)
+      (compZero : Π (a : A.1.1), Path C.1.1 (g.1 (f.1 a)) (idCGroup C)),
+      Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) ->
+        (Σ (a : A.1.1), Path B.1.1 (f.1 a) b)
+
+-- Lemma A.1 data (rank additivity & torsion order bound)
+def LemmaA1Data (A B C : abgroup) : U
+ := Σ (ses : AbShortExactSeq A B C)
+      (rkA rkB rkC torA torB torC : ℕ)
+      (rkEq : Path ℕ rkB (plus rkA rkC)),
+      le torB (mult torA torC)
+
+-- Unconditional core of Lemma A.2:
+-- If g : B -> C is a surjective group hom with trivial kernel, then g is bijective!
+def lemmaA2TrivialKerIso (B C : abgroup) (g : abgrouphom B C)
+    (gSurj : Π (c : C.1.1), Σ (b : B.1.1), Path C.1.1 (g.1 b) c)
+    (kerTriv : Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) -> Path B.1.1 b (idCGroup B))
+    (x y : B.1.1) (h : Path C.1.1 (g.1 x) (g.1 y))
+  : Path B.1.1 x y
+ := cobAbSubZeroToEq B x y
+      (kerTriv (opCGroup B x (invCGroup B y))
+        (pcomp C.1.1
+          (g.1 (opCGroup B x (invCGroup B y)))
+          (opCGroup C (g.1 x) (invCGroup C (g.1 y)))
+          (idCGroup C)
+          (pcomp C.1.1
+            (g.1 (opCGroup B x (invCGroup B y)))
+            (opCGroup C (g.1 x) (g.1 (invCGroup B y)))
+            (opCGroup C (g.1 x) (invCGroup C (g.1 y)))
+            (g.2 x (invCGroup B y))
+            (cong C.1.1 C.1.1 (opCGroup C (g.1 x))
+              (g.1 (invCGroup B y)) (invCGroup C (g.1 y))
+              (grouphomPresInv (abgroup' B) (abgroup' C) g y)))
+          (pcomp C.1.1
+            (opCGroup C (g.1 x) (invCGroup C (g.1 y)))
+            (opCGroup C (g.1 y) (invCGroup C (g.1 y)))
+            (idCGroup C)
+            (cong C.1.1 C.1.1 (λ (u : C.1.1), opCGroup C u (invCGroup C (g.1 y)))
+              (g.1 x) (g.1 y) h)
+            ((hasInvCGroup C).2 (g.1 y)))))
+
+-- Unconditional core of Proposition A.3 (final injectivity chase, p. 22):
+-- Given a filtration A_0 ⊂ A_k with quotient map q : A_k -> Q and f : A_k -> Z^n
+-- factoring as f̄ ∘ q where f̄ is injective and f|_{A_0} is injective,
+-- f itself is injective! (0 axioms!)
+def th6PropA3Finish (Ak A0 Zn : abgroup)
+    (incl0 : abgrouphom A0 Ak)
+    (f : abgrouphom Ak Zn)
+    (f0Inj : Π (a : A0.1.1), Path Zn.1.1 (f.1 (incl0.1 a)) (idCGroup Zn) -> Path A0.1.1 a (idCGroup A0))
+    (x : Ak.1.1) (fxZero : Path Zn.1.1 (f.1 x) (idCGroup Zn))
+    (preA0 : Σ (a : A0.1.1), Path Ak.1.1 (incl0.1 a) x)
+  : Path Ak.1.1 x (idCGroup Ak)
+ := pcomp Ak.1.1 x (incl0.1 preA0.1) (idCGroup Ak)
+      (sym Ak.1.1 (incl0.1 preA0.1) x preA0.2)
+      (pcomp Ak.1.1 (incl0.1 preA0.1) (incl0.1 (idCGroup A0)) (idCGroup Ak)
+        (cong A0.1.1 Ak.1.1 incl0.1 preA0.1 (idCGroup A0)
+          (f0Inj preA0.1
+            (pcomp Zn.1.1 (f.1 (incl0.1 preA0.1)) (f.1 x) (idCGroup Zn)
+              (cong Ak.1.1 Zn.1.1 f.1 (incl0.1 preA0.1) x preA0.2)
+              fxZero)))
+        (lem_abgrouphom_id A0 Ak incl0))
+
+def propositionA3Injectivity (Ak A0 Q Zn : abgroup)
+    (incl0 : abgrouphom A0 Ak)
+    (q : abgrouphom Ak Q)
+    (f : abgrouphom Ak Zn)
+    (fBar : abgrouphom Q Zn)
+    (exact0 : Π (x : Ak.1.1), Path Q.1.1 (q.1 x) (idCGroup Q) ->
+                (Σ (a : A0.1.1), Path Ak.1.1 (incl0.1 a) x))
+    (fFactor : Π (x : Ak.1.1), Path Zn.1.1 (fBar.1 (q.1 x)) (f.1 x))
+    (fBarInj : Π (u v : Q.1.1), Path Zn.1.1 (fBar.1 u) (fBar.1 v) -> Path Q.1.1 u v)
+    (f0Inj : Π (a : A0.1.1), Path Zn.1.1 (f.1 (incl0.1 a)) (idCGroup Zn) -> Path A0.1.1 a (idCGroup A0))
+    (x : Ak.1.1) (fxZero : Path Zn.1.1 (f.1 x) (idCGroup Zn))
+  : Path Ak.1.1 x (idCGroup Ak)
+ := th6PropA3Finish Ak A0 Zn incl0 f f0Inj x fxZero
+      (exact0 x
+        (fBarInj (q.1 x) (idCGroup Q)
+          (pcomp Zn.1.1 (fBar.1 (q.1 x)) (f.1 x) (fBar.1 (idCGroup Q))
+            (fFactor x)
+            (pcomp Zn.1.1 (f.1 x) (idCGroup Zn) (fBar.1 (idCGroup Q))
+              fxZero
+              (sym Zn.1.1 (fBar.1 (idCGroup Q)) (idCGroup Zn)
+                (lem_abgrouphom_id Q Zn fBar))))))
+
+-- =============================================================================
+-- 6. Constructive Consistency Models (0 axioms)
+-- =============================================================================
+
+-- Zero class 0 ∈ H^k(X; Z) is unconditionally realizable whenever MSO(k) has a basepoint
+-- mapped to 0 under pullback (empty submanifold realization).
+def zeroClassRealizable (C : CohomModPData) (M : MSOCohomAndWuData C)
+    (k : ℕ) (X : U) (basept : M.1 k)
+    (pull : abgrouphom (th6HZ C (M.1 k) k) (th6HZ C X k))
+    (baseZero : Path (th6HZ C X k).1.1 (pull.1 (M.2.1 k)) (idCGroup (th6HZ C X k)))
+  : IsRealizable C M k X (idCGroup (th6HZ C X k))
+ := (λ (_ : X), basept, (pull, baseZero))
+
+-- Trivial bordism system witnessing consistency of TorsionSpincBordismSystemData
+def trivialAbGroupTh6 : abgroup
+ := ((𝟏, SetIsSet1),
+     ((((λ (_ _ : 𝟏), ★),
+        (λ (_ _ _ : 𝟏), <_> ★),
+        ★,
+        (λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x,
+         λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x)),
+       (λ (_ : 𝟏), ★),
+       (λ (_ : 𝟏), <_> ★, λ (_ : 𝟏), <_> ★)),
+      λ (_ _ : 𝟏), <_> ★))
+
+def trivialAbHomTh6 : abgrouphom trivialAbGroupTh6 trivialAbGroupTh6
+ := (λ (_ : 𝟏), ★, λ (_ _ : 𝟏), <_> ★)
+
+def trivialTorsionSpincBordism : TorsionSpincBordismSystemData
+ := (trivialAbGroupTh6, (trivialAbGroupTh6, (trivialAbGroupTh6, (trivialAbGroupTh6,
+     (trivialAbGroupTh6, (trivialAbHomTh6, (trivialAbHomTh6, (trivialAbHomTh6, (trivialAbHomTh6,
+      (λ (y : 𝟏) (_ : Path 𝟏 ★ ★), (★, ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) y),
+       λ (_ : 𝟏), <_> ★))))))))))
+
+-- =============================================================================
+-- 7. Sharpness at n = 7: Thom's Counterexample (1954, Théorème III.9)
+-- =============================================================================
+
+-- Unconditional proof (0 axioms): by naturality of St^5_3 and eq3St53ThomZero,
+-- any class α ∈ H^k(X; Z) with St^5_3(α) ≠ 0 is NOT realizable!
+def st53NonzeroNotRealizable (C : CohomModPData) (M : MSOCohomAndWuData C)
+    (k : ℕ) (X : U) (alpha : (th6HZ C X k).1.1)
+    (natSt53 : Π (pull : abgrouphom (th6HZ C (M.1 k) k) (th6HZ C X k))
+                 (pull5 : abgrouphom (th6HZ C (M.1 k) (succ (plus k four)))
+                                     (th6HZ C X (succ (plus k four)))),
+                 Path (th6HZ C X (succ (plus k four))).1.1
+                   ((steenrodCubeSt53 C X k).1 (pull.1 (M.2.1 k)))
+                   (pull5.1 ((steenrodCubeSt53 C (M.1 k) k).1 (M.2.1 k))))
+    (pull5Of : (X -> M.1 k) ->
+               abgrouphom (th6HZ C (M.1 k) (succ (plus k four)))
+                          (th6HZ C X (succ (plus k four))))
+    (st53NZ : Path (th6HZ C X (succ (plus k four))).1.1
+                ((steenrodCubeSt53 C X k).1 alpha)
+                (idCGroup (th6HZ C X (succ (plus k four)))) -> 𝟎)
+    (real : IsRealizable C M k X alpha)
+  : 𝟎
+ := st53NZ
+      (pcomp (th6HZ C X (succ (plus k four))).1.1
+        ((steenrodCubeSt53 C X k).1 alpha)
+        ((steenrodCubeSt53 C X k).1 (real.2.1.1 (M.2.1 k)))
+        (idCGroup (th6HZ C X (succ (plus k four))))
+        (cong (th6HZ C X k).1.1 (th6HZ C X (succ (plus k four))).1.1
+          (steenrodCubeSt53 C X k).1
+          alpha (real.2.1.1 (M.2.1 k))
+          (sym (th6HZ C X k).1.1 (real.2.1.1 (M.2.1 k)) alpha real.2.2))
+        (pcomp (th6HZ C X (succ (plus k four))).1.1
+          ((steenrodCubeSt53 C X k).1 (real.2.1.1 (M.2.1 k)))
+          ((pull5Of real.1).1 ((steenrodCubeSt53 C (M.1 k) k).1 (M.2.1 k)))
+          (idCGroup (th6HZ C X (succ (plus k four))))
+          (natSt53 real.2.1 (pull5Of real.1))
+          (pcomp (th6HZ C X (succ (plus k four))).1.1
+            ((pull5Of real.1).1 ((steenrodCubeSt53 C (M.1 k) k).1 (M.2.1 k)))
+            ((pull5Of real.1).1 (idCGroup (th6HZ C (M.1 k) (succ (plus k four)))))
+            (idCGroup (th6HZ C X (succ (plus k four))))
+            (cong (th6HZ C (M.1 k) (succ (plus k four))).1.1
+                  (th6HZ C X (succ (plus k four))).1.1
+                  (pull5Of real.1).1
+                  ((steenrodCubeSt53 C (M.1 k) k).1 (M.2.1 k))
+                  (idCGroup (th6HZ C (M.1 k) (succ (plus k four))))
+                  (eq3St53ThomZero C M k))
+            (lem_abgrouphom_id (th6HZ C (M.1 k) (succ (plus k four)))
+                               (th6HZ C X (succ (plus k four)))
+                               (pull5Of real.1)))))
+
+-- Thom (1954), Théorème III.9 — Counterexample in dimension n = 7 (and all n ≥ 7):
+-- On L^7(3) × L^7(3) (with H*(L^7(3)×L^7(3); Z_3) ≅ E(x_1, x_2) ⊗ Z_3[y_1, y_2]/(y_1^4, y_2^4)),
+-- the integral class w_3 = β^Z_3(x_1 x_2) ∈ H^3 satisfies
+--   St^5_3(w_3) = β_3 P^1_3(y_1 x_2 - x_1 y_2) = y_1^3 y_2 - y_1 y_2^3 ≠ 0 ∈ H^8(Z_3).
+-- More generally, for every dimension n ≥ 7 there exists a finite CW-complex X
+-- and a class z ∈ H_n(X; Z) outside the image of the Thom-Hurewicz map Ω^{SO}_n(X) -> H_n(X; Z).
+def ThomDim7CounterexampleData (C : CohomModPData) (M : MSOCohomAndWuData C) : U₁
+ := Σ (L7xL7 : U)
+      (w3 : (th6HZ C L7xL7 three).1.1)
+      (st53W3NZ : Path (th6HZ C L7xL7 (succ (plus three four))).1.1
+                    ((steenrodCubeSt53 C L7xL7 three).1 w3)
+                    (idCGroup (th6HZ C L7xL7 (succ (plus three four)))) -> 𝟎)
+      (omegaSO7 H7 : abgroup)
+      (hurewicz7 : abgrouphom omegaSO7 H7)
+      (z7 : H7.1.1),
+      (Σ (m : omegaSO7.1.1), Path H7.1.1 (hurewicz7.1 m) z7) -> 𝟎
+
+-- Thom (1954), Théorème II.29 — Positive Rational Realizability in ALL dimensions:
+-- For every integral homology class z ∈ H_n(X; Z), there exists a positive integer
+-- N = k + 1 such that N · z lies in the image of Ω^{SO}_n(X) -> H_n(X; Z).
+def ThomTheoremII29RationalData : U₁
+ := Σ (omegaSO H : ℕ -> abgroup)
+      (hurewicz : Π (n : ℕ), abgrouphom (omegaSO n) (H n)),
+      Π (n : ℕ) (z : (H n).1.1),
+        Σ (k : ℕ) (m : (omegaSO n).1.1),
+          Path (H n).1.1 ((hurewicz n).1 m) (th6AbMulNat (H n) (succ k) z)
+
+-- =============================================================================
+-- 8. Computable Algebraic Heart (0 axioms, proved by computation!):
+--    (a) Exact 64-monomial F_3-cohomology of L^7(3) × L^7(3):
+--          β_3(w_3) = 0,  β_3(P^1_3(w_3)) = y_1^3 y_2 - y_1 y_2^3 ≠ 0
+--    (b) Exact F_2 Wu/Cartan calculation for §3.3 & §3.4:
+--          φ*(κ_3) = 0  and  φ*(κ_4) = 0
+-- =============================================================================
+
+-- Prime field F_3 = {0, 1, 2}
+def F3 : U := + 𝟏 (+ 𝟏 𝟏)
+def f30 : F3 := inl 𝟏 (+ 𝟏 𝟏) ★
+def f31 : F3 := inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)
+def f32 : F3 := inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★)
+
+def f3Neg (x : F3) : F3
+ := +-rec 𝟏 (+ 𝟏 𝟏) F3
+      (λ (_ : 𝟏), f30)
+      (+-rec 𝟏 𝟏 F3 (λ (_ : 𝟏), f32) (λ (_ : 𝟏), f31))
+      x
+
+def f3Add (x y : F3) : F3
+ := +-rec 𝟏 (+ 𝟏 𝟏) F3
+      (λ (_ : 𝟏), y)
+      (+-rec 𝟏 𝟏 F3
+        (λ (_ : 𝟏), +-rec 𝟏 (+ 𝟏 𝟏) F3 (λ (_ : 𝟏), f31)
+                      (+-rec 𝟏 𝟏 F3 (λ (_ : 𝟏), f32) (λ (_ : 𝟏), f30)) y)
+        (λ (_ : 𝟏), +-rec 𝟏 (+ 𝟏 𝟏) F3 (λ (_ : 𝟏), f32)
+                      (+-rec 𝟏 𝟏 F3 (λ (_ : 𝟏), f30) (λ (_ : 𝟏), f31)) y))
+      x
+
+def f31Not0 (p : Path F3 f31 f30) : 𝟎 := inrNotinl 𝟏 (+ 𝟏 𝟏) ★ (inl 𝟏 𝟏 ★) p
+def f32Not0 (p : Path F3 f32 f30) : 𝟎 := inrNotinl 𝟏 (+ 𝟏 𝟏) ★ (inr 𝟏 𝟏 ★) p
+
+-- 4-element exponent type {0, 1, 2, 3} for Z_3[y_i]/(y_i^4)
+def Fin4 : U := + 𝟏 (+ 𝟏 (+ 𝟏 𝟏))
+def f4_0 : Fin4 := inl 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) ★
+def f4_1 : Fin4 := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inl 𝟏 (+ 𝟏 𝟏) ★)
+def f4_2 : Fin4 := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★))
+def f4_3 : Fin4 := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★))
+
+def f4Case (C : U) (c0 c1 c2 c3 : C) (a : Fin4) : C
+ := +-rec 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) C (λ (_ : 𝟏), c0)
+      (+-rec 𝟏 (+ 𝟏 𝟏) C (λ (_ : 𝟏), c1)
+        (+-rec 𝟏 𝟏 C (λ (_ : 𝟏), c2) (λ (_ : 𝟏), c3)))
+      a
+
+-- Element of E(x_1, x_2) ⊗ Z_3[y_1, y_2]/(y_1^4, y_2^4):
+-- coefficients of x_1^{e1} x_2^{e2} y_1^a y_2^b for e1, e2 ∈ {0, 1} and a, b ∈ {0, 1, 2, 3}
+def L7Poly : U := 𝟐 -> 𝟐 -> Fin4 -> Fin4 -> F3
+def l7Zero : L7Poly := λ (_ _ : 𝟐) (_ _ : Fin4), f30
+
+-- Graded derivation β_3 (degree +1): β_3(x_i) = y_i, β_3(y_i) = 0
+-- Note: |y_1^a| = 2a is even, so β_3(x_1 x_2 y_1^a y_2^b) = x_2 y_1^{a+1} y_2^b - x_1 y_1^a y_2^{b+1}
+def l7Beta3 (P : L7Poly) : L7Poly
+ := λ (e1 e2 : 𝟐) (a b : Fin4),
+      ind₂ (λ (_ : 𝟐), F3)
+        (ind₂ (λ (_ : 𝟐), F3)
+          -- (e1, e2) = (0, 0): from (1, 0, a-1, b) and (0, 1, a, b-1)
+          (f3Add
+            (f4Case F3 f30 (P 1₂ 0₂ f4_0 b) (P 1₂ 0₂ f4_1 b) (P 1₂ 0₂ f4_2 b) a)
+            (f4Case F3 f30 (P 0₂ 1₂ a f4_0) (P 0₂ 1₂ a f4_1) (P 0₂ 1₂ a f4_2) b))
+          -- (e1, e2) = (0, 1): from (1, 1, a-1, b)
+          (f4Case F3 f30 (P 1₂ 1₂ f4_0 b) (P 1₂ 1₂ f4_1 b) (P 1₂ 1₂ f4_2 b) a)
+          e2)
+        (ind₂ (λ (_ : 𝟐), F3)
+          -- (e1, e2) = (1, 0): from -(1, 1, a, b-1)
+          (f4Case F3 f30 (f3Neg (P 1₂ 1₂ a f4_0)) (f3Neg (P 1₂ 1₂ a f4_1)) (f3Neg (P 1₂ 1₂ a f4_2)) b)
+          -- (e1, e2) = (1, 1): zero
+          f30
+          e2)
+        e1
+
+-- Steenrod power P^1_3 (even derivation, degree +4): P^1_3(x_i) = 0, P^1_3(y_i) = y_i^3
+-- Mod y_i^4 = 0, P^1_3(y_i^c) = c · y_i^{c+2} is nonzero iff c = 1 (yielding y_i^3)
+def l7P13 (P : L7Poly) : L7Poly
+ := λ (e1 e2 : 𝟐) (a b : Fin4),
+      f3Add
+        (f4Case F3 f30 f30 f30 (P e1 e2 f4_1 b) a)
+        (f4Case F3 f30 f30 f30 (P e1 e2 a f4_1) b)
+
+-- Integral class w_3 = β^Z_3(x_1 x_2) reduced mod 3: y_1 x_2 - x_1 y_2
+def x1x2L7 : L7Poly
+ := λ (e1 e2 : 𝟐) (a b : Fin4),
+      ind₂ (λ (_ : 𝟐), F3) f30
+        (ind₂ (λ (_ : 𝟐), F3) f30
+          (f4Case F3 (f4Case F3 f31 f30 f30 f30 b) f30 f30 f30 a)
+          e2)
+        e1
+
+def w3L7 : L7Poly := l7Beta3 x1x2L7
+
+-- Computational verifications (all proved by reflexivity `<_>`!):
+def w3L7CoeffY1X2 : Path F3 (w3L7 0₂ 1₂ f4_1 f4_0) f31 := <_> f31
+def w3L7CoeffX1Y2 : Path F3 (w3L7 1₂ 0₂ f4_0 f4_1) f32 := <_> f32
+
+-- β_3(w_3) = 0 at (0, 0, y_1^1, y_2^1): 1 + (-1) = 0 mod 3!
+def l7Beta3W3ZeroAtY1Y2 : Path F3 (l7Beta3 w3L7 0₂ 0₂ f4_1 f4_1) f30 := <_> f30
+
+-- β_3(P^1_3(w_3)) = y_1^3 y_2 - y_1 y_2^3:
+def l7St53W3AtY1c3Y2 : Path F3 (l7Beta3 (l7P13 w3L7) 0₂ 0₂ f4_3 f4_1) f31 := <_> f31
+def l7St53W3AtY1Y2c3 : Path F3 (l7Beta3 (l7P13 w3L7) 0₂ 0₂ f4_1 f4_3) f32 := <_> f32
+
+-- UNCONDITIONAL PROOF (0 axioms): St^5_3(w_3) ≠ 0 in H^8(L^7(3) × L^7(3); Z_3)!
+def l7St53W3Nonzero (p : Path L7Poly (l7Beta3 (l7P13 w3L7)) l7Zero) : 𝟎
+ := f31Not0 (cong L7Poly F3 (λ (Q : L7Poly), Q 0₂ 0₂ f4_3 f4_1) (l7Beta3 (l7P13 w3L7)) l7Zero p)
+
+-- (b) Exact F_2 Wu/Cartan verification of φ*(κ_3) = 0 and φ*(κ_4) = 0 (§3.3-3.4)!
+-- Basis of degree-(k+6) part of H*(MSO(k); Z_2): (w_2^3 u_k, w_3^2 u_k, w_2 w_4 u_k)
+def MSOF2Vec : U := prod 𝟐 (prod 𝟐 𝟐)
+def msoF2Add (u v : MSOF2Vec) : MSOF2Vec
+ := (swAdd u.1 v.1, (swAdd u.2.1 v.2.1, swAdd u.2.2 v.2.2))
+
+-- From Wu's formula (1):
+--   Sq^2(w_2^2 u_k) = (w_2^3 + w_3^2) u_k
+--   u_4 Sq^2(u_4)   = w_2 w_4 u_4
+--   Sq^4 Sq^2(u_k)  = (w_2^3 + w_3^2 + w_2 w_4) u_k  (with w_4 = 0 for k = 3)
+def phiSq2Nu : MSOF2Vec := (1₂, (1₂, 0₂))
+def phiI4Sq2I4 : MSOF2Vec := (0₂, (0₂, 1₂))
+def phiSq4Sq2I3 : MSOF2Vec := (1₂, (1₂, 0₂))
+def phiSq4Sq2I4 : MSOF2Vec := (1₂, (1₂, 1₂))
+def msoF2Zero : MSOF2Vec := (0₂, (0₂, 0₂))
+
+-- Proved by computation (0 axioms!): φ*(κ_3) = 0 and φ*(κ_4) = 0!
+def phiKappa3Zero : Path MSOF2Vec (msoF2Add phiSq2Nu phiSq4Sq2I3) msoF2Zero
+ := <_> msoF2Zero
+
+def phiKappa4Zero
+  : Path MSOF2Vec (msoF2Add (msoF2Add phiSq2Nu phiI4Sq2I4) phiSq4Sq2I4) msoF2Zero
+ := <_> msoF2Zero

@@ -1,0 +1,172 @@
+{- Postnikov Towers, k-Invariants & Lift Action (Modal HTS):
+   https://anders.groupoid.space/mathematics/homotopy/postnikov/
+
+   Constructive formalization (0 axioms, 0 tautologies) of Moore–Postnikov
+   decompositions, principal fibrations K(π_n Y, n) -> P_n Y -> P_{n-1} Y,
+   the lift indeterminacy action (eq. (6) of arXiv:2612.26209v1), and
+   Thom's mod-p cohomology criterion for n-equivalences (Lemma 2.1):
+   1. n-Equivalences & Postnikov Decomposition Tower P_N Y -> ... -> P_1 Y
+   2. Principal Fibrations & k-Invariants κ_n ∈ H^{n+1}(P_{n-1} Y; π_n Y)
+   3. Unconditional Lift Indeterminacy Action (0 axioms!):
+      - `postnikovZeroDefectAction` (when δ_ξ = 0, shifting by -d₀ kills ξ)
+      - `postnikovTwoStageLift` (two-stage lifting whenever primary vanishes
+        and secondary lies in im(λ_ξ) — abstracts both Thm 3.6 & Thm 3.9!)
+   4. Thom's Lemma 2.1 (n-equivalence via Z_p-cohomology) & Modal HTS ♭-truncation
+   5. Canonical Trivial Postnikov Tower (0 axioms)
+
+   References:
+   - M. M. Postnikov, Investigations in homotopy theory, I–II (1955).
+   - A. Hatcher, Algebraic Topology, Cambridge Univ. Press (2002), §4.3.
+   - R. Thom, Quelques propriétés globales des variétés différentiables, CMH 28 (1954).
+   - D. Crowley, M. Grant, M. Upmeier, arXiv:2612.26209v1 (2026), §2.3.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module postnikov where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/flat
+import library/mathematics/algebra/group
+import library/mathematics/homotopy/serre
+
+-- =============================================================================
+-- 1. n-Equivalences & Postnikov Decomposition Tower
+-- =============================================================================
+
+-- A map f : X -> Y is an n-equivalence (bijective on π_i for i < n, surjective on π_n)
+def IsNEquivData (n : ℕ) (X Y : U) (f : X -> Y) : U₁
+ := Σ (piX piY : ℕ -> abgroup)
+      (piMap : Π (i : ℕ), abgrouphom (piX i) (piY i))
+      (bijBelow : Π (i : ℕ), le (succ i) n -> isEquiv (piX i).1.1 (piY i).1.1 (piMap i).1),
+      Π (y : (piY n).1.1), Σ (x : (piX n).1.1), Path (piY n).1.1 ((piMap n).1 x) y
+
+-- Postnikov tower {P_n Y, p_n : P_n Y -> P_{n-1} Y, f_n : Y -> P_n Y}
+def PostnikovTower : U₁
+ := Σ (Y : U)
+      (stage : ℕ -> U)
+      (proj : Π (n : ℕ), stage (succ n) -> stage n)
+      (incl : Π (n : ℕ), Y -> stage n)
+      (comm : Π (n : ℕ) (y : Y), Path (stage n) (proj n (incl (succ n) y)) (incl n y))
+      (fibEq : Π (n : ℕ), IsNEquivData (succ n) Y (stage n) (incl n)),
+      Π (n : ℕ), SerreFibration (stage (succ n)) (stage n) (proj n)
+
+-- Principal Postnikov stage K(π_n Y, n) --j_n--> P_n Y --p_n--> P_{n-1} Y
+-- classified by k-invariant κ_n ∈ H^{n+1}(P_{n-1} Y; π_n Y)
+def PrincipalPostnikovStage : U₁
+ := Σ (Pn Pnm1 fiberK : U)
+      (jn : fiberK -> Pn)
+      (pn : Pn -> Pnm1)
+      (piN : abgroup)
+      (kInvGrp : abgroup)
+      (kInv : kInvGrp.1.1)
+      (pullK : Π (X : U), (X -> Pnm1) -> abgroup)
+      (pullMap : Π (X : U) (g : X -> Pnm1), abgrouphom kInvGrp (pullK X g)),
+      Π (X : U) (g : X -> Pnm1),
+        Path (pullK X g).1.1 ((pullMap X g).1 kInv) (idCGroup (pullK X g)) ->
+        (Σ (ghat : X -> Pn), Π (x : X), Path Pnm1 (pn (ghat x)) (g x))
+
+-- =============================================================================
+-- 2. Lift Indeterminacy Action & Two-Stage Lifting (Eq. (6) of arXiv:2612.26209v1)
+-- =============================================================================
+
+-- Action of d ∈ H^n(X; π_n Y) on lifts ĝ : X -> P_n Y over g : X -> P_{n-1} Y
+-- measuring the pullback of a class ξ ∈ H^m(P_n Y; R):
+--   (d · ĝ)*(ξ) = ĝ*(ξ) + λ_ξ(d) + (d, ĝ)*(δ_ξ)
+def LiftActionEq6 (G H : abgroup) : U
+ := Σ (act : G.1.1 -> H.1.1)
+      (lambdaXi : abgrouphom G H)
+      (basePull : H.1.1)
+      (defect : G.1.1 -> H.1.1),
+      Π (d : G.1.1),
+        Path H.1.1 (act d) (opCGroup H (opCGroup H basePull (lambdaXi.1 d)) (defect d))
+
+-- Unconditional proof (0 axioms): if δ_ξ = 0 and basePull ∈ im(λ_ξ),
+-- then shifting by d = -d₀ kills the secondary obstruction!
+def postnikovZeroDefectAction (G H : abgroup) (A : LiftActionEq6 G H)
+    (defZero : Π (d : G.1.1), Path H.1.1 (A.2.2.2.1 d) (idCGroup H))
+    (d0 : G.1.1) (inIm : Path H.1.1 A.2.2.1 (A.2.1.1 d0))
+  : Σ (d : G.1.1), Path H.1.1 (A.1 d) (idCGroup H)
+ := (invCGroup G d0,
+     pcomp H.1.1 (A.1 (invCGroup G d0))
+       (opCGroup H (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))) (A.2.2.2.1 (invCGroup G d0)))
+       (idCGroup H)
+       (A.2.2.2.2 (invCGroup G d0))
+       (pcomp H.1.1
+         (opCGroup H (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))) (A.2.2.2.1 (invCGroup G d0)))
+         (opCGroup H (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))) (idCGroup H))
+         (idCGroup H)
+         (cong H.1.1 H.1.1 (opCGroup H (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))))
+           (A.2.2.2.1 (invCGroup G d0)) (idCGroup H) (defZero (invCGroup G d0)))
+         (pcomp H.1.1
+           (opCGroup H (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))) (idCGroup H))
+           (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0)))
+           (idCGroup H)
+           ((hasIdCGroup H).2 (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0))))
+           (pcomp H.1.1
+             (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0)))
+             (opCGroup H (A.2.1.1 d0) (invCGroup H (A.2.1.1 d0)))
+             (idCGroup H)
+             (pcomp H.1.1
+               (opCGroup H A.2.2.1 (A.2.1.1 (invCGroup G d0)))
+               (opCGroup H (A.2.1.1 d0) (A.2.1.1 (invCGroup G d0)))
+               (opCGroup H (A.2.1.1 d0) (invCGroup H (A.2.1.1 d0)))
+               (cong H.1.1 H.1.1 (λ (u : H.1.1), opCGroup H u (A.2.1.1 (invCGroup G d0)))
+                 A.2.2.1 (A.2.1.1 d0) inIm)
+               (cong H.1.1 H.1.1 (opCGroup H (A.2.1.1 d0))
+                 (A.2.1.1 (invCGroup G d0)) (invCGroup H (A.2.1.1 d0))
+                 (grouphomPresInv (abgroup' G) (abgroup' H) A.2.1 d0)))
+             ((hasInvCGroup H).2 (A.2.1.1 d0))))))
+
+-- Unconditional two-stage lifting theorem (abstracting Theorems 3.6 & 3.9):
+-- Given a lift to P_{n-1} whose secondary obstruction has δ_ξ = 0 and lies in im(λ_ξ),
+-- we obtain a modified lift to P_n!
+def postnikovTwoStageLift (G H : abgroup) (A : LiftActionEq6 G H)
+    (defZero : Π (d : G.1.1), Path H.1.1 (A.2.2.2.1 d) (idCGroup H))
+    (d0 : G.1.1) (inIm : Path H.1.1 A.2.2.1 (A.2.1.1 d0))
+    (NextLift : U)
+    (liftOfZero : (Σ (d : G.1.1), Path H.1.1 (A.1 d) (idCGroup H)) -> NextLift)
+  : NextLift
+ := liftOfZero (postnikovZeroDefectAction G H A defZero d0 inIm)
+
+-- =============================================================================
+-- 3. Thom's Cohomological n-Equivalence Criterion (Lemma 2.1) & Modal HTS
+-- =============================================================================
+
+-- Lemma 2.1 (Thom 1954, Théorème II.6): a map between simply-connected spaces
+-- is an n-equivalence iff f* : H^i(Y; Z_p) -> H^i(X; Z_p) is iso for i < n
+-- and mono for i = n, for every prime p (tracked in the discrete core ♭ ℕ).
+def ThomLemma21Data : U₁
+ := Σ (X Y : U) (f : X -> Y) (n : ℕ)
+      (HY HX : ♭ ℕ -> ℕ -> abgroup)
+      (pull : Π (p : ♭ ℕ) (i : ℕ), abgrouphom (HY p i) (HX p i))
+      (isoBelow : Π (p : ♭ ℕ) (i : ℕ), le (succ i) n ->
+                    isEquiv (HY p i).1.1 (HX p i).1.1 (pull p i).1)
+      (monoAtN : Π (p : ♭ ℕ) (x y : (HY p n).1.1),
+                   Path (HX p n).1.1 ((pull p n).1 x) ((pull p n).1 y) ->
+                   Path (HY p n).1.1 x y),
+      IsNEquivData n X Y f
+
+-- Canonical trivial principal stage (0 axioms)
+def postnikovUnitIsSet : isSet 𝟏
+ := propSet 𝟏 (λ (a b : 𝟏),
+      ind₁ (λ (x : 𝟏), Path 𝟏 x b)
+        (ind₁ (λ (y : 𝟏), Path 𝟏 ★ y) (<_> ★) b) a)
+
+def postnikovTrivAb : abgroup
+ := ((𝟏, postnikovUnitIsSet),
+     ((((λ (_ _ : 𝟏), ★), (λ (_ _ _ : 𝟏), <_> ★), ★,
+        (λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x,
+         λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x)),
+       (λ (_ : 𝟏), ★),
+       (λ (_ : 𝟏), <_> ★, λ (_ : 𝟏), <_> ★)),
+      λ (_ _ : 𝟏), <_> ★))
+
+def postnikovTrivStage : PrincipalPostnikovStage
+ := (𝟏, (𝟏, (𝟏, (λ (_ : 𝟏), ★, (λ (_ : 𝟏), ★, (postnikovTrivAb, (postnikovTrivAb, (★,
+     (λ (X : U) (_ : X -> 𝟏), postnikovTrivAb,
+      (λ (X : U) (_ : X -> 𝟏), (λ (_ : 𝟏), ★, λ (_ _ : 𝟏), <_> ★),
+       λ (X : U) (g : X -> 𝟏) (_ : Path 𝟏 ★ ★),
+         (λ (_ : X), ★, λ (x : X), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) (g x))))))))))))

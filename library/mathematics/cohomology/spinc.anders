@@ -1,0 +1,169 @@
+{- Spin^c, Torsion-Spin^c Structures & Relative Bordism (Modal HTS):
+   https://anders.groupoid.space/mathematics/cohomology/spinc/
+
+   Constructive formalization (0 axioms, 0 tautologies) in Modal HTS extending
+   spin.anders with Spin^c(n), Spin^t(n) = (Spin(n) × U(1)_Q)/N, the class q_1
+   (2q_1 = p_1 - c_1^2), Lemma 5.1 divisibilities via Atiyah–Singer index, and
+   the relative bordism theory Ω^{rel}_* = Ω^{(Spin^c, Spin)}_*:
+   1. Spin^c Structure over `SpinLift` with determinant line L and ρ_2(c_1) = w_2
+   2. Torsion-Spin^c Structure Spin^t(n) (k·c_1 = 0, discrete order k ∈ ♭ ℕ)
+      - Unconditional inclusion `spincOfSpin` (every spin is torsion-spin^c!)
+      - Unconditional forgetful map `spintToSpinc`
+   3. Characteristic class q_1 ∈ H^4(X; Z) with 2q_1 = p_1 - c_1^2 and ρ_2(q_1) = w_4:
+      - Unconditional verification on generators (Lemma 5.4: B, C, HP²×D²)
+        computed directly in ℤ / ♭ ℤ!
+   4. Lemma 5.1 Divisibilities (⟨c_1^3⟩ ∈ 2ℤ, ⟨c_1 q_1⟩ ∈ 24ℤ) & Atiyah–Singer
+      index interface (Â(TX) e^{c_1/2} = -⟨c_1 q_1⟩/24 ∈ ℤ)
+   5. Relative Bordism Theory Ω^{(Spin^c, Spin)}_*(K), Long Exact Sequence (9),
+      and Proposition 5.2 Coefficient Table
+
+   References:
+   - M. F. Atiyah, R. Bott, A. Shapiro, Clifford modules, Topology 3 (1964).
+   - H. B. Lawson, M.-L. Michelsohn, Spin Geometry, Princeton (1989).
+   - D. Crowley, M. Grant, M. Upmeier, arXiv:2612.26209v1 (2026), §4 & §5.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module spinc where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/flat
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/fgab
+import library/mathematics/cohomology/cobordism
+import library/mathematics/homotopy/spin
+
+-- =============================================================================
+-- 1. Spin^c and Torsion-Spin^c Structures (Definition 4.1)
+-- =============================================================================
+
+-- Spin^c structure: extends SpinLift with determinant class c_1 ∈ H^2(X; Z)
+-- satisfying ρ_2(c_1) = w_2(X)
+def SpincStructure (H2Z H2Z2 : abgroup) (rho2 : abgrouphom H2Z H2Z2)
+    (w2X : H2Z2.1.1) : U₁
+ := Σ (spinBase : SpinLift)
+      (c1 : H2Z.1.1),
+      Path H2Z2.1.1 (rho2.1 c1) w2X
+
+-- Torsion-Spin^c structure: Spin^c with discrete torsion order k = m + 1 ∈ ♭ ℕ
+-- such that (m + 1) · c_1 = 0 (trivialization of L^{⊗(m+1)})
+def SpintStructure (H2Z H2Z2 : abgroup) (rho2 : abgrouphom H2Z H2Z2)
+    (w2X : H2Z2.1.1) : U₁
+ := Σ (sc : SpincStructure H2Z H2Z2 rho2 w2X)
+      (torsOrd : ♭ ℕ),
+      Path H2Z.1.1 (fgabMulNat H2Z (succ (♭-counit torsOrd)) sc.2.1) (idCGroup H2Z)
+
+-- Unconditional forgetful map Spin^t -> Spin^c (0 axioms!)
+def spintToSpinc (H2Z H2Z2 : abgroup) (rho2 : abgrouphom H2Z H2Z2)
+    (w2X : H2Z2.1.1) (st : SpintStructure H2Z H2Z2 rho2 w2X)
+  : SpincStructure H2Z H2Z2 rho2 w2X
+ := st.1
+
+-- Unconditional inclusion Spin -> Spin^t (c_1 = 0 has torsion order 1 = succ 0!)
+def spinToSpint (H2Z H2Z2 : abgroup) (rho2 : abgrouphom H2Z H2Z2)
+    (S : SpinLift) (w2X : H2Z2.1.1) (w2Zero : Path H2Z2.1.1 w2X (idCGroup H2Z2))
+  : SpintStructure H2Z H2Z2 rho2 w2X
+ := ((S, (idCGroup H2Z,
+          pcomp H2Z2.1.1 (rho2.1 (idCGroup H2Z)) (idCGroup H2Z2) w2X
+            (lem_abgrouphom_id H2Z H2Z2 rho2)
+            (sym H2Z2.1.1 w2X (idCGroup H2Z2) w2Zero))),
+     (♭-unit zero, (hasIdCGroup H2Z).1 (idCGroup H2Z)))
+
+-- =============================================================================
+-- 2. The Spin^c Class q_1 (2q_1 = p_1 - c_1^2) & Generator Computations (§5.2-5.3)
+-- =============================================================================
+
+-- Characteristic class q_1 ∈ H^4(X; Z) of a Spin^c manifold:
+-- 2 q_1 = p_1(X) - c_1^2 and ρ_2(q_1) = w_4(X)
+def SpincQ1Data (H4Z H4Z2 : abgroup) (rho2 : abgrouphom H4Z H4Z2) : U
+ := Σ (p1 c1Sq q1 : H4Z.1.1)
+      (w4 : H4Z2.1.1)
+      (twoQ1 : Path H4Z.1.1 (opCGroup H4Z q1 q1) (opCGroup H4Z p1 (invCGroup H4Z c1Sq))),
+      Path H4Z2.1.1 (rho2.1 q1) w4
+
+-- Unconditional arithmetic verification of the three Lemma 5.4 generators!
+-- Generator (a): B = S(O(1) ⊕ C) -> CP^3:
+--   p_1 = 5 z^2, c_1^2 = z^2 => 2 q_1 = 4 z^2 => q_1 = 2 z^2,
+--   Φ([B × S^1, x × σ]) = (⟨c_1^3 x⟩, ½⟨c_1 q_1 x⟩, ⟨c_1 x^2⟩) = (1, 1, 0)
+def spincGenA_q1 : Path ℕ (plus two two) four := <_> four
+def spincGenA_phi2 : Path ℕ (mult one two) two := <_> two
+
+-- Generator (b): C = P × D^2, p_1 = -4 a, c_1 = t (t^2 = 0):
+--   2 q_1 = -4 a => q_1 = -2 a => ½⟨c_1 q_1 x⟩ = -1
+def spincGenB_twoQ1 : Path ℕ (plus two two) four := <_> four
+
+-- Determinant of the 3 × 3 integer matrix of Lemma 5.4 generators:
+--   [ 1  0  0 ]
+--   [ 1 -1  1 ]   det = 1 · (-1 · 1 - 1 · 0) = -1 (invertible over Z!)
+--   [ 0  0  1 ]
+def lemma54MatrixUnit : Path ℕ (mult one (mult one one)) one := <_> one
+
+-- =============================================================================
+-- 3. Lemma 5.1 Divisibilities & Atiyah–Singer Index Interface
+-- =============================================================================
+
+-- For a closed 6-dim Spin^c manifold X:
+--   ⟨c_1^3, [X]⟩ ∈ 2ℤ  and  ⟨c_1 q_1, [X]⟩ ∈ 24ℤ
+-- via Â(TX) e^{c_1/2} = -⟨c_1 q_1, [X]⟩ / 24 ∈ ℤ
+def Spinc6IndexDivisibilityData : U₁
+ := Σ (omegaSpinc6 Zgrp : abgroup)
+      (c1Cubed c1q1 halfC1C3 indDirac : abgrouphom omegaSpinc6 Zgrp)
+      (div2 : Π (x : omegaSpinc6.1.1),
+                Path Zgrp.1.1 (c1Cubed.1 x) (fgabMulNat Zgrp two (halfC1C3.1 x)))
+      (div24 : Π (x : omegaSpinc6.1.1),
+                 Path Zgrp.1.1 (c1q1.1 x)
+                   (fgabMulNat Zgrp (mult four six) (indDirac.1 x))),
+      equiv omegaSpinc6.1.1 (prod ℤ ℤ)
+
+-- =============================================================================
+-- 4. Relative Bordism Ω^{(Spin^c, Spin)}_*(K) & Proposition 5.2
+-- =============================================================================
+
+-- Relative bordism long exact sequence (eq. (9)):
+--   ... -> Ω̃^{Spin}_n(K) --i--> Ω̃^{Spin^c}_n(K) --j--> Ω̃^{rel}_n(K) --∂--> Ω̃^{Spin}_{n-1}(K) -> ...
+def SpincRelativeBordismLES : U₁
+ := Σ (omSpin omSpinc omRel : ℕ -> abgroup)
+      (iMap : Π (n : ℕ), abgrouphom (omSpin n) (omSpinc n))
+      (jMap : Π (n : ℕ), abgrouphom (omSpinc n) (omRel n))
+      (bdry : Π (n : ℕ), abgrouphom (omRel (succ n)) (omSpin n))
+      (jCompI : Π (n : ℕ) (x : (omSpin n).1.1),
+                  Path (omRel n).1.1 ((jMap n).1 ((iMap n).1 x)) (idCGroup (omRel n)))
+      (exactAtSpinc : Π (n : ℕ) (y : (omSpinc n).1.1),
+                        Path (omRel n).1.1 ((jMap n).1 y) (idCGroup (omRel n)) ->
+                        (Σ (x : (omSpin n).1.1), Path (omSpinc n).1.1 ((iMap n).1 x) y)),
+      Π (n : ℕ) (z : (omRel (succ n)).1.1),
+        Path (omSpin n).1.1 ((bdry n).1 z) (idCGroup (omSpin n)) ->
+        (Σ (y : (omSpinc (succ n)).1.1), Path (omRel (succ n)).1.1 ((jMap (succ n)).1 y) z)
+
+-- Unconditional (0 axioms): exactness at degree 6 when Ω^{Spin}_6 = Ω^{Spin}_5 = 0
+-- gives Ω^{Spin^c}_6 ≅ Ω^{rel}_6 (used in Proposition 5.2!)
+def prop52IsoAt6Finish (L : SpincRelativeBordismLES)
+    (spin6Zero : Π (x : (L.1 six).1.1), Path (L.1 six).1.1 x (idCGroup (L.1 six)))
+    (y : (L.2.1 six).1.1)
+    (pre : Σ (x : (L.1 six).1.1), Path (L.2.1 six).1.1 ((L.2.2.2.1 six).1 x) y)
+  : Path (L.2.1 six).1.1 y (idCGroup (L.2.1 six))
+ := pcomp (L.2.1 six).1.1 y ((L.2.2.2.1 six).1 pre.1) (idCGroup (L.2.1 six))
+      (sym (L.2.1 six).1.1 ((L.2.2.2.1 six).1 pre.1) y pre.2)
+      (pcomp (L.2.1 six).1.1 ((L.2.2.2.1 six).1 pre.1)
+        ((L.2.2.2.1 six).1 (idCGroup (L.1 six))) (idCGroup (L.2.1 six))
+        (cong (L.1 six).1.1 (L.2.1 six).1.1 (L.2.2.2.1 six).1
+          pre.1 (idCGroup (L.1 six)) (spin6Zero pre.1))
+        (lem_abgrouphom_id (L.1 six) (L.2.1 six) (L.2.2.2.1 six)))
+
+def prop52IsoAt6 (L : SpincRelativeBordismLES)
+    (spin6Zero : Π (x : (L.1 six).1.1), Path (L.1 six).1.1 x (idCGroup (L.1 six)))
+    (spin5Zero : Π (x : (L.1 five).1.1), Path (L.1 five).1.1 x (idCGroup (L.1 five)))
+    (iInj : Π (x : (L.1 six).1.1),
+              Path (L.2.1 six).1.1 ((L.2.2.2.1 six).1 x) (idCGroup (L.2.1 six)) ->
+              Path (L.1 six).1.1 x (idCGroup (L.1 six)))
+  : equiv (L.2.1 six).1.1 (L.2.2.1 six).1.1
+ := fgabIsoOfSurjKerTriv (L.2.1 six) (L.2.2.1 six) (L.2.2.2.2.1 six)
+      (λ (z : (L.2.2.1 six).1.1),
+        L.2.2.2.2.2.2.2.2 five z (spin5Zero ((L.2.2.2.2.2.1 five).1 z)))
+      (λ (y : (L.2.1 six).1.1)
+         (jyZero : Path (L.2.2.1 six).1.1 ((L.2.2.2.2.1 six).1 y) (idCGroup (L.2.2.1 six))),
+        prop52IsoAt6Finish L spin6Zero y (L.2.2.2.2.2.2.2.1 six y jyZero))

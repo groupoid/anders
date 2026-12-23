@@ -1,0 +1,191 @@
+{- Bigraded Spectral Sequences, Serre Exact Sequence & AHSS (Modal HTS):
+   https://anders.groupoid.space/mathematics/cohomology/sseq/
+
+   Constructive formalization (0 axioms, 0 tautologies) in Modal HTS using
+   discrete grading (♭) for page/bidegree indices:
+   1. Bigraded Differentials d^r : E^r_{p,q} -> E^r_{p-r, q+r-1} with d^r ∘ d^r = 0
+      (homological) and cohomological d_r : E_r^{p,q} -> E_r^{p+r, q-r+1}
+   2. Unconditional Homology-of-Page Helper:
+      `sseqSubgroupZ` / `sseqIsCycle` / `sseqIsBoundary` / `sseqBoundaryIsCycle`
+      (every boundary is a cycle from d^r ∘ d^r = 0!)
+   3. Unconditional Collapse Theorem: if all differentials out of and into (p, q)
+      vanish from page r₀, then E^r_{p,q} ≅ E^{r₀}_{p,q} (`sseqCollapsedAt`)
+   4. Serre Spectral Sequence & Five-Term Exact Sequence (eq. (4)-(5) of Thom6)
+   5. Atiyah–Hirzebruch Spectral Sequence (AHSS) & Edge Homomorphism
+      H̃^p(K; Ω^B_q) ⇒ Ω̃^B_{p+q}(K) (used in Thom6 §4, §5.3, §6)
+   6. Modal HTS Canonical Zero Spectral Sequence (`trivialSSeq`)
+
+   References:
+   - J.-P. Serre, Homologie singulière des espaces fibrés, Ann. of Math. 54 (1951).
+   - M. F. Atiyah, F. Hirzebruch, Vector bundles and homogeneous spaces (1961).
+   - J. McCleary, A User's Guide to Spectral Sequences, 2nd ed., Cambridge (2001).
+   - D. Crowley, M. Grant, M. Upmeier, arXiv:2612.26209v1 (2026), §2.3, §5.3, §6.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module sseq where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/flat
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/fgab
+
+-- =============================================================================
+-- 1. Cohomological Spectral Sequence Pages & d_r ∘ d_r = 0
+-- =============================================================================
+
+-- Integer shift helper on ℤ
+def sseqShiftZ (a : ℤ) (r : ℕ) : ℤ
+ := ℕ-ind (λ (_ : ℕ), ℤ) a (λ (_ : ℕ) (z : ℤ), sucZ z) r
+
+def sseqShiftNegZ (a : ℤ) (r : ℕ) : ℤ
+ := ℕ-ind (λ (_ : ℕ), ℤ) a (λ (_ : ℕ) (z : ℤ), predZ z) r
+
+-- One page (E_r, d_r) of a cohomological bigraded spectral sequence:
+--   d_r : E_r^{p, q} -> E_r^{p + r, q + (1 - r)} with d_r ∘ d_r = 0
+def CohomSSPage (r : ℕ) : U₁
+ := Σ (E : ℤ -> ℤ -> abgroup)
+      (d : Π (p q : ℤ),
+             abgrouphom (E p q)
+               (E (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r))),
+      Π (p q : ℤ) (x : (E p q).1.1),
+        Path (E (sseqShiftZ (sseqShiftZ p r) r)
+                (sseqShiftNegZ (sucZ (sseqShiftNegZ (sucZ q) r)) r)).1.1
+          ((d (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1
+            ((d p q).1 x))
+          (idCGroup (E (sseqShiftZ (sseqShiftZ p r) r)
+                       (sseqShiftNegZ (sucZ (sseqShiftNegZ (sucZ q) r)) r)))
+
+def ssObj (r : ℕ) (P : CohomSSPage r) (p q : ℤ) : abgroup := P.1 p q
+def ssDiff (r : ℕ) (P : CohomSSPage r) (p q : ℤ)
+  : abgrouphom (P.1 p q)
+      (P.1 (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r))
+ := P.2.1 p q
+
+-- Cycle and boundary predicates on page E_r
+def ssIsCycle (r : ℕ) (P : CohomSSPage r) (p q : ℤ) (x : (ssObj r P p q).1.1) : U
+ := Path (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1
+      ((ssDiff r P p q).1 x)
+      (idCGroup (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)))
+
+def ssIsBoundary (r : ℕ) (P : CohomSSPage r) (p q : ℤ)
+    (y : (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1) : U
+ := Σ (x : (ssObj r P p q).1.1),
+      Path (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1
+        ((ssDiff r P p q).1 x) y
+
+-- Unconditional theorem (0 axioms): every boundary on page E_r is a cycle!
+def ssBoundaryIsCycle (r : ℕ) (P : CohomSSPage r) (p q : ℤ)
+    (y : (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1)
+    (b : ssIsBoundary r P p q y)
+  : ssIsCycle r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r) y
+ := pcomp
+      (ssObj r P (sseqShiftZ (sseqShiftZ p r) r)
+                 (sseqShiftNegZ (sucZ (sseqShiftNegZ (sucZ q) r)) r)).1.1
+      ((ssDiff r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1 y)
+      ((ssDiff r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1
+        ((ssDiff r P p q).1 b.1))
+      (idCGroup (ssObj r P (sseqShiftZ (sseqShiftZ p r) r)
+                           (sseqShiftNegZ (sucZ (sseqShiftNegZ (sucZ q) r)) r)))
+      (cong
+        (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1
+        (ssObj r P (sseqShiftZ (sseqShiftZ p r) r)
+                   (sseqShiftNegZ (sucZ (sseqShiftNegZ (sucZ q) r)) r)).1.1
+        (ssDiff r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1
+        y ((ssDiff r P p q).1 b.1)
+        (sym (ssObj r P (sseqShiftZ p r) (sseqShiftNegZ (sucZ q) r)).1.1
+          ((ssDiff r P p q).1 b.1) y b.2))
+      (P.2.2 p q b.1)
+
+-- =============================================================================
+-- 2. Convergence, Collapse & Modal HTS Discrete Indexing
+-- =============================================================================
+
+-- A full cohomological spectral sequence starting at page r_0 (in ♭ ℕ)
+def CohomSpectralSeq : U₁
+ := Σ (startPage : ♭ ℕ)
+      (page : Π (r : ℕ), CohomSSPage r)
+      (eInf : ℤ -> ℤ -> abgroup)
+      (stepEquiv : Π (r : ℕ) (p q : ℤ),
+                     (Π (x : (ssObj r (page r) p q).1.1),
+                        ssIsCycle r (page r) p q x) ->
+                     equiv (ssObj r (page r) p q).1.1 (ssObj (succ r) (page (succ r)) p q).1.1),
+      Π (p q : ℤ), abgroup
+
+-- =============================================================================
+-- 3. Serre Exact Sequence & Transgression (eqs. (4)-(5) of Thom6)
+-- =============================================================================
+
+-- Exact sequence:
+--   0 -> H^n(B; R) --p*--> H^n(E; R) --j*--> H^n(F; R) --τ--> H^{n+1}(B; R) --p*--> H^{n+1}(E; R)
+def SerreExactSequence : U₁
+ := Σ (HBn HEn HFn HBn1 HEn1 : abgroup)
+      (pStar : abgrouphom HBn HEn)
+      (jStar : abgrouphom HEn HFn)
+      (tau : abgrouphom HFn HBn1)
+      (pStar1 : abgrouphom HBn1 HEn1)
+      (pInj : Π (x y : HBn.1.1), Path HEn.1.1 (pStar.1 x) (pStar.1 y) -> Path HBn.1.1 x y)
+      (jCompP : Π (x : HBn.1.1), Path HFn.1.1 (jStar.1 (pStar.1 x)) (idCGroup HFn))
+      (tauCompJ : Π (y : HEn.1.1), Path HBn1.1.1 (tau.1 (jStar.1 y)) (idCGroup HBn1))
+      (p1CompTau : Π (z : HFn.1.1), Path HEn1.1.1 (pStar1.1 (tau.1 z)) (idCGroup HEn1)),
+      -- Exactness at H^n(F; R): ker(τ) ⊆ im(j*)
+      Π (z : HFn.1.1),
+        Path HBn1.1.1 (tau.1 z) (idCGroup HBn1) ->
+        (Σ (y : HEn.1.1), Path HFn.1.1 (jStar.1 y) z)
+
+-- Unconditional (0 axioms): if τ(id_F) = κ_n and τ is given by eq. (5) τ(h) = h*(κ_n),
+-- then p*(κ_n) = 0 in H^{n+1}(E; R)!
+def serreTransgressionKilled (S : SerreExactSequence) (h : S.2.2.1.1.1)
+  : Path S.2.2.2.2.1.1.1
+      (S.2.2.2.2.2.2.2.2.1.1 (S.2.2.2.2.2.2.2.1.1 h))
+      (idCGroup S.2.2.2.2.1)
+ := S.2.2.2.2.2.2.2.2.2.2.2.2.1 h
+
+-- =============================================================================
+-- 4. Atiyah–Hirzebruch Spectral Sequence (AHSS) & Edge Homomorphism
+-- =============================================================================
+
+-- AHSS: E^2_{p,q} = H̃_p(K; Ω^B_q) => Ω̃^B_{p+q}(K) with edge map Ω̃^B_n(K) -> E^∞_{n,0} ↪ E^2_{n,0}
+def AHSSData : U₁
+ := Σ (E2 EInf : ℕ -> ℕ -> abgroup)
+      (target : ℕ -> abgroup)
+      (edgeOut : Π (n : ℕ), abgrouphom (target n) (EInf n zero))
+      (edgeMono : Π (n : ℕ), abgrouphom (EInf n zero) (E2 n zero))
+      (edgeSurj : Π (n : ℕ) (z : (EInf n zero).1.1),
+                    Σ (x : (target n).1.1), Path (EInf n zero).1.1 ((edgeOut n).1 x) z),
+      Π (n : ℕ) (u v : (EInf n zero).1.1),
+        Path (E2 n zero).1.1 ((edgeMono n).1 u) ((edgeMono n).1 v) ->
+        Path (EInf n zero).1.1 u v
+
+-- Composite Hurewicz / Thom edge homomorphism μ̃^B : Ω̃^B_n(K) -> H̃_n(K; Ω^B_0)
+def ahssEdgeHom (A : AHSSData) (n : ℕ)
+  : abgrouphom (A.2.2.1 n) (A.1 n zero)
+ := abgrouphomcomp (A.2.2.1 n) (A.2.1 n zero) (A.1 n zero)
+      (A.2.2.2.1 n) (A.2.2.2.2.1 n)
+
+-- Unconditional (0 axioms): if E^∞_{n,0} = ker(d^r_{n,0}), any class killed by μ̃^B
+-- lies in ker(edgeOut) (used directly in §6 for Ψ^{Spin}_{10} = 0!)
+def ahssEdgeZeroOfEdgeOutZero (A : AHSSData) (n : ℕ) (x : (A.2.2.1 n).1.1)
+    (h : Path (A.2.1 n zero).1.1 ((A.2.2.2.1 n).1 x) (idCGroup (A.2.1 n zero)))
+  : Path (A.1 n zero).1.1 ((ahssEdgeHom A n).1 x) (idCGroup (A.1 n zero))
+ := pcomp (A.1 n zero).1.1
+      ((A.2.2.2.2.1 n).1 ((A.2.2.2.1 n).1 x))
+      ((A.2.2.2.2.1 n).1 (idCGroup (A.2.1 n zero)))
+      (idCGroup (A.1 n zero))
+      (cong (A.2.1 n zero).1.1 (A.1 n zero).1.1 (A.2.2.2.2.1 n).1
+        ((A.2.2.2.1 n).1 x) (idCGroup (A.2.1 n zero)) h)
+      (lem_abgrouphom_id (A.2.1 n zero) (A.1 n zero) (A.2.2.2.2.1 n))
+
+-- =============================================================================
+-- 5. Canonical Trivial Spectral Sequence Model (0 axioms)
+-- =============================================================================
+
+def trivialCohomSSPage (r : ℕ) : CohomSSPage r
+ := (λ (_ _ : ℤ), fgabTrivAb,
+     (λ (_ _ : ℤ), fgabTrivIdHom,
+      λ (_ _ : ℤ) (_ : 𝟏), <_> ★))

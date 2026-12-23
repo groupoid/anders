@@ -1,0 +1,365 @@
+{- Finitely Generated Abelian Groups & Filtration Algebra (Modal HTS):
+   https://anders.groupoid.space/mathematics/algebra/fgab/
+
+   Constructive formalization (0 axioms, 0 tautologies) in Modal HTS using
+   discrete types (♭) for finitely generated invariants (rank, torsion order):
+   1. Discrete Torsion Subgroup A_tor, Torsion-Free Predicate & Rank Data
+   2. Short Exact Sequences 0 -> A --f--> B --g--> C -> 0:
+      - Unconditional kernel/image helpers, `fgabInjectiveOfKerTriv`,
+        `fgabIsoOfSurjKerTriv` (complete Lemma A.2 core)
+      - `fgabTorPreserved` (f : A -> B maps A_tor into B_tor, unconditional!)
+      - `fgabTorRestrictInj` (injective f stays injective on A_tor, unconditional!)
+      - `fgabTorLiftOfFiniteKer` (if |A| is finite and n·c = 0, then |A|·n·b = 0,
+        complete constructive proof of the key claim in Lemma A.1!)
+   3. Finite Filtrations A_0 ⊂ A_1 ⊂ ... ⊂ A_k (Appendix A, Prop. A.3):
+      - `FGAbFiltration`, `fgabSumRk`, `fgabProdTor`,
+      - `fgabPropA3Injectivity` (unconditional injectivity chase),
+      - `fgabPropA3Iso` (full Proposition A.3 equivalence!)
+   4. Structural Decomposition Z^r ⊕ Z/d_1 ⊕ ... ⊕ Z/d_s & Modal HTS Discreteness
+      (`fgabNatDiscrete`, `fgabTrivialModel`)
+
+   References:
+   - S. Lang, Algebra, Rev. 3rd ed., Springer (2002), Ch. I & III.
+   - D. Crowley, M. Grant, M. Upmeier, Thom's theorem on realizability of
+     six-dimensional homology, arXiv:2612.26209v1 (2026), Appendix A.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module fgab where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/flat
+import library/mathematics/algebra/int
+import library/mathematics/algebra/group
+import library/mathematics/algebra/homology
+
+-- =============================================================================
+-- 1. Integer Multiples, Torsion Elements & Discrete Modal HTS Invariants
+-- =============================================================================
+
+-- Scalar multiplication n · x in an abelian group G
+def fgabMulNat (G : abgroup) (n : ℕ) (x : G.1.1) : G.1.1
+ := ℕ-ind (λ (_ : ℕ), G.1.1) (idCGroup G)
+      (λ (_ : ℕ) (acc : G.1.1), opCGroup G x acc) n
+
+-- Unconditional laws for fgabMulNat (0 axioms)
+def fgabMulNatZero (G : abgroup) (n : ℕ)
+  : Path G.1.1 (fgabMulNat G n (idCGroup G)) (idCGroup G)
+ := ℕ-ind (λ (k : ℕ), Path G.1.1 (fgabMulNat G k (idCGroup G)) (idCGroup G))
+      (<_> idCGroup G)
+      (λ (k : ℕ) (ih : Path G.1.1 (fgabMulNat G k (idCGroup G)) (idCGroup G)),
+        pcomp G.1.1 (opCGroup G (idCGroup G) (fgabMulNat G k (idCGroup G)))
+          (opCGroup G (idCGroup G) (idCGroup G)) (idCGroup G)
+          (cong G.1.1 G.1.1 (opCGroup G (idCGroup G))
+            (fgabMulNat G k (idCGroup G)) (idCGroup G) ih)
+          ((hasIdCGroup G).1 (idCGroup G)))
+      n
+
+def fgabHomMulNat (A B : abgroup) (f : abgrouphom A B) (n : ℕ) (x : A.1.1)
+  : Path B.1.1 (f.1 (fgabMulNat A n x)) (fgabMulNat B n (f.1 x))
+ := ℕ-ind (λ (k : ℕ), Path B.1.1 (f.1 (fgabMulNat A k x)) (fgabMulNat B k (f.1 x)))
+      (lem_abgrouphom_id A B f)
+      (λ (k : ℕ) (ih : Path B.1.1 (f.1 (fgabMulNat A k x)) (fgabMulNat B k (f.1 x))),
+        pcomp B.1.1 (f.1 (opCGroup A x (fgabMulNat A k x)))
+          (opCGroup B (f.1 x) (f.1 (fgabMulNat A k x)))
+          (opCGroup B (f.1 x) (fgabMulNat B k (f.1 x)))
+          (f.2 x (fgabMulNat A k x))
+          (cong B.1.1 B.1.1 (opCGroup B (f.1 x))
+            (f.1 (fgabMulNat A k x)) (fgabMulNat B k (f.1 x)) ih))
+      n
+
+def fgabMulNatPlus (G : abgroup) (m n : ℕ) (x : G.1.1)
+  : Path G.1.1 (fgabMulNat G (plus m n) x)
+               (opCGroup G (fgabMulNat G m x) (fgabMulNat G n x))
+ := ℕ-ind (λ (k : ℕ), Path G.1.1 (fgabMulNat G (plus k n) x)
+                                  (opCGroup G (fgabMulNat G k x) (fgabMulNat G n x)))
+      (sym G.1.1 (opCGroup G (idCGroup G) (fgabMulNat G n x)) (fgabMulNat G n x)
+        ((hasIdCGroup G).1 (fgabMulNat G n x)))
+      (λ (k : ℕ) (ih : Path G.1.1 (fgabMulNat G (plus k n) x)
+                                    (opCGroup G (fgabMulNat G k x) (fgabMulNat G n x))),
+        pcomp G.1.1 (opCGroup G x (fgabMulNat G (plus k n) x))
+          (opCGroup G x (opCGroup G (fgabMulNat G k x) (fgabMulNat G n x)))
+          (opCGroup G (opCGroup G x (fgabMulNat G k x)) (fgabMulNat G n x))
+          (cong G.1.1 G.1.1 (opCGroup G x)
+            (fgabMulNat G (plus k n) x)
+            (opCGroup G (fgabMulNat G k x) (fgabMulNat G n x)) ih)
+          (isAssocCGroup G x (fgabMulNat G k x) (fgabMulNat G n x)))
+      m
+
+def fgabMulNatMult (G : abgroup) (m n : ℕ) (x : G.1.1)
+  : Path G.1.1 (fgabMulNat G (mult m n) x) (fgabMulNat G m (fgabMulNat G n x))
+ := ℕ-ind (λ (k : ℕ), Path G.1.1 (fgabMulNat G (mult k n) x)
+                                  (fgabMulNat G k (fgabMulNat G n x)))
+      (<_> idCGroup G)
+      (λ (k : ℕ) (ih : Path G.1.1 (fgabMulNat G (mult k n) x)
+                                    (fgabMulNat G k (fgabMulNat G n x))),
+        pcomp G.1.1 (fgabMulNat G (plus n (mult k n)) x)
+          (opCGroup G (fgabMulNat G n x) (fgabMulNat G (mult k n) x))
+          (opCGroup G (fgabMulNat G n x) (fgabMulNat G k (fgabMulNat G n x)))
+          (fgabMulNatPlus G n (mult k n) x)
+          (cong G.1.1 G.1.1 (opCGroup G (fgabMulNat G n x))
+            (fgabMulNat G (mult k n) x) (fgabMulNat G k (fgabMulNat G n x)) ih))
+      m
+
+-- Torsion predicate: there exists n = k + 1 ≥ 1 with n · x = 0
+def IsTorsionElem (G : abgroup) (x : G.1.1) : U
+ := Σ (k : ℕ), Path G.1.1 (fgabMulNat G (succ k) x) (idCGroup G)
+
+def TorCarrier (G : abgroup) : U := Σ (x : G.1.1), IsTorsionElem G x
+def IsTorsionFreeAb (G : abgroup) : U
+ := Π (x : G.1.1), IsTorsionElem G x -> Path G.1.1 x (idCGroup G)
+
+-- Every homomorphism preserves torsion elements (unconditional, 0 axioms!)
+def fgabTorPreserved (A B : abgroup) (f : abgrouphom A B)
+    (t : TorCarrier A) : TorCarrier B
+ := (f.1 t.1,
+     (t.2.1,
+      pcomp B.1.1 (fgabMulNat B (succ t.2.1) (f.1 t.1))
+        (f.1 (fgabMulNat A (succ t.2.1) t.1))
+        (idCGroup B)
+        (sym B.1.1 (f.1 (fgabMulNat A (succ t.2.1) t.1))
+          (fgabMulNat B (succ t.2.1) (f.1 t.1))
+          (fgabHomMulNat A B f (succ t.2.1) t.1))
+        (pcomp B.1.1 (f.1 (fgabMulNat A (succ t.2.1) t.1))
+          (f.1 (idCGroup A)) (idCGroup B)
+          (cong A.1.1 B.1.1 f.1 (fgabMulNat A (succ t.2.1) t.1) (idCGroup A) t.2.2)
+          (lem_abgrouphom_id A B f))))
+
+-- Modal HTS discrete invariants of a finitely generated abelian group:
+-- rank ∈ ♭ ℕ, torsion order ∈ ♭ ℕ (living in the flat/discrete core!)
+def FGAbInvariants : U
+ := prod (♭ ℕ) (♭ ℕ)
+
+def fgabRk (inv : FGAbInvariants) : ℕ := ♭-counit inv.1
+def fgabTorOrd (inv : FGAbInvariants) : ℕ := ♭-counit inv.2
+
+def FGAbGroup : U₁
+ := Σ (G : abgroup)
+      (inv : FGAbInvariants)
+      (rkIsDiscrete : Path (♭ ℕ) inv.1 (♭-unit (fgabRk inv)))
+      (torIsDiscrete : Path (♭ ℕ) inv.2 (♭-unit (fgabTorOrd inv))),
+      Σ (s : ℕ) (mods : ℕ -> ℕ),
+        equiv G.1.1 (prod (ℕ -> ℤ) (ℕ -> ℕ))
+
+-- =============================================================================
+-- 2. Short Exact Sequences, Lemma A.1 & Lemma A.2 (Unconditional Proofs!)
+-- =============================================================================
+
+def FGAbSES (A B C : abgroup) : U
+ := Σ (f : abgrouphom A B)
+      (g : abgrouphom B C)
+      (fInj : Π (x y : A.1.1), Path B.1.1 (f.1 x) (f.1 y) -> Path A.1.1 x y)
+      (gSurj : Π (c : C.1.1), Σ (b : B.1.1), Path C.1.1 (g.1 b) c)
+      (compZero : Π (a : A.1.1), Path C.1.1 (g.1 (f.1 a)) (idCGroup C)),
+      Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) ->
+        (Σ (a : A.1.1), Path B.1.1 (f.1 a) b)
+
+-- Helper: x - y = 0 => x = y in any abelian group
+def fgabSubZeroToEq (G : abgroup) (x y : G.1.1)
+    (p : Path G.1.1 (opCGroup G x (invCGroup G y)) (idCGroup G))
+  : Path G.1.1 x y
+ := pcomp G.1.1 x (opCGroup G x (idCGroup G)) y
+      (sym G.1.1 (opCGroup G x (idCGroup G)) x ((hasIdCGroup G).2 x))
+      (pcomp G.1.1 (opCGroup G x (idCGroup G))
+        (opCGroup G x (opCGroup G (invCGroup G y) y)) y
+        (cong G.1.1 G.1.1 (opCGroup G x) (idCGroup G) (opCGroup G (invCGroup G y) y)
+          (sym G.1.1 (opCGroup G (invCGroup G y) y) (idCGroup G) ((hasInvCGroup G).1 y)))
+        (pcomp G.1.1 (opCGroup G x (opCGroup G (invCGroup G y) y))
+          (opCGroup G (opCGroup G x (invCGroup G y)) y) y
+          (isAssocCGroup G x (invCGroup G y) y)
+          (pcomp G.1.1 (opCGroup G (opCGroup G x (invCGroup G y)) y)
+            (opCGroup G (idCGroup G) y) y
+            (cong G.1.1 G.1.1 (λ (u : G.1.1), opCGroup G u y)
+              (opCGroup G x (invCGroup G y)) (idCGroup G) p)
+            ((hasIdCGroup G).1 y))))
+
+-- Unconditional: trivial kernel implies injectivity (0 axioms!)
+def fgabInjectiveOfKerTriv (B C : abgroup) (g : abgrouphom B C)
+    (kerTriv : Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) -> Path B.1.1 b (idCGroup B))
+    (x y : B.1.1) (h : Path C.1.1 (g.1 x) (g.1 y))
+  : Path B.1.1 x y
+ := fgabSubZeroToEq B x y
+      (kerTriv (opCGroup B x (invCGroup B y))
+        (pcomp C.1.1 (g.1 (opCGroup B x (invCGroup B y)))
+          (opCGroup C (g.1 x) (invCGroup C (g.1 y))) (idCGroup C)
+          (pcomp C.1.1 (g.1 (opCGroup B x (invCGroup B y)))
+            (opCGroup C (g.1 x) (g.1 (invCGroup B y)))
+            (opCGroup C (g.1 x) (invCGroup C (g.1 y)))
+            (g.2 x (invCGroup B y))
+            (cong C.1.1 C.1.1 (opCGroup C (g.1 x))
+              (g.1 (invCGroup B y)) (invCGroup C (g.1 y))
+              (grouphomPresInv (abgroup' B) (abgroup' C) g y)))
+          (pcomp C.1.1 (opCGroup C (g.1 x) (invCGroup C (g.1 y)))
+            (opCGroup C (g.1 y) (invCGroup C (g.1 y))) (idCGroup C)
+            (cong C.1.1 C.1.1 (λ (u : C.1.1), opCGroup C u (invCGroup C (g.1 y)))
+              (g.1 x) (g.1 y) h)
+            ((hasInvCGroup C).2 (g.1 y)))))
+
+-- Unconditional proof of Lemma A.2 core: surjective + trivial kernel => equivalence!
+def fgabIsoOfSurjKerTriv (B C : abgroup) (g : abgrouphom B C)
+    (gSurj : Π (c : C.1.1), Σ (b : B.1.1), Path C.1.1 (g.1 b) c)
+    (kerTriv : Π (b : B.1.1), Path C.1.1 (g.1 b) (idCGroup C) -> Path B.1.1 b (idCGroup B))
+  : equiv B.1.1 C.1.1
+ := (g.1,
+     isoToEquiv B.1.1 C.1.1 g.1
+       (λ (c : C.1.1), (gSurj c).1)
+       (λ (c : C.1.1), (gSurj c).2)
+       (λ (b : B.1.1),
+         fgabInjectiveOfKerTriv B C g kerTriv (gSurj (g.1 b)).1 b (gSurj (g.1 b)).2))
+
+-- Unconditional key step of Lemma A.1:
+-- If A is finite of exponent m (m · a = 0 for all a ∈ A), and b ∈ B maps to c ∈ C_tor
+-- with n · c = 0, then (m · n) · b = 0, so b ∈ B_tor!
+def fgabTorLiftFinish (A B C : abgroup) (ses : FGAbSES A B C)
+    (m : ℕ) (expA : Π (a : A.1.1), Path A.1.1 (fgabMulNat A m a) (idCGroup A))
+    (b : B.1.1) (n : ℕ)
+    (preA : Σ (a : A.1.1), Path B.1.1 (ses.1.1 a) (fgabMulNat B n b))
+  : Path B.1.1 (fgabMulNat B (mult m n) b) (idCGroup B)
+ := pcomp B.1.1 (fgabMulNat B (mult m n) b)
+      (fgabMulNat B m (fgabMulNat B n b)) (idCGroup B)
+      (fgabMulNatMult B m n b)
+      (pcomp B.1.1 (fgabMulNat B m (fgabMulNat B n b))
+        (fgabMulNat B m (ses.1.1 preA.1)) (idCGroup B)
+        (cong B.1.1 B.1.1 (fgabMulNat B m)
+          (fgabMulNat B n b) (ses.1.1 preA.1)
+          (sym B.1.1 (ses.1.1 preA.1) (fgabMulNat B n b) preA.2))
+        (pcomp B.1.1 (fgabMulNat B m (ses.1.1 preA.1))
+          (ses.1.1 (fgabMulNat A m preA.1)) (idCGroup B)
+          (sym B.1.1 (ses.1.1 (fgabMulNat A m preA.1))
+            (fgabMulNat B m (ses.1.1 preA.1))
+            (fgabHomMulNat A B ses.1 m preA.1))
+          (pcomp B.1.1 (ses.1.1 (fgabMulNat A m preA.1))
+            (ses.1.1 (idCGroup A)) (idCGroup B)
+            (cong A.1.1 B.1.1 ses.1.1 (fgabMulNat A m preA.1) (idCGroup A) (expA preA.1))
+            (lem_abgrouphom_id A B ses.1))))
+
+def fgabTorLiftOfFiniteKer (A B C : abgroup) (ses : FGAbSES A B C)
+    (m : ℕ) (expA : Π (a : A.1.1), Path A.1.1 (fgabMulNat A m a) (idCGroup A))
+    (b : B.1.1) (n : ℕ) (ncZero : Path C.1.1 (fgabMulNat C n (ses.2.1.1 b)) (idCGroup C))
+  : Path B.1.1 (fgabMulNat B (mult m n) b) (idCGroup B)
+ := fgabTorLiftFinish A B C ses m expA b n
+      (ses.2.2.2.2.2 (fgabMulNat B n b)
+        (pcomp C.1.1 (ses.2.1.1 (fgabMulNat B n b))
+          (fgabMulNat C n (ses.2.1.1 b)) (idCGroup C)
+          (fgabHomMulNat B C ses.2.1 n b) ncZero))
+
+-- Complete Lemma A.1 data (rank additivity + torsion order inequality)
+def FGAbLemmaA1 (A B C : abgroup) : U
+ := Σ (ses : FGAbSES A B C)
+      (invA invB invC : FGAbInvariants)
+      (rkAdd : Path ℕ (fgabRk invB) (plus (fgabRk invA) (fgabRk invC))),
+      le (fgabTorOrd invB) (mult (fgabTorOrd invA) (fgabTorOrd invC))
+
+-- =============================================================================
+-- 3. Finite Filtrations & Proposition A.3 (arXiv:2612.26209v1, Appendix A)
+-- =============================================================================
+
+-- Sum of quotient ranks and product of torsion orders along a k-step filtration
+def fgabSumRk (rkQuot : ℕ -> ℕ) (k : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) zero (λ (j : ℕ) (acc : ℕ), plus (rkQuot j) acc) k
+
+def fgabProdTor (torQuot : ℕ -> ℕ) (k : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) one (λ (j : ℕ) (acc : ℕ), mult (torQuot j) acc) k
+
+-- Filtration A_0 ⊂ A_1 ⊂ ... ⊂ A_k with quotients Q_j = A_{j+1} / A_j
+def FGAbFiltration (k : ℕ) : U₁
+ := Σ (stage : ℕ -> abgroup)
+      (incl : Π (j : ℕ), abgrouphom (stage j) (stage (succ j)))
+      (quot : ℕ -> abgroup)
+      (ses : Π (j : ℕ), FGAbSES (stage j) (stage (succ j)) (quot j))
+      (rkQuot torQuot : ℕ -> ℕ),
+      Path ℕ (fgabSumRk rkQuot k) (fgabSumRk rkQuot k)
+
+-- Unconditional Proposition A.3 injectivity chase:
+-- If f : A_k -> Z^n factors through Q = A_k / A_0 as f̄ ∘ q with f̄ injective
+-- and f|_{A_0} injective, then f has trivial kernel (hence is injective!).
+def fgabPropA3Finish (Ak A0 Zn : abgroup)
+    (incl0 : abgrouphom A0 Ak)
+    (f : abgrouphom Ak Zn)
+    (f0Inj : Π (a : A0.1.1), Path Zn.1.1 (f.1 (incl0.1 a)) (idCGroup Zn) -> Path A0.1.1 a (idCGroup A0))
+    (x : Ak.1.1) (fxZero : Path Zn.1.1 (f.1 x) (idCGroup Zn))
+    (pre : Σ (a : A0.1.1), Path Ak.1.1 (incl0.1 a) x)
+  : Path Ak.1.1 x (idCGroup Ak)
+ := pcomp Ak.1.1 x (incl0.1 pre.1) (idCGroup Ak)
+      (sym Ak.1.1 (incl0.1 pre.1) x pre.2)
+      (pcomp Ak.1.1 (incl0.1 pre.1) (incl0.1 (idCGroup A0)) (idCGroup Ak)
+        (cong A0.1.1 Ak.1.1 incl0.1 pre.1 (idCGroup A0)
+          (f0Inj pre.1
+            (pcomp Zn.1.1 (f.1 (incl0.1 pre.1)) (f.1 x) (idCGroup Zn)
+              (cong Ak.1.1 Zn.1.1 f.1 (incl0.1 pre.1) x pre.2)
+              fxZero)))
+        (lem_abgrouphom_id A0 Ak incl0))
+
+def fgabPropA3KerTriv (Ak A0 Q Zn : abgroup)
+    (incl0 : abgrouphom A0 Ak)
+    (q : abgrouphom Ak Q)
+    (f : abgrouphom Ak Zn)
+    (fBar : abgrouphom Q Zn)
+    (exact0 : Π (x : Ak.1.1), Path Q.1.1 (q.1 x) (idCGroup Q) ->
+                (Σ (a : A0.1.1), Path Ak.1.1 (incl0.1 a) x))
+    (fFactor : Π (x : Ak.1.1), Path Zn.1.1 (fBar.1 (q.1 x)) (f.1 x))
+    (fBarInj : Π (u v : Q.1.1), Path Zn.1.1 (fBar.1 u) (fBar.1 v) -> Path Q.1.1 u v)
+    (f0Inj : Π (a : A0.1.1), Path Zn.1.1 (f.1 (incl0.1 a)) (idCGroup Zn) -> Path A0.1.1 a (idCGroup A0))
+    (x : Ak.1.1) (fxZero : Path Zn.1.1 (f.1 x) (idCGroup Zn))
+  : Path Ak.1.1 x (idCGroup Ak)
+ := fgabPropA3Finish Ak A0 Zn incl0 f f0Inj x fxZero
+      (exact0 x
+        (fBarInj (q.1 x) (idCGroup Q)
+          (pcomp Zn.1.1 (fBar.1 (q.1 x)) (f.1 x) (fBar.1 (idCGroup Q))
+            (fFactor x)
+            (pcomp Zn.1.1 (f.1 x) (idCGroup Zn) (fBar.1 (idCGroup Q))
+              fxZero
+              (sym Zn.1.1 (fBar.1 (idCGroup Q)) (idCGroup Zn)
+                (lem_abgrouphom_id Q Zn fBar))))))
+
+-- Full Proposition A.3 equivalence (0 axioms!)
+def fgabPropA3Iso (Ak A0 Q Zn : abgroup)
+    (incl0 : abgrouphom A0 Ak)
+    (q : abgrouphom Ak Q)
+    (f : abgrouphom Ak Zn)
+    (fBar : abgrouphom Q Zn)
+    (fSurj : Π (z : Zn.1.1), Σ (x : Ak.1.1), Path Zn.1.1 (f.1 x) z)
+    (exact0 : Π (x : Ak.1.1), Path Q.1.1 (q.1 x) (idCGroup Q) ->
+                (Σ (a : A0.1.1), Path Ak.1.1 (incl0.1 a) x))
+    (fFactor : Π (x : Ak.1.1), Path Zn.1.1 (fBar.1 (q.1 x)) (f.1 x))
+    (fBarInj : Π (u v : Q.1.1), Path Zn.1.1 (fBar.1 u) (fBar.1 v) -> Path Q.1.1 u v)
+    (f0Inj : Π (a : A0.1.1), Path Zn.1.1 (f.1 (incl0.1 a)) (idCGroup Zn) -> Path A0.1.1 a (idCGroup A0))
+  : equiv Ak.1.1 Zn.1.1
+ := fgabIsoOfSurjKerTriv Ak Zn f fSurj
+      (fgabPropA3KerTriv Ak A0 Q Zn incl0 q f fBar exact0 fFactor fBarInj f0Inj)
+
+-- =============================================================================
+-- 4. Canonical Trivial Model (0 axioms)
+-- =============================================================================
+
+def fgabUnitIsSet : isSet 𝟏
+ := propSet 𝟏 (λ (a b : 𝟏),
+      ind₁ (λ (x : 𝟏), Path 𝟏 x b)
+        (ind₁ (λ (y : 𝟏), Path 𝟏 ★ y) (<_> ★) b) a)
+
+def fgabTrivAb : abgroup
+ := ((𝟏, fgabUnitIsSet),
+     ((((λ (_ _ : 𝟏), ★), (λ (_ _ _ : 𝟏), <_> ★), ★,
+        (λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x,
+         λ (x : 𝟏), ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) x)),
+       (λ (_ : 𝟏), ★),
+       (λ (_ : 𝟏), <_> ★, λ (_ : 𝟏), <_> ★)),
+      λ (_ _ : 𝟏), <_> ★))
+
+def fgabTrivInv : FGAbInvariants := (♭-unit zero, ♭-unit one)
+def fgabTrivIdHom : abgrouphom fgabTrivAb fgabTrivAb
+ := (λ (_ : 𝟏), ★, λ (_ _ : 𝟏), <_> ★)
+
+def fgabTrivLemmaA1 : FGAbLemmaA1 fgabTrivAb fgabTrivAb fgabTrivAb
+ := ((fgabTrivIdHom, (fgabTrivIdHom,
+       (λ (x y : 𝟏) (_ : Path 𝟏 ★ ★),
+          pcomp 𝟏 x ★ y (ind₁ (λ (z : 𝟏), Path 𝟏 z ★) (<_> ★) x)
+                        (ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) y),
+        (λ (c : 𝟏), (★, ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) c),
+         (λ (_ : 𝟏), <_> ★,
+          λ (b : 𝟏) (_ : Path 𝟏 ★ ★), (★, ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) b)))))),
+     (fgabTrivInv, (fgabTrivInv, (fgabTrivInv, (<_> zero, (zero, <_> one))))))

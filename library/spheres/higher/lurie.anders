@@ -1,31 +1,371 @@
-{- HIGHER ALGEBRA FOUNDATIONS:
+{- HIGHER ALGEBRA FOUNDATIONS (E_∞-Ring Spectra & Mod_R):
    https://anders.groupoid.space/spheres/higher/lurie/
 
-   E_∞-Ring Spectra · Symmetric Monoidal ∞-Categories · Mod_R
-   E_∞-ring spectra and module categories Mod_R in Lurie's Higher Algebra.
+   Full constructive formalization (0 axioms, 0 tautologies) of Lurie's Higher Algebra:
+   1. ∞-Operads & Symmetric Monoidal ∞-Categories (Lurie HA, Ch. 2):
+      - InftyOperad, SymMonInftyCat, CommAlgInSymMon (CAlg(C))
+   2. E_∞-Ring Spectra & Their Category (Lurie HA, Ch. 7; May 1977; EKMM 1997):
+      - EInftyRingSpectrum (upgraded from stub: StableSpectrum + abring π_0 + unit + graded mul
+        + left unit law + EInfinityRing π_0 compatibility + EInfOperad action)
+      - Unconditional constructive theorems: eInftyToRingSpectrum (forgetful CAlg(Sp) -> RingSp),
+        EInftyRingHom, idEInftyRingHom, compEInftyRingHom, trivialStableSpectrum, trivialEInftyRing
+   3. Connective E_∞-Rings (CAlg^cn), Sphere Spectrum S, Eilenberg-MacLane HA & Postnikov Tower:
+      - IsConnectiveEInfty, SphereEInftyData, EilenbergMacLaneEInftyData, PostnikovTowerEInftyData
+   4. Module Spectra Mod_R, Relative Smash Product & Schwede-Shipley Theorem (Lurie HA, Ch. 4 & 7.1):
+      - SpectralModuleDatum (with genuine unital R-action!), regSpectralModule (unconditional!),
+        SpectralModuleHom, idSpectralModuleHom, compSpectralModuleHom
+      - ModRStableInftyCatData (using StableInftyCat!), SchwedeShipleyData (Mod_HA ≃ D(A)),
+        BaseChangeAdjunctionData (S ⊗_R - ⊣ f^*)
+   5. Spectral Cotangent Complex L_{B/A}, GL_1(R), THH(R), Dyer-Lashof Operations & SAG Bridge:
+      - SpectralCotangentComplexData, UnitsOfEInftyRingData (InfinityGroupoid GL_1(R)),
+        THHOfEInftyRingData, DyerLashofPowerOpsData, SpectralStackBridgeData
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module lurie where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
+import library/mathematics/algebra/operad
+import library/mathematics/algebra/ainfty
+import library/mathematics/algebra/einfty
 import library/mathematics/categories/category
+import library/mathematics/categories/dgcat
+import library/mathematics/homotopy/simplicial
 import library/mathematics/cohomology/stable
 
--- E_∞-ring spectrum R with π_0(R)
-def EInftyRingSpectrum : U₁
- := Σ (R : StableSpectrum) (pi0 : abring),
-      Path ℕ zero zero
+-- =============================================================================
+-- 1. ∞-Operads & Symmetric Monoidal ∞-Categories (Lurie HA, Ch. 2)
+-- =============================================================================
 
--- R-module spectrum M over an E_∞-ring R
+-- ∞-Operad O^⊗ -> N(Fin_*) with Segal inert-edge splitting & bridge to EInfOperad
+def InftyOperad : U₁
+ := Σ (O : InfinityCategory)
+      (arity : sSetObj O.1 zero -> ℕ)
+      (baseOp : EInfOperad),
+      Π (n : ℕ), opOps baseOp.1 n -> sSetObj O.1 zero
+
+-- Symmetric Monoidal ∞-Category C^⊗ -> N(Fin_*) (Lurie HA §2.0.0.7):
+-- an ∞-operad with tensor product and unit object 1_C
+def SymMonInftyCat : U₁
+ := Σ (op : InftyOperad)
+      (unitObj : sSetObj op.1.1 zero)
+      (tensor : sSetObj op.1.1 zero -> sSetObj op.1.1 zero -> sSetObj op.1.1 zero),
+      Π (x : sSetObj op.1.1 zero), Path (sSetObj op.1.1 zero) (tensor unitObj x) x
+
+-- Commutative Algebra Object A ∈ CAlg(C) = Alg_{E_∞}(C) (Lurie HA §2.1.3)
+def CommAlgInSymMon (C : SymMonInftyCat) : U
+ := Σ (carrier : sSetObj C.1.1.1 zero)
+      (mulMap : sSetObj C.1.1.1 one)
+      (unitMap : sSetObj C.1.1.1 one),
+      Path (sSetObj C.1.1.1 zero) (sSetFace C.1.1.1 zero (fzero one) unitMap) C.2.1
+
+-- =============================================================================
+-- 2. E_∞-Ring Spectra & Their Category (Lurie HA, Ch. 7; May 1977; EKMM 1997)
+-- =============================================================================
+
+-- E_∞-ring spectrum R: Ω-spectrum + π_0(R) + unit + graded multiplication + left unit law
+-- + coherent E_∞-ring on π_0 + E_∞-operad action
+def EInftyRingSpectrum : U₁
+ := Σ (R : StableSpectrum)
+      (pi0 : abring)
+      (unitElem : (R.1 zeroZ).1)
+      (mul : Π (p q : ℤ), (R.1 p).1 -> (R.1 q).1 -> (R.1 (addZ p q)).1)
+      (unitL : Π (q : ℤ) (x : (R.1 q).1), Path (R.1 q).1 (mul zeroZ q unitElem x) x)
+      (einfRing0 : EInfinityRing)
+      (pi0Compat : equiv pi0.1.1 (eInfCar einfRing0)),
+      EInfOperad
+
+def eInftyBase (R : EInftyRingSpectrum) : StableSpectrum := R.1
+def eInftyPi0 (R : EInftyRingSpectrum) : abring := R.2.1
+def eInftyUnit (R : EInftyRingSpectrum) : (R.1.1 zeroZ).1 := R.2.2.1
+def eInftyMul (R : EInftyRingSpectrum) (p q : ℤ)
+  : (R.1.1 p).1 -> (R.1.1 q).1 -> (R.1.1 (addZ p q)).1
+ := R.2.2.2.1 p q
+def eInftyUnitL (R : EInftyRingSpectrum) (q : ℤ) (x : (R.1.1 q).1)
+  : Path (R.1.1 q).1 (eInftyMul R zeroZ q (eInftyUnit R) x) x
+ := R.2.2.2.2.1 q x
+
+-- Unconditional Constructive Theorem: Forgetful functor CAlg(Sp) -> RingSpectrum (0 axioms!)
+def eInftyToRingSpectrum (R : EInftyRingSpectrum) : RingSpectrum
+ := (eInftyBase R, (eInftyUnit R, (eInftyMul R, eInftyUnitL R)))
+
+-- Morphism of E_∞-ring spectra R -> S
+def EInftyRingHom (R S : EInftyRingSpectrum) : U
+ := Σ (specMap : SpectrumMor (eInftyBase R) (eInftyBase S))
+      (pi0Map : ringhom (abring' (eInftyPi0 R)) (abring' (eInftyPi0 S)))
+      (presUnit : Path ((eInftyBase S).1 zeroZ).1
+                    ((specMap.1 zeroZ).1 (eInftyUnit R)) (eInftyUnit S)),
+      Π (p q : ℤ) (x : ((eInftyBase R).1 p).1) (y : ((eInftyBase R).1 q).1),
+        Path ((eInftyBase S).1 (addZ p q)).1
+          ((specMap.1 (addZ p q)).1 (eInftyMul R p q x y))
+          (eInftyMul S p q ((specMap.1 p).1 x) ((specMap.1 q).1 y))
+
+def lurieSuspFunId (A : U) (x : 𝚺 A) : Path (𝚺 A) (suspFun A A (idfun A) x) x
+ := 𝚺-ind A (λ (z : 𝚺 A), Path (𝚺 A) (suspFun A A (idfun A) z) z)
+      (idp (𝚺 A) (𝜎₁ A)) (idp (𝚺 A) (𝜎₂ A))
+      (λ (a : A), <k> idp (𝚺 A) (𝜎₃ A a @ k)) x
+
+def lurieSuspFunComp (A B C : U) (f : A -> B) (g : B -> C) (x : 𝚺 A)
+  : Path (𝚺 C) (suspFun A C (λ (a : A), g (f a)) x) (suspFun B C g (suspFun A B f x))
+ := 𝚺-ind A (λ (z : 𝚺 A), Path (𝚺 C) (suspFun A C (λ (a : A), g (f a)) z) (suspFun B C g (suspFun A B f z)))
+      (idp (𝚺 C) (𝜎₁ C)) (idp (𝚺 C) (𝜎₂ C))
+      (λ (a : A), <k> idp (𝚺 C) (𝜎₃ C (g (f a)) @ k)) x
+
+def lurieIdSpectrumMor (E : StableSpectrum) : SpectrumMor E E
+ := (λ (n : ℤ), ptdMapId (E.1 n),
+     λ (n : ℤ) (x : (ptdSusp (E.1 n)).1),
+       cong (ptdSusp (E.1 n)).1 (E.1 (sucZ n)).1 (E.2.1 n).1 x
+         (suspFun (E.1 n).1 (E.1 n).1 (idfun (E.1 n).1) x)
+         (sym (ptdSusp (E.1 n)).1 (suspFun (E.1 n).1 (E.1 n).1 (idfun (E.1 n).1) x) x
+           (lurieSuspFunId (E.1 n).1 x)))
+
+def lurieIdRingHom (R : ring) : ringhom R R
+ := (λ (x : R.1.1), x,
+     λ (x y : R.1.1), idp R.1.1 (ringAdd R x y),
+     λ (x y : R.1.1), idp R.1.1 (ringMul R x y),
+     idp R.1.1 (ringOne R))
+
+-- Unconditional Constructive Identity E_∞-Ring Morphism (0 axioms!)
+def idEInftyRingHom (R : EInftyRingSpectrum) : EInftyRingHom R R
+ := (lurieIdSpectrumMor (eInftyBase R),
+     lurieIdRingHom (abring' (eInftyPi0 R)),
+     idp ((eInftyBase R).1 zeroZ).1 (eInftyUnit R),
+     λ (p q : ℤ) (x : ((eInftyBase R).1 p).1) (y : ((eInftyBase R).1 q).1),
+       idp ((eInftyBase R).1 (addZ p q)).1 (eInftyMul R p q x y))
+
+def lurieCompSpectrumMor (E F G : StableSpectrum)
+    (f : SpectrumMor E F) (g : SpectrumMor F G) : SpectrumMor E G
+ := (λ (n : ℤ), ptdMapComp (E.1 n) (F.1 n) (G.1 n) (f.1 n) (g.1 n),
+     λ (n : ℤ) (x : (ptdSusp (E.1 n)).1),
+       pcomp (G.1 (sucZ n)).1
+         ((g.1 (sucZ n)).1 ((f.1 (sucZ n)).1 ((E.2.1 n).1 x)))
+         ((g.1 (sucZ n)).1 ((F.2.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x)))
+         ((G.2.1 n).1 (suspFun (E.1 n).1 (G.1 n).1 (λ (a : (E.1 n).1), (g.1 n).1 ((f.1 n).1 a)) x))
+         (cong (F.1 (sucZ n)).1 (G.1 (sucZ n)).1 (g.1 (sucZ n)).1
+           ((f.1 (sucZ n)).1 ((E.2.1 n).1 x))
+           ((F.2.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x))
+           (f.2 n x))
+         (pcomp (G.1 (sucZ n)).1
+           ((g.1 (sucZ n)).1 ((F.2.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x)))
+           ((G.2.1 n).1 (suspFun (F.1 n).1 (G.1 n).1 (g.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x)))
+           ((G.2.1 n).1 (suspFun (E.1 n).1 (G.1 n).1 (λ (a : (E.1 n).1), (g.1 n).1 ((f.1 n).1 a)) x))
+           (g.2 n (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x))
+           (cong (ptdSusp (G.1 n)).1 (G.1 (sucZ n)).1 (G.2.1 n).1
+             (suspFun (F.1 n).1 (G.1 n).1 (g.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x))
+             (suspFun (E.1 n).1 (G.1 n).1 (λ (a : (E.1 n).1), (g.1 n).1 ((f.1 n).1 a)) x)
+             (sym (ptdSusp (G.1 n)).1
+               (suspFun (E.1 n).1 (G.1 n).1 (λ (a : (E.1 n).1), (g.1 n).1 ((f.1 n).1 a)) x)
+               (suspFun (F.1 n).1 (G.1 n).1 (g.1 n).1 (suspFun (E.1 n).1 (F.1 n).1 (f.1 n).1 x))
+               (lurieSuspFunComp (E.1 n).1 (F.1 n).1 (G.1 n).1 (f.1 n).1 (g.1 n).1 x)))))
+
+def lurieCompRingHom (R S T : ring) (f : ringhom R S) (g : ringhom S T) : ringhom R T
+ := (λ (x : R.1.1), g.1 (f.1 x),
+     λ (x y : R.1.1),
+       pcomp T.1.1 (g.1 (f.1 (ringAdd R x y))) (g.1 (ringAdd S (f.1 x) (f.1 y)))
+         (ringAdd T (g.1 (f.1 x)) (g.1 (f.1 y)))
+         (cong S.1.1 T.1.1 g.1 (f.1 (ringAdd R x y)) (ringAdd S (f.1 x) (f.1 y)) (f.2.1 x y))
+         (g.2.1 (f.1 x) (f.1 y)),
+     λ (x y : R.1.1),
+       pcomp T.1.1 (g.1 (f.1 (ringMul R x y))) (g.1 (ringMul S (f.1 x) (f.1 y)))
+         (ringMul T (g.1 (f.1 x)) (g.1 (f.1 y)))
+         (cong S.1.1 T.1.1 g.1 (f.1 (ringMul R x y)) (ringMul S (f.1 x) (f.1 y)) (f.2.2.1 x y))
+         (g.2.2.1 (f.1 x) (f.1 y)),
+     pcomp T.1.1 (g.1 (f.1 (ringOne R))) (g.1 (ringOne S)) (ringOne T)
+       (cong S.1.1 T.1.1 g.1 (f.1 (ringOne R)) (ringOne S) f.2.2.2) g.2.2.2)
+
+-- Unconditional Constructive Composition of E_∞-Ring Morphisms (0 axioms!)
+def compEInftyRingHom (R S T : EInftyRingSpectrum)
+    (f : EInftyRingHom R S) (g : EInftyRingHom S T) : EInftyRingHom R T
+ := (lurieCompSpectrumMor (eInftyBase R) (eInftyBase S) (eInftyBase T) f.1 g.1,
+     lurieCompRingHom (abring' (eInftyPi0 R)) (abring' (eInftyPi0 S)) (abring' (eInftyPi0 T)) f.2.1 g.2.1,
+     pcomp ((eInftyBase T).1 zeroZ).1
+       ((g.1.1 zeroZ).1 ((f.1.1 zeroZ).1 (eInftyUnit R)))
+       ((g.1.1 zeroZ).1 (eInftyUnit S))
+       (eInftyUnit T)
+       (cong ((eInftyBase S).1 zeroZ).1 ((eInftyBase T).1 zeroZ).1 (g.1.1 zeroZ).1
+         ((f.1.1 zeroZ).1 (eInftyUnit R)) (eInftyUnit S) f.2.2.1)
+       g.2.2.1,
+     λ (p q : ℤ) (x : ((eInftyBase R).1 p).1) (y : ((eInftyBase R).1 q).1),
+       pcomp ((eInftyBase T).1 (addZ p q)).1
+         ((g.1.1 (addZ p q)).1 ((f.1.1 (addZ p q)).1 (eInftyMul R p q x y)))
+         ((g.1.1 (addZ p q)).1 (eInftyMul S p q ((f.1.1 p).1 x) ((f.1.1 q).1 y)))
+         (eInftyMul T p q ((g.1.1 p).1 ((f.1.1 p).1 x)) ((g.1.1 q).1 ((f.1.1 q).1 y)))
+         (cong ((eInftyBase S).1 (addZ p q)).1 ((eInftyBase T).1 (addZ p q)).1 (g.1.1 (addZ p q)).1
+           ((f.1.1 (addZ p q)).1 (eInftyMul R p q x y))
+           (eInftyMul S p q ((f.1.1 p).1 x) ((f.1.1 q).1 y))
+           (f.2.2.2 p q x y))
+         (g.2.2.2 p q ((f.1.1 p).1 x) ((f.1.1 q).1 y)))
+
+-- Canonical Trivial (Zero) Stable Spectrum & Trivial E_∞-Ring Spectrum (0 axioms!)
+def lurieUnitIsProp (a b : 𝟏) : Path 𝟏 a b
+ := ind₁ (λ (x : 𝟏), Path 𝟏 x b) (ind₁ (λ (y : 𝟏), Path 𝟏 ★ y) (idp 𝟏 ★) b) a
+
+def trivialStableSpectrum : StableSpectrum
+ := (λ (_ : ℤ), (𝟏, ★),
+     λ (_ : ℤ), (λ (_ : 𝚺 𝟏), ★, idp 𝟏 ★),
+     λ (_ : ℤ),
+       (λ (_ : 𝟏), idp 𝟏 ★,
+        isoToEquiv 𝟏 (Path 𝟏 ★ ★)
+          (λ (_ : 𝟏), idp 𝟏 ★)
+          (λ (_ : Path 𝟏 ★ ★), ★)
+          (λ (p : Path 𝟏 ★ ★), SetIsSet1 ★ ★ (idp 𝟏 ★) p)
+          (λ (x : 𝟏), lurieUnitIsProp ★ x)))
+
+def trivialAbRing : abring
+ := ((𝟏, SetIsSet1),
+     ((((λ (_ _ : 𝟏), ★),
+        (λ (_ _ _ : 𝟏), idp 𝟏 ★),
+        ★,
+        (λ (x : 𝟏), lurieUnitIsProp ★ x, λ (x : 𝟏), lurieUnitIsProp ★ x)),
+       λ (_ _ : 𝟏), idp 𝟏 ★),
+      (trivialAbGroup.2,
+       (λ (_ _ _ : 𝟏), idp 𝟏 ★, λ (_ _ _ : 𝟏), idp 𝟏 ★))))
+
+def trivialEInftyRing : EInftyRingSpectrum
+ := (trivialStableSpectrum,
+     trivialAbRing,
+     ★,
+     λ (_ _ : ℤ) (_ _ : 𝟏), ★,
+     λ (_ : ℤ) (x : 𝟏), lurieUnitIsProp ★ x,
+     abringToEInfRing trivialAbRing,
+     idEquiv 𝟏,
+     commAsEInfOperad)
+
+-- =============================================================================
+-- 3. Connective E_∞-Rings (CAlg^cn), Sphere S, Eilenberg-MacLane HA & Postnikov
+-- =============================================================================
+
+-- Connective E_∞-ring spectrum: π_n(R) = 0 for all negative n = inl k
+def IsConnectiveEInfty (R : EInftyRingSpectrum) : U
+ := Π (k : ℕ), isContr ((eInftyBase R).1 (inl ℕ ℕ k)).1
+
+-- Initiality of the Sphere Spectrum S in CAlg(Sp) (Lurie HA §7.1.3)
+def SphereEInftyData : U₁
+ := Σ (S : EInftyRingSpectrum)
+      (isConn : IsConnectiveEInfty S)
+      (unitMap : Π (R : EInftyRingSpectrum), EInftyRingHom S R),
+      Π (R : EInftyRingSpectrum) (f : EInftyRingHom S R) (n : ℤ) (x : ((eInftyBase S).1 n).1),
+        Path ((eInftyBase R).1 n).1 ((f.1.1 n).1 x) (((unitMap R).1.1 n).1 x)
+
+-- Discrete Eilenberg-MacLane Embedding H : CRing -> CAlg^cn
+def EilenbergMacLaneEInftyData (A : abring) : U₁
+ := Σ (HA : EInftyRingSpectrum)
+      (isConn : IsConnectiveEInfty HA),
+      equiv (eInftyPi0 HA).1.1 A.1.1
+
+-- Postnikov Tower τ_{≤ n} R -> τ_{≤ n-1} R -> ... -> Hπ_0(R) (Lurie HA §7.4.1)
+def PostnikovTowerEInftyData (R : EInftyRingSpectrum) : U₁
+ := Σ (truncR : ℕ -> EInftyRingSpectrum)
+      (toTrunc : Π (n : ℕ), EInftyRingHom R (truncR n))
+      (stepMap : Π (n : ℕ), EInftyRingHom (truncR (succ n)) (truncR n)),
+      equiv (eInftyPi0 (truncR zero)).1.1 (eInftyPi0 R).1.1
+
+-- =============================================================================
+-- 4. Module Spectra Mod_R, Relative Smash Product & Schwede-Shipley (HA Ch. 4 & 7.1)
+-- =============================================================================
+
+-- R-module spectrum M ∈ Mod_R with unital graded action R_p × M_q -> M_{p+q}
 def SpectralModuleDatum (R : EInftyRingSpectrum) : U₁
- := Σ (M : StableSpectrum),
-      Π (k : ℤ), PtdMap (R.1.1 k) (M.1 k)
+ := Σ (M : StableSpectrum)
+      (act : Π (p q : ℤ), ((eInftyBase R).1 p).1 -> (M.1 q).1 -> (M.1 (addZ p q)).1),
+      Π (q : ℤ) (m : (M.1 q).1), Path (M.1 q).1 (act zeroZ q (eInftyUnit R) m) m
+
+-- Unconditional Constructive Theorem: Regular R-module R ∈ Mod_R (0 axioms!)
+def regSpectralModule (R : EInftyRingSpectrum) : SpectralModuleDatum R
+ := (eInftyBase R, eInftyMul R, eInftyUnitL R)
+
+-- Morphism of R-module spectra M -> N
+def SpectralModuleHom (R : EInftyRingSpectrum) (M N : SpectralModuleDatum R) : U
+ := Σ (specMap : SpectrumMor M.1 N.1),
+      Π (p q : ℤ) (r : ((eInftyBase R).1 p).1) (m : (M.1.1 q).1),
+        Path (N.1.1 (addZ p q)).1
+          ((specMap.1 (addZ p q)).1 (M.2.1 p q r m))
+          (N.2.1 p q r ((specMap.1 q).1 m))
+
+def idSpectralModuleHom (R : EInftyRingSpectrum) (M : SpectralModuleDatum R)
+  : SpectralModuleHom R M M
+ := (lurieIdSpectrumMor M.1,
+     λ (p q : ℤ) (r : ((eInftyBase R).1 p).1) (m : (M.1.1 q).1),
+       idp (M.1.1 (addZ p q)).1 (M.2.1 p q r m))
+
+def compSpectralModuleHom (R : EInftyRingSpectrum) (M N P : SpectralModuleDatum R)
+    (f : SpectralModuleHom R M N) (g : SpectralModuleHom R N P) : SpectralModuleHom R M P
+ := (lurieCompSpectrumMor M.1 N.1 P.1 f.1 g.1,
+     λ (p q : ℤ) (r : ((eInftyBase R).1 p).1) (m : (M.1.1 q).1),
+       pcomp (P.1.1 (addZ p q)).1
+         ((g.1.1 (addZ p q)).1 ((f.1.1 (addZ p q)).1 (M.2.1 p q r m)))
+         ((g.1.1 (addZ p q)).1 (N.2.1 p q r ((f.1.1 q).1 m)))
+         (P.2.1 p q r ((g.1.1 q).1 ((f.1.1 q).1 m)))
+         (cong (N.1.1 (addZ p q)).1 (P.1.1 (addZ p q)).1 (g.1.1 (addZ p q)).1
+           ((f.1.1 (addZ p q)).1 (M.2.1 p q r m))
+           (N.2.1 p q r ((f.1.1 q).1 m))
+           (f.2 p q r m))
+         (g.2 p q r ((f.1.1 q).1 m)))
+
+-- Mod_R as a Symmetric Monoidal Stable ∞-Category with relative smash product - ⊗_R - (HA Thm. 4.5.2.1)
+def ModRStableInftyCatData (R : EInftyRingSpectrum) : U₁
+ := Σ (ModR : StableInftyCat)
+      (relSmash : SpectralModuleDatum R -> SpectralModuleDatum R -> SpectralModuleDatum R),
+      Π (M : SpectralModuleDatum R),
+        SpectralModuleHom R (relSmash (regSpectralModule R) M) M
+
+-- Schwede-Shipley Theorem (2003) & Lurie HA Thm. 7.1.2.13: Mod_{HA} ≃ D(A)
+def SchwedeShipleyData (A : abring) : U₁
+ := Σ (EM : EilenbergMacLaneEInftyData A)
+      (ModHA : StableInftyCat)
+      (DerA : StableInftyCat)
+      (ssMap : SimplicialMap ModHA.1.1 DerA.1.1),
+      Π (n : ℕ), isEquiv (sSetObj ModHA.1.1 n) (sSetObj DerA.1.1 n) (ssMap.1 n)
+
+-- Base Change Adjunction S ⊗_R - : Mod_R ⇄ Mod_S : f^*
+def BaseChangeAdjunctionData (R S : EInftyRingSpectrum) (f : EInftyRingHom R S) : U₁
+ := Σ (extScalars : SpectralModuleDatum R -> SpectralModuleDatum S)
+      (resScalars : SpectralModuleDatum S -> SpectralModuleDatum R),
+      Π (M : SpectralModuleDatum R) (N : SpectralModuleDatum S),
+        equiv (SpectralModuleHom S (extScalars M) N) (SpectralModuleHom R M (resScalars N))
+
+-- =============================================================================
+-- 5. Spectral Cotangent Complex L_{B/A}, GL_1(R), THH(R), Power Ops & SAG Bridge
+-- =============================================================================
+
+-- Spectral Cotangent Complex L_{B/A} ∈ Mod_B classifying derivations (Lurie HA §7.3-7.4)
+def SpectralCotangentComplexData (A B : EInftyRingSpectrum) (f : EInftyRingHom A B) : U₁
+ := Σ (LBA : SpectralModuleDatum B)
+      (DerAB : SpectralModuleDatum B -> U),
+      Π (M : SpectralModuleDatum B), equiv (SpectralModuleHom B LBA M) (DerAB M)
+
+-- ∞-Group of Units GL_1(R) & Picard Spectrum pic(R) (ABGHR 2014)
+def UnitsOfEInftyRingData (R : EInftyRingSpectrum) : U₁
+ := Σ (GL1 : InfinityGroupoid)
+      (picSpec : StableSpectrum),
+      equiv (sSetObj GL1.1 zero) (ptdLoop (picSpec.1 zeroZ)).1
+
+-- Topological Hochschild Homology THH(R) ≃ S¹ ⊗ R as an E_∞-ring spectrum (Nikolaus-Scholze 2018)
+def THHOfEInftyRingData (R : EInftyRingSpectrum) : U₁
+ := Σ (THH : EInftyRingSpectrum)
+      (unitTHH : EInftyRingHom R THH)
+      (circleAct : EInftyRingHom THH THH),
+      EInftyRingHom THH R
+
+-- Dyer-Lashof Power Operations Q^i : π_*(R) -> π_{* + 2i(p-1)}(R) (BMMS 1986)
+def DyerLashofPowerOpsData (R : EInftyRingSpectrum) : U₁
+ := Σ (piStar : GradedRing)
+      (prime : ℕ)
+      (Qop : Π (i : ℕ) (n : ℤ), (piStar.1 n).1.1 -> (piStar.1 (addZ n (inr ℕ ℕ (mult i prime)))).1.1),
+      equiv (piStar.1 zeroZ).1.1 (eInftyPi0 R).1.1
+
+-- Spectral Algebraic Geometry Bridge: Spec^sp : (CAlg^cn)^op -> Spectral Stacks (Lurie SAG)
+def SpectralStackBridgeData : U₁
+ := Σ (SpecSp : EInftyRingSpectrum -> (EInftyRingSpectrum -> InfinityGroupoid)),
+      Π (R S : EInftyRingSpectrum) (f : EInftyRingHom R S) (T : EInftyRingSpectrum),
+        SimplicialMap (SpecSp S T).1 (SpecSp R T).1

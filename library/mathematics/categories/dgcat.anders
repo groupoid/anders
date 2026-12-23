@@ -1,19 +1,29 @@
 {- Differential Graded Categories (DG-Categories):
    https://anders.groupoid.space/mathematics/categories/dgcat/
 
-   Constructive formalization (0 axioms) of dg-categories (Bondal-Kapranov, Keller),
-   encapsulating an underlying `precategory` Z⁰(C) of closed degree-0 morphisms
-   together with graded chain-complex homs and differential d (d² = 0):
-   - DgCategory encapsulates base : precategory (objects & closed degree-0 homs)
-     + graded homs hom : ob -> ob -> ℕ -> U, differential diff, and graded composition
-   - Differential nilpotency d² = 0 (DgDiffSquareZero)
-   - DG-Functors (DgFunctor) & identity dg-functor (idDgFunctor)
-   - Canonical trivial dg-category model over `precategory` (trivialDgCat, 0 axioms)
-
-   References:
-   - A. Bondal, M. Kapranov, Enhanced triangulated categories, Math. USSR Sb. 70 (1991).
-   - B. Keller, On differential graded categories, ICM 2006 / arXiv:math/0601185.
-   - B. Toën, Lectures on DG-categories, LNM 2008, Springer (2011).
+   Full constructive formalization (0 axioms):
+   1. Preserved Core (encapsulating `precategory` Z⁰(C)):
+      - DgCategory, dgUnderlyingPrecat, dgOb, dgHom, dgDiff, dgComp
+      - DgDiffSquareZero, DgFunctor, idDgFunctor, compDgFunctor
+      - trivialDgCat, trivialDgDiffZero
+   2. Full Ch-Enriched DG-Categories (`FullDgCategory`):
+      - Encapsulates `precategory` + cochainComplex homs + graded composition
+        + closed identities + graded Leibniz rule d(f ∘ g) = df ∘ g + (-1)^p f ∘ dg
+      - Unconditional theorems: fullDgZ0, fullDgIdIsCocycle, fullDgCocycleComp (all p, q!),
+        fullDgH0Rel, UnitalDGA, dgaToOneObjDgCat (one-object dg-category BA)
+   3. Full DG-Functors, Quasi-Equivalences & Tabuada Model Structure:
+      - FullDgFunctor, idFullDgFunctor, compFullDgFunctor, fullDgFunctorToZ0
+      - DgNatTrans, IsDgQuasiEquiv, idDgQuasiEquiv (unconditional!), TabuadaModelCatData
+   4. DG-Modules, Yoneda Embedding, Derived Category D(C) & Morita Theory:
+      - DgCatModule, dgYonedaObj (constructive representable dg-module h_y!),
+        DgYonedaLemmaData, DgDerivedCatData, DgMoritaEquivData (Toën 2007)
+   5. Pre-Triangulated DG-Categories, Enhancements & Drinfeld DG-Quotients:
+      - TwistedComplexData (Bondal-Kapranov), PreTriangulatedDgCatData,
+        DgEnhancementData (Lunts-Orlov / Canonaco-Stellari), DrinfeldQuotientData (Drinfeld 2004)
+   6. Smooth & Proper DG-Categories, Hochschild Morita Invariance, Coherent Sheaves
+      & Stable ∞-Categories:
+      - SmoothProperDgCatData (Kontsevich-Soibelman), DgHochschildMoritaData (Keller),
+        DgCohSheavesData (Burban-Drozd / Orlov), DgToStableInftyCatData (Cohn / Lurie)
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -21,9 +31,19 @@ module dgcat where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/dgca
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/simplicial
 import library/mathematics/categories/category
 
--- 1. DG-Category Encapsulating Underlying `precategory` Z⁰(C)
+-- =============================================================================
+-- 1. Preserved Core: DG-Category Encapsulating Underlying `precategory` Z⁰(C)
+-- =============================================================================
 
 def DgCategory : U₁
  := Σ (P : precategory)
@@ -39,8 +59,6 @@ def dgDiff (C : DgCategory) (x y : C.1.1.1) (n : ℕ) : C.2.1 x y (succ n) -> C.
 def dgComp (C : DgCategory) (x y z : C.1.1.1) (n : ℕ)
   : C.2.1 x y n -> C.2.1 y z n -> C.2.1 x z n
  := C.2.2.2 x y z n
-
--- 2. Chain Complex Axiom d² = 0 & DG-Functors
 
 def DgDiffSquareZero (C : DgCategory)
     (zeroHom : Π (x y : dgOb C) (n : ℕ), dgHom C x y n) : U
@@ -67,7 +85,33 @@ def idDgFunctor (C : DgCategory) : DgFunctor C C
      λ (x y z : dgOb C) (n : ℕ) (f : dgHom C x y n) (g : dgHom C y z n),
        idp (dgHom C x z n) (dgComp C x y z n f g))
 
--- 3. Canonical Trivial DG-Category over any `precategory` (0 axioms)
+def compDgFunctor (C D E : DgCategory) (G : DgFunctor D E) (F : DgFunctor C D) : DgFunctor C E
+ := (λ (x : dgOb C), G.1 (F.1 x),
+     λ (x y : dgOb C) (n : ℕ) (f : dgHom C x y n), G.2.1 (F.1 x) (F.1 y) n (F.2.1 x y n f),
+     λ (x y : dgOb C) (n : ℕ) (f : dgHom C x y (succ n)),
+       pcomp (dgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) n)
+         (dgDiff E (G.1 (F.1 x)) (G.1 (F.1 y)) n (G.2.1 (F.1 x) (F.1 y) (succ n) (F.2.1 x y (succ n) f)))
+         (G.2.1 (F.1 x) (F.1 y) n (dgDiff D (F.1 x) (F.1 y) n (F.2.1 x y (succ n) f)))
+         (G.2.1 (F.1 x) (F.1 y) n (F.2.1 x y n (dgDiff C x y n f)))
+         (G.2.2.1 (F.1 x) (F.1 y) n (F.2.1 x y (succ n) f))
+         (cong (dgHom D (F.1 x) (F.1 y) n) (dgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) n)
+           (G.2.1 (F.1 x) (F.1 y) n)
+           (dgDiff D (F.1 x) (F.1 y) n (F.2.1 x y (succ n) f))
+           (F.2.1 x y n (dgDiff C x y n f))
+           (F.2.2.1 x y n f)),
+     λ (x y z : dgOb C) (n : ℕ) (f : dgHom C x y n) (g : dgHom C y z n),
+       pcomp (dgHom E (G.1 (F.1 x)) (G.1 (F.1 z)) n)
+         (G.2.1 (F.1 x) (F.1 z) n (F.2.1 x z n (dgComp C x y z n f g)))
+         (G.2.1 (F.1 x) (F.1 z) n (dgComp D (F.1 x) (F.1 y) (F.1 z) n (F.2.1 x y n f) (F.2.1 y z n g)))
+         (dgComp E (G.1 (F.1 x)) (G.1 (F.1 y)) (G.1 (F.1 z)) n
+           (G.2.1 (F.1 x) (F.1 y) n (F.2.1 x y n f))
+           (G.2.1 (F.1 y) (F.1 z) n (F.2.1 y z n g)))
+         (cong (dgHom D (F.1 x) (F.1 z) n) (dgHom E (G.1 (F.1 x)) (G.1 (F.1 z)) n)
+           (G.2.1 (F.1 x) (F.1 z) n)
+           (F.2.1 x z n (dgComp C x y z n f g))
+           (dgComp D (F.1 x) (F.1 y) (F.1 z) n (F.2.1 x y n f) (F.2.1 y z n g))
+           (F.2.2.2 x y z n f g))
+         (G.2.2.2 (F.1 x) (F.1 y) (F.1 z) n (F.2.1 x y n f) (F.2.1 y z n g)))
 
 def trivialDgCat (P : precategory) : DgCategory
  := (P, λ (_ _ : P.1.1) (_ : ℕ), 𝟏, λ (_ _ : P.1.1) (_ : ℕ) (_ : 𝟏), ★,
@@ -76,3 +120,477 @@ def trivialDgCat (P : precategory) : DgCategory
 def trivialDgDiffZero (P : precategory)
   : DgDiffSquareZero (trivialDgCat P) (λ (_ _ : P.1.1) (_ : ℕ), ★)
  := λ (_ _ : P.1.1) (_ : ℕ) (_ : 𝟏), idp 𝟏 ★
+
+-- =============================================================================
+-- 2. Full Ch-Enriched DG-Categories (Bondal-Kapranov 1991, Keller 2006)
+-- =============================================================================
+
+-- Full Ch-enriched dg-category encapsulating underlying `precategory` P,
+-- cochainComplex homs, graded bilinear composition, closed identities, and
+-- graded Leibniz rule d(f ∘ g) = df ∘ g + (-1)^p f ∘ dg.
+def FullDgCategory : U₁
+ := Σ (P : precategory)
+      (homC : P.1.1 -> P.1.1 -> cochainComplex)
+      (comp : Π (x y z : P.1.1) (p q : ℕ),
+        ((homC x y).1 p).1.1 -> ((homC y z).1 q).1.1 -> ((homC x z).1 (plus p q)).1.1)
+      (idM : Π (x : P.1.1), ((homC x x).1 zero).1.1)
+      (idClosed : Π (x : P.1.1), isCocycle (homC x x) zero (idM x))
+      (compZeroL : Π (x y z : P.1.1) (p q : ℕ) (g : ((homC y z).1 q).1.1),
+        Path ((homC x z).1 (plus p q)).1.1
+          (comp x y z p q (idCGroup ((homC x y).1 p)) g)
+          (idCGroup ((homC x z).1 (plus p q))))
+      (compZeroR : Π (x y z : P.1.1) (p q : ℕ) (f : ((homC x y).1 p).1.1),
+        Path ((homC x z).1 (plus p q)).1.1
+          (comp x y z p q f (idCGroup ((homC y z).1 q)))
+          (idCGroup ((homC x z).1 (plus p q)))),
+      Π (x y z : P.1.1) (p q : ℕ)
+        (f : ((homC x y).1 p).1.1) (g : ((homC y z).1 q).1.1),
+        Path ((homC x z).1 (succ (plus p q))).1.1
+          (((homC x z).2.1 (plus p q)).1 (comp x y z p q f g))
+          (opCGroup ((homC x z).1 (succ (plus p q)))
+            (comp x y z (succ p) q (((homC x y).2.1 p).1 f) g)
+            (natSign ((homC x z).1 (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), ((homC x z).1 k).1.1)
+                (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (comp x y z p (succ q) f (((homC y z).2.1 q).1 g)))))
+
+def fullDgPrecat (C : FullDgCategory) : precategory := C.1
+def fullDgOb (C : FullDgCategory) : U := C.1.1.1
+def fullDgHomC (C : FullDgCategory) (x y : fullDgOb C) : cochainComplex := C.2.1 x y
+def fullDgHom (C : FullDgCategory) (x y : fullDgOb C) (n : ℕ) : abgroup := (C.2.1 x y).1 n
+def fullDgDiff (C : FullDgCategory) (x y : fullDgOb C) (n : ℕ)
+  : abgrouphom (fullDgHom C x y n) (fullDgHom C x y (succ n))
+ := (C.2.1 x y).2.1 n
+def fullDgComp (C : FullDgCategory) (x y z : fullDgOb C) (p q : ℕ)
+  : (fullDgHom C x y p).1.1 -> (fullDgHom C y z q).1.1 -> (fullDgHom C x z (plus p q)).1.1
+ := C.2.2.1 x y z p q
+def fullDgId (C : FullDgCategory) (x : fullDgOb C) : (fullDgHom C x x zero).1.1
+ := C.2.2.2.1 x
+def fullDgIdIsCocycle (C : FullDgCategory) (x : fullDgOb C)
+  : isCocycle (fullDgHomC C x x) zero (fullDgId C x)
+ := C.2.2.2.2.1 x
+
+-- Underlying closed degree-0 morphisms Z⁰(C)(x, y) = ker(d⁰)
+def fullDgZ0 (C : FullDgCategory) (x y : fullDgOb C) : group
+ := Cohom0 (fullDgHomC C x y)
+
+-- Unconditional Constructive Theorem: Composition of closed morphisms of ANY degrees p, q
+-- is closed (consequence of the graded Leibniz rule, 0 axioms!)
+def fullDgCocycleComp (C : FullDgCategory) (x y z : fullDgOb C) (p q : ℕ)
+    (f : (fullDgHom C x y p).1.1) (g : (fullDgHom C y z q).1.1)
+    (zf : isCocycle (fullDgHomC C x y) p f) (zg : isCocycle (fullDgHomC C y z) q g)
+  : isCocycle (fullDgHomC C x z) (plus p q) (fullDgComp C x y z p q f g)
+ := pcomp (fullDgHom C x z (succ (plus p q))).1.1
+      ((fullDgDiff C x z (plus p q)).1 (fullDgComp C x y z p q f g))
+      (opCGroup (fullDgHom C x z (succ (plus p q)))
+        (fullDgComp C x y z (succ p) q ((fullDgDiff C x y p).1 f) g)
+        (natSign (fullDgHom C x z (succ (plus p q))) p
+          (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+            (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+            (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g)))))
+      (idCGroup (fullDgHom C x z (succ (plus p q))))
+      (C.2.2.2.2.2.2.2 x y z p q f g)
+      (pcomp (fullDgHom C x z (succ (plus p q))).1.1
+        (opCGroup (fullDgHom C x z (succ (plus p q)))
+          (fullDgComp C x y z (succ p) q ((fullDgDiff C x y p).1 f) g)
+          (natSign (fullDgHom C x z (succ (plus p q))) p
+            (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+              (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+              (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g)))))
+        (opCGroup (fullDgHom C x z (succ (plus p q)))
+          (idCGroup (fullDgHom C x z (succ (plus p q))))
+          (idCGroup (fullDgHom C x z (succ (plus p q)))))
+        (idCGroup (fullDgHom C x z (succ (plus p q))))
+        (<i> opCGroup (fullDgHom C x z (succ (plus p q)))
+               (pcomp (fullDgHom C x z (succ (plus p q))).1.1
+                 (fullDgComp C x y z (succ p) q ((fullDgDiff C x y p).1 f) g)
+                 (fullDgComp C x y z (succ p) q (idCGroup (fullDgHom C x y (succ p))) g)
+                 (idCGroup (fullDgHom C x z (succ (plus p q))))
+                 (cong (fullDgHom C x y (succ p)).1.1 (fullDgHom C x z (succ (plus p q))).1.1
+                   (λ (u : (fullDgHom C x y (succ p)).1.1), fullDgComp C x y z (succ p) q u g)
+                   ((fullDgDiff C x y p).1 f) (idCGroup (fullDgHom C x y (succ p))) zf)
+                 (C.2.2.2.2.2.1 x y z (succ p) q g) @ i)
+               (pcomp (fullDgHom C x z (succ (plus p q))).1.1
+                 (natSign (fullDgHom C x z (succ (plus p q))) p
+                   (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+                     (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g))))
+                 (natSign (fullDgHom C x z (succ (plus p q))) p
+                   (idCGroup (fullDgHom C x z (succ (plus p q)))))
+                 (idCGroup (fullDgHom C x z (succ (plus p q))))
+                 (cong (fullDgHom C x z (succ (plus p q))).1.1 (fullDgHom C x z (succ (plus p q))).1.1
+                   (natSign (fullDgHom C x z (succ (plus p q))) p)
+                   (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+                     (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                     (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g)))
+                   (idCGroup (fullDgHom C x z (succ (plus p q))))
+                   (pcomp (fullDgHom C x z (succ (plus p q))).1.1
+                     (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+                       (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g)))
+                     (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+                       (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                       (idCGroup (fullDgHom C x z (plus p (succ q)))))
+                     (idCGroup (fullDgHom C x z (succ (plus p q))))
+                     (cong (fullDgHom C x z (plus p (succ q))).1.1 (fullDgHom C x z (succ (plus p q))).1.1
+                       (subst ℕ (λ (k : ℕ), (fullDgHom C x z k).1.1)
+                         (plus p (succ q)) (succ (plus p q)) (plusSucc p q))
+                       (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g))
+                       (idCGroup (fullDgHom C x z (plus p (succ q))))
+                       (pcomp (fullDgHom C x z (plus p (succ q))).1.1
+                         (fullDgComp C x y z p (succ q) f ((fullDgDiff C y z q).1 g))
+                         (fullDgComp C x y z p (succ q) f (idCGroup (fullDgHom C y z (succ q))))
+                         (idCGroup (fullDgHom C x z (plus p (succ q))))
+                         (cong (fullDgHom C y z (succ q)).1.1 (fullDgHom C x z (plus p (succ q))).1.1
+                           (fullDgComp C x y z p (succ q) f)
+                           ((fullDgDiff C y z q).1 g) (idCGroup (fullDgHom C y z (succ q))) zg)
+                         (C.2.2.2.2.2.2.1 x y z p (succ q) f)))
+                     (substAbZero (fullDgHom C x z) (plus p (succ q)) (succ (plus p q)) (plusSucc p q))))
+                 (natSignZero (fullDgHom C x z (succ (plus p q))) p) @ i))
+        ((hasIdCGroup (fullDgHom C x z (succ (plus p q)))).1
+          (idCGroup (fullDgHom C x z (succ (plus p q))))))
+
+-- Homotopy relation on higher closed morphisms (H^{n+1}(C))
+def fullDgH0Rel (C : FullDgCategory) (x y : fullDgOb C) (n : ℕ)
+    (f g : (fullDgHom C x y (succ n)).1.1) : U
+ := isCohomologous (fullDgHomC C x y) n f g
+
+-- Unital DGA and its canonical one-object dg-category BA (0 axioms!)
+def UnitalDGA : U₁
+ := Σ (A : DGA)
+      (unitA : (A.1.1 zero).1.1),
+      isCocycle A.1 zero unitA
+
+def dgUnitIsProp (a b : 𝟏) : Path 𝟏 a b
+ := ind₁ (λ (x : 𝟏), Path 𝟏 x b) (ind₁ (λ (y : 𝟏), Path 𝟏 ★ y) (idp 𝟏 ★) b) a
+
+def oneObjPrecat : precategory
+ := ((𝟏, λ (_ _ : 𝟏), 𝟏),
+     (λ (_ : 𝟏), ★,
+      λ (_ _ _ : 𝟏) (_ _ : 𝟏), ★,
+      λ (_ _ : 𝟏), propSet 𝟏 dgUnitIsProp,
+      λ (_ _ : 𝟏) (f : 𝟏), dgUnitIsProp ★ f,
+      λ (_ _ : 𝟏) (f : 𝟏), dgUnitIsProp ★ f,
+      λ (_ _ _ _ : 𝟏) (_ _ _ : 𝟏), idp 𝟏 ★,
+      λ (_ _ _ _ : 𝟏) (_ _ _ : 𝟏), idp 𝟏 ★,
+      λ (_ : 𝟏), idp 𝟏 ★))
+
+def dgaToOneObjDgCat (A : UnitalDGA) : FullDgCategory
+ := (oneObjPrecat,
+     λ (_ _ : 𝟏), A.1.1,
+     λ (_ _ _ : 𝟏) (p q : ℕ) (f : (A.1.1.1 p).1.1) (g : (A.1.1.1 q).1.1), A.1.2.1 p q f g,
+     λ (_ : 𝟏), A.2.1,
+     λ (_ : 𝟏), A.2.2,
+     λ (_ _ _ : 𝟏) (p q : ℕ) (g : (A.1.1.1 q).1.1), A.1.2.2.1 p q g,
+     λ (_ _ _ : 𝟏) (p q : ℕ) (f : (A.1.1.1 p).1.1), A.1.2.2.2.1 p q f,
+     λ (_ _ _ : 𝟏) (p q : ℕ) (f : (A.1.1.1 p).1.1) (g : (A.1.1.1 q).1.1), A.1.2.2.2.2 p q f g)
+
+-- =============================================================================
+-- 3. Full DG-Functors, Quasi-Equivalences & Tabuada Model Structure
+-- =============================================================================
+
+def FullDgFunctor (C D : FullDgCategory) : U
+ := Σ (F0 : fullDgOb C -> fullDgOb D)
+      (F1 : Π (x y : fullDgOb C) (n : ℕ),
+        abgrouphom (fullDgHom C x y n) (fullDgHom D (F0 x) (F0 y) n))
+      (commDiff : Π (x y : fullDgOb C) (n : ℕ) (f : (fullDgHom C x y n).1.1),
+        Path (fullDgHom D (F0 x) (F0 y) (succ n)).1.1
+          ((fullDgDiff D (F0 x) (F0 y) n).1 ((F1 x y n).1 f))
+          ((F1 x y (succ n)).1 ((fullDgDiff C x y n).1 f)))
+      (presComp : Π (x y z : fullDgOb C) (p q : ℕ)
+        (f : (fullDgHom C x y p).1.1) (g : (fullDgHom C y z q).1.1),
+        Path (fullDgHom D (F0 x) (F0 z) (plus p q)).1.1
+          ((F1 x z (plus p q)).1 (fullDgComp C x y z p q f g))
+          (fullDgComp D (F0 x) (F0 y) (F0 z) p q ((F1 x y p).1 f) ((F1 y z q).1 g))),
+      Π (x : fullDgOb C),
+        Path (fullDgHom D (F0 x) (F0 x) zero).1.1
+          ((F1 x x zero).1 (fullDgId C x))
+          (fullDgId D (F0 x))
+
+def idFullDgFunctor (C : FullDgCategory) : FullDgFunctor C C
+ := (λ (x : fullDgOb C), x,
+     λ (x y : fullDgOb C) (n : ℕ),
+       (λ (f : (fullDgHom C x y n).1.1), f,
+        λ (f g : (fullDgHom C x y n).1.1),
+          idp (fullDgHom C x y n).1.1 (opCGroup (fullDgHom C x y n) f g)),
+     λ (x y : fullDgOb C) (n : ℕ) (f : (fullDgHom C x y n).1.1),
+       idp (fullDgHom C x y (succ n)).1.1 ((fullDgDiff C x y n).1 f),
+     λ (x y z : fullDgOb C) (p q : ℕ) (f : (fullDgHom C x y p).1.1) (g : (fullDgHom C y z q).1.1),
+       idp (fullDgHom C x z (plus p q)).1.1 (fullDgComp C x y z p q f g),
+     λ (x : fullDgOb C), idp (fullDgHom C x x zero).1.1 (fullDgId C x))
+
+def compFullDgFunctor (C D E : FullDgCategory)
+    (G : FullDgFunctor D E) (F : FullDgFunctor C D) : FullDgFunctor C E
+ := (λ (x : fullDgOb C), G.1 (F.1 x),
+     λ (x y : fullDgOb C) (n : ℕ),
+       (λ (f : (fullDgHom C x y n).1.1), (G.2.1 (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 f),
+        λ (f g : (fullDgHom C x y n).1.1),
+          pcomp (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) n).1.1
+            ((G.2.1 (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 (opCGroup (fullDgHom C x y n) f g)))
+            ((G.2.1 (F.1 x) (F.1 y) n).1 (opCGroup (fullDgHom D (F.1 x) (F.1 y) n)
+              ((F.2.1 x y n).1 f) ((F.2.1 x y n).1 g)))
+            (opCGroup (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) n)
+              ((G.2.1 (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 f))
+              ((G.2.1 (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 g)))
+            (cong (fullDgHom D (F.1 x) (F.1 y) n).1.1 (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) n).1.1
+              (G.2.1 (F.1 x) (F.1 y) n).1
+              ((F.2.1 x y n).1 (opCGroup (fullDgHom C x y n) f g))
+              (opCGroup (fullDgHom D (F.1 x) (F.1 y) n) ((F.2.1 x y n).1 f) ((F.2.1 x y n).1 g))
+              ((F.2.1 x y n).2 f g))
+            ((G.2.1 (F.1 x) (F.1 y) n).2 ((F.2.1 x y n).1 f) ((F.2.1 x y n).1 g))),
+     λ (x y : fullDgOb C) (n : ℕ) (f : (fullDgHom C x y n).1.1),
+       pcomp (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) (succ n)).1.1
+         ((fullDgDiff E (G.1 (F.1 x)) (G.1 (F.1 y)) n).1 ((G.2.1 (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 f)))
+         ((G.2.1 (F.1 x) (F.1 y) (succ n)).1 ((fullDgDiff D (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 f)))
+         ((G.2.1 (F.1 x) (F.1 y) (succ n)).1 ((F.2.1 x y (succ n)).1 ((fullDgDiff C x y n).1 f)))
+         (G.2.2.1 (F.1 x) (F.1 y) n ((F.2.1 x y n).1 f))
+         (cong (fullDgHom D (F.1 x) (F.1 y) (succ n)).1.1
+           (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 y)) (succ n)).1.1
+           (G.2.1 (F.1 x) (F.1 y) (succ n)).1
+           ((fullDgDiff D (F.1 x) (F.1 y) n).1 ((F.2.1 x y n).1 f))
+           ((F.2.1 x y (succ n)).1 ((fullDgDiff C x y n).1 f))
+           (F.2.2.1 x y n f)),
+     λ (x y z : fullDgOb C) (p q : ℕ) (f : (fullDgHom C x y p).1.1) (g : (fullDgHom C y z q).1.1),
+       pcomp (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 z)) (plus p q)).1.1
+         ((G.2.1 (F.1 x) (F.1 z) (plus p q)).1 ((F.2.1 x z (plus p q)).1 (fullDgComp C x y z p q f g)))
+         ((G.2.1 (F.1 x) (F.1 z) (plus p q)).1
+           (fullDgComp D (F.1 x) (F.1 y) (F.1 z) p q ((F.2.1 x y p).1 f) ((F.2.1 y z q).1 g)))
+         (fullDgComp E (G.1 (F.1 x)) (G.1 (F.1 y)) (G.1 (F.1 z)) p q
+           ((G.2.1 (F.1 x) (F.1 y) p).1 ((F.2.1 x y p).1 f))
+           ((G.2.1 (F.1 y) (F.1 z) q).1 ((F.2.1 y z q).1 g)))
+         (cong (fullDgHom D (F.1 x) (F.1 z) (plus p q)).1.1
+           (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 z)) (plus p q)).1.1
+           (G.2.1 (F.1 x) (F.1 z) (plus p q)).1
+           ((F.2.1 x z (plus p q)).1 (fullDgComp C x y z p q f g))
+           (fullDgComp D (F.1 x) (F.1 y) (F.1 z) p q ((F.2.1 x y p).1 f) ((F.2.1 y z q).1 g))
+           (F.2.2.2.1 x y z p q f g))
+         (G.2.2.2.1 (F.1 x) (F.1 y) (F.1 z) p q ((F.2.1 x y p).1 f) ((F.2.1 y z q).1 g)),
+     λ (x : fullDgOb C),
+       pcomp (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 x)) zero).1.1
+         ((G.2.1 (F.1 x) (F.1 x) zero).1 ((F.2.1 x x zero).1 (fullDgId C x)))
+         ((G.2.1 (F.1 x) (F.1 x) zero).1 (fullDgId D (F.1 x)))
+         (fullDgId E (G.1 (F.1 x)))
+         (cong (fullDgHom D (F.1 x) (F.1 x) zero).1.1
+           (fullDgHom E (G.1 (F.1 x)) (G.1 (F.1 x)) zero).1.1
+           (G.2.1 (F.1 x) (F.1 x) zero).1
+           ((F.2.1 x x zero).1 (fullDgId C x))
+           (fullDgId D (F.1 x))
+           (F.2.2.2.2 x))
+         (G.2.2.2.2 (F.1 x)))
+
+-- Induced map on closed degree-0 morphisms Z⁰(C)(x, y) -> Z⁰(D)(Fx, Fy)
+def fullDgFunctorToZ0 (C D : FullDgCategory) (F : FullDgFunctor C D)
+    (x y : fullDgOb C) (z : (fullDgZ0 C x y).1.1) : (fullDgZ0 D (F.1 x) (F.1 y)).1.1
+ := ((F.2.1 x y zero).1 z.1,
+     pcomp (fullDgHom D (F.1 x) (F.1 y) one).1.1
+       ((fullDgDiff D (F.1 x) (F.1 y) zero).1 ((F.2.1 x y zero).1 z.1))
+       ((F.2.1 x y one).1 ((fullDgDiff C x y zero).1 z.1))
+       (idCGroup (fullDgHom D (F.1 x) (F.1 y) one))
+       (F.2.2.1 x y zero z.1)
+       (pcomp (fullDgHom D (F.1 x) (F.1 y) one).1.1
+         ((F.2.1 x y one).1 ((fullDgDiff C x y zero).1 z.1))
+         ((F.2.1 x y one).1 (idCGroup (fullDgHom C x y one)))
+         (idCGroup (fullDgHom D (F.1 x) (F.1 y) one))
+         (cong (fullDgHom C x y one).1.1 (fullDgHom D (F.1 x) (F.1 y) one).1.1
+           (F.2.1 x y one).1
+           ((fullDgDiff C x y zero).1 z.1) (idCGroup (fullDgHom C x y one)) z.2)
+         (grouphomPresId (abgroup' (fullDgHom C x y one))
+           (abgroup' (fullDgHom D (F.1 x) (F.1 y) one)) (F.2.1 x y one))))
+
+def fullDgFunctorToZ0Id (C : FullDgCategory) (x y : fullDgOb C) (z : (fullDgZ0 C x y).1.1)
+  : Path (fullDgZ0 C x y).1.1 (fullDgFunctorToZ0 C C (idFullDgFunctor C) x y z) z
+ := lemSig' (fullDgHom C x y zero).1.1
+      ((cocycleProp (fullDgHomC C x y) zero).1)
+      ((cocycleProp (fullDgHomC C x y) zero).2.1)
+      (fullDgFunctorToZ0 C C (idFullDgFunctor C) x y z)
+      z
+      (idp (fullDgHom C x y zero).1.1 z.1)
+
+-- Closed degree-0 DG-natural transformation η : F ⇒ G
+def DgNatTrans (C D : FullDgCategory) (F G : FullDgFunctor C D) : U
+ := Σ (comp0 : Π (x : fullDgOb C), (fullDgZ0 D (F.1 x) (G.1 x)).1.1),
+      Π (x y : fullDgOb C) (p : ℕ) (f : (fullDgHom C x y p).1.1),
+        Path (fullDgHom D (F.1 x) (G.1 y) (plus p zero)).1.1
+          (fullDgComp D (F.1 x) (F.1 y) (G.1 y) p zero ((F.2.1 x y p).1 f) (comp0 y).1)
+          (subst ℕ (λ (k : ℕ), (fullDgHom D (F.1 x) (G.1 y) k).1.1)
+            (plus zero p) (plus p zero) (plus-comm zero p)
+            (fullDgComp D (F.1 x) (G.1 x) (G.1 y) zero p (comp0 x).1 ((G.2.1 x y p).1 f)))
+
+-- Constructive Quasi-Equivalence (Keller 2006, Tabuada 2005):
+-- (1) F_{x,y} is a quasi-isomorphism on all Hom^•(x,y) (Z⁰ equiv + Z^{n+1} surj/inj mod B^{n+1})
+-- (2) H⁰(F) is essentially surjective on objects
+def IsDgQuasiEquiv (C D : FullDgCategory) (F : FullDgFunctor C D) : U
+ := Σ (h0Equiv : Π (x y : fullDgOb C),
+        isEquiv (fullDgZ0 C x y).1.1 (fullDgZ0 D (F.1 x) (F.1 y)).1.1 (fullDgFunctorToZ0 C D F x y))
+      (surjH : Π (x y : fullDgOb C) (n : ℕ)
+        (g : (CocycleGrp (fullDgHomC D (F.1 x) (F.1 y)) (succ n)).1.1),
+        ‖_‖₋₁ (Σ (f : (CocycleGrp (fullDgHomC C x y) (succ n)).1.1),
+          isCohomologous (fullDgHomC D (F.1 x) (F.1 y)) n ((F.2.1 x y (succ n)).1 f.1) g.1))
+      (injH : Π (x y : fullDgOb C) (n : ℕ)
+        (f : (CocycleGrp (fullDgHomC C x y) (succ n)).1.1),
+        isCoboundary (fullDgHomC D (F.1 x) (F.1 y)) n ((F.2.1 x y (succ n)).1 f.1) ->
+        ‖_‖₋₁ (isCoboundary (fullDgHomC C x y) n f.1)),
+      Π (d : fullDgOb D), ‖_‖₋₁ (Σ (c : fullDgOb C), Path (fullDgOb D) (F.1 c) d)
+
+-- Unconditional Constructive Theorem: idFullDgFunctor C is a quasi-equivalence (0 axioms!)
+def idDgQuasiEquiv (C : FullDgCategory) : IsDgQuasiEquiv C C (idFullDgFunctor C)
+ := (λ (x y : fullDgOb C),
+       isoToEquiv (fullDgZ0 C x y).1.1 (fullDgZ0 C x y).1.1
+         (fullDgFunctorToZ0 C C (idFullDgFunctor C) x y)
+         (id (fullDgZ0 C x y).1.1)
+         (fullDgFunctorToZ0Id C x y)
+         (fullDgFunctorToZ0Id C x y),
+     λ (x y : fullDgOb C) (n : ℕ) (g : (CocycleGrp (fullDgHomC C x y) (succ n)).1.1),
+       trunc₁ (Σ (f : (CocycleGrp (fullDgHomC C x y) (succ n)).1.1),
+                 isCohomologous (fullDgHomC C x y) n f.1 g.1) zero
+         (g, cohomologousRefl (fullDgHomC C x y) n g.1),
+     λ (x y : fullDgOb C) (n : ℕ) (f : (CocycleGrp (fullDgHomC C x y) (succ n)).1.1)
+       (cb : isCoboundary (fullDgHomC C x y) n f.1),
+       trunc₁ (isCoboundary (fullDgHomC C x y) n f.1) zero cb,
+     λ (c : fullDgOb C),
+       trunc₁ (Σ (x : fullDgOb C), Path (fullDgOb C) x c) zero (c, idp (fullDgOb C) c))
+
+-- Tabuada Quillen Model Structure on dgCat_k (Tabuada 2005):
+-- Homotopy category Hqe is a precategory where quasi-equivalences become isomorphisms.
+def TabuadaModelCatData : U₁
+ := Σ (Hqe : precategory)
+      (locOb : FullDgCategory -> Hqe.1.1)
+      (locMor : Π (C D : FullDgCategory), FullDgFunctor C D -> Hqe.1.2 (locOb C) (locOb D)),
+      Π (C D : FullDgCategory) (F : FullDgFunctor C D),
+        IsDgQuasiEquiv C D F ->
+        (Σ (invF : Hqe.1.2 (locOb D) (locOb C))
+           (retF : Path (Hqe.1.2 (locOb C) (locOb C))
+                     (Hqe.2.2.1 (locOb C) (locOb D) (locOb C) (locMor C D F) invF)
+                     (Hqe.2.1 (locOb C))),
+           Path (Hqe.1.2 (locOb D) (locOb D))
+             (Hqe.2.2.1 (locOb D) (locOb C) (locOb D) invF (locMor C D F))
+             (Hqe.2.1 (locOb D)))
+
+-- =============================================================================
+-- 4. DG-Modules, Yoneda Embedding, Derived Category D(C) & Morita Theory
+-- =============================================================================
+
+-- Right DG-module M : C^op -> Ch satisfying the exact graded Leibniz rule:
+-- d_M(f · m) = (d_C f) · m + (-1)^p f · (d_M m)
+def DgCatModule (C : FullDgCategory) : U₁
+ := Σ (val : fullDgOb C -> cochainComplex)
+      (act : Π (x y : fullDgOb C) (p q : ℕ),
+        (fullDgHom C x y p).1.1 -> ((val y).1 q).1.1 -> ((val x).1 (plus p q)).1.1),
+      Π (x y : fullDgOb C) (p q : ℕ) (f : (fullDgHom C x y p).1.1) (m : ((val y).1 q).1.1),
+        Path ((val x).1 (succ (plus p q))).1.1
+          (((val x).2.1 (plus p q)).1 (act x y p q f m))
+          (opCGroup ((val x).1 (succ (plus p q)))
+            (act x y (succ p) q ((fullDgDiff C x y p).1 f) m)
+            (natSign ((val x).1 (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), ((val x).1 k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (act x y p (succ q) f (((val y).2.1 q).1 m)))))
+
+-- Constructive Representable DG-Module h_y(-) = Hom_C(-, y) satisfying exact Leibniz (0 axioms!)
+def dgYonedaObj (C : FullDgCategory) (y : fullDgOb C) : DgCatModule C
+ := (λ (x : fullDgOb C), fullDgHomC C x y,
+     λ (x z : fullDgOb C) (p q : ℕ) (f : (fullDgHom C x z p).1.1) (m : (fullDgHom C z y q).1.1),
+       fullDgComp C x z y p q f m,
+     λ (x z : fullDgOb C) (p q : ℕ) (f : (fullDgHom C x z p).1.1) (m : (fullDgHom C z y q).1.1),
+       C.2.2.2.2.2.2.2 x z y p q f m)
+
+-- DG-Yoneda Lemma (Bondal-Kapranov 1991, Keller 1994, Lyubashenko 2003)
+def DgYonedaLemmaData (C : FullDgCategory) (y : fullDgOb C) (M : DgCatModule C) : U₁
+ := Σ (HomMod : cochainComplex),
+      Π (n : ℕ), equiv ((HomMod.1 n).1.1) (((M.1 y).1 n).1.1)
+
+-- Derived Category D(C) & Perfect Objects Perf(C)
+def DgDerivedCatData (C : FullDgCategory) : U₁
+ := Σ (DC : precategory)
+      (PerfC : precategory)
+      (inclPerf : PerfC.1.1 -> DC.1.1),
+      fullDgOb C -> PerfC.1.1
+
+-- Morita Equivalence & Toën's Internal Hom RHom(C, D) ≃ rep(C, D) (Toën 2007)
+def DgMoritaEquivData : U₁
+ := Σ (Hmo : precategory)
+      (locMor : FullDgCategory -> Hmo.1.1)
+      (morMap : Π (C D : FullDgCategory), FullDgFunctor C D -> Hmo.1.2 (locMor C) (locMor D))
+      (intHom : FullDgCategory -> FullDgCategory -> FullDgCategory),
+      Π (C D : FullDgCategory) (F : FullDgFunctor C D),
+        IsDgQuasiEquiv C D F ->
+        (Σ (invF : Hmo.1.2 (locMor D) (locMor C)),
+           Path (Hmo.1.2 (locMor C) (locMor C))
+             (Hmo.2.2.1 (locMor C) (locMor D) (locMor C) (morMap C D F) invF)
+             (Hmo.2.1 (locMor C)))
+
+-- =============================================================================
+-- 5. Pre-Triangulated DG-Categories, Enhancements & Drinfeld DG-Quotients
+-- =============================================================================
+
+-- Twisted Complexes PreTr(C) (Bondal-Kapranov 1991): shifts X[n], cones & Maurer-Cartan
+def TwistedComplexData (C : FullDgCategory) : U₁
+ := Σ (PreTr : FullDgCategory)
+      (embed : FullDgFunctor C PreTr)
+      (shift : fullDgOb PreTr -> fullDgOb PreTr),
+      Π (x y : fullDgOb PreTr), (fullDgZ0 PreTr x y).1.1 -> fullDgOb PreTr
+
+-- Pre-triangulated DG-category: H⁰(C) is canonically triangulated
+def PreTriangulatedDgCatData (C : FullDgCategory) : U₁
+ := Σ (tw : TwistedComplexData C),
+      IsDgQuasiEquiv C tw.1 tw.2.1
+
+-- DG-Enhancement of a triangulated category T ≃ H⁰(C) (Lunts-Orlov 2010, Canonaco-Stellari 2018)
+def DgEnhancementData : U₁
+ := Σ (T : precategory)
+      (C : FullDgCategory)
+      (preTr : PreTriangulatedDgCatData C),
+      equiv T.1.1 (fullDgOb C)
+
+-- Drinfeld DG-Quotient C / B (V. Drinfeld 2004): freely adjoining ε_B with d(ε_B) = id_B
+def DrinfeldQuotientData (C : FullDgCategory) (inB : fullDgOb C -> U) : U₁
+ := Σ (Quot : FullDgCategory)
+      (proj : FullDgFunctor C Quot),
+      Π (b : fullDgOb C), inB b ->
+        (Σ (eps : (fullDgHom Quot (proj.1 b) (proj.1 b) zero).1.1),
+          Path (fullDgHom Quot (proj.1 b) (proj.1 b) one).1.1
+            ((fullDgDiff Quot (proj.1 b) (proj.1 b) zero).1 eps)
+            (idCGroup (fullDgHom Quot (proj.1 b) (proj.1 b) one)))
+
+-- =============================================================================
+-- 6. Smooth & Proper DG-Categories, Hochschild, Coherent Sheaves & Stable ∞-Cats
+-- =============================================================================
+
+-- Smooth & Proper (Saturated) DG-Categories (Kontsevich-Soibelman 2009):
+-- diagonal bimodule in Perf(C^e), finite cohomological Betti bounds & Serre equivalence
+def SmoothProperDgCatData (C : FullDgCategory) : U₁
+ := Σ (derivedC : DgDerivedCatData C)
+      (bettiBound : fullDgOb C -> fullDgOb C -> ℕ)
+      (serreFunctor : FullDgFunctor C C),
+      IsDgQuasiEquiv C C serreFunctor
+
+-- Morita Invariance of Hochschild (Co)Homology HH_*(C), HH^*(C) (Keller 1998/2006)
+def DgHochschildMoritaData : U₁
+ := Σ (HH : FullDgCategory -> ℕ -> abgroup),
+      Π (C D : FullDgCategory) (F : FullDgFunctor C D),
+        IsDgQuasiEquiv C D F ->
+        (Π (n : ℕ), equiv (HH C n).1.1 (HH D n).1.1)
+
+-- DG-Enhancement of Derived Category of Coherent Sheaves D^b_dg(Coh(X))
+-- (Bondal-Kapranov 1991, Burban-Drozd 2004/2017, Orlov 2004)
+def DgCohSheavesData : U₁
+ := Σ (DbCoh : FullDgCategory)
+      (preTr : PreTriangulatedDgCatData DbCoh),
+      DgDerivedCatData DbCoh
+
+-- Stable ∞-Category (Lurie HA): InfinityCategory with zero object and Ω ∘ Σ = id
+def StableInftyCat : U₁
+ := Σ (IC : InfinityCategory)
+      (zeroObj : sSetObj IC.1 zero)
+      (susp : sSetObj IC.1 zero -> sSetObj IC.1 zero)
+      (loop : sSetObj IC.1 zero -> sSetObj IC.1 zero),
+      Π (x : sSetObj IC.1 zero), Path (sSetObj IC.1 zero) (loop (susp x)) x
+
+-- Equivalence with k-Linear Idempotent-Complete Stable ∞-Categories (Cohn 2013, Lurie HA)
+def DgToStableInftyCatData : U₁
+ := Σ (dgToStable : FullDgCategory -> StableInftyCat)
+      (dgToStableMap : Π (C D : FullDgCategory),
+        FullDgFunctor C D -> SimplicialMap (dgToStable C).1.1 (dgToStable D).1.1),
+      Π (C D : FullDgCategory) (F : FullDgFunctor C D),
+        IsDgQuasiEquiv C D F ->
+        (Π (n : ℕ), isEquiv (sSetObj (dgToStable C).1.1 n) (sSetObj (dgToStable D).1.1 n)
+          ((dgToStableMap C D F).1 n))

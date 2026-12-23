@@ -45,14 +45,19 @@
 
 module cinf where
 import library/foundations/mltt/proto
+import library/foundations/mltt/nat
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
 import library/foundations/univalent/funext
 import library/foundations/modal/infinitesimal
 import library/foundations/modal/flat
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
+import library/mathematics/categories/category
+import library/mathematics/homotopy/simplicial
 import library/mathematics/geometry/disc
 import library/mathematics/geometry/sdg
 import library/mathematics/geometry/smoothgrpd
@@ -202,3 +207,172 @@ def dgCinfFlat (L : cinfRing) (X : U) (x : X)
       (♭-counit (♭-unit ((dgManifoldEv (dgCinf L X) x).1 φ)))
       ((dgManifoldEv (dgCinf L X) x).1 φ)
  := idp (cinfCarrier L) ((dgManifoldEv (dgCinf L X) x).1 φ)
+
+------------------------------------------------------------------------
+-- 4. Unconditional Constructive Theorems: Equivalence, Morphisms & D
+------------------------------------------------------------------------
+
+-- Full HoTT Equivalence (D -> R) ≃ R × R from Kock-Lawvere adjunction (0 axioms!)
+def klEquiv (L : cinfRing) : equiv (klMap L) (klJet L)
+ := (klOfMap L,
+     isoToEquiv (klMap L) (klJet L) (klOfMap L) (klOfJet L) (klZig L) (klZag L))
+
+-- Morphism of Kock-Lawvere C^∞-rings (ringhom on underlying commutative rings)
+def CinfHom (L M : cinfRing) : U
+ := ringhom (sdgRg (sdgRing L)) (sdgRg (sdgRing M))
+
+def idCinfHom (L : cinfRing) : CinfHom L L
+ := (λ (x : cinfCarrier L), x,
+     λ (x y : cinfCarrier L), idp (cinfCarrier L) (sdgAdd (sdgRing L) x y),
+     λ (x y : cinfCarrier L), idp (cinfCarrier L) (sdgMul (sdgRing L) x y),
+     idp (cinfCarrier L) (sdgOne (sdgRing L)))
+
+def compCinfHom (L M N : cinfRing) (f : CinfHom L M) (g : CinfHom M N) : CinfHom L N
+ := (λ (x : cinfCarrier L), g.1 (f.1 x),
+     λ (x y : cinfCarrier L),
+       pcomp (cinfCarrier N)
+         (g.1 (f.1 (sdgAdd (sdgRing L) x y)))
+         (g.1 (sdgAdd (sdgRing M) (f.1 x) (f.1 y)))
+         (sdgAdd (sdgRing N) (g.1 (f.1 x)) (g.1 (f.1 y)))
+         (cong (cinfCarrier M) (cinfCarrier N) g.1
+           (f.1 (sdgAdd (sdgRing L) x y)) (sdgAdd (sdgRing M) (f.1 x) (f.1 y)) (f.2.1 x y))
+         (g.2.1 (f.1 x) (f.1 y)),
+     λ (x y : cinfCarrier L),
+       pcomp (cinfCarrier N)
+         (g.1 (f.1 (sdgMul (sdgRing L) x y)))
+         (g.1 (sdgMul (sdgRing M) (f.1 x) (f.1 y)))
+         (sdgMul (sdgRing N) (g.1 (f.1 x)) (g.1 (f.1 y)))
+         (cong (cinfCarrier M) (cinfCarrier N) g.1
+           (f.1 (sdgMul (sdgRing L) x y)) (sdgMul (sdgRing M) (f.1 x) (f.1 y)) (f.2.2.1 x y))
+         (g.2.2.1 (f.1 x) (f.1 y)),
+     pcomp (cinfCarrier N)
+       (g.1 (f.1 (sdgOne (sdgRing L))))
+       (g.1 (sdgOne (sdgRing M)))
+       (sdgOne (sdgRing N))
+       (cong (cinfCarrier M) (cinfCarrier N) g.1
+         (f.1 (sdgOne (sdgRing L))) (sdgOne (sdgRing M)) f.2.2.2)
+       g.2.2.2)
+
+-- Unconditional Constructive Theorem: every CinfHom maps D_L into D_M (f(d)² = 0!)
+def cinfHomOnD (L M : cinfRing) (f : CinfHom L M) (d : kockD (sdgRing L))
+  : kockD (sdgRing M)
+ := (f.1 d.1,
+     pcomp (cinfCarrier M)
+       (sdgSq (sdgRing M) (f.1 d.1))
+       (f.1 (sdgSq (sdgRing L) d.1))
+       (sdgZero (sdgRing M))
+       (sym (cinfCarrier M)
+         (f.1 (sdgSq (sdgRing L) d.1))
+         (sdgSq (sdgRing M) (f.1 d.1))
+         (f.2.2.1 d.1 d.1))
+       (pcomp (cinfCarrier M)
+         (f.1 (sdgSq (sdgRing L) d.1))
+         (f.1 (sdgZero (sdgRing L)))
+         (sdgZero (sdgRing M))
+         (cong (cinfCarrier L) (cinfCarrier M) f.1
+           (sdgSq (sdgRing L) d.1) (sdgZero (sdgRing L)) d.2)
+         (lem_abgrouphom_id (cinfAb L) (cinfAb M) (f.1, f.2.1))))
+
+-- Unconditional Functoriality of dgCinf into DG-Manifolds (0 axioms!)
+def dgCinfFunctor (L M : cinfRing) (X Y : U) (h : X -> Y) (phi : CinfHom L M)
+  : dgManifoldHom (dgCinf L X) (dgCinf M Y)
+ := dgManifoldZeroMap X Y (cinfAb L) (cinfAb M) h (phi.1, phi.2.1)
+
+------------------------------------------------------------------------
+-- 5. Lawvere Smooth Theory CartSp, Hadamard Lemma & Weil Algebras
+------------------------------------------------------------------------
+
+-- Lawvere Theory of Cartesian Spaces CartSp (Lawvere 1967, Dubuc 1981, Moerdijk-Reyes 1991)
+def LawvereSmoothTheoryData : U₁
+ := Σ (CartSp : precategory)
+      (Rn : ℕ -> CartSp.1.1),
+      Π (m n : ℕ), CartSp.1.2 (Rn (plus m n)) (Rn m)
+
+-- Product-preserving functor Φ : CartSp -> Set (Lawvere-Dubuc C^∞-ring)
+def LawvereCinfRing (T : LawvereSmoothTheoryData) : U₁
+ := Σ (val : T.1.1.1 -> U)
+      (smoothOp : Π (m n : ℕ), T.1.1.2 (T.2.1 m) (T.2.1 n) -> val (T.2.1 m) -> val (T.2.1 n)),
+      Π (n : ℕ), equiv (val (T.2.1 (succ n))) (val (T.2.1 one) × val (T.2.1 n))
+
+-- Hadamard's Lemma: f(x) - f(y) = (x - y) * g(x, y) (bridge to Kock-Lawvere)
+def HadamardLemmaData (L : cinfRing) : U₁
+ := Σ (smoothFun : (cinfCarrier L -> cinfCarrier L) -> U),
+      Π (f : cinfCarrier L -> cinfCarrier L), smoothFun f ->
+        (Σ (g : cinfCarrier L -> cinfCarrier L -> cinfCarrier L),
+          Π (x y : cinfCarrier L),
+            Path (cinfCarrier L)
+              (sdgSub (sdgRing L) (f x) (f y))
+              (sdgMul (sdgRing L) (sdgSub (sdgRing L) x y) (g x y)))
+
+-- Quotient C^∞-Ring C / I by a C^∞-ideal with universal property
+def CinfQuotientData (L : cinfRing) : U₁
+ := Σ (inIdeal : cinfCarrier L -> U)
+      (Q : cinfRing)
+      (proj : CinfHom L Q)
+      (vanish : Π (x : cinfCarrier L), inIdeal x -> Path (cinfCarrier Q) (proj.1 x) (sdgZero (sdgRing Q))),
+      Π (M : cinfRing) (f : CinfHom L M),
+        (Π (x : cinfCarrier L), inIdeal x -> Path (cinfCarrier M) (f.1 x) (sdgZero (sdgRing M))) ->
+        CinfHom Q M
+
+-- Weil Algebra W = R ⊕ m with nilpotent maximal ideal m (Dubuc 1979, Moerdijk-Reyes 1991)
+def WeilAlgebraData : U₁
+ := Σ (Wring : cinfRing)
+      (Rbase : cinfRing)
+      (aug : CinfHom Wring Rbase)
+      (nilpOrder : ℕ),
+      Π (x : cinfCarrier Wring),
+        Path (cinfCarrier Rbase) (aug.1 x) (sdgZero (sdgRing Rbase)) ->
+        Path (cinfCarrier Wring) (sdgSq (sdgRing Wring) x) (sdgZero (sdgRing Wring))
+
+-- Milnor's Exercise: Hom_{C^∞}(C^∞(M), R) ≃ M (full faithfulness of Man ↪ (C^∞Ring)^op)
+def MilnorExerciseData : U₁
+ := Σ (Man : U)
+      (pts : Man -> U)
+      (Rline : cinfRing)
+      (CinfOf : Man -> cinfRing),
+      Π (M : Man), equiv (CinfHom (CinfOf M) Rline) (pts M)
+
+------------------------------------------------------------------------
+-- 6. Localizations, Cotangent Modules, C^∞-Schemes, Topoi & Simplicial C^∞-Rings
+------------------------------------------------------------------------
+
+-- Localization C(c^{-1}) of a C^∞-ring at an element c (Joyce 2019 §2.3)
+def CinfLocalizationData (L : cinfRing) (c : cinfCarrier L) : U₁
+ := Σ (Loc : cinfRing)
+      (toLoc : CinfHom L Loc)
+      (invC : cinfCarrier Loc)
+      (isInv : Path (cinfCarrier Loc) (sdgMul (sdgRing Loc) (toLoc.1 c) invC) (sdgOne (sdgRing Loc))),
+      Π (M : cinfRing) (f : CinfHom L M) (u : cinfCarrier M),
+        Path (cinfCarrier M) (sdgMul (sdgRing M) (f.1 c) u) (sdgOne (sdgRing M)) ->
+        CinfHom Loc M
+
+-- C^∞-Cotangent Module Ω¹_C with universal smooth derivation d : C -> Ω¹_C (Joyce 2019 §5)
+def CinfCotangentModuleData (L : cinfRing) : U₁
+ := Σ (Omega1 : abgroup)
+      (act : cinfCarrier L -> Omega1.1.1 -> Omega1.1.1)
+      (dCinf : abgrouphom (cinfAb L) Omega1),
+      Π (x y : cinfCarrier L),
+        Path Omega1.1.1
+          (dCinf.1 (sdgMul (sdgRing L) x y))
+          (opCGroup Omega1 (act x (dCinf.1 y)) (act y (dCinf.1 x)))
+
+-- C^∞-Scheme (Dubuc 1981, Joyce 2019 Ch. 4): locally C^∞-ringed space & Spec^∞
+def CinfSchemeData : U₁
+ := Σ (X : U)
+      (globalCinf : cinfRing)
+      (stalk : X -> cinfRing),
+      Π (x : X), CinfHom globalCinf (stalk x)
+
+-- Well-Adapted Topos (Dubuc 1979 Cahiers topos, Moerdijk-Reyes 1991)
+def WellAdaptedModelData : U₁
+ := Σ (ToposG : precategory)
+      (Robj : ToposG.1.1)
+      (SpecW : WeilAlgebraData -> ToposG.1.1),
+      Π (Wa : WeilAlgebraData), ToposG.1.2 (SpecW Wa) Robj
+
+-- Simplicial C^∞-Ring (Spivak 2010, Borisov-Noel 2011, Carchedi-Roytenberg 2012)
+-- over real `SimplicialSet` from homotopy/simplicial.anders
+def SimplicialCinfRingData : U₁
+ := Σ (S : SimplicialSet)
+      (lvlRing : ℕ -> cinfRing),
+      Π (n : ℕ), equiv (sSetObj S n) (cinfCarrier (lvlRing n))

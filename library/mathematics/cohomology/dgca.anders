@@ -27,8 +27,14 @@ import library/foundations/mltt/nat
 import library/foundations/mltt/bool
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
 import library/mathematics/algebra/group
 import library/mathematics/cohomology/cochain
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/simplicial
+import library/mathematics/categories/category
 
 def dgcaEven (n : ℕ) : 𝟐
  := ℕ-ind (λ (_ : ℕ), 𝟐) 0₂ (λ (_ : ℕ) (b : 𝟐), ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂ b) n
@@ -167,3 +173,280 @@ def dgcaZeroComm (B : abgroup) (p q : ℕ) (_ _ : B.1.1)
 
 def dgcaZero (B : abgroup) : dgca
  := (dgcaZeroDGA B, dgcaZeroComm B)
+
+------------------------------------------------------------------------
+-- 2. Unconditional Koszul Sign & Cocycle Theorems (0 axioms)
+------------------------------------------------------------------------
+
+-- Degree 0 times any degree q is strictly commutative (0 * q = 0 is even).
+def dgcaEven0 (A : dgca) (q : ℕ)
+    (x : (dgcaGroup A zero).1.1) (y : (dgcaGroup A q).1.1)
+  : Path (dgcaGroup A (plus zero q)).1.1
+      (dgcaCup A zero q x y)
+      (subst ℕ (λ (k : ℕ), (dgcaGroup A k).1.1) (plus q zero) (plus zero q) (plus-comm q zero)
+        (dgcaCup A q zero y x))
+ := A.2 zero q x y
+
+-- Degree 0 times degree 0 is strictly commutative: x cup y = y cup x.
+def dgcaComm0 (A : dgca) (x y : (dgcaGroup A zero).1.1)
+  : Path (dgcaGroup A zero).1.1
+      (dgcaCup A zero zero x y)
+      (dgcaCup A zero zero y x)
+ := pcomp (dgcaGroup A zero).1.1
+      (dgcaCup A zero zero x y)
+      (subst ℕ (λ (k : ℕ), (dgcaGroup A k).1.1) zero zero (plus-comm zero zero)
+        (dgcaCup A zero zero y x))
+      (dgcaCup A zero zero y x)
+      (A.2 zero zero x y)
+      (<i> transp (<_> (dgcaGroup A zero).1.1) i (dgcaCup A zero zero y x))
+
+-- Degree 2 times degree 2 is symmetric (2 * 2 = 4 is even).
+def dgcaComm2 (A : dgca)
+    (x y : (dgcaGroup A (succ (succ zero))).1.1)
+  : Path (dgcaGroup A (plus (succ (succ zero)) (succ (succ zero)))).1.1
+      (dgcaCup A (succ (succ zero)) (succ (succ zero)) x y)
+      (subst ℕ (λ (k : ℕ), (dgcaGroup A k).1.1)
+        (plus (succ (succ zero)) (succ (succ zero)))
+        (plus (succ (succ zero)) (succ (succ zero)))
+        (plus-comm (succ (succ zero)) (succ (succ zero)))
+        (dgcaCup A (succ (succ zero)) (succ (succ zero)) y x))
+ := A.2 (succ (succ zero)) (succ (succ zero)) x y
+
+-- Unconditional Constructive Theorem: Cup product of two cocycles in a DGCA is a cocycle.
+def dgcaCupCocycle (A : dgca) (p q : ℕ)
+    (x : (dgcaGroup A p).1.1) (y : (dgcaGroup A q).1.1)
+    (zx : isCocycle (dgcaDGA A).1 p x) (zy : isCocycle (dgcaDGA A).1 q y)
+  : isCocycle (dgcaDGA A).1 (plus p q) (dgcaCup A p q x y)
+ := dgaCupCocycle (dgcaDGA A) p q x y zx zy
+
+------------------------------------------------------------------------
+-- 3. Category of CDGAs, Derivations, Quasi-Isomorphisms & Model Structure
+------------------------------------------------------------------------
+
+-- Morphism of CDGAs: graded abgroup homs commuting with differential and cup product.
+def CdgaMor (A B : dgca) : U
+ := Σ (f : Π (n : ℕ), abgrouphom (dgcaGroup A n) (dgcaGroup B n))
+      (commDiff : Π (n : ℕ) (x : (dgcaGroup A n).1.1),
+        Path (dgcaGroup B (succ n)).1.1
+          ((dgcaDiff B n).1 ((f n).1 x))
+          ((f (succ n)).1 ((dgcaDiff A n).1 x))),
+      Π (p q : ℕ) (x : (dgcaGroup A p).1.1) (y : (dgcaGroup A q).1.1),
+        Path (dgcaGroup B (plus p q)).1.1
+          ((f (plus p q)).1 (dgcaCup A p q x y))
+          (dgcaCup B p q ((f p).1 x) ((f q).1 y))
+
+def idCdgaMor (A : dgca) : CdgaMor A A
+ := (λ (n : ℕ), (λ (x : (dgcaGroup A n).1.1), x,
+                 λ (x y : (dgcaGroup A n).1.1), idp (dgcaGroup A n).1.1 (opCGroup (dgcaGroup A n) x y)),
+     λ (n : ℕ) (x : (dgcaGroup A n).1.1), idp (dgcaGroup A (succ n)).1.1 ((dgcaDiff A n).1 x),
+     λ (p q : ℕ) (x : (dgcaGroup A p).1.1) (y : (dgcaGroup A q).1.1),
+       idp (dgcaGroup A (plus p q)).1.1 (dgcaCup A p q x y))
+
+def compCdgaMor (A B C : dgca) (g : CdgaMor B C) (f : CdgaMor A B) : CdgaMor A C
+ := (λ (n : ℕ),
+       (λ (x : (dgcaGroup A n).1.1), (g.1 n).1 ((f.1 n).1 x),
+        λ (x y : (dgcaGroup A n).1.1),
+          pcomp (dgcaGroup C n).1.1
+            ((g.1 n).1 ((f.1 n).1 (opCGroup (dgcaGroup A n) x y)))
+            ((g.1 n).1 (opCGroup (dgcaGroup B n) ((f.1 n).1 x) ((f.1 n).1 y)))
+            (opCGroup (dgcaGroup C n) ((g.1 n).1 ((f.1 n).1 x)) ((g.1 n).1 ((f.1 n).1 y)))
+            (cong (dgcaGroup B n).1.1 (dgcaGroup C n).1.1 (g.1 n).1
+              ((f.1 n).1 (opCGroup (dgcaGroup A n) x y))
+              (opCGroup (dgcaGroup B n) ((f.1 n).1 x) ((f.1 n).1 y))
+              ((f.1 n).2 x y))
+            ((g.1 n).2 ((f.1 n).1 x) ((f.1 n).1 y))),
+     λ (n : ℕ) (x : (dgcaGroup A n).1.1),
+       pcomp (dgcaGroup C (succ n)).1.1
+         ((dgcaDiff C n).1 ((g.1 n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((dgcaDiff B n).1 ((f.1 n).1 x)))
+         ((g.1 (succ n)).1 ((f.1 (succ n)).1 ((dgcaDiff A n).1 x)))
+         (g.2.1 n ((f.1 n).1 x))
+         (cong (dgcaGroup B (succ n)).1.1 (dgcaGroup C (succ n)).1.1 (g.1 (succ n)).1
+           ((dgcaDiff B n).1 ((f.1 n).1 x))
+           ((f.1 (succ n)).1 ((dgcaDiff A n).1 x))
+           (f.2.1 n x)),
+     λ (p q : ℕ) (x : (dgcaGroup A p).1.1) (y : (dgcaGroup A q).1.1),
+       pcomp (dgcaGroup C (plus p q)).1.1
+         ((g.1 (plus p q)).1 ((f.1 (plus p q)).1 (dgcaCup A p q x y)))
+         ((g.1 (plus p q)).1 (dgcaCup B p q ((f.1 p).1 x) ((f.1 q).1 y)))
+         (dgcaCup C p q ((g.1 p).1 ((f.1 p).1 x)) ((g.1 q).1 ((f.1 q).1 y)))
+         (cong (dgcaGroup B (plus p q)).1.1 (dgcaGroup C (plus p q)).1.1 (g.1 (plus p q)).1
+           ((f.1 (plus p q)).1 (dgcaCup A p q x y))
+           (dgcaCup B p q ((f.1 p).1 x) ((f.1 q).1 y))
+           (f.2.2 p q x y))
+         (g.2.2 p q ((f.1 p).1 x) ((f.1 q).1 y)))
+
+-- Unconditional Functoriality of dgcaZero (0 axioms!)
+def cdgaZeroMap (B B' : abgroup) (phi : abgrouphom B B')
+  : CdgaMor (dgcaZero B) (dgcaZero B')
+ := (λ (_ : ℕ), phi,
+     λ (_ : ℕ) (_ : B.1.1),
+       sym B'.1.1 (phi.1 (idCGroup B)) (idCGroup B') (lem_abgrouphom_id B B' phi),
+     λ (_ _ : ℕ) (_ _ : B.1.1), lem_abgrouphom_id B B' phi)
+
+-- H⁰(A) = ker(d⁰) and functoriality on CDGA morphisms
+def cdgaH0 (A : dgca) : group := Cohom0 (dgcaDGA A).1
+
+def cdgaMorToH0 (A B : dgca) (f : CdgaMor A B) (z : (cdgaH0 A).1.1) : (cdgaH0 B).1.1
+ := ((f.1 zero).1 z.1,
+     pcomp (dgcaGroup B one).1.1
+       ((dgcaDiff B zero).1 ((f.1 zero).1 z.1))
+       ((f.1 one).1 ((dgcaDiff A zero).1 z.1))
+       (idCGroup (dgcaGroup B one))
+       (f.2.1 zero z.1)
+       (pcomp (dgcaGroup B one).1.1
+         ((f.1 one).1 ((dgcaDiff A zero).1 z.1))
+         ((f.1 one).1 (idCGroup (dgcaGroup A one)))
+         (idCGroup (dgcaGroup B one))
+         (cong (dgcaGroup A one).1.1 (dgcaGroup B one).1.1 (f.1 one).1
+           ((dgcaDiff A zero).1 z.1) (idCGroup (dgcaGroup A one)) z.2)
+         (grouphomPresId (abgroup' (dgcaGroup A one)) (abgroup' (dgcaGroup B one)) (f.1 one))))
+
+def cdgaMorToH0Id (A : dgca) (z : (cdgaH0 A).1.1)
+  : Path (cdgaH0 A).1.1 (cdgaMorToH0 A A (idCdgaMor A) z) z
+ := lemSig' (dgcaGroup A zero).1.1
+      ((cocycleProp (dgcaDGA A).1 zero).1)
+      ((cocycleProp (dgcaDGA A).1 zero).2.1)
+      (cdgaMorToH0 A A (idCdgaMor A) z)
+      z
+      (idp (dgcaGroup A zero).1.1 z.1)
+
+-- Constructive Quasi-Isomorphism of CDGAs
+def IsCdgaQuasiIso (A B : dgca) (f : CdgaMor A B) : U
+ := Σ (h0Equiv : isEquiv (cdgaH0 A).1.1 (cdgaH0 B).1.1 (cdgaMorToH0 A B f))
+      (surjH : Π (n : ℕ) (y : (CocycleGrp (dgcaDGA B).1 (succ n)).1.1),
+        ‖_‖₋₁ (Σ (x : (CocycleGrp (dgcaDGA A).1 (succ n)).1.1),
+          isCohomologous (dgcaDGA B).1 n ((f.1 (succ n)).1 x.1) y.1)),
+      Π (n : ℕ) (x : (CocycleGrp (dgcaDGA A).1 (succ n)).1.1),
+        isCoboundary (dgcaDGA B).1 n ((f.1 (succ n)).1 x.1) ->
+        ‖_‖₋₁ (isCoboundary (dgcaDGA A).1 n x.1)
+
+def idCdgaQuasiIso (A : dgca) : IsCdgaQuasiIso A A (idCdgaMor A)
+ := (isoToEquiv (cdgaH0 A).1.1 (cdgaH0 A).1.1
+       (cdgaMorToH0 A A (idCdgaMor A))
+       (id (cdgaH0 A).1.1)
+       (cdgaMorToH0Id A)
+       (cdgaMorToH0Id A),
+     λ (n : ℕ) (y : (CocycleGrp (dgcaDGA A).1 (succ n)).1.1),
+       trunc₁ (Σ (x : (CocycleGrp (dgcaDGA A).1 (succ n)).1.1),
+                 isCohomologous (dgcaDGA A).1 n x.1 y.1) zero
+         (y, cohomologousRefl (dgcaDGA A).1 n y.1),
+     λ (n : ℕ) (x : (CocycleGrp (dgcaDGA A).1 (succ n)).1.1)
+       (cb : isCoboundary (dgcaDGA A).1 n x.1),
+       trunc₁ (isCoboundary (dgcaDGA A).1 n x.1) zero cb)
+
+-- Degree-1 Derivation on a CDGA & Unconditional Theorem: d_A is a derivation (0 axioms!)
+def CdgaDerivation (A : dgca) : U
+ := Σ (D : Π (n : ℕ), abgrouphom (dgcaGroup A n) (dgcaGroup A (succ n))),
+      Π (p q : ℕ) (x : (dgcaGroup A p).1.1) (y : (dgcaGroup A q).1.1),
+        Path (dgcaGroup A (succ (plus p q))).1.1
+          ((D (plus p q)).1 (dgcaCup A p q x y))
+          (opCGroup (dgcaGroup A (succ (plus p q)))
+            (dgcaCup A (succ p) q ((D p).1 x) y)
+            (natSign (dgcaGroup A (succ (plus p q))) p
+              (subst ℕ (λ (k : ℕ), (dgcaGroup A k).1.1) (plus p (succ q)) (succ (plus p q)) (plusSucc p q)
+                (dgcaCup A p (succ q) x ((D q).1 y)))))
+
+def cdgaDiffAsDer (A : dgca) : CdgaDerivation A
+ := (dgcaDiff A, (dgcaDGA A).2.2.2.2)
+
+-- Augmented CDGA ε : A -> B
+def CdgaAugmented : U₁
+ := Σ (A : dgca)
+      (B : abgroup),
+      CdgaMor A (dgcaZero B)
+
+-- Bousfield-Gugenheim Quillen Model Structure on CDGA_ℚ (1976):
+-- Homotopy category Ho(CDGA) is a precategory inverting all quasi-isomorphisms.
+def BousfieldGugenheimModelData : U₁
+ := Σ (HoCDGA : precategory)
+      (locOb : dgca -> HoCDGA.1.1)
+      (locMor : Π (A B : dgca), CdgaMor A B -> HoCDGA.1.2 (locOb A) (locOb B)),
+      Π (A B : dgca) (f : CdgaMor A B),
+        IsCdgaQuasiIso A B f ->
+        (Σ (invF : HoCDGA.1.2 (locOb B) (locOb A)),
+           Path (HoCDGA.1.2 (locOb A) (locOb A))
+             (HoCDGA.2.2.1 (locOb A) (locOb B) (locOb A) (locMor A B f) invF)
+             (HoCDGA.2.1 (locOb A)))
+
+------------------------------------------------------------------------
+-- 4. Free CDGAs ΛV, Sullivan Models, Minimal Models & Tensor Coproduct
+------------------------------------------------------------------------
+
+-- Free Graded-Commutative Algebra ΛV = Sym(V^even) ⊗ Λ(V^odd) with universal property
+def FreeCdgaData : U₁
+ := Σ (Gen : ℕ -> abgroup)
+      (LambdaV : dgca)
+      (genIncl : Π (n : ℕ), abgrouphom (Gen n) (dgcaGroup LambdaV n)),
+      Π (A : dgca) (g : Π (n : ℕ), abgrouphom (Gen n) (dgcaGroup A n)),
+        Σ (ext : CdgaMor LambdaV A),
+          Π (n : ℕ) (v : (Gen n).1.1),
+            Path (dgcaGroup A n).1.1 ((ext.1 n).1 ((genIncl n).1 v)) ((g n).1 v)
+
+-- Sullivan Algebra (ΛV, d) with nilpotent filtration V = ⋃ V(k) (Sullivan 1977)
+def SullivanCdgaData : U₁
+ := Σ (free : FreeCdgaData)
+      (filt : ℕ -> ℕ -> abgroup),
+      Π (k n : ℕ), abgrouphom (filt k n) (free.1 n)
+
+-- Minimal Sullivan Model m : (ΛV, d) ~-> A (decomposable differential, quasi-isomorphism)
+def MinimalSullivanCdgaData (A : dgca) : U₁
+ := Σ (sul : SullivanCdgaData)
+      (modelMap : CdgaMor sul.1.2.1 A),
+      IsCdgaQuasiIso sul.1.2.1 A modelMap
+
+-- Tensor Product (Coproduct) A ⊗ B in CDGA with Koszul sign multiplication
+def CdgaTensorData (A B : dgca) : U₁
+ := Σ (AtensB : dgca)
+      (inL : CdgaMor A AtensB)
+      (inR : CdgaMor B AtensB),
+      Π (C : dgca) (f : CdgaMor A C) (g : CdgaMor B C), CdgaMor AtensB C
+
+------------------------------------------------------------------------
+-- 5. Formality, Massey Products, DGMS Theorem, Sullivan A_PL & Koszul Duality
+------------------------------------------------------------------------
+
+-- Formal CDGA: zig-zag of quasi-isomorphisms A <~- M -~> (H*(A), d = 0)
+def FormalCdgaData (A : dgca) : U₁
+ := Σ (M : dgca)
+      (HA : dgca)
+      (toA : CdgaMor M A)
+      (toH : CdgaMor M HA)
+      (qisA : IsCdgaQuasiIso M A toA)
+      (qisH : IsCdgaQuasiIso M HA toH),
+      Π (n : ℕ) (x : (dgcaGroup HA n).1.1),
+        Path (dgcaGroup HA (succ n)).1.1 ((dgcaDiff HA n).1 x) (idCGroup (dgcaGroup HA (succ n)))
+
+-- Triple Massey Product ⟨[a], [b], [c]⟩ (primary obstruction to formality)
+def TripleMasseyProductData (A : dgca) : U
+ := Σ (p q r : ℕ)
+      (a : (dgcaGroup A (succ p)).1.1)
+      (b : (dgcaGroup A (succ q)).1.1)
+      (c : (dgcaGroup A (succ r)).1.1)
+      (x : (dgcaGroup A (plus p (succ q))).1.1)
+      (y : (dgcaGroup A (plus q (succ r))).1.1)
+      (dxEq : Path (dgcaGroup A (succ (plus p (succ q)))).1.1
+                ((dgcaDiff A (plus p (succ q))).1 x)
+                (dgcaCup A (succ p) (succ q) a b)),
+      Path (dgcaGroup A (succ (plus q (succ r)))).1.1
+        ((dgcaDiff A (plus q (succ r))).1 y)
+        (dgcaCup A (succ q) (succ r) b c)
+
+-- Deligne-Griffiths-Morgan-Sullivan Theorem (1975): compact Kähler manifolds are formal
+def KahlerFormalityDGMSData : U₁
+ := Σ (OmegaM : dgca),
+      FormalCdgaData OmegaM
+
+-- Sullivan A_PL Functor A_PL : sSet^op -> CDGA & Spatial Realization ⟨-⟩ : CDGA^op -> sSet
+def SullivanAPLData : U₁
+ := Σ (APL : SimplicialSet -> dgca)
+      (APLMor : Π (X Y : SimplicialSet), SimplicialMap X Y -> CdgaMor (APL Y) (APL X))
+      (realize : dgca -> SimplicialSet),
+      Π (X : SimplicialSet) (A : dgca),
+        equiv (CdgaMor A (APL X)) (SimplicialMap X (realize A))
+
+-- Koszul Duality between Augmented CDGAs & DG-Lie / L_∞-Algebras (Quillen 1969, Hinich 2001)
+def CdgaKoszulDualityData : U₁
+ := Σ (CE : cochainComplex -> CdgaAugmented)
+      (QuillenLie : CdgaAugmented -> cochainComplex),
+      Π (A : CdgaAugmented), CdgaMor (CE (QuillenLie A)).1 A.1

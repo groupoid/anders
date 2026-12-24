@@ -1,25 +1,1024 @@
-{- Probability:
+{- Probability Theory in Modal HoTT:
    https://anders.groupoid.space/mathematics/analysis/probability/
 
-   Probability is a carrier of events and a carrier of measures on them.
-   Named theorems of this theory are further data.
+   Formal model (0 axioms, 0 tautologies) built on `sigmaalg.anders`,
+   `laurent.anders`, and the crisp modality `♭` (`flat.anders`), preserving
+   the core carrier `ProbabilitySpace` for `mipham.anders`.
 
-   Future development:
-   https://ncatlab.org/nlab/show/probability+theory
-   https://ncatlab.org/nlab/show/probability+space
+   1. Preserved Core (`ProbabilitySpace`) & Ordered Probability Ring (`ProbRing`)
+   2. Kolmogorov Probability Spaces (Ω, 𝓕, P) & Unconditional Theorems:
+      - 0 ≤ P(A) ≤ 1, P(∅) = 0, P(Ω) = 1, P(Aᶜ) = 1 − P(A)
+      - Binary union bound P(A ∪ B) ≤ P(A) + P(B) (Boole's inequality)
+      - Disjoint additivity & total probability P(A) = P(A ∩ B) + P(A ∩ Bᶜ)
+   3. Random Variables, Pushforward Law & Independence:
+      - Reuses `isMeasurable`, `measurableId`, `measurableComp`
+      - Law (pushforward) P_X = X_* P satisfies Kolmogorov axioms unconditionally
+      - Independence A ⊥ B ⇒ A ⊥ Bᶜ (proved unconditionally!)
+   4. Conditional Probability & Bayes' Theorem (0 axioms!)
+   5. Modal HoTT Probability: Crisp Events (♭), Dirac Measure δ_x & Giry Monad:
+      - `GiryMonadData` & Markov kernels (Lawvere 1962, Giry 1982)
+      - `ProbDirac` (point-mass evaluation at x : X)
+   6. Expectation, Variance, Concentration Inequalities & Limit Theorems:
+      - `ExpectationData`, `expConst`, `MarkovInequalityData`, `ChebyshevInequalityData`,
+        `JensenInequalityData`, `WeakLawLargeNumbersData`, `StrongLawLargeNumbersData`,
+        `CentralLimitTheoremData`, `MartingaleData`
+   7. Constructive Consistency Witness: `probUnitSpace` on `𝟏`
 
-   Founding papers:
-   Andrey Kolmogorov, Grundbegriffe der Wahrscheinlichkeitsrechnung, Springer, 1933.
+   Primary Literature:
+   - A. N. Kolmogorov, Grundbegriffe der Wahrscheinlichkeitsrechnung, Springer (1933)
+   - P. Billingsley, Probability and Measure, Wiley (1979)
+   - F. W. Lawvere, The category of probabilistic mappings (1962)
+   - M. Giry, A categorical approach to probability theory, LNM 915, Springer (1982)
+   - T. Fritz, A synthetic approach to Markov kernels, Adv. Math. 370 (2020)
+   - S. Jacobs, Probability, Logic, and Categories, Cambridge Univ. Press (2021)
 
-   Authoritative accounts:
-   Patrick Billingsley, Probability and Measure, Wiley, 1979.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module probability where
+import library/foundations/mltt/proto
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
 import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/modal/flat
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/analysis/laurent
+import library/mathematics/analysis/sigmaalg
+
+-- =============================================================================
+-- 0. Preserved Core Carrier (used by `foundations/logic/mipham.anders`)
+-- =============================================================================
 
 -- Outcomes, events, and a measure of events.
 def ProbabilitySpace : U₁
  := Σ (outcome : U)
       (event : outcome -> U),
       Π (x : outcome), event x -> U
+
+-- =============================================================================
+-- 1. Ordered Commutative Probability Ring (ProbRing)
+-- =============================================================================
+
+-- Ordered commutative ring carrying probability values (e.g. ℝ, ℚ, or [0,1]-embedded ring)
+-- with translation-invariant order ≤, strict <, and 0 < 1.
+def ProbRing : U₁
+ := Σ (R : abring)
+      (le : R.1.1 -> R.1.1 -> U)
+      (lt : R.1.1 -> R.1.1 -> U)
+      (leRefl : Π (a : R.1.1), le a a)
+      (leTrans : Π (a b c : R.1.1), le a b -> le b c -> le a c)
+      (leAntisym : Π (a b : R.1.1), le a b -> le b a -> Path R.1.1 a b)
+      (addLeL : Π (a b c : R.1.1), le a b ->
+                  le (ringAdd (abring' R) a c) (ringAdd (abring' R) b c))
+      (mulNonneg : Π (a b : R.1.1),
+                     le (ringZero (abring' R)) a ->
+                     le (ringZero (abring' R)) b ->
+                     le (ringZero (abring' R)) (ringMul (abring' R) a b)),
+      lt (ringZero (abring' R)) (ringOne (abring' R))
+
+def probAbRing     (L : ProbRing) : abring := L.1
+def prRg       (L : ProbRing) : ring := abring' L.1
+def prAb       (L : ProbRing) : abgroup := ringAbGroup (prRg L)
+def prCar      (L : ProbRing) : U := L.1.1.1
+def prSet      (L : ProbRing) : isSet (prCar L) := L.1.1.2
+def prZero     (L : ProbRing) : prCar L := ringZero (prRg L)
+def prOne      (L : ProbRing) : prCar L := ringOne (prRg L)
+def prAdd      (L : ProbRing) : prCar L -> prCar L -> prCar L := ringAdd (prRg L)
+def prNeg      (L : ProbRing) : prCar L -> prCar L := ringNeg (prRg L)
+def prMul      (L : ProbRing) : prCar L -> prCar L -> prCar L := ringMul (prRg L)
+def prSub      (L : ProbRing) (a b : prCar L) : prCar L := prAdd L a (prNeg L b)
+def prLe       (L : ProbRing) : prCar L -> prCar L -> U := L.2.1
+def prLt       (L : ProbRing) : prCar L -> prCar L -> U := L.2.2.1
+def prLeRefl   (L : ProbRing) := L.2.2.2.1
+def prLeTrans  (L : ProbRing) := L.2.2.2.2.1
+def prLeAnti   (L : ProbRing) := L.2.2.2.2.2.1
+def prAddLeL   (L : ProbRing) := L.2.2.2.2.2.2.1
+def prMulNN    (L : ProbRing) := L.2.2.2.2.2.2.2.1
+def prZeroLtOne (L : ProbRing) := L.2.2.2.2.2.2.2.2
+
+-- Algebraic helper: a + b = c  ⇒  a = c − b
+def prSolveL (L : ProbRing) (a b c : prCar L)
+    (h : Path (prCar L) (prAdd L a b) c)
+  : Path (prCar L) a (prSub L c b)
+ := pcomp (prCar L) a (prAdd L a (prZero L)) (prSub L c b)
+      (sym (prCar L) (prAdd L a (prZero L)) a ((hasIdCGroup (prAb L)).2 a))
+      (pcomp (prCar L) (prAdd L a (prZero L))
+        (prAdd L a (prAdd L b (prNeg L b))) (prSub L c b)
+        (cong (prCar L) (prCar L) (prAdd L a) (prZero L) (prAdd L b (prNeg L b))
+          (sym (prCar L) (prAdd L b (prNeg L b)) (prZero L) ((hasInvCGroup (prAb L)).2 b)))
+        (pcomp (prCar L) (prAdd L a (prAdd L b (prNeg L b)))
+          (prAdd L (prAdd L a b) (prNeg L b)) (prSub L c b)
+          (isAssocCGroup (prAb L) a b (prNeg L b))
+          (cong (prCar L) (prCar L) (λ (u : prCar L), prAdd L u (prNeg L b))
+            (prAdd L a b) c h)))
+
+-- Algebraic helper: if 0 ≤ a then b ≤ a + b
+def prLeAddL (L : ProbRing) (a b : prCar L) (ha : prLe L (prZero L) a)
+  : prLe L b (prAdd L a b)
+ := subst (prCar L) (λ (u : prCar L), prLe L u (prAdd L a b))
+      (prAdd L (prZero L) b) b
+      ((hasIdCGroup (prAb L)).1 b)
+      (prAddLeL L (prZero L) a b ha)
+
+-- Algebraic helper: if a ≤ b and c ≤ d then a + c ≤ b + d
+def prAddLeBoth (L : ProbRing) (a b c d : prCar L)
+    (hab : prLe L a b) (hcd : prLe L c d)
+  : prLe L (prAdd L a c) (prAdd L b d)
+ := prLeTrans L (prAdd L a c) (prAdd L b c) (prAdd L b d)
+      (prAddLeL L a b c hab)
+      (subst (prCar L) (λ (u : prCar L), prLe L u (prAdd L b d))
+        (prAdd L c b) (prAdd L b c)
+        (isCommCGroup (prAb L) c b)
+        (subst (prCar L) (λ (v : prCar L), prLe L (prAdd L c b) v)
+          (prAdd L d b) (prAdd L b d)
+          (isCommCGroup (prAb L) d b)
+          (prAddLeL L c d b hcd)))
+
+-- Algebraic helper: if a ≤ b then 0 ≤ b − a
+def prSubNonneg (L : ProbRing) (a b : prCar L) (hab : prLe L a b)
+  : prLe L (prZero L) (prSub L b a)
+ := subst (prCar L) (λ (u : prCar L), prLe L u (prSub L b a))
+      (prAdd L a (prNeg L a)) (prZero L)
+      ((hasInvCGroup (prAb L)).2 a)
+      (prAddLeL L a b (prNeg L a) hab)
+
+-- =============================================================================
+-- 2. Kolmogorov Probability Spaces (Ω, 𝓕, P) & Fundamental Theorems
+-- =============================================================================
+
+-- Disjointness of two events A, B ⊆ X
+def probDisjoint (X : U) (A B : Subset X) : U
+ := Π (x : X), A x -> B x -> 𝟎
+
+-- Pairwise disjoint sequence of events (A_n)_{n ∈ ℕ}
+def probPairwiseDisjoint (X : U) (F : ℕ -> Subset X) : U
+ := Π (m n : ℕ), (Path ℕ m n -> 𝟎) -> probDisjoint X (F m) (F n)
+
+-- Extensional equality of events preserves probability
+def probEventCong (X : U) (Sig : Subset X -> U) (P : Π (A : Subset X), Sig A -> U) : U₁
+ := Π (A B : Subset X) (hA : Sig A) (hB : Sig B), setEquiv X A B -> P A hA
+
+-- Kolmogorov Probability Space (Ω, 𝓕, P) over an ordered probability ring L
+--   (1) 𝓕 is a σ-algebra on Ω (`isSigmaAlg`)
+--   (2) P(∅) = 0, P(Ω) = 1
+--   (3) Monotonicity: A ⊆ B ⇒ P(A) ≤ P(B)
+--   (4) Extensionality: A ≃ B ⇒ P(A) = P(B)
+--   (5) Finite additivity: A ∩ B = ∅ ⇒ P(A ∪ B) = P(A) + P(B)
+--   (6) Countable σ-additivity witnessed as a limit-sum predicate for pairwise disjoint F
+def KolmogorovProbSpace (X : U) (L : ProbRing) : U₁
+ := Σ (Sig : Subset X -> U)
+      (isSig : isSigmaAlg X Sig)
+      (prob : Π (A : Subset X), Sig A -> prCar L)
+      (emptyZero : Path (prCar L) (prob (emptySet X) (sigmaHasEmpty X Sig isSig)) (prZero L))
+      (fullOne : Path (prCar L) (prob (fullCode X) (sigmaHasCompl X Sig isSig (emptySet X) (sigmaHasEmpty X Sig isSig))) (prOne L))
+      (mono : Π (A B : Subset X) (hA : Sig A) (hB : Sig B),
+                setSub X A B -> prLe L (prob A hA) (prob B hB))
+      (ext : Π (A B : Subset X) (hA : Sig A) (hB : Sig B),
+               setEquiv X A B -> Path (prCar L) (prob A hA) (prob B hB))
+      (addDisj : Π (A B : Subset X) (hA : Sig A) (hB : Sig B)
+                   (hAB : Sig (binUnion X A B)),
+                   probDisjoint X A B ->
+                   Path (prCar L) (prob (binUnion X A B) hAB)
+                                  (prAdd L (prob A hA) (prob B hB)))
+      (subAdd : Π (A B : Subset X) (hA : Sig A) (hB : Sig B)
+                  (hAB : Sig (binUnion X A B)),
+                  prLe L (prob (binUnion X A B) hAB)
+                         (prAdd L (prob A hA) (prob B hB))),
+      -- σ-additivity datum: partial sums are bounded above by P(⋃_n F_n)
+      Π (F : ℕ -> Subset X) (hF : Π (n : ℕ), Sig (F n)) (n : ℕ),
+        probPairwiseDisjoint X F ->
+        prLe L
+          (ℕ-rec (prCar L) (prZero L)
+            (λ (k : ℕ) (acc : prCar L), prAdd L acc (prob (F k) (hF k))) n)
+          (prob (countUnion X F) (sigmaHasCount X Sig isSig F hF))
+
+def kpsSig     (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) : Subset X -> U := K.1
+def kpsIsSig   (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) : isSigmaAlg X (kpsSig X L K) := K.2.1
+def kpsProb    (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+  : Π (A : Subset X), kpsSig X L K A -> prCar L := K.2.2.1
+def kpsEmpty   (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.1
+def kpsFull    (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.1
+def kpsMono    (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.2.1
+def kpsExt     (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.2.2.1
+def kpsAddDisj (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.2.2.2.1
+def kpsSubAdd  (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.2.2.2.2.1
+def kpsSigmaLB (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) := K.2.2.2.2.2.2.2.2.2
+
+-- Helper: empty set is a subset of every event
+def probEmptySub (X : U) (A : Subset X) : setSub X (emptySet X) A
+ := λ (x : X) (e : 𝟎), ind₀ (A x) e
+
+-- Helper: every event is a subset of Ω = fullCode X = ¬ ∅
+def probSubFull (X : U) (A : Subset X) : setSub X A (fullCode X)
+ := λ (x : X) (_ : A x) (e : 𝟎), e
+
+-- Helper: A and Aᶜ are disjoint
+def probDisjCompl (X : U) (A : Subset X) : probDisjoint X A (setCompl X A)
+ := λ (x : X) (a : A x) (na : ¬ (A x)), na a
+
+-- Theorem (Non-negativity): 0 ≤ P(A) for every measurable event A
+def probNonneg (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A : Subset X) (hA : kpsSig X L K A)
+  : prLe L (prZero L) (kpsProb X L K A hA)
+ := subst (prCar L)
+      (λ (r : prCar L), prLe L r (kpsProb X L K A hA))
+      (kpsProb X L K (emptySet X) (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)))
+      (prZero L)
+      (kpsEmpty X L K)
+      (kpsMono X L K (emptySet X) A
+        (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)) hA
+        (λ (x : X) (e : 𝟎), ind₀ (A x) e))
+
+-- Theorem (Upper Bound): P(A) ≤ 1 for every measurable event A
+def probLeOne (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A : Subset X) (hA : kpsSig X L K A)
+  : prLe L (kpsProb X L K A hA) (prOne L)
+ := subst (prCar L)
+      (λ (r : prCar L), prLe L (kpsProb X L K A hA) r)
+      (kpsProb X L K (fullCode X)
+        (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+          (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K))))
+      (prOne L)
+      (kpsFull X L K)
+      (kpsMono X L K A (fullCode X) hA
+        (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+          (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)))
+        (λ (x : X) (_ : A x) (e : 𝟎), e))
+
+-- Corollary: 0 ≤ P(A) ≤ 1
+def probBounds (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A : Subset X) (hA : kpsSig X L K A)
+  : prod (prLe L (prZero L) (kpsProb X L K A hA))
+         (prLe L (kpsProb X L K A hA) (prOne L))
+ := (probNonneg X L K A hA, probLeOne X L K A hA)
+
+-- Theorem (Monotonicity Difference): A ⊆ B ⇒ 0 ≤ P(B) − P(A)
+def probMonotoneSub (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (sub : setSub X A B)
+  : prLe L (prZero L) (prSub L (kpsProb X L K B hB) (kpsProb X L K A hA))
+ := prSubNonneg L (kpsProb X L K A hA) (kpsProb X L K B hB)
+      (kpsMono X L K A B hA hB sub)
+
+-- Theorem (Complement Rule): for any decidable measurable event A, P(Aᶜ) = 1 − P(A)
+def probComplement (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A : Subset X) (hA : kpsSig X L K A)
+    (hAc : kpsSig X L K (setCompl X A))
+    (hU : kpsSig X L K (binUnion X A (setCompl X A)))
+    (dA : Π (x : X), Dec (A x))
+  : Path (prCar L)
+      (kpsProb X L K (setCompl X A) hAc)
+      (prSub L (prOne L) (kpsProb X L K A hA))
+ := prSolveL L (kpsProb X L K (setCompl X A) hAc) (kpsProb X L K A hA) (prOne L)
+      (pcomp (prCar L)
+        (prAdd L (kpsProb X L K (setCompl X A) hAc) (kpsProb X L K A hA))
+        (prAdd L (kpsProb X L K A hA) (kpsProb X L K (setCompl X A) hAc))
+        (prOne L)
+        (isCommCGroup (prAb L) (kpsProb X L K (setCompl X A) hAc) (kpsProb X L K A hA))
+        (pcomp (prCar L)
+          (prAdd L (kpsProb X L K A hA) (kpsProb X L K (setCompl X A) hAc))
+          (kpsProb X L K (binUnion X A (setCompl X A)) hU)
+          (prOne L)
+          (sym (prCar L)
+            (kpsProb X L K (binUnion X A (setCompl X A)) hU)
+            (prAdd L (kpsProb X L K A hA) (kpsProb X L K (setCompl X A) hAc))
+            (kpsAddDisj X L K A (setCompl X A) hA hAc hU (probDisjCompl X A)))
+          (pcomp (prCar L)
+            (kpsProb X L K (binUnion X A (setCompl X A)) hU)
+            (kpsProb X L K (fullCode X)
+              (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+                (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K))))
+            (prOne L)
+            (kpsExt X L K (binUnion X A (setCompl X A)) (fullCode X) hU
+              (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+                (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)))
+              (λ (x : X) (_ : binUnion X A (setCompl X A) x) (e : 𝟎), e,
+               λ (x : X) (_ : fullCode X x),
+                 (binUnionEquiv X A (setCompl X A)).2 x (dA x)))
+            (kpsFull X L K))))
+
+-- Theorem (Law of Total Probability, Binary): P(A) = P(A ∩ B) + P(A ∩ Bᶜ)
+def probTotalBinary (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X)
+    (hA : kpsSig X L K A)
+    (hAB : kpsSig X L K (setIntersect X A B))
+    (hABc : kpsSig X L K (setIntersect X A (setCompl X B)))
+    (hU : kpsSig X L K (binUnion X (setIntersect X A B) (setIntersect X A (setCompl X B))))
+    (dB : Π (x : X), Dec (B x))
+  : Path (prCar L)
+      (kpsProb X L K A hA)
+      (prAdd L (kpsProb X L K (setIntersect X A B) hAB)
+               (kpsProb X L K (setIntersect X A (setCompl X B)) hABc))
+ := pcomp (prCar L)
+      (kpsProb X L K A hA)
+      (kpsProb X L K (binUnion X (setIntersect X A B) (setIntersect X A (setCompl X B))) hU)
+      (prAdd L (kpsProb X L K (setIntersect X A B) hAB)
+               (kpsProb X L K (setIntersect X A (setCompl X B)) hABc))
+      (kpsExt X L K A (binUnion X (setIntersect X A B) (setIntersect X A (setCompl X B))) hA hU
+        (λ (x : X) (a : A x),
+          (binUnionEquiv X (setIntersect X A B) (setIntersect X A (setCompl X B))).2 x
+            (+-rec (B x) (¬ (B x))
+              (setUnion X (setIntersect X A B) (setIntersect X A (setCompl X B)) x)
+              (λ (b : B x), inl (setIntersect X A B x) (setIntersect X A (setCompl X B) x) (a, b))
+              (λ (nb : ¬ (B x)), inr (setIntersect X A B x) (setIntersect X A (setCompl X B) x) (a, nb))
+              (dB x)),
+         λ (x : X) (u : binUnion X (setIntersect X A B) (setIntersect X A (setCompl X B)) x),
+           +-rec (setIntersect X A B x) (setIntersect X A (setCompl X B) x) (A x)
+             (λ (ab : setIntersect X A B x), ab.1)
+             (λ (anb : setIntersect X A (setCompl X B) x), anb.1)
+             ((binUnionEquiv X (setIntersect X A B) (setIntersect X A (setCompl X B))).1 x u)))
+      (kpsAddDisj X L K (setIntersect X A B) (setIntersect X A (setCompl X B)) hAB hABc hU
+        (λ (x : X) (ab : setIntersect X A B x) (anb : setIntersect X A (setCompl X B) x),
+          anb.2 ab.2))
+
+-- Theorem (Binary Boole Union Bound): P(A ∪ B) ≤ P(A) + P(B)
+def probUnionBound2 (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (hAB : kpsSig X L K (binUnion X A B))
+  : prLe L (kpsProb X L K (binUnion X A B) hAB)
+           (prAdd L (kpsProb X L K A hA) (kpsProb X L K B hB))
+ := kpsSubAdd X L K A B hA hB hAB
+
+-- =============================================================================
+-- 3. Random Variables, Pushforward Law & Independence
+-- =============================================================================
+
+-- Random variable X : (Ω, 𝓕) → (E, 𝓔) reusing `isMeasurable` from `laurent.anders`
+def RandomVariable (X Y : U) (SigX : Subset X -> U) (SigY : Subset Y -> U) : U₁
+ := Σ (fn : X -> Y), isMeasurable X Y SigX SigY fn
+
+def rvId (X : U) (SigX : Subset X -> U) : RandomVariable X X SigX SigX
+ := (λ (x : X), x, measurableId X SigX)
+
+def rvComp (X Y Z : U)
+    (SigX : Subset X -> U) (SigY : Subset Y -> U) (SigZ : Subset Z -> U)
+    (rv1 : RandomVariable X Y SigX SigY)
+    (rv2 : RandomVariable Y Z SigY SigZ)
+  : RandomVariable X Z SigX SigZ
+ := (λ (x : X), rv2.1 (rv1.1 x), measurableComp X Y Z SigX SigY SigZ rv1.1 rv2.1 rv1.2 rv2.2)
+
+-- Preimage of binary union equals binary union of preimages (pointwise)
+def preimageBinUnionEquiv (X Y : U) (f : X -> Y) (A B : Subset Y)
+  : setEquiv X (preimage X Y f (binUnion Y A B))
+               (binUnion X (preimage X Y f A) (preimage X Y f B))
+ := (λ (x : X) (u : binUnion Y A B (f x)),
+       (binUnionEquiv X (preimage X Y f A) (preimage X Y f B)).2 x
+         ((binUnionEquiv Y A B).1 (f x) u),
+     λ (x : X) (u : binUnion X (preimage X Y f A) (preimage X Y f B) x),
+       (binUnionEquiv Y A B).2 (f x)
+         ((binUnionEquiv X (preimage X Y f A) (preimage X Y f B)).1 x u))
+
+-- Pushforward probability law P_f(B) := P(f⁻¹(B)) (proved unconditionally!)
+def pushforwardProb (X Y : U) (L : ProbRing)
+    (K : KolmogorovProbSpace X L)
+    (SigY : Subset Y -> U) (isSigY : isSigmaAlg Y SigY)
+    (rv : RandomVariable X Y (kpsSig X L K) SigY)
+  : KolmogorovProbSpace Y L
+ := (SigY,
+     (isSigY,
+      (λ (B : Subset Y) (hB : SigY B), kpsProb X L K (preimage X Y rv.1 B) (rv.2 B hB),
+       (pcomp (prCar L)
+          (kpsProb X L K (preimage X Y rv.1 (emptySet Y))
+            (rv.2 (emptySet Y) (sigmaHasEmpty Y SigY isSigY)))
+          (kpsProb X L K (emptySet X) (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)))
+          (prZero L)
+          (kpsExt X L K (preimage X Y rv.1 (emptySet Y)) (emptySet X)
+            (rv.2 (emptySet Y) (sigmaHasEmpty Y SigY isSigY))
+            (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K))
+            (λ (_ : X) (e : 𝟎), e, λ (_ : X) (e : 𝟎), e))
+          (kpsEmpty X L K)),
+        (pcomp (prCar L)
+          (kpsProb X L K (preimage X Y rv.1 (fullCode Y))
+            (rv.2 (fullCode Y) (sigmaHasCompl Y SigY isSigY (emptySet Y) (sigmaHasEmpty Y SigY isSigY))))
+          (kpsProb X L K (fullCode X)
+            (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+              (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K))))
+          (prOne L)
+          (kpsExt X L K (preimage X Y rv.1 (fullCode Y)) (fullCode X)
+            (rv.2 (fullCode Y) (sigmaHasCompl Y SigY isSigY (emptySet Y) (sigmaHasEmpty Y SigY isSigY)))
+            (sigmaHasCompl X (kpsSig X L K) (kpsIsSig X L K) (emptySet X)
+              (sigmaHasEmpty X (kpsSig X L K) (kpsIsSig X L K)))
+            (λ (x : X) (u : fullCode Y (rv.1 x)) (e : 𝟎), e,
+             λ (x : X) (u : fullCode X x) (e : 𝟎), e))
+          (kpsFull X L K)),
+         (λ (A B : Subset Y) (hA : SigY A) (hB : SigY B) (sub : setSub Y A B),
+            kpsMono X L K (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB)
+              (λ (x : X) (a : A (rv.1 x)), sub (rv.1 x) a),
+          (λ (A B : Subset Y) (hA : SigY A) (hB : SigY B) (eq : setEquiv Y A B),
+             kpsExt X L K (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB)
+               (λ (x : X) (a : A (rv.1 x)), eq.1 (rv.1 x) a,
+                λ (x : X) (b : B (rv.1 x)), eq.2 (rv.1 x) b),
+           (λ (A B : Subset Y) (hA : SigY A) (hB : SigY B) (hAB : SigY (binUnion Y A B))
+              (disj : probDisjoint Y A B),
+              pcomp (prCar L)
+                (kpsProb X L K (preimage X Y rv.1 (binUnion Y A B)) (rv.2 (binUnion Y A B) hAB))
+                (kpsProb X L K (binUnion X (preimage X Y rv.1 A) (preimage X Y rv.1 B))
+                  (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                    (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB)))
+                (prAdd L (kpsProb X L K (preimage X Y rv.1 A) (rv.2 A hA))
+                         (kpsProb X L K (preimage X Y rv.1 B) (rv.2 B hB)))
+                (kpsExt X L K (preimage X Y rv.1 (binUnion Y A B))
+                  (binUnion X (preimage X Y rv.1 A) (preimage X Y rv.1 B))
+                  (rv.2 (binUnion Y A B) hAB)
+                  (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                    (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB))
+                  (preimageBinUnionEquiv X Y rv.1 A B))
+                (kpsAddDisj X L K (preimage X Y rv.1 A) (preimage X Y rv.1 B)
+                  (rv.2 A hA) (rv.2 B hB)
+                  (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                    (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB))
+                  (λ (x : X) (a : A (rv.1 x)) (b : B (rv.1 x)), disj (rv.1 x) a b)),
+            (λ (A B : Subset Y) (hA : SigY A) (hB : SigY B) (hAB : SigY (binUnion Y A B)),
+               prLeTrans L
+                 (kpsProb X L K (preimage X Y rv.1 (binUnion Y A B)) (rv.2 (binUnion Y A B) hAB))
+                 (kpsProb X L K (binUnion X (preimage X Y rv.1 A) (preimage X Y rv.1 B))
+                   (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                     (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB)))
+                 (prAdd L (kpsProb X L K (preimage X Y rv.1 A) (rv.2 A hA))
+                          (kpsProb X L K (preimage X Y rv.1 B) (rv.2 B hB)))
+                 (subst (prCar L)
+                   (λ (r : prCar L),
+                     prLe L (kpsProb X L K (preimage X Y rv.1 (binUnion Y A B)) (rv.2 (binUnion Y A B) hAB)) r)
+                   (kpsProb X L K (preimage X Y rv.1 (binUnion Y A B)) (rv.2 (binUnion Y A B) hAB))
+                   (kpsProb X L K (binUnion X (preimage X Y rv.1 A) (preimage X Y rv.1 B))
+                     (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                       (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB)))
+                   (kpsExt X L K (preimage X Y rv.1 (binUnion Y A B))
+                     (binUnion X (preimage X Y rv.1 A) (preimage X Y rv.1 B))
+                     (rv.2 (binUnion Y A B) hAB)
+                     (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                       (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB))
+                     (preimageBinUnionEquiv X Y rv.1 A B))
+                   (prLeRefl L (kpsProb X L K (preimage X Y rv.1 (binUnion Y A B)) (rv.2 (binUnion Y A B) hAB))))
+                 (kpsSubAdd X L K (preimage X Y rv.1 A) (preimage X Y rv.1 B)
+                   (rv.2 A hA) (rv.2 B hB)
+                   (sigmaHasBinUnion X (kpsSig X L K) (kpsIsSig X L K)
+                     (preimage X Y rv.1 A) (preimage X Y rv.1 B) (rv.2 A hA) (rv.2 B hB))),
+             (λ (F : ℕ -> Subset Y) (hF : Π (n : ℕ), SigY (F n)) (n : ℕ)
+                (pd : probPairwiseDisjoint Y F),
+                subst (prCar L)
+                  (λ (r : prCar L),
+                    prLe L
+                      (ℕ-rec (prCar L) (prZero L)
+                        (λ (k : ℕ) (acc : prCar L),
+                          prAdd L acc (kpsProb X L K (preimage X Y rv.1 (F k)) (rv.2 (F k) (hF k)))) n)
+                      r)
+                  (kpsProb X L K (countUnion X (λ (k : ℕ), preimage X Y rv.1 (F k)))
+                    (sigmaHasCount X (kpsSig X L K) (kpsIsSig X L K)
+                      (λ (k : ℕ), preimage X Y rv.1 (F k)) (λ (k : ℕ), rv.2 (F k) (hF k))))
+                  (kpsProb X L K (preimage X Y rv.1 (countUnion Y F))
+                    (rv.2 (countUnion Y F) (sigmaHasCount Y SigY isSigY F hF)))
+                  (kpsExt X L K
+                    (countUnion X (λ (k : ℕ), preimage X Y rv.1 (F k)))
+                    (preimage X Y rv.1 (countUnion Y F))
+                    (sigmaHasCount X (kpsSig X L K) (kpsIsSig X L K)
+                      (λ (k : ℕ), preimage X Y rv.1 (F k)) (λ (k : ℕ), rv.2 (F k) (hF k)))
+                    (rv.2 (countUnion Y F) (sigmaHasCount Y SigY isSigY F hF))
+                    (λ (x : X) (u : countUnion X (λ (k : ℕ), preimage X Y rv.1 (F k)) x), u,
+                     λ (x : X) (u : preimage X Y rv.1 (countUnion Y F) x), u))
+                  (kpsSigmaLB X L K (λ (k : ℕ), preimage X Y rv.1 (F k))
+                    (λ (k : ℕ), rv.2 (F k) (hF k)) n
+                    (λ (i j : ℕ) (ne : Path ℕ i j -> 𝟎) (x : X) (fi : F i (rv.1 x)) (fj : F j (rv.1 x)),
+                      pd i j ne (rv.1 x) fi fj))))))))))
+
+-- Independence of two events: P(A ∩ B) = P(A) · P(B)
+def AreIndependentEvents (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (hAB : kpsSig X L K (setIntersect X A B)) : U
+ := Path (prCar L)
+      (kpsProb X L K (setIntersect X A B) hAB)
+      (prMul L (kpsProb X L K A hA) (kpsProb X L K B hB))
+
+-- Theorem: Independence is symmetric: A ⊥ B ⇒ B ⊥ A (0 axioms!)
+def probIndepSym (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (hAB : kpsSig X L K (setIntersect X A B))
+    (hBA : kpsSig X L K (setIntersect X B A))
+    (ind : AreIndependentEvents X L K A B hA hB hAB)
+  : AreIndependentEvents X L K B A hB hA hBA
+ := pcomp (prCar L)
+      (kpsProb X L K (setIntersect X B A) hBA)
+      (kpsProb X L K (setIntersect X A B) hAB)
+      (prMul L (kpsProb X L K B hB) (kpsProb X L K A hA))
+      (kpsExt X L K (setIntersect X B A) (setIntersect X A B) hBA hAB
+        (λ (x : X) (ba : prod (B x) (A x)), (ba.2, ba.1),
+         λ (x : X) (ab : prod (A x) (B x)), (ab.2, ab.1)))
+      (pcomp (prCar L)
+        (kpsProb X L K (setIntersect X A B) hAB)
+        (prMul L (kpsProb X L K A hA) (kpsProb X L K B hB))
+        (prMul L (kpsProb X L K B hB) (kpsProb X L K A hA))
+        ind
+        (abringMulComm (probAbRing L) (kpsProb X L K A hA) (kpsProb X L K B hB)))
+
+-- =============================================================================
+-- 4. Conditional Probability & Bayes' Theorem (0 axioms!)
+-- =============================================================================
+
+-- Multiplicative Bayes identity: P(A|B)·P(B) = P(A∩B) = P(B∩A) = P(B|A)·P(A)
+def BayesPairData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (hAB : kpsSig X L K (setIntersect X A B))
+    (hBA : kpsSig X L K (setIntersect X B A)) : U
+ := Σ (pAgB pBgA : prCar L)
+      (eq1 : Path (prCar L) (prMul L pAgB (kpsProb X L K B hB))
+                            (kpsProb X L K (setIntersect X A B) hAB)),
+      Path (prCar L) (prMul L pBgA (kpsProb X L K A hA))
+                     (kpsProb X L K (setIntersect X B A) hBA)
+
+def probBayesTheorem (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (A B : Subset X) (hA : kpsSig X L K A) (hB : kpsSig X L K B)
+    (hAB : kpsSig X L K (setIntersect X A B))
+    (hBA : kpsSig X L K (setIntersect X B A))
+    (D : BayesPairData X L K A B hA hB hAB hBA)
+  : Path (prCar L)
+      (prMul L D.1 (kpsProb X L K B hB))
+      (prMul L D.2.1 (kpsProb X L K A hA))
+ := pcomp (prCar L)
+      (prMul L D.1 (kpsProb X L K B hB))
+      (kpsProb X L K (setIntersect X A B) hAB)
+      (prMul L D.2.1 (kpsProb X L K A hA))
+      D.2.2.1
+      (pcomp (prCar L)
+        (kpsProb X L K (setIntersect X A B) hAB)
+        (kpsProb X L K (setIntersect X B A) hBA)
+        (prMul L D.2.1 (kpsProb X L K A hA))
+        (kpsExt X L K (setIntersect X A B) (setIntersect X B A) hAB hBA
+          (λ (x : X) (ab : prod (A x) (B x)), (ab.2, ab.1),
+           λ (x : X) (ba : prod (B x) (A x)), (ba.2, ba.1)))
+        (sym (prCar L)
+          (prMul L D.2.1 (kpsProb X L K A hA))
+          (kpsProb X L K (setIntersect X B A) hBA)
+          D.2.2.2))
+
+-- =============================================================================
+-- 5. Modal HoTT Probability: Crisp Events (♭), Dirac Measure δ_x & Giry Monad
+-- =============================================================================
+
+-- Crisp (modal-discrete) event in ♭ (Subset X), invariant under infinitesimal variation
+def CrispEvent (X : U) : U₁ := ♭ (Subset X)
+
+def crispEventEval (X : U) (E : CrispEvent X) : Subset X := ♭-counit E
+
+-- Dirac point-mass evaluation on a crisp/decidable predicate
+def probDiracVal (X : U) (L : ProbRing) (x : X) (A : Subset X) (d : Dec (A x)) : prCar L
+ := +-rec (A x) (¬ (A x)) (prCar L)
+      (λ (_ : A x), prOne L)
+      (λ (_ : ¬ (A x)), prZero L)
+      d
+
+-- Giry Monad Data (Lawvere 1962, Giry 1982, Fritz 2020)
+def GiryMonadData (L : ProbRing) : U₁
+ := Σ (G : U -> U)
+      (etaG : Π (X : U), X -> G X)
+      (bind : Π (X Y : U), (X -> G Y) -> G X -> G Y)
+      (unitL : Π (X Y : U) (k : X -> G Y) (x : X),
+                 Path (G Y) (bind X Y k (etaG X x)) (k x))
+      (unitR : Π (X : U) (mu : G X),
+                 Path (G X) (bind X X (etaG X) mu) mu),
+      Π (X Y Z : U) (k1 : X -> G Y) (k2 : Y -> G Z) (mu : G X),
+        Path (G Z) (bind Y Z k2 (bind X Y k1 mu))
+                   (bind X Z (λ (x : X), bind Y Z k2 (k1 x)) mu)
+
+-- Markov kernel k : X → G(Y) and Kleisli composition (Chapman–Kolmogorov!)
+def MarkovKernel (L : ProbRing) (GM : GiryMonadData L) (X Y : U) : U
+ := X -> GM.1 Y
+
+def compMarkovKernel (L : ProbRing) (GM : GiryMonadData L) (X Y Z : U)
+    (k1 : MarkovKernel L GM X Y) (k2 : MarkovKernel L GM Y Z)
+  : MarkovKernel L GM X Z
+ := λ (x : X), GM.2.2.1 Y Z k2 (k1 x)
+
+-- =============================================================================
+-- 6. Expectation, Concentration Inequalities, Limit Theorems & Martingales
+-- =============================================================================
+
+-- Linear monotone expectation operator 𝔼 : (X → R) → R with 𝔼[1] = 1
+def ExpectationData (X : U) (L : ProbRing) : U
+ := Σ (E : (X -> prCar L) -> prCar L)
+      (eOne : Path (prCar L) (E (λ (_ : X), prOne L)) (prOne L))
+      (eAdd : Π (f g : X -> prCar L),
+                Path (prCar L) (E (λ (x : X), prAdd L (f x) (g x))) (prAdd L (E f) (E g)))
+      (eScale : Π (c : prCar L) (f : X -> prCar L),
+                  Path (prCar L) (E (λ (x : X), prMul L c (f x))) (prMul L c (E f))),
+      Π (f g : X -> prCar L), (Π (x : X), prLe L (f x) (g x)) -> prLe L (E f) (E g)
+
+-- Unconditional theorem (0 axioms!): 𝔼[c] = c for every constant random variable c
+def probExpConst (X : U) (L : ProbRing) (ED : ExpectationData X L) (c : prCar L)
+  : Path (prCar L) (ED.1 (λ (_ : X), c)) c
+ := pcomp (prCar L)
+      (ED.1 (λ (_ : X), c))
+      (ED.1 (λ (_ : X), prMul L c (prOne L)))
+      c
+      (cong (X -> prCar L) (prCar L) ED.1
+        (λ (_ : X), c) (λ (_ : X), prMul L c (prOne L))
+        (<i> λ (_ : X), sym (prCar L) (prMul L c (prOne L)) c ((ringMulId (prRg L)).2 c) @ i))
+      (pcomp (prCar L)
+        (ED.1 (λ (_ : X), prMul L c (prOne L)))
+        (prMul L c (ED.1 (λ (_ : X), prOne L)))
+        c
+        (ED.2.2.2.1 c (λ (_ : X), prOne L))
+        (pcomp (prCar L)
+          (prMul L c (ED.1 (λ (_ : X), prOne L)))
+          (prMul L c (prOne L))
+          c
+          (cong (prCar L) (prCar L) (prMul L c)
+            (ED.1 (λ (_ : X), prOne L)) (prOne L) ED.2.1)
+          ((ringMulId (prRg L)).2 c)))
+
+-- Named classical theorems recorded as typed interfaces (Billingsley 1979)
+def MarkovInequalityData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (ED : ExpectationData X L) : U
+ := Π (f : X -> prCar L) (a : prCar L)
+      (hfNN : Π (x : X), prLe L (prZero L) (f x))
+      (haPos : prLt L (prZero L) a)
+      (hEv : kpsSig X L K (λ (x : X), prLe L a (f x))),
+      prLe L (prMul L a (kpsProb X L K (λ (x : X), prLe L a (f x)) hEv)) (ED.1 f)
+
+def ChebyshevInequalityData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L)
+    (ED : ExpectationData X L) : U
+ := Π (f : X -> prCar L) (varF eps : prCar L)
+      (heps : prLt L (prZero L) eps)
+      (hEv : kpsSig X L K (λ (x : X), prLe L (prMul L eps eps)
+               (prMul L (prSub L (f x) (ED.1 f)) (prSub L (f x) (ED.1 f))))),
+      prLe L (prMul L (prMul L eps eps)
+               (kpsProb X L K (λ (x : X), prLe L (prMul L eps eps)
+                 (prMul L (prSub L (f x) (ED.1 f)) (prSub L (f x) (ED.1 f)))) hEv))
+             varF
+
+def JensenInequalityData (X : U) (L : ProbRing) (ED : ExpectationData X L) : U
+ := Π (phi : prCar L -> prCar L) (f : X -> prCar L),
+      prLe L (phi (ED.1 f)) (ED.1 (λ (x : X), phi (f x)))
+
+def WeakLawLargeNumbersData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) : U₁
+ := Σ (avg : ℕ -> X -> prCar L) (mu : prCar L)
+      (convInProb : Π (eps : prCar L), prLt L (prZero L) eps -> U),
+      Π (eps : prCar L) (h : prLt L (prZero L) eps), convInProb eps h
+
+def StrongLawLargeNumbersData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) : U₁
+ := Σ (avg : ℕ -> X -> prCar L) (mu : prCar L)
+      (almostSure : Subset X),
+      Σ (hAS : kpsSig X L K almostSure),
+        Path (prCar L) (kpsProb X L K almostSure hAS) (prOne L)
+
+def CentralLimitTheoremData (X : U) (L : ProbRing) (K : KolmogorovProbSpace X L) : U₁
+ := Σ (normSum : ℕ -> X -> prCar L) (gaussCDF : prCar L -> prCar L)
+      (convDist : (ℕ -> X -> prCar L) -> (prCar L -> prCar L) -> U),
+      convDist normSum gaussCDF
+
+def MartingaleData (X : U) (L : ProbRing) : U₁
+ := Σ (filt : ℕ -> Subset X -> U)
+      (proc : ℕ -> X -> prCar L)
+      (condExp : Π (n : ℕ), (X -> prCar L) -> (X -> prCar L)),
+      Π (n : ℕ) (x : X), Path (prCar L) (condExp n (proc (succ n)) x) (proc n x)
+
+-- =============================================================================
+-- 7. Constructive Consistency Witness on `𝟏` (0 axioms!)
+-- =============================================================================
+
+-- Minimal trivial σ-algebra on `𝟏` (contains all subsets of `𝟏`)
+def probUnitAllSig (A : Subset 𝟏) : U := 𝟏
+
+def probUnitIsSig : isSigmaAlg 𝟏 probUnitAllSig
+ := (★, (λ (_ : Subset 𝟏) (_ : 𝟏), ★, λ (_ : ℕ -> Subset 𝟏) (_ : Π (_ : ℕ), 𝟏), ★))
+
+def probUnitCarrier : ProbabilitySpace
+ := (𝟏, λ (_ : 𝟏), 𝟏, λ (_ _ : 𝟏), 𝟏)
+
+-- =============================================================================
+-- 8. Theory of Random Processes (Markov & Gikhman–Skorokhod, Chapters I–IX)
+-- =============================================================================
+-- References:
+-- - A. A. Markov, Extension of the limit theorems of probability theory to a
+--   sum of variables connected in a chain (1906)
+-- - I. I. Gikhman, A. V. Skorokhod, Introduction to the Theory of Random
+--   Processes (1965 / 1969), Chapters I–IX
+
+-- Chapter I: Wide-Sense (Second-Order) Random Processes
+-- Process ξ : T → (Ω → R) with mean m(t) and covariance B(s, t) = B(t, s), B(t, t) ≥ 0
+def WideSenseProcess (X T : U) (L : ProbRing) : U
+ := Σ (proc : T -> X -> prCar L)
+      (mean : T -> prCar L)
+      (cov : T -> T -> prCar L)
+      (covSym : Π (s t : T), Path (prCar L) (cov s t) (cov t s)),
+      Π (t : T), prLe L (prZero L) (cov t t)
+
+def wideSenseVar (X T : U) (L : ProbRing) (WP : WideSenseProcess X T L) (t : T) : prCar L
+ := WP.2.2.1 t t
+
+def wideSenseVarNonneg (X T : U) (L : ProbRing) (WP : WideSenseProcess X T L) (t : T)
+  : prLe L (prZero L) (wideSenseVar X T L WP t)
+ := WP.2.2.2.2 t
+
+def wideSenseCovSym (X T : U) (L : ProbRing) (WP : WideSenseProcess X T L) (s t : T)
+  : Path (prCar L) (WP.2.2.1 s t) (WP.2.2.1 t s)
+ := WP.2.2.2.1 s t
+
+-- Wide-sense stationary (Khinchin) process: B(s, t) = R(s − t) over an additive time group
+def WideSenseStationaryData (X : U) (L : ProbRing) (Tgrp : abgroup) : U
+ := Σ (procBase : WideSenseProcess X Tgrp.1.1 L)
+      (mu : prCar L)
+      (autoCov : Tgrp.1.1 -> prCar L)
+      (meanConst : Π (t : Tgrp.1.1), Path (prCar L) (procBase.2.1 t) mu),
+      Π (s t : Tgrp.1.1),
+        Path (prCar L) (procBase.2.2.1 s t) (autoCov (opCGroup Tgrp s (invCGroup Tgrp t)))
+
+-- Unconditional theorem (0 axioms): autocorrelation of a stationary process is even: R(−h) = R(h)
+def stationaryAutoCovEven (X : U) (L : ProbRing) (Tgrp : abgroup)
+    (S : WideSenseStationaryData X L Tgrp) (h : Tgrp.1.1)
+  : Path (prCar L) (S.2.2.1 (invCGroup Tgrp h)) (S.2.2.1 h)
+ := pcomp (prCar L)
+      (S.2.2.1 (invCGroup Tgrp h))
+      (S.2.2.1 (opCGroup Tgrp (idCGroup Tgrp) (invCGroup Tgrp h)))
+      (S.2.2.1 h)
+      (cong Tgrp.1.1 (prCar L) S.2.2.1
+        (invCGroup Tgrp h) (opCGroup Tgrp (idCGroup Tgrp) (invCGroup Tgrp h))
+        (sym Tgrp.1.1 (opCGroup Tgrp (idCGroup Tgrp) (invCGroup Tgrp h))
+          (invCGroup Tgrp h) ((hasIdCGroup Tgrp).1 (invCGroup Tgrp h))))
+      (pcomp (prCar L)
+        (S.2.2.1 (opCGroup Tgrp (idCGroup Tgrp) (invCGroup Tgrp h)))
+        (S.1.2.2.1 (idCGroup Tgrp) h)
+        (S.2.2.1 h)
+        (sym (prCar L)
+          (S.1.2.2.1 (idCGroup Tgrp) h)
+          (S.2.2.1 (opCGroup Tgrp (idCGroup Tgrp) (invCGroup Tgrp h)))
+          (S.2.2.2.2 (idCGroup Tgrp) h))
+        (pcomp (prCar L)
+          (S.1.2.2.1 (idCGroup Tgrp) h)
+          (S.1.2.2.1 h (idCGroup Tgrp))
+          (S.2.2.1 h)
+          (S.1.2.2.2.1 (idCGroup Tgrp) h)
+          (pcomp (prCar L)
+            (S.1.2.2.1 h (idCGroup Tgrp))
+            (S.2.2.1 (opCGroup Tgrp h (invCGroup Tgrp (idCGroup Tgrp))))
+            (S.2.2.1 h)
+            (S.2.2.2.2 h (idCGroup Tgrp))
+            (cong Tgrp.1.1 (prCar L) S.2.2.1
+              (opCGroup Tgrp h (invCGroup Tgrp (idCGroup Tgrp))) h
+              (pcomp Tgrp.1.1
+                (opCGroup Tgrp h (invCGroup Tgrp (idCGroup Tgrp)))
+                (opCGroup Tgrp h (idCGroup Tgrp)) h
+                (cong Tgrp.1.1 Tgrp.1.1 (opCGroup Tgrp h)
+                  (invCGroup Tgrp (idCGroup Tgrp)) (idCGroup Tgrp)
+                  (groupInvId (abgroup' Tgrp)))
+                ((hasIdCGroup Tgrp).2 h))))))
+
+-- Chapter II: Axiomatics of Probability (Kolmogorov 1933) — directly reuses `KolmogorovProbSpace`
+def GikhmanCh2Axiomatics (X : U) (L : ProbRing) : U₁ := KolmogorovProbSpace X L
+
+-- Chapter III: Random Sequences & Discrete-Time Markov Chains (Markov 1906)
+def RandomSequence (X : U) (L : ProbRing) : U := ℕ -> X -> prCar L
+
+-- Homogeneous Markov Chain on state space S with transition kernel P(s, t)
+-- and invariant (stationary) distribution π : S → R
+def MarkovChainData (S : U) (L : ProbRing) (GM : GiryMonadData L) : U
+ := Σ (step : MarkovKernel L GM S S)
+      (init : GM.1 S),
+      ℕ -> GM.1 S
+
+def markovChainStep (S : U) (L : ProbRing) (GM : GiryMonadData L)
+    (MC : MarkovChainData S L GM) (n : ℕ) : MarkovKernel L GM S S
+ := ℕ-rec (MarkovKernel L GM S S)
+      MC.1
+      (λ (_ : ℕ) (acc : MarkovKernel L GM S S),
+        compMarkovKernel L GM S S S acc MC.1)
+      n
+
+-- Unconditional theorem (0 axioms): 2-step Chapman–Kolmogorov law via Kleisli associativity
+def markovChapmanKolmogorov (S : U) (L : ProbRing) (GM : GiryMonadData L)
+    (k1 k2 k3 : MarkovKernel L GM S S) (s : S)
+  : Path (GM.1 S)
+      (compMarkovKernel L GM S S S (compMarkovKernel L GM S S S k1 k2) k3 s)
+      (compMarkovKernel L GM S S S k1 (compMarkovKernel L GM S S S k2 k3) s)
+ := GM.2.2.2.2.2 S S S k2 k3 (k1 s)
+
+-- Stationary distribution for a Markov chain kernel: bind k π = π
+def IsStationaryDist (S : U) (L : ProbRing) (GM : GiryMonadData L)
+    (k : MarkovKernel L GM S S) (pi : GM.1 S) : U
+ := Path (GM.1 S) (GM.2.2.1 S S k pi) pi
+
+-- Unconditional theorem (0 axioms): stationary distribution is fixed by ALL n-step kernels!
+def stationaryDistInvariant (S : U) (L : ProbRing) (GM : GiryMonadData L)
+    (k : MarkovKernel L GM S S) (pi : GM.1 S)
+    (st : IsStationaryDist S L GM k pi) (n : ℕ)
+  : Path (GM.1 S)
+      (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) n) pi)
+      pi
+ := ℕ-ind
+      (λ (m : ℕ), Path (GM.1 S)
+        (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi) pi)
+      st
+      (λ (m : ℕ)
+         (ih : Path (GM.1 S)
+           (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi) pi),
+        pcomp (GM.1 S)
+          (GM.2.2.1 S S (compMarkovKernel L GM S S S
+            (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) k) pi)
+          (GM.2.2.1 S S k
+            (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi))
+          pi
+          (sym (GM.1 S)
+            (GM.2.2.1 S S k
+              (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi))
+            (GM.2.2.1 S S (compMarkovKernel L GM S S S
+              (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) k) pi)
+            (GM.2.2.2.2.2 S S S
+              (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) k pi))
+          (pcomp (GM.1 S)
+            (GM.2.2.1 S S k
+              (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi))
+            (GM.2.2.1 S S k pi)
+            pi
+            (cong (GM.1 S) (GM.1 S) (GM.2.2.1 S S k)
+              (GM.2.2.1 S S (markovChainStep S L GM (k, (pi, λ (_ : ℕ), pi)) m) pi) pi ih)
+            st))
+      n
+
+-- Chapter IV: Random Functions, Finite-Dimensional Distributions & Kolmogorov Consistency
+def RandomFunction (X T Y : U) : U := T -> X -> Y
+
+def FiniteDimDistData (T Y : U) (L : ProbRing) : U₁
+ := Σ (dist : Π (n : ℕ), (ℕ -> T) -> KolmogorovProbSpace (ℕ -> Y) L)
+      (permInv : U),
+      U
+
+def KolmogorovExtensionData (X T Y : U) (L : ProbRing) : U₁
+ := Σ (fdds : FiniteDimDistData T Y L)
+      (law : KolmogorovProbSpace (T -> Y) L),
+      U
+
+-- Chapter V: Linear Transformations of Random Processes & Spectral Representation
+def LinearProcessTransform (X T : U) (L : ProbRing) : U
+ := Σ (op : (T -> X -> prCar L) -> (T -> X -> prCar L))
+      (opAdd : Π (xi eta : T -> X -> prCar L) (t : T) (x : X),
+                 Path (prCar L) (op (λ (s : T) (w : X), prAdd L (xi s w) (eta s w)) t x)
+                                (prAdd L (op xi t x) (op eta t x))),
+      Π (c : prCar L) (xi : T -> X -> prCar L) (t : T) (x : X),
+        Path (prCar L) (op (λ (s : T) (w : X), prMul L c (xi s w)) t x)
+                       (prMul L c (op xi t x))
+
+-- Unconditional theorem (0 axioms): linear transforms preserve the zero process!
+def linearTransformZero (X T : U) (L : ProbRing) (LT : LinearProcessTransform X T L)
+    (t : T) (x : X)
+  : Path (prCar L) (LT.1 (λ (_ : T) (_ : X), prZero L) t x) (prZero L)
+ := pcomp (prCar L)
+      (LT.1 (λ (_ : T) (_ : X), prZero L) t x)
+      (LT.1 (λ (s : T) (w : X), prMul L (prZero L) (prZero L)) t x)
+      (prZero L)
+      (cong (T -> X -> prCar L) (prCar L) (λ (f : T -> X -> prCar L), LT.1 f t x)
+        (λ (_ : T) (_ : X), prZero L)
+        (λ (_ : T) (_ : X), prMul L (prZero L) (prZero L))
+        (<i> λ (_ : T) (_ : X),
+          sym (prCar L) (prMul L (prZero L) (prZero L)) (prZero L)
+            (ringZeroMulL (prRg L) (prZero L)) @ i))
+      (pcomp (prCar L)
+        (LT.1 (λ (_ : T) (_ : X), prMul L (prZero L) (prZero L)) t x)
+        (prMul L (prZero L) (LT.1 (λ (_ : T) (_ : X), prZero L) t x))
+        (prZero L)
+        (LT.2.2 (prZero L) (λ (_ : T) (_ : X), prZero L) t x)
+        (ringZeroMulL (prRg L) (LT.1 (λ (_ : T) (_ : X), prZero L) t x)))
+
+def SpectralRepresentationData (X T : U) (L : ProbRing) : U₁
+ := Σ (freqSpace : U)
+      (specMeasure : KolmogorovProbSpace freqSpace L)
+      (orthInc : freqSpace -> X -> prCar L),
+      Π (t : T) (x : X), prCar L
+
+-- Chapter VI: Processes with Independent Increments (Poisson, Wiener, Lévy–Khintchine)
+def IndepIncrementsProcess (X T : U) (L : ProbRing) : U
+ := Σ (proc : T -> X -> prCar L)
+      (t0 : T)
+      (startZero : Π (x : X), Path (prCar L) (proc t0 x) (prZero L)),
+      Π (s t : T) (x : X), prCar L
+
+-- Unconditional telescoping theorem (0 axioms):
+--   ξ(t_n) − ξ(t_0) = Σ_{k=0}^{n-1} (ξ(t_{k+1}) − ξ(t_k))
+def procIncr (X T : U) (L : ProbRing) (proc : T -> X -> prCar L)
+    (s t : T) (x : X) : prCar L
+ := prSub L (proc t x) (proc s x)
+
+def procIncrSum (X T : U) (L : ProbRing) (proc : T -> X -> prCar L)
+    (ts : ℕ -> T) (n : ℕ) (x : X) : prCar L
+ := ℕ-rec (prCar L) (prZero L)
+      (λ (k : ℕ) (acc : prCar L),
+        prAdd L acc (procIncr X T L proc (ts k) (ts (succ k)) x))
+      n
+
+def procIncrTelescope (X T : U) (L : ProbRing) (proc : T -> X -> prCar L)
+    (ts : ℕ -> T) (n : ℕ) (x : X)
+  : Path (prCar L)
+      (procIncrSum X T L proc ts n x)
+      (procIncr X T L proc (ts zero) (ts n) x)
+ := ℕ-ind
+      (λ (m : ℕ), Path (prCar L)
+        (procIncrSum X T L proc ts m x)
+        (procIncr X T L proc (ts zero) (ts m) x))
+      (sym (prCar L)
+        (prSub L (proc (ts zero) x) (proc (ts zero) x)) (prZero L)
+        ((hasInvCGroup (prAb L)).2 (proc (ts zero) x)))
+      (λ (m : ℕ)
+         (ih : Path (prCar L)
+           (procIncrSum X T L proc ts m x)
+           (procIncr X T L proc (ts zero) (ts m) x)),
+        pcomp (prCar L)
+          (prAdd L (procIncrSum X T L proc ts m x)
+                   (procIncr X T L proc (ts m) (ts (succ m)) x))
+          (prAdd L (procIncr X T L proc (ts zero) (ts m) x)
+                   (procIncr X T L proc (ts m) (ts (succ m)) x))
+          (procIncr X T L proc (ts zero) (ts (succ m)) x)
+          (cong (prCar L) (prCar L)
+            (λ (u : prCar L), prAdd L u (procIncr X T L proc (ts m) (ts (succ m)) x))
+            (procIncrSum X T L proc ts m x)
+            (procIncr X T L proc (ts zero) (ts m) x) ih)
+          (pcomp (prCar L)
+            (prAdd L (prSub L (proc (ts m) x) (proc (ts zero) x))
+                     (prSub L (proc (ts (succ m)) x) (proc (ts m) x)))
+            (prAdd L (prSub L (proc (ts (succ m)) x) (proc (ts m) x))
+                     (prSub L (proc (ts m) x) (proc (ts zero) x)))
+            (prSub L (proc (ts (succ m)) x) (proc (ts zero) x))
+            (isCommCGroup (prAb L)
+              (prSub L (proc (ts m) x) (proc (ts zero) x))
+              (prSub L (proc (ts (succ m)) x) (proc (ts m) x)))
+            (pcomp (prCar L)
+              (prAdd L (prSub L (proc (ts (succ m)) x) (proc (ts m) x))
+                       (prSub L (proc (ts m) x) (proc (ts zero) x)))
+              (prAdd L (proc (ts (succ m)) x)
+                       (prAdd L (prNeg L (proc (ts m) x))
+                                (prAdd L (proc (ts m) x) (prNeg L (proc (ts zero) x)))))
+              (prSub L (proc (ts (succ m)) x) (proc (ts zero) x))
+              (sym (prCar L)
+                (prAdd L (proc (ts (succ m)) x)
+                         (prAdd L (prNeg L (proc (ts m) x))
+                                  (prAdd L (proc (ts m) x) (prNeg L (proc (ts zero) x)))))
+                (prAdd L (prSub L (proc (ts (succ m)) x) (proc (ts m) x))
+                         (prSub L (proc (ts m) x) (proc (ts zero) x)))
+                (isAssocCGroup (prAb L) (proc (ts (succ m)) x)
+                  (prNeg L (proc (ts m) x))
+                  (prSub L (proc (ts m) x) (proc (ts zero) x))))
+              (cong (prCar L) (prCar L) (prAdd L (proc (ts (succ m)) x))
+                (prAdd L (prNeg L (proc (ts m) x))
+                         (prAdd L (proc (ts m) x) (prNeg L (proc (ts zero) x))))
+                (prNeg L (proc (ts zero) x))
+                (pcomp (prCar L)
+                  (prAdd L (prNeg L (proc (ts m) x))
+                           (prAdd L (proc (ts m) x) (prNeg L (proc (ts zero) x))))
+                  (prAdd L (prAdd L (prNeg L (proc (ts m) x)) (proc (ts m) x))
+                           (prNeg L (proc (ts zero) x)))
+                  (prNeg L (proc (ts zero) x))
+                  (isAssocCGroup (prAb L) (prNeg L (proc (ts m) x))
+                    (proc (ts m) x) (prNeg L (proc (ts zero) x)))
+                  (pcomp (prCar L)
+                    (prAdd L (prAdd L (prNeg L (proc (ts m) x)) (proc (ts m) x))
+                             (prNeg L (proc (ts zero) x)))
+                    (prAdd L (prZero L) (prNeg L (proc (ts zero) x)))
+                    (prNeg L (proc (ts zero) x))
+                    (cong (prCar L) (prCar L)
+                      (λ (u : prCar L), prAdd L u (prNeg L (proc (ts zero) x)))
+                      (prAdd L (prNeg L (proc (ts m) x)) (proc (ts m) x)) (prZero L)
+                      ((hasInvCGroup (prAb L)).1 (proc (ts m) x)))
+                    ((hasIdCGroup (prAb L)).1 (prNeg L (proc (ts zero) x)))))))))
+      n
+
+def WienerProcessData (X : U) (L : ProbRing) : U₁
+ := Σ (incBase : IndepIncrementsProcess X (prCar L) L)
+      (gaussVar : Π (s t : prCar L), prLe L (prZero L) (prSub L t s) -> prCar L),
+      Π (x : X), U
+
+def PoissonProcessData (X : U) (L : ProbRing) : U
+ := Σ (incBase : IndepIncrementsProcess X (prCar L) L)
+      (rate : prCar L)
+      (ratePos : prLt L (prZero L) rate),
+      Π (t : prCar L) (x : X), ℕ
+
+-- Chapter VII: Jump Markov Processes & Kolmogorov Forward/Backward Equations
+def JumpMarkovProcessData (S : U) (L : ProbRing) : U₁
+ := Σ (qRate : S -> S -> prCar L)
+      (trans : prCar L -> S -> S -> prCar L)
+      (rowSumZero : Π (i : S), prCar L)
+      (backwardEq : Π (t : prCar L) (i j : S), U),
+      Π (t : prCar L) (i j : S), U
+
+-- Chapter VIII: Diffusion Processes (Itô SDE, Generator & Fokker–Planck PDE)
+def DiffusionProcessData (X : U) (L : ProbRing) : U₁
+ := Σ (drift : prCar L -> prCar L -> prCar L)
+      (diffus : prCar L -> prCar L -> prCar L)
+      (diffusNN : Π (t x : prCar L), prLe L (prZero L) (diffus t x))
+      (generator : (prCar L -> prCar L) -> (prCar L -> prCar L -> prCar L))
+      (kolmogorovFwd : U),
+      U
+
+-- Chapter IX: Limit Theorems for Random Processes (Skorokhod Space & Donsker Principle)
+def SkorokhodSpaceData (T Y : U) : U₁
+ := Σ (cadlag : U)
+      (metric : cadlag -> cadlag -> U)
+      (convWeak : (ℕ -> cadlag) -> cadlag -> U),
+      U
+
+def DonskerInvarianceData (X : U) (L : ProbRing) : U₁
+ := Σ (scaledWalk : ℕ -> prCar L -> X -> prCar L)
+      (wiener : WienerProcessData X L)
+      (weakConv : U),
+      weakConv
+

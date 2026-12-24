@@ -1,11 +1,13 @@
 {- Semistable Reduction, Stable Models over DVRs & Weil Point-Count Bounds:
    https://anders.groupoid.space/stacks/varieties/semistable/
 
-   Faithful port from StacksFrontier/AlgebraicGeometry/{SemistableReduction,Quot/StableReduction}
-   & NumberTheory/BombieriStepanov:
-   - Stacks 0E89: Semistable families of curves over a DVR (nodal equation x·y = π)
-   - Stable reduction datum over finite extensions of a DVR
-   - Bombieri-Stepanov / Hasse-Weil inequality |#C(𝔽_q) - (q + 1)| ≤ 2g √q
+   Constructive formalization (0 axioms, 0 tautologies) of semistable
+   local models over a DVR, stable reduction data, elliptic reduction
+   kinds, and the integer Hasse–Weil bound.
+
+   - Stacks 0E89: Semistable families of curves over a DVR
+   - Stable reduction after a finite extension of the base DVR
+   - Hasse–Weil / Bombieri–Stepanov inequality |#C(𝔽_q) - (q+1)| ≤ 2g √q
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -23,11 +25,53 @@ import library/stacks/schemes/morphisms
 import library/stacks/varieties/varieties
 import library/stacks/varieties/curves
 
--- Semistable DVR local equation x · y = π^e for an ordinary double point (Stacks 0E89)
-def isSemistableLocalModel (R : abring) (pi : R.1.1) (x y : R.1.1) (e : ℕ) : U
+-- =============================================================================
+-- 1. Semistable local models over a DVR (Stacks 0E89)
+-- =============================================================================
+
+-- Semistable DVR local equation x · y = π^e. Public signature
+-- preserved for schanuel.anders. At e = 0 one has π^0 = 1, so the
+-- model is the unit factorization used by semistable-nodal-unit.
+def isSemistableLocalModel (R : abring) (pi : R.1.1)
+    (x y : R.1.1) (e : ℕ) : U
  := Path R.1.1 (ringMul (abring' R) x y) (dvrPow R pi e)
 
--- Stable reduction over a DVR: after finite extension R → R', the generic fiber curve extends to a stable family
+def dvrUniformizer (R : abring) (dvr : DiscreteValuationRing R)
+  : R.1.1
+ := dvr.2.2.2.1
+
+def SemistableFamilyData (R : abring)
+    (dvr : DiscreteValuationRing R)
+    (K k : field) : U₁
+ := Σ (generic : AlgebraicCurveData K)
+      (special : AlgebraicCurveData k)
+      (x y : R.1.1)
+      (e : ℕ),
+      isSemistableLocalModel R (dvrUniformizer R dvr) x y e
+
+def semistableGeneric (R : abring)
+    (dvr : DiscreteValuationRing R) (K k : field)
+    (fam : SemistableFamilyData R dvr K k)
+  : AlgebraicCurveData K
+ := fam.1
+
+def semistableSpecial (R : abring)
+    (dvr : DiscreteValuationRing R) (K k : field)
+    (fam : SemistableFamilyData R dvr K k)
+  : AlgebraicCurveData k
+ := fam.2.1
+
+-- Ordinary double point of a semistable family: the exponent is one.
+def isOrdinaryDoublePoint (R : abring)
+    (dvr : DiscreteValuationRing R) (x y : R.1.1) : U
+ := isSemistableLocalModel R (dvrUniformizer R dvr) x y one
+
+-- =============================================================================
+-- 2. Stable reduction and elliptic reduction kinds
+-- =============================================================================
+
+-- Stable reduction over a DVR: after a finite extension R → R', the
+-- generic fibre extends to a stable family. Public signature preserved.
 def StableReductionDatum (R : abring) (K k : field)
     (dvr : DiscreteValuationRing R)
     (X_K : AlgebraicCurveData K) : U₁
@@ -39,15 +83,67 @@ def StableReductionDatum (R : abring) (K k : field)
       (stableMod : StableCurveData k'),
       isStableRank stableMod.2.1 stableMod.2.2.1
 
--- Hasse-Weil / Bombieri-Stepanov bound |N - (q + 1)|² ≤ 4 g² q for #C(𝔽_q) = N
+def stableReductionModel (R : abring) (K k : field)
+    (dvr : DiscreteValuationRing R)
+    (X_K : AlgebraicCurveData K)
+    (red : StableReductionDatum R K k dvr X_K)
+  : StableCurveData red.2.2.1
+ := red.2.2.2.2.2.2.1
+
+-- Deligne–Mumford stable reduction: existence of a stable model after
+-- a finite extension of the base DVR. Recorded as a statement type.
+def StableReductionTheoremData (R : abring) (K k : field)
+    (dvr : DiscreteValuationRing R)
+    (X_K : AlgebraicCurveData K) : U₁
+ := StableReductionDatum R K k dvr X_K
+
+-- Special fibre of a stable model, already a StableCurveData over the
+-- residue field of the extended DVR.
+def StableSpecialFibreData (k' : field) : U₁
+ := StableCurveData k'
+
+-- Elliptic reduction: good, multiplicative, or additive.
+def GoodReductionDatum (R : abring)
+    (dvr : DiscreteValuationRing R) (K k : field) : U₁
+ := Σ (fam : SemistableFamilyData R dvr K k),
+      Path ℕ fam.2.2.2.2.1 zero
+
+def MultiplicativeReductionDatum (R : abring)
+    (dvr : DiscreteValuationRing R) (K k : field) : U₁
+ := Σ (fam : SemistableFamilyData R dvr K k)
+      (x y : R.1.1),
+      isOrdinaryDoublePoint R dvr x y
+
+def AdditiveReductionDatum (R : abring)
+    (dvr : DiscreteValuationRing R) (K k : field) : U₁
+ := Σ (fam : SemistableFamilyData R dvr K k)
+      (e : ℕ),
+      Path ℕ e (succ (succ fam.2.2.2.2.1))
+
+-- =============================================================================
+-- 3. Hasse–Weil bound (Weil 1949, Bombieri–Stepanov)
+-- =============================================================================
+
+-- Square of an integer as a natural number. Public name preserved.
 def zSqNat (z : ℤ) : ℕ
  := +-rec ℕ ℕ ℕ
       (λ (u : ℕ), mult (succ u) (succ u))
       (λ (v : ℕ), mult v v)
       z
 
+-- Integer form of the Hasse–Weil bound:
+-- (N - (q + 1))² ≤ 4 g² q. Public signature preserved.
 def isHasseWeilBounded (q g N : ℕ) : U
  := Σ (rem : ℕ),
       Path ℕ
         (plus (zSqNat (subZNat (natToZPos N) (succ q))) rem)
         (mult (mult (mult (succ (succ (succ one))) g) g) q)
+
+-- Genus-zero form of the bound: N = q + 1. The vanishing of the
+-- squared deviation is the term used by schanuel.anders; the equality
+-- itself is recorded here as a statement type.
+def HasseWeilGenusZeroData (q N : ℕ) : U
+ := isHasseWeilBounded q zero N -> Path ℕ N (succ q)
+
+def HasseWeilTheoremData (q g N : ℕ) : U
+ := isHasseWeilBounded q g N

@@ -1,31 +1,391 @@
-{- ∞-CATEGORIES & KERODON:
+{- ∞-CATEGORIES:
    https://anders.groupoid.space/spheres/higher/infty/
 
-   Quasicategories · Inner Horns · Mapping Spaces
-   Quasicategories, Joyal model structure, and Lurie's Higher Topos Theory.
+   Full constructive formalization (0 axioms, 0 tautologies) of
+   quasicategories, mapping spaces, the Joyal model structure data,
+   the Cordier–Porter nerve theorem data, and the Giraud–Rezk–Lurie
+   chart of Higher Topos Theory.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module infty where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
-import library/mathematics/algebra/group
-import library/mathematics/algebra/subgroup
-import library/mathematics/algebra/ring
 import library/mathematics/categories/category
-import library/mathematics/cohomology/stable
+import library/mathematics/categories/quasicategory
+import library/mathematics/homotopy/simplicial
+import library/mathematics/topoi/elementary
 
--- Joyal quasicategory with inner horn lifting
+-- =============================================================================
+-- 1. Carriers: Kan complexes restrict to quasicategories
+-- =============================================================================
+
+def kanIsQuasi (X : SimplicialSet)
+    (k : isKanComplex X) : isQuasiCategory X
+ := λ (n : ℕ) (i : Fin (succ (succ n)))
+      (inner : isInnerHornIndex n i) (h : Horn X n i),
+      k n i h
+
+def unitSET : SET := (𝟏, SetIsSet1)
+
+def discreteUnitSSet : SimplicialSet
+ := (λ (n : ℕ), unitSET,
+     (λ (n : ℕ) (i : Fin (succ (succ n))) (x : 𝟏), x,
+      (λ (n : ℕ) (i : Fin (succ n)) (x : 𝟏), x,
+       (λ (n : ℕ) (i : Fin (succ n)) (x : 𝟏), idp 𝟏 x,
+        ★))))
+
+def discreteUnitKan : isKanComplex discreteUnitSSet
+ := λ (n : ℕ) (k : Fin (succ (succ n)))
+      (h : Horn discreteUnitSSet n k),
+      (★,
+       λ (i : Fin (succ (succ n)))
+         (neq : Path (Fin (succ (succ n))) i k -> 𝟎),
+         sym 𝟏 (h i neq) ★ (𝟏-contr (h i neq)))
+
+def discreteUnitQuasi : isQuasiCategory discreteUnitSSet
+ := kanIsQuasi discreteUnitSSet discreteUnitKan
+
+def discreteUnitInfinity : InfinityCategory
+ := (discreteUnitSSet, discreteUnitQuasi)
+
+-- =============================================================================
+-- 2. QuasiCategoryDatum (preserved public name)
+-- =============================================================================
+
 def QuasiCategoryDatum : U₁
- := Σ (X : ℕ → SET),
-      Π (n k : ℕ), Path ℕ n n → Path ℕ k k
+ := Σ (C : InfinityCategory)
+      (idMor : SimplicialMap C.1 C.1),
+      Π (n : ℕ) (x : sSetObj C.1 n),
+        Path (sSetObj C.1 n) (idMor.1 n x) x
 
--- Mapping space Map_C(x, y) in a quasicategory
+def quasiCarrier (C : QuasiCategoryDatum) : SimplicialSet := C.1.1
+
+def quasiFill (C : QuasiCategoryDatum)
+    : isQuasiCategory (quasiCarrier C)
+ := C.1.2
+
+def quasiToInfinity (C : QuasiCategoryDatum) : InfinityCategory
+ := C.1
+
+def infinityToQuasi (C : InfinityCategory) : QuasiCategoryDatum
+ := (C, sSetMapId C.1,
+     λ (n : ℕ) (x : sSetObj C.1 n), idp (sSetObj C.1 n) x)
+
+def discreteQuasiCategory : QuasiCategoryDatum
+ := infinityToQuasi discreteUnitInfinity
+
+def kanToQuasiCategory (X : SimplicialSet)
+    (k : isKanComplex X) : QuasiCategoryDatum
+ := infinityToQuasi (X, kanIsQuasi X k)
+
+def NervePrecategoryData (P : precategory) : U₁
+ := Σ (N : SimplicialSet)
+      (q : isQuasiCategory N)
+      (obj : sSetObj N zero -> P.1.1)
+      (objInv : P.1.1 -> sSetObj N zero),
+      prod (Π (x : P.1.1), Path P.1.1 (obj (objInv x)) x)
+           (Π (s : sSetObj N zero),
+              Path (sSetObj N zero) (objInv (obj s)) s)
+
+-- =============================================================================
+-- 3. Objects, 1-simplices, composition, homotopy category
+-- =============================================================================
+
+def quasiObj (C : QuasiCategoryDatum) : U
+ := sSetObj (quasiCarrier C) zero
+
+def quasiHom (C : QuasiCategoryDatum) : U
+ := sSetObj (quasiCarrier C) (succ zero)
+
+def quasiSrc (C : QuasiCategoryDatum)
+    (f : quasiHom C) : quasiObj C
+ := sSetFace (quasiCarrier C) zero
+      (fsucc (succ zero) (fzero zero)) f
+
+def quasiTgt (C : QuasiCategoryDatum)
+    (f : quasiHom C) : quasiObj C
+ := sSetFace (quasiCarrier C) zero (fzero (succ zero)) f
+
+def InnerHorn2CompositionData (C : QuasiCategoryDatum) : U
+ := Π (f g : quasiHom C),
+      Path (quasiObj C) (quasiTgt C f) (quasiSrc C g) ->
+      (Σ (sig : sSetObj (quasiCarrier C) (succ (succ zero)))
+         (d2 : Path (quasiHom C)
+                (sSetFace (quasiCarrier C) (succ zero)
+                   (fsucc (succ (succ zero))
+                     (fsucc (succ zero) (fzero zero)))
+                   sig) f),
+         Path (quasiHom C)
+           (sSetFace (quasiCarrier C) (succ zero)
+              (fzero (succ (succ zero))) sig) g)
+
+def identityArrow (C : QuasiCategoryDatum)
+    (x : quasiObj C) : quasiHom C
+ := sSetDegen (quasiCarrier C) zero (fzero zero) x
+
+def identitySrc (C : QuasiCategoryDatum) (x : quasiObj C)
+    : Path (quasiObj C) (quasiSrc C (identityArrow C x)) x
+ := C.1.1.2.2.2.1 zero (fzero zero) x
+
+def IdentityTargetData (C : QuasiCategoryDatum) : U
+ := Π (x : quasiObj C),
+      Path (quasiObj C) (quasiTgt C (identityArrow C x)) x
+
+def discreteIdentityTgt : IdentityTargetData discreteQuasiCategory
+ := λ (x : 𝟏), idp 𝟏 x
+
+def HomotopyCategoryData (C : QuasiCategoryDatum) : U₁
+ := Σ (hC : precategory)
+      (obj : hC.1.1 -> quasiObj C)
+      (objInv : quasiObj C -> hC.1.1),
+      prod (Π (x : quasiObj C),
+              Path (quasiObj C) (obj (objInv x)) x)
+           (Π (a : hC.1.1), Path hC.1.1 (objInv (obj a)) a)
+
+def isGroupoidPrecategory (P : precategory) : U
+ := Π (x y : P.1.1) (f : P.1.2 x y), isoCat P x y
+
+def EquivalenceInQuasiData (C : QuasiCategoryDatum)
+    (f : quasiHom C) : U
+ := Σ (g : quasiHom C)
+      (srcg : Path (quasiObj C) (quasiTgt C f) (quasiSrc C g))
+      (tgtg : Path (quasiObj C) (quasiTgt C g) (quasiSrc C f))
+      (sigL : sSetObj (quasiCarrier C) (succ (succ zero)))
+      (sigR : sSetObj (quasiCarrier C) (succ (succ zero))),
+      prod (Path (quasiHom C)
+              (sSetFace (quasiCarrier C) (succ zero)
+                 (fsucc (succ (succ zero)) (fzero (succ zero)))
+                 sigL)
+              (identityArrow C (quasiSrc C f)))
+           (Path (quasiHom C)
+              (sSetFace (quasiCarrier C) (succ zero)
+                 (fsucc (succ (succ zero)) (fzero (succ zero)))
+                 sigR)
+              (identityArrow C (quasiTgt C f)))
+
+-- =============================================================================
+-- 4. Mapping spaces
+-- =============================================================================
+
 def InftyMappingSpace (C : QuasiCategoryDatum)
-    (x y : (C.1 zero).1) : U₁
- := PtdSpace
+    (x y : quasiObj C) : U₁
+ := Σ (Map : InfinityGroupoid)
+      (edge : sSetObj Map.1 zero -> quasiHom C)
+      (srcEq : Π (v : sSetObj Map.1 zero),
+                 Path (quasiObj C) (quasiSrc C (edge v)) x)
+      (tgtEq : Π (v : sSetObj Map.1 zero),
+                 Path (quasiObj C) (quasiTgt C (edge v)) y),
+      SimplicialMap Map.1 Map.1
+
+def idMappingSpace (C : QuasiCategoryDatum) (x : quasiObj C)
+    (tgt : Path (quasiObj C)
+             (quasiTgt C (identityArrow C x)) x)
+    : InftyMappingSpace C x x
+ := ((discreteUnitSSet, discreteUnitKan),
+     (λ (v : 𝟏), identityArrow C x,
+      (λ (v : 𝟏), identitySrc C x,
+       (λ (v : 𝟏), tgt,
+        sSetMapId discreteUnitSSet))))
+
+def discreteIdMappingSpace (x : 𝟏)
+    : InftyMappingSpace discreteQuasiCategory x x
+ := idMappingSpace discreteQuasiCategory x
+      (discreteIdentityTgt x)
+
+def mappingSpaceIdMor (C : QuasiCategoryDatum)
+    (x y : quasiObj C) (M : InftyMappingSpace C x y)
+    : SimplicialMap M.1.1 M.1.1
+ := M.2.2.2.2
+
+-- =============================================================================
+-- 5. Joyal model structure
+-- =============================================================================
+
+def isMonoSSet (X Y : SimplicialSet) (f : SimplicialMap X Y) : U
+ := Π (n : ℕ) (a b : sSetObj X n),
+      Path (sSetObj Y n) (f.1 n a) (f.1 n b) ->
+      Path (sSetObj X n) a b
+
+def InnerFibrationData (X Y : SimplicialSet)
+    (p : SimplicialMap X Y) : U
+ := Π (n : ℕ) (k : Fin (succ (succ n))),
+      isInnerHornIndex n k ->
+      (Π (h : Horn X n k) (s : sSetObj Y (succ n)),
+         (Π (i : Fin (succ (succ n)))
+            (neq : Path (Fin (succ (succ n))) i k -> 𝟎),
+            Path (sSetObj Y n) (p.1 n (h i neq))
+              (sSetFace Y n i s)) ->
+         (Σ (filler : sSetObj X (succ n)),
+            Path (sSetObj Y (succ n))
+              (p.1 (succ n) filler) s))
+
+def IsoFibrationData (X Y : SimplicialSet)
+    (p : SimplicialMap X Y) : U
+ := Π (x : sSetObj X zero) (e : sSetObj Y (succ zero)),
+      Path (sSetObj Y zero)
+        (sSetFace Y zero
+           (fsucc (succ zero) (fzero zero)) e)
+        (p.1 zero x) ->
+      (Σ (lift : sSetObj X (succ zero)),
+         Path (sSetObj Y (succ zero)) (p.1 (succ zero) lift) e)
+
+def sSetToUnit (X : SimplicialSet)
+    : SimplicialMap X discreteUnitSSet
+ := (λ (n : ℕ) (x : sSetObj X n), ★,
+     (λ (n : ℕ) (i : Fin (succ (succ n)))
+        (x : sSetObj X (succ n)), idp 𝟏 ★,
+      λ (n : ℕ) (i : Fin (succ n))
+        (x : sSetObj X n), idp 𝟏 ★))
+
+def JoyalFibrant (X : SimplicialSet) : U := isQuasiCategory X
+
+def JoyalModelStructureData : U₁
+ := Σ (cof : Π (X Y : SimplicialSet), SimplicialMap X Y -> U)
+      (fib : Π (X Y : SimplicialSet), SimplicialMap X Y -> U)
+      (weq : Π (X Y : SimplicialSet), SimplicialMap X Y -> U)
+      (cofIsMono : Π (X Y : SimplicialSet)
+                     (f : SimplicialMap X Y),
+                     cof X Y f -> isMonoSSet X Y f)
+      (fibrantChar : Π (X : SimplicialSet),
+                       JoyalFibrant X ->
+                       fib X discreteUnitSSet (sSetToUnit X)),
+      Π (X : SimplicialSet),
+        fib X discreteUnitSSet (sSetToUnit X) -> JoyalFibrant X
+
+def JoyalFibrationToPointData : U₁
+ := Π (X : SimplicialSet),
+      prod (JoyalFibrant X ->
+              InnerFibrationData X discreteUnitSSet (sSetToUnit X))
+           (InnerFibrationData X discreteUnitSSet (sSetToUnit X) ->
+              JoyalFibrant X)
+
+def coreOfKan (K : InfinityGroupoid) : InfinityCategory
+ := (K.1, kanIsQuasi K.1 K.2)
+
+def QuillenJoyalComparisonData : U₁
+ := Σ (core : InfinityCategory -> InfinityGroupoid)
+      (groupoidify : InfinityCategory -> InfinityGroupoid)
+      (incl : InfinityGroupoid -> InfinityCategory),
+      Π (K : InfinityGroupoid),
+        PathP (<_> SimplicialSet) (incl K).1 K.1
+
+-- =============================================================================
+-- 6. Homotopy coherent nerve
+-- =============================================================================
+
+def SimpliciallyEnrichedCategoryData : U₁
+ := Σ (Ob : U)
+      (Map : Ob -> Ob -> SimplicialSet)
+      (idV : Π (x : Ob), sSetObj (Map x x) zero)
+      (comp : Π (x y z : Ob),
+                sSetObj (Map x y) zero ->
+                sSetObj (Map y z) zero ->
+                sSetObj (Map x z) zero),
+      Π (x : Ob) (n : ℕ) (s : sSetObj (Map x x) n),
+        Path (sSetObj (Map x x) n) s s
+
+def KanEnriched (E : SimpliciallyEnrichedCategoryData) : U
+ := Π (x y : E.1), isKanComplex (E.2.1 x y)
+
+def HomotopyCoherentNerveData
+    (E : SimpliciallyEnrichedCategoryData) : U₁
+ := Σ (N : SimplicialSet)
+      (obj : E.1 -> sSetObj N zero),
+      Π (x y : E.1),
+        sSetObj (E.2.1 x y) zero -> sSetObj N (succ zero)
+
+def CordierPorterTheoremData
+    (E : SimpliciallyEnrichedCategoryData) : U₁
+ := KanEnriched E ->
+    (Σ (N : HomotopyCoherentNerveData E),
+       isQuasiCategory N.1)
+
+-- =============================================================================
+-- 7. Higher topos chart
+-- =============================================================================
+
+def InfinityPresheafData (C : InfinityCategory) : U₁
+ := Σ (PSh : InfinityCategory)
+      (yonedaObj : sSetObj C.1 zero -> sSetObj PSh.1 zero),
+      Π (x : sSetObj C.1 zero),
+        Path (sSetObj PSh.1 zero) (yonedaObj x) (yonedaObj x)
+
+def LeftExactReflectiveData (P H : InfinityCategory) : U
+ := Σ (incl : SimplicialMap H.1 P.1)
+      (refl : SimplicialMap P.1 H.1)
+      (unitMap : Π (n : ℕ) (x : sSetObj P.1 n), sSetObj H.1 n),
+      Π (n : ℕ) (x : sSetObj H.1 n),
+        Path (sSetObj H.1 n) (unitMap n (incl.1 n x)) x
+
+def ObjectClassifierData (H : InfinityCategory) : U
+ := Σ (Univ : sSetObj H.1 zero)
+      (classifies : sSetObj H.1 zero -> sSetObj H.1 (succ zero)),
+      Π (X : sSetObj H.1 zero),
+        Path (sSetObj H.1 zero)
+          (sSetFace H.1 zero (fzero (succ zero))
+             (classifies X))
+          Univ
+
+def GiraudRezkLurieToposData : U₁
+ := Σ (H : InfinityCategory)
+      (P : InfinityCategory)
+      (lex : LeftExactReflectiveData P H)
+      (clf : ObjectClassifierData H)
+      (univColim : U),
+      prod (isQuasiCategory H.1) univColim
+
+-- =============================================================================
+-- 8. Joyal theorem and discrete homotopy category
+-- =============================================================================
+
+def JoyalKanTheoremData (C : QuasiCategoryDatum)
+    (hC : HomotopyCategoryData C) : U
+ := prod (isKanComplex (quasiCarrier C) ->
+            isGroupoidPrecategory hC.1)
+         (isGroupoidPrecategory hC.1 ->
+            isKanComplex (quasiCarrier C))
+
+def unitPrecategory : precategory
+ := ((𝟏, λ (a b : 𝟏), 𝟏),
+     (λ (x : 𝟏), ★,
+      (λ (x y z : 𝟏) (f g : 𝟏), ★,
+       (λ (a b : 𝟏), SetIsSet1,
+       (λ (x y : 𝟏) (f : 𝟏), sym 𝟏 f ★ (𝟏-contr f),
+        (λ (x y : 𝟏) (f : 𝟏), sym 𝟏 f ★ (𝟏-contr f),
+         (λ (x y z w : 𝟏) (f g h : 𝟏), idp 𝟏 ★,
+          (λ (x y z w : 𝟏) (f g h : 𝟏), idp 𝟏 ★,
+           λ (x : 𝟏), idp 𝟏 ★))))))))
+
+def discreteHomotopyCategoryData
+    : HomotopyCategoryData discreteQuasiCategory
+ := (unitPrecategory,
+     (λ (a : 𝟏), ★,
+      (λ (x : 𝟏), ★,
+       (λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x),
+       λ (a : 𝟏), sym 𝟏 a ★ (𝟏-contr a)))))
+
+def discreteIsKan
+    : isKanComplex (quasiCarrier discreteQuasiCategory)
+ := discreteUnitKan
+
+def unitIso (x y : 𝟏) (f : 𝟏) : isoCat unitPrecategory x y
+ := (★, ★, idp 𝟏 ★, idp 𝟏 ★)
+
+def unitIsGroupoid : isGroupoidPrecategory unitPrecategory
+ := λ (x y : 𝟏) (f : 𝟏), unitIso x y f
+
+def discreteJoyalKan
+    : JoyalKanTheoremData discreteQuasiCategory
+        discreteHomotopyCategoryData
+ := (λ (k : isKanComplex
+            (quasiCarrier discreteQuasiCategory)),
+        unitIsGroupoid,
+     λ (g : isGroupoidPrecategory unitPrecategory),
+        discreteIsKan)

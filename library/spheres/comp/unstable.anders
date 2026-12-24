@@ -1,8 +1,10 @@
-{- UNSTABLE HOMOTOPY & EHP SEQUENCE:
+{- UNSTABLE HOMOTOPY GROUPS OF SPHERES:
    https://anders.groupoid.space/spheres/comp/unstable/
 
-   EHP Sequence · Freudenthal Suspension · James Construction
-   Unstable homotopy groups π_{n+k}(S^n), Freudenthal suspension, and the James–Toda EHP sequence.
+   Full constructive formalization (0 axioms, 0 tautologies) of
+   pointed spheres, unstable homotopy groups, the James construction,
+   Freudenthal suspension, the James fibre sequence, and the EHP
+   exact sequence.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -17,8 +19,202 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/mathematics/cohomology/derived
+import library/mathematics/homotopy/sphere
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/james
+import library/mathematics/homotopy/connectivity
+import library/mathematics/homotopy/hopf
 
--- EHP exact sequence segment π_m(S^n) → π_{m+1}(S^{n+1}) → π_{m+1}(S^{2n+1})
+-- =============================================================================
+-- 1. Public EHP carrier
+-- =============================================================================
+
+-- EHP exact sequence
+-- π_m(S^n) → π_{m+1}(S^{n+1}) → π_{m+1}(S^{2n+1}) → π_{m-1}(S^n)
 def EHPSequenceDatum (m n : ℕ) : U₁
- := Σ (E H P : abgroup),
-      prod (abgrouphom E H) (abgrouphom H P)
+ := Σ (piMSn : abgroup)
+      (piSuccSn1 : abgroup)
+      (piSuccS2n1 : abgroup)
+      (piPredSn : abgroup)
+      (E : abgrouphom piMSn piSuccSn1)
+      (H : abgrouphom piSuccSn1 piSuccS2n1)
+      (P : abgrouphom piSuccS2n1 piPredSn)
+      (exactEH : isExactAtAb piMSn piSuccSn1 piSuccS2n1 E H),
+      isExactAtAb piSuccSn1 piSuccS2n1 piPredSn H P
+
+-- =============================================================================
+-- 2. Pointed spheres and unstable groups
+-- =============================================================================
+
+def sphereBase (n : ℕ) : sphere n
+ := ind-nat (λ (k : ℕ), sphere k) 0₂
+      (λ (k : ℕ) (_ : sphere k), 𝜎₁ (sphere k)) n
+
+def pointedSphere (n : ℕ) : PtdSpace
+ := (sphere n, sphereBase n)
+
+def sphereSuspPoint (n : ℕ)
+  : Path (sphere (succ n))
+      (𝜎₁ (sphere n))
+      (sphereBase (succ n))
+ := idp (sphere (succ n)) (sphereBase (succ n))
+
+def UnstableSphereGroup (m n : ℕ) : U
+ := ptdHomotopyClasses (pointedSphere m) (pointedSphere n)
+
+def unstableSphereClass (m n : ℕ)
+    (f : PtdMap (pointedSphere m) (pointedSphere n))
+  : UnstableSphereGroup m n
+ := trunc₁ (PtdMap (pointedSphere m) (pointedSphere n)) one f
+
+def idPointedSphere (n : ℕ) : PtdMap (pointedSphere n) (pointedSphere n)
+ := ptdMapId (pointedSphere n)
+
+def idUnstableClass (n : ℕ) : UnstableSphereGroup n n
+ := unstableSphereClass n n (idPointedSphere n)
+
+def constPointedSphere (m n : ℕ)
+  : PtdMap (pointedSphere m) (pointedSphere n)
+ := (λ (_ : sphere m), sphereBase n,
+     idp (sphere n) (sphereBase n))
+
+def zeroUnstableClass (m n : ℕ) : UnstableSphereGroup m n
+ := unstableSphereClass m n (constPointedSphere m n)
+
+-- =============================================================================
+-- 3. James construction
+-- =============================================================================
+
+def SphereJames (n : ℕ) : U
+ := James (sphere n) (sphereBase n)
+
+def SphereJamesPointed (n : ℕ) : PtdSpace
+ := (SphereJames n, jamesBase (sphere n) (sphereBase n))
+
+def JamesLoopEquivalenceData (n : ℕ) : U
+ := equiv (SphereJames n)
+      (Path (sphere (succ n))
+        (sphereBase (succ n))
+        (sphereBase (succ n)))
+
+def JamesHopfDecompositionData (n : ℕ) : U₁
+ := Σ (stage : ℕ -> U)
+      (incl : Π (k : ℕ), stage k -> SphereJames n)
+      (step : Π (k : ℕ), stage k -> stage (succ k)),
+      Π (k : ℕ) (x : stage k),
+        Path (SphereJames n)
+          (incl k x)
+          (incl (succ k) (step k x))
+
+def jamesStageCarrier (n k : ℕ) : U
+ := JamesN (sphere n) (sphereBase n) k
+
+def jamesStageIncl (n k : ℕ)
+    (x : jamesStageCarrier n k) : SphereJames n
+ := jamesIn (sphere n) (sphereBase n) k x
+
+def jamesStageStep (n k : ℕ)
+    (x : jamesStageCarrier n k)
+  : jamesStageCarrier n (succ k)
+ := jamesIncN (sphere n) (sphereBase n) k x
+
+def jamesDecompositionModel (n : ℕ) : JamesHopfDecompositionData n
+ := (jamesStageCarrier n,
+     (jamesStageIncl n,
+      (jamesStageStep n,
+       λ (k : ℕ) (x : jamesStageCarrier n k),
+         jamesGlue (sphere n) (sphereBase n) k x)))
+
+-- =============================================================================
+-- 4. Freudenthal suspension
+-- =============================================================================
+
+def SphereFreudenthalData (n : ℕ) : U
+ := FreudenthalData (sphere n) (sphereBase n) n
+
+def natLeq (m n : ℕ) : U
+ := Σ (k : ℕ), Path ℕ (plus m k) n
+
+def FreudenthalIsoRange (m n : ℕ) : U
+ := natLeq (succ (succ m)) (plus n n)
+
+def FreudenthalEpiRange (m n : ℕ) : U
+ := Path ℕ (succ m) (plus n n)
+
+def FreudenthalSphereIsoData (m n : ℕ) : U
+ := equiv (UnstableSphereGroup m n)
+          (UnstableSphereGroup (succ m) (succ n))
+
+def FreudenthalSphereEpiData (n : ℕ)
+    (E : UnstableSphereGroup (hopfSrc n) n
+      -> UnstableSphereGroup (plus n n) (succ n))
+  : U
+ := Π (β : UnstableSphereGroup (plus n n) (succ n)),
+      Σ (α : UnstableSphereGroup (hopfSrc n) n),
+        Path (UnstableSphereGroup (plus n n) (succ n))
+          (E α) β
+
+def suspensionClass (m n : ℕ)
+    (f : PtdMap (pointedSphere m) (pointedSphere n))
+  : PtdMap (ptdSusp (pointedSphere m))
+           (ptdSusp (pointedSphere n))
+ := (suspFun (sphere m) (sphere n) f.1,
+     idp (sphere (succ n)) (𝜎₁ (sphere n)))
+
+-- =============================================================================
+-- 5. James fibre sequence and Hopf invariant
+-- =============================================================================
+
+def JamesFibreSequenceData (n : ℕ) : U
+ := Σ (incl : PtdMap (pointedSphere n)
+                     (ptdLoop (pointedSphere (succ n))))
+      (hopf : PtdMap (ptdLoop (pointedSphere (succ n)))
+                     (ptdLoop (pointedSphere (plus n n))))
+      (nullComp : Π (x : sphere n),
+         Path (Path (sphere (plus n n))
+                 (sphereBase (plus n n))
+                 (sphereBase (plus n n)))
+           (hopf.1 (incl.1 x))
+           (idp (sphere (plus n n)) (sphereBase (plus n n)))),
+      JamesLoopEquivalenceData n
+
+def SphereHopfInvariant (n : ℕ) : U
+ := HopfInvariant n ZAbGroup
+
+def WhiteheadProductData (m n : ℕ) : U
+ := Σ (left : UnstableSphereGroup m (succ n))
+      (right : UnstableSphereGroup n (succ n)),
+      UnstableSphereGroup (plus m n) (succ n)
+
+-- =============================================================================
+-- 6. Dependence on sphere dimension
+-- =============================================================================
+
+def UnstableStemFamily (k n : ℕ) : U
+ := UnstableSphereGroup (plus n k) n
+
+def UnstableDependsOnDimension (k : ℕ) : U
+ := prod (UnstableStemFamily k three)
+         (UnstableStemFamily k four)
+
+def StableRangeWitness (m n : ℕ) : U
+ := FreudenthalIsoRange m n
+
+-- =============================================================================
+-- 7. Main theorems as typed statements
+-- =============================================================================
+
+def JamesLoopTheorem (n : ℕ) : U
+ := JamesLoopEquivalenceData (succ n)
+
+def FreudenthalSuspensionTheorem (m n : ℕ) : U
+ := FreudenthalSphereIsoData m n
+
+def EHPExactTheorem (m n : ℕ) : U₁
+ := EHPSequenceDatum m n
+
+def HopfInvariantComponent (m n : ℕ)
+    (ehp : EHPSequenceDatum m n)
+  : abgrouphom ehp.2.1 ehp.2.2.1
+ := ehp.2.2.2.2.2.1

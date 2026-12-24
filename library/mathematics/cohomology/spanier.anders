@@ -1,0 +1,977 @@
+{- Alexander-Spanier Cohomology & Massey Homology-Cohomology Duality:
+   https://anders.groupoid.space/mathematics/cohomology/spanier/
+
+   Formal model in Modal HTS following William S. Massey's course
+   (Homology and Cohomology Theory: An Approach Based on
+   Alexander-Spanier Cochains, 1978) and E. H. Spanier (1966, Ch. 6):
+
+   1. Alexander-Spanier Cochains C^q(X; G), Coboundary δ, δ² = 0 & Cone Acyclicity
+   2. Covering Spaces, Locally Zero Subcomplex C_0^q, Supports & Compact Supports C_c^q
+   3. Contravariant Pullback f#, Relative Pairs (X, A), LES, Excision & Tautness
+   4. Massey Duality: Homology as Dual of Cochains C_q = Hom(C^q, G), ∂² = 0,
+      Covariant Functoriality f_*, Kronecker Pairing & Universal Coefficients
+   5. Alexander-Whitney Cup Product, Cap Product, Alexander & Poincare-Lefschetz Duality,
+      and Comparison Theorems (Singular, Cech, Sheaf Cohomology)
+   6. Modal HTS Layer: Infinitesimal Locally-Zero Cochains, Canonical Cochain Map
+      to Kock's Synthetic de Rham Complex, Crisp Coefficients ♭G & Point Witness
+
+   Primary Literature:
+   - W. S. Massey, Homology and Cohomology Theory: An Approach Based on
+     Alexander-Spanier Cochains, Marcel Dekker (1978)
+   - W. S. Massey, Singular Homology Theory, GTM 70, Springer (1980)
+   - E. H. Spanier, Algebraic Topology, McGraw-Hill (1966), Ch. 6
+   - J. W. Alexander, On the chains of a complex and their duals, PNAS 21 (1935)
+   - A. N. Kolmogorov, Les groupes de Betti des espaces localement bicompacts, CRAS (1936)
+   - S. Eilenberg, N. Steenrod, Foundations of Algebraic Topology, Princeton (1952)
+   - G. E. Bredon, Sheaf Theory, 2nd ed., GTM 170, Springer (1997)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module spanier where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/flat
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/homology
+import library/mathematics/homotopy/truncation
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/derham
+import library/mathematics/cohomology/derham
+import library/mathematics/cohomology/cochain
+import library/mathematics/cohomology/chains
+import library/mathematics/cohomology/singular
+
+-- =============================================================================
+-- 1. Alexander-Spanier Cochains C^q(X; G), Coboundary δ & Exact δ² = 0
+-- =============================================================================
+
+-- (q+1)-tuple of points (x_0, ..., x_q) in X
+def ASTuple (X : U) (q : ℕ) : U := Fin (succ q) -> X
+
+-- Face map ∂_i : X^{q+2} -> X^{q+1} deleting the i-th coordinate
+def asFace (X : U) (q : ℕ) (i : Fin (succ (succ q))) (t : ASTuple X (succ q)) : ASTuple X q
+ := λ (j : Fin (succ q)), t (drFinSkip (succ q) i j)
+
+-- Prepending a basepoint x0 to a (q+1)-tuple: (x0, t_0, ..., t_q) in X^{q+2}
+def asPrepend (X : U) (q : ℕ) (x0 : X) (t : ASTuple X q) : ASTuple X (succ q)
+ := λ (i : Fin (succ (succ q))),
+      +-ind 𝟏 (Fin (succ q)) (λ (_ : Fin (succ (succ q))), X)
+        (λ (_ : 𝟏), x0)
+        (λ (j : Fin (succ q)), t j)
+        i
+
+-- Face 0 of a prepended tuple recovers the original tuple definitionally
+def asFaceZeroPrepend (X : U) (q : ℕ) (x0 : X) (t : ASTuple X q)
+  : Path (ASTuple X q) (asFace X q (fzero (succ q)) (asPrepend X q x0 t)) t
+ := <_> t
+
+-- Face (i+1) of a prepended tuple prepends x0 to the i-th face
+def asFaceSuccPrepend (X : U) (q : ℕ) (x0 : X) (i : Fin (succ (succ q))) (t : ASTuple X (succ q))
+  : Path (ASTuple X (succ q))
+      (asFace X (succ q) (fsucc (succ (succ q)) i) (asPrepend X (succ q) x0 t))
+      (asPrepend X q x0 (asFace X q i t))
+ := <t0> λ (j : Fin (succ (succ q))),
+      +-ind 𝟏 (Fin (succ q))
+        (λ (u : Fin (succ (succ q))),
+          Path X
+            (asFace X (succ q) (fsucc (succ (succ q)) i) (asPrepend X (succ q) x0 t) u)
+            (asPrepend X q x0 (asFace X q i t) u))
+        (λ (_ : 𝟏), <_> x0)
+        (λ (k : Fin (succ q)), <_> t (drFinSkip (succ q) i k))
+        j @ t0
+
+-- Alexander-Spanier q-cochain φ : X^{q+1} -> G
+def ASCochain (X : U) (G : abgroup) (q : ℕ) : U := ASTuple X q -> G.1.1
+
+def asZero (X : U) (G : abgroup) (q : ℕ) : ASCochain X G q
+ := λ (_ : ASTuple X q), idCGroup G
+
+def asAdd (X : U) (G : abgroup) (q : ℕ) (f g : ASCochain X G q) : ASCochain X G q
+ := λ (t : ASTuple X q), opCGroup G (f t) (g t)
+
+def asNeg (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q) : ASCochain X G q
+ := λ (t : ASTuple X q), invCGroup G (f t)
+
+def asSub (X : U) (G : abgroup) (q : ℕ) (f g : ASCochain X G q) : ASCochain X G q
+ := asAdd X G q f (asNeg X G q g)
+
+def asCochainSet (X : U) (G : abgroup) (q : ℕ) : isSet (ASCochain X G q)
+ := setFun (ASTuple X q) G.1.1 G.1.2
+
+-- Pointwise abelian group C^q(X; G) of Alexander-Spanier q-cochains
+def ASCochainAbGroup (X : U) (G : abgroup) (q : ℕ) : abgroup
+ := ((ASCochain X G q, asCochainSet X G q),
+     ((((asAdd X G q),
+        ((λ (f g h : ASCochain X G q),
+            <i> λ (t : ASTuple X q), isAssocCGroup G (f t) (g t) (h t) @ i),
+         ((asZero X G q),
+          ((λ (f : ASCochain X G q), <i> λ (t : ASTuple X q), (hasIdCGroup G).1 (f t) @ i),
+           (λ (f : ASCochain X G q), <i> λ (t : ASTuple X q), (hasIdCGroup G).2 (f t) @ i))))),
+       ((asNeg X G q),
+        ((λ (f : ASCochain X G q), <i> λ (t : ASTuple X q), (hasInvCGroup G).1 (f t) @ i),
+         (λ (f : ASCochain X G q), <i> λ (t : ASTuple X q), (hasInvCGroup G).2 (f t) @ i)))),
+      (λ (f g : ASCochain X G q), <i> λ (t : ASTuple X q), isCommCGroup G (f t) (g t) @ i)))
+
+-- Alexander-Spanier coboundary operator δ^q : C^q(X; G) -> C^{q+1}(X; G):
+--   (δφ)(x_0, ..., x_{q+1}) = Σ_{i=0}^{q+1} (-1)^i φ(x_0, ..., x̂_i, ..., x_{q+1})
+def asCoboundary (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q) : ASCochain X G (succ q)
+ := λ (t : ASTuple X (succ q)),
+      abAltSum G (succ (succ q)) (λ (i : Fin (succ (succ q))), f (asFace X q i t))
+
+-- Coboundary is an abelian group homomorphism
+def asCoboundaryHom (X : U) (G : abgroup) (q : ℕ)
+  : abgrouphom (ASCochainAbGroup X G q) (ASCochainAbGroup X G (succ q))
+ := (asCoboundary X G q,
+     λ (f g : ASCochain X G q),
+       <i> λ (t : ASTuple X (succ q)),
+         abAltSumAdd G (succ (succ q))
+           (λ (j : Fin (succ (succ q))), f (asFace X q j t))
+           (λ (j : Fin (succ (succ q))), g (asFace X q j t)) @ i)
+
+-- Double face matrix for proving δ^{q+1} o δ^q = 0 in all degrees q : ℕ
+def asDoubleFaceMatrix (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q)
+    (t : ASTuple X (succ (succ q)))
+  : Fin (succ (succ (succ q))) -> Fin (succ (succ q)) -> G.1.1
+ := λ (i : Fin (succ (succ (succ q)))) (j : Fin (succ (succ q))),
+      f (asFace X q j (asFace X (succ q) i t))
+
+-- Simplicial matrix identity for Alexander-Spanier faces
+def asIsSimplicialFace (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q)
+    (t : ASTuple X (succ (succ q)))
+  : IsSimplicialMatrix G (succ (succ q)) (asDoubleFaceMatrix X G q f t)
+ := ℕ-ind
+      (λ (m : ℕ), Π (pts : Fin (succ (succ (succ m))) -> X)
+                    (F : (Fin (succ m) -> X) -> G.1.1),
+        IsSimplicialMatrix G (succ (succ m))
+          (λ (i : Fin (succ (succ (succ m)))) (j : Fin (succ (succ m))),
+            F (λ (r : Fin (succ m)),
+              pts (drFinSkip (succ (succ m)) i (drFinSkip (succ m) j r)))))
+      (λ (pts : Fin (succ two) -> X) (F : (Fin one -> X) -> G.1.1),
+        (λ (j : Fin two),
+          <_> F (λ (r : Fin one), pts (fsucc two (drFinSkip one j r))),
+         (λ (j : Fin one),
+           cong (Fin one -> X) G.1.1 F
+             (λ (r : Fin one), pts (drFinSkip two (fsucc two (fzero one)) (drFinSkip one (fsucc one j) r)))
+             (λ (r : Fin one), pts (drFinSkip two (fsucc two (fsucc one j)) (drFinSkip one (fsucc one (fzero zero)) r)))
+             (<u0> λ (r : Fin one),
+               pts (+-ind 𝟏 𝟎
+                     (λ (j0 : Fin one),
+                       Path (Fin (succ two))
+                         (drFinSkip two (fsucc two (fzero one)) (drFinSkip one (fsucc one j0) r))
+                         (drFinSkip two (fsucc two (fsucc one j0)) (drFinSkip one (fsucc one (fzero zero)) r)))
+                     (λ (_ : 𝟏),
+                       +-ind 𝟏 𝟎
+                         (λ (r0 : Fin one),
+                           Path (Fin (succ two))
+                             (drFinSkip two (fsucc two (fzero one)) (drFinSkip one (fsucc one (fzero zero)) r0))
+                             (drFinSkip two (fsucc two (fsucc one (fzero zero))) (drFinSkip one (fsucc one (fzero zero)) r0)))
+                         (λ (_ : 𝟏), <_> fzero two)
+                         (λ (e : 𝟎),
+                           ind₀ (Path (Fin (succ two))
+                                  (drFinSkip two (fsucc two (fzero one)) (drFinSkip one (fsucc one (fzero zero)) (1₂, e)))
+                                  (drFinSkip two (fsucc two (fsucc one (fzero zero))) (drFinSkip one (fsucc one (fzero zero)) (1₂, e)))) e)
+                         r)
+                     (λ (e : 𝟎),
+                       ind₀ (Path (Fin (succ two))
+                              (drFinSkip two (fsucc two (fzero one)) (drFinSkip one (fsucc one (1₂, e)) r))
+                              (drFinSkip two (fsucc two (fsucc one (1₂, e))) (drFinSkip one (fsucc one (fzero zero)) r))) e)
+                     j @ u0)),
+          ★)))
+      (λ (k : ℕ)
+         (ih : Π (pts : Fin (succ (succ (succ k))) -> X)
+                 (F : (Fin (succ k) -> X) -> G.1.1),
+           IsSimplicialMatrix G (succ (succ k))
+             (λ (i : Fin (succ (succ (succ k)))) (j : Fin (succ (succ k))),
+               F (λ (r : Fin (succ k)),
+                 pts (drFinSkip (succ (succ k)) i (drFinSkip (succ k) j r)))))
+         (pts : Fin (succ (succ (succ (succ k)))) -> X)
+         (F : (Fin (succ (succ k)) -> X) -> G.1.1),
+        (λ (j : Fin (succ (succ (succ k)))),
+          <_> F (λ (r : Fin (succ (succ k))),
+                  pts (fsucc (succ (succ (succ k))) (drFinSkip (succ (succ k)) j r))),
+         isSimplicialMatrixCong G (succ (succ k))
+           (λ (i : Fin (succ (succ (succ k)))) (j : Fin (succ (succ k))),
+             F (λ (u : Fin (succ (succ k))),
+               +-rec 𝟏 (Fin (succ k)) X
+                 (λ (_ : 𝟏), pts (fzero (succ (succ (succ k)))))
+                 (λ (r : Fin (succ k)),
+                   pts (fsucc (succ (succ (succ k))) (drFinSkip (succ (succ k)) i (drFinSkip (succ k) j r))))
+                 u))
+           (λ (i : Fin (succ (succ (succ k)))) (j : Fin (succ (succ k))),
+             F (λ (u : Fin (succ (succ k))),
+               pts (drFinSkip (succ (succ (succ k))) (fsucc (succ (succ (succ k))) i)
+                     (drFinSkip (succ (succ k)) (fsucc (succ (succ k)) j) u))))
+           (λ (i : Fin (succ (succ (succ k)))) (j : Fin (succ (succ k))),
+             cong (Fin (succ (succ k)) -> X) G.1.1 F
+               (λ (u : Fin (succ (succ k))),
+                 +-rec 𝟏 (Fin (succ k)) X
+                   (λ (_ : 𝟏), pts (fzero (succ (succ (succ k)))))
+                   (λ (r : Fin (succ k)),
+                     pts (fsucc (succ (succ (succ k))) (drFinSkip (succ (succ k)) i (drFinSkip (succ k) j r))))
+                   u)
+               (λ (u : Fin (succ (succ k))),
+                 pts (drFinSkip (succ (succ (succ k))) (fsucc (succ (succ (succ k))) i)
+                       (drFinSkip (succ (succ k)) (fsucc (succ (succ k)) j) u)))
+               (<u0> λ (u : Fin (succ (succ k))),
+                 +-ind 𝟏 (Fin (succ k))
+                   (λ (u1 : Fin (succ (succ k))),
+                     Path X
+                       (+-rec 𝟏 (Fin (succ k)) X
+                         (λ (_ : 𝟏), pts (fzero (succ (succ (succ k)))))
+                         (λ (r : Fin (succ k)),
+                           pts (fsucc (succ (succ (succ k))) (drFinSkip (succ (succ k)) i (drFinSkip (succ k) j r))))
+                         u1)
+                       (pts (drFinSkip (succ (succ (succ k))) (fsucc (succ (succ (succ k))) i)
+                              (drFinSkip (succ (succ k)) (fsucc (succ (succ k)) j) u1))))
+                   (λ (_ : 𝟏), <_> pts (fzero (succ (succ (succ k)))))
+                   (λ (r : Fin (succ k)),
+                     <_> pts (fsucc (succ (succ (succ k))) (drFinSkip (succ (succ k)) i (drFinSkip (succ k) j r))))
+                   u @ u0))
+           (ih (λ (u : Fin (succ (succ (succ k)))), pts (fsucc (succ (succ (succ k))) u))
+               (λ (g : Fin (succ k) -> X),
+                 F (λ (u : Fin (succ (succ k))),
+                   +-rec 𝟏 (Fin (succ k)) X
+                     (λ (_ : 𝟏), pts (fzero (succ (succ (succ k)))))
+                     g u)))))
+      q t f
+
+-- Theorem (Massey §1.2): Exact proof δ^{q+1} o δ^q = 0 for all q : ℕ
+def asCoboundarySqZero (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q)
+  : Path (ASCochain X G (succ (succ q)))
+      (asCoboundary X G (succ q) (asCoboundary X G q f))
+      (asZero X G (succ (succ q)))
+ := <i> λ (t : ASTuple X (succ (succ q))),
+      abAltSumD2 G (succ (succ q)) (asDoubleFaceMatrix X G q f t)
+        (asIsSimplicialFace X G q f t) @ i
+
+-- Unquotiented Alexander-Spanier cochain complex C•(X; G)
+def ASRawComplex (X : U) (G : abgroup) : cochainComplex
+ := (ASCochainAbGroup X G, (asCoboundaryHom X G, asCoboundarySqZero X G))
+
+-- Cone contracting homotopy h^{q+1} : C^{q+1}(X; G) -> C^q(X; G) at basepoint x0 : X:
+--   (h φ)(x_0, ..., x_q) = φ(x*, x_0, ..., x_q)
+def asConeHomotopy (X : U) (G : abgroup) (x0 : X) (q : ℕ)
+    (f : ASCochain X G (succ q)) : ASCochain X G q
+ := λ (t : ASTuple X q), f (asPrepend X q x0 t)
+
+-- Theorem (Massey §1.2, Acyclicity of Raw Cochains):
+-- For any basepoint x0 : X and any φ in C^{q+1}(X; G),
+--   (δ(h φ) + h(δ φ))(t) = φ(t),
+-- i.e. the raw complex C•(X; G) is contractible in positive degrees.
+def asRawContractible (X : U) (G : abgroup) (x0 : X) (q : ℕ)
+    (f : ASCochain X G (succ q)) (t : ASTuple X (succ q))
+  : Path G.1.1
+      (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                  (asConeHomotopy X G x0 (succ q) (asCoboundary X G (succ q) f) t))
+      (f t)
+ := pcomp G.1.1
+      (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                  (opCGroup G (f t)
+                    (invCGroup G (abAltSum G (succ (succ q))
+                      (λ (j : Fin (succ (succ q))),
+                        f (asFace X (succ q) (fsucc (succ (succ q)) j) (asPrepend X (succ q) x0 t)))))))
+      (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                  (opCGroup G (f t)
+                    (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))))
+      (f t)
+      (cong G.1.1 G.1.1
+        (λ (u : G.1.1),
+          opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                     (opCGroup G (f t) (invCGroup G u)))
+        (abAltSum G (succ (succ q))
+          (λ (j : Fin (succ (succ q))),
+            f (asFace X (succ q) (fsucc (succ (succ q)) j) (asPrepend X (succ q) x0 t))))
+        (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+        (abAltSumCong G (succ (succ q))
+          (λ (j : Fin (succ (succ q))),
+            f (asFace X (succ q) (fsucc (succ (succ q)) j) (asPrepend X (succ q) x0 t)))
+          (λ (j : Fin (succ (succ q))),
+            f (asPrepend X q x0 (asFace X q j t)))
+          (λ (j : Fin (succ (succ q))),
+            cong (ASTuple X (succ q)) G.1.1 f
+              (asFace X (succ q) (fsucc (succ (succ q)) j) (asPrepend X (succ q) x0 t))
+              (asPrepend X q x0 (asFace X q j t))
+              (asFaceSuccPrepend X q x0 j t))))
+      (pcomp G.1.1
+        (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                    (opCGroup G (f t)
+                      (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))))
+        (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                    (opCGroup G (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))
+                                (f t)))
+        (f t)
+        (cong G.1.1 G.1.1
+          (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))
+          (opCGroup G (f t) (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)))
+          (opCGroup G (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)) (f t))
+          (isCommCGroup G (f t) (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))))
+        (pcomp G.1.1
+          (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                      (opCGroup G (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))
+                                  (f t)))
+          (opCGroup G (opCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+                                  (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t)))
+                      (f t))
+          (f t)
+          (isAssocCGroup G
+            (asCoboundary X G q (asConeHomotopy X G x0 q f) t)
+            (invCGroup G (asCoboundary X G q (asConeHomotopy X G x0 q f) t))
+            (f t))
+          (drAbCancelSub G (asCoboundary X G q (asConeHomotopy X G x0 q f) t) (f t))))
+
+-- =============================================================================
+-- 2. Covering Spaces, Locally Zero Cochains C_0^q, Supports & Compact Supports
+-- =============================================================================
+
+-- Covering space structure: carrier X with a directed family of open covers
+-- closed under binary common refinement (necessary for C_0^q to be a subgroup).
+def ASCovSpace : U₁
+ := Σ (X : U)
+      (CovIdx : U)
+      (MemIdx : CovIdx -> U)
+      (mem : Π (c : CovIdx), MemIdx c -> X -> U)
+      (baseCov : CovIdx)
+      (covers : Π (c : CovIdx) (x : X), ‖_‖₋₁ (Σ (a : MemIdx c), mem c a x))
+      (refine : CovIdx -> CovIdx -> CovIdx)
+      (refL : Π (c1 c2 : CovIdx) (a : MemIdx (refine c1 c2)),
+                Σ (a1 : MemIdx c1), Π (x : X), mem (refine c1 c2) a x -> mem c1 a1 x),
+      Π (c1 c2 : CovIdx) (a : MemIdx (refine c1 c2)),
+        Σ (a2 : MemIdx c2), Π (x : X), mem (refine c1 c2) a x -> mem c2 a2 x
+
+def asSpaceX (S : ASCovSpace) : U := S.1
+def asCovIdx (S : ASCovSpace) : U := S.2.1
+def asMemIdx (S : ASCovSpace) (c : asCovIdx S) : U := S.2.2.1 c
+def asMem (S : ASCovSpace) (c : asCovIdx S) (a : asMemIdx S c) (x : asSpaceX S) : U := S.2.2.2.1 c a x
+def asBaseCov (S : ASCovSpace) : asCovIdx S := S.2.2.2.2.1
+def asRefine (S : ASCovSpace) (c1 c2 : asCovIdx S) : asCovIdx S := S.2.2.2.2.2.2.1 c1 c2
+
+-- A (q+1)-tuple t is c-small if all its vertices lie in a single member of cover c
+def isASTupleSmall (S : ASCovSpace) (c : asCovIdx S) (q : ℕ) (t : ASTuple (asSpaceX S) q) : U
+ := Σ (a : asMemIdx S c), Π (j : Fin (succ q)), asMem S c a (t j)
+
+-- Any face of a c-small (q+2)-tuple is c-small
+def asFacePreservesSmall (S : ASCovSpace) (c : asCovIdx S) (q : ℕ)
+    (i : Fin (succ (succ q))) (t : ASTuple (asSpaceX S) (succ q))
+    (hs : isASTupleSmall S c (succ q) t) : isASTupleSmall S c q (asFace (asSpaceX S) q i t)
+ := (hs.1, λ (j : Fin (succ q)), hs.2 (drFinSkip (succ q) i j))
+
+-- Cochain φ vanishes on cover c
+def asVanishesOnCover (S : ASCovSpace) (G : abgroup) (q : ℕ) (c : asCovIdx S)
+    (f : ASCochain (asSpaceX S) G q) : U
+ := Π (t : ASTuple (asSpaceX S) q), isASTupleSmall S c q t -> Path G.1.1 (f t) (idCGroup G)
+
+-- Locally zero predicate (Massey §1.3, Spanier Ch. 6 §4):
+-- φ in C_0^q(X; G) iff there exists an open cover U on which φ vanishes on all U-small tuples
+def isASLocallyZero (S : ASCovSpace) (G : abgroup) (q : ℕ)
+    (f : ASCochain (asSpaceX S) G q) : U
+ := ‖_‖₋₁ (Σ (c : asCovIdx S), asVanishesOnCover S G q c f)
+
+-- Theorem: The zero cochain is locally zero
+def asZeroIsLocallyZero (S : ASCovSpace) (G : abgroup) (q : ℕ)
+  : isASLocallyZero S G q (asZero (asSpaceX S) G q)
+ := trunc₁ (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asZero (asSpaceX S) G q)) zero
+      (asBaseCov S, λ (t : ASTuple (asSpaceX S) q) (_ : isASTupleSmall S (asBaseCov S) q t), <_> idCGroup G)
+
+-- Theorem: Negation preserves locally zero cochains
+def asNegPreservesLocallyZero (S : ASCovSpace) (G : abgroup) (q : ℕ)
+    (f : ASCochain (asSpaceX S) G q) (hf : isASLocallyZero S G q f)
+  : isASLocallyZero S G q (asNeg (asSpaceX S) G q f)
+ := trunc-ind (Σ (c : asCovIdx S), asVanishesOnCover S G q c f) zero
+      (λ (_ : isASLocallyZero S G q f), isASLocallyZero S G q (asNeg (asSpaceX S) G q f))
+      (λ (u : Σ (c : asCovIdx S), asVanishesOnCover S G q c f),
+        trunc₁ (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asNeg (asSpaceX S) G q f)) zero
+          (u.1,
+           λ (t : ASTuple (asSpaceX S) q) (hs : isASTupleSmall S u.1 q t),
+             pcomp G.1.1 (invCGroup G (f t)) (invCGroup G (idCGroup G)) (idCGroup G)
+               (cong G.1.1 G.1.1 (invCGroup G) (f t) (idCGroup G) (u.2 t hs))
+               (groupInvId (abgroup' G))))
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G q (asNeg (asSpaceX S) G q f)),
+        hub' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asNeg (asSpaceX S) G q f)) nF)
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G q (asNeg (asSpaceX S) G q f)) (s : sphere zero),
+        spoke' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asNeg (asSpaceX S) G q f)) nF s)
+      hf
+
+-- Theorem: Sum of two locally zero cochains is locally zero (via common refinement)
+def asAddPreservesLocallyZero (S : ASCovSpace) (G : abgroup) (q : ℕ)
+    (f g : ASCochain (asSpaceX S) G q)
+    (hf : isASLocallyZero S G q f) (hg : isASLocallyZero S G q g)
+  : isASLocallyZero S G q (asAdd (asSpaceX S) G q f g)
+ := trunc-ind (Σ (c : asCovIdx S), asVanishesOnCover S G q c f) zero
+      (λ (_ : isASLocallyZero S G q f), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g))
+      (λ (u : Σ (c : asCovIdx S), asVanishesOnCover S G q c f),
+        trunc-ind (Σ (c : asCovIdx S), asVanishesOnCover S G q c g) zero
+          (λ (_ : isASLocallyZero S G q g), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g))
+          (λ (v : Σ (c : asCovIdx S), asVanishesOnCover S G q c g),
+            trunc₁ (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asAdd (asSpaceX S) G q f g)) zero
+              (asRefine S u.1 v.1,
+               λ (t : ASTuple (asSpaceX S) q) (hs : isASTupleSmall S (asRefine S u.1 v.1) q t),
+                 pcomp G.1.1 (opCGroup G (f t) (g t)) (opCGroup G (idCGroup G) (idCGroup G)) (idCGroup G)
+                   (<i> opCGroup G
+                     (u.2 t ((S.2.2.2.2.2.2.2.1 u.1 v.1 hs.1).1,
+                             λ (j : Fin (succ q)), (S.2.2.2.2.2.2.2.1 u.1 v.1 hs.1).2 (t j) (hs.2 j)) @ i)
+                     (v.2 t ((S.2.2.2.2.2.2.2.2 u.1 v.1 hs.1).1,
+                             λ (j : Fin (succ q)), (S.2.2.2.2.2.2.2.2 u.1 v.1 hs.1).2 (t j) (hs.2 j)) @ i))
+                   ((hasIdCGroup G).1 (idCGroup G))))
+          (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c g))
+             (nF : Π (_ : sphere zero), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g)),
+            hub' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asAdd (asSpaceX S) G q f g)) nF)
+          (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c g))
+             (nF : Π (_ : sphere zero), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g)) (s : sphere zero),
+            spoke' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asAdd (asSpaceX S) G q f g)) nF s)
+          hg)
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g)),
+        hub' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asAdd (asSpaceX S) G q f g)) nF)
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G q (asAdd (asSpaceX S) G q f g)) (s : sphere zero),
+        spoke' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c (asAdd (asSpaceX S) G q f g)) nF s)
+      hf
+
+-- Subgroup C_0^q(X; G) <= C^q(X; G) of locally zero cochains
+def asLocallyZeroSubgroup (S : ASCovSpace) (G : abgroup) (q : ℕ)
+  : subgroupProp (abgroup' (ASCochainAbGroup (asSpaceX S) G q))
+ := (isASLocallyZero S G q,
+     λ (f : ASCochain (asSpaceX S) G q),
+       trunc-prop (Σ (c : asCovIdx S), asVanishesOnCover S G q c f),
+     asZeroIsLocallyZero S G q,
+     asNegPreservesLocallyZero S G q,
+     asAddPreservesLocallyZero S G q,
+     ★)
+
+-- Theorem (Massey §1.3): δ maps locally zero cochains to locally zero cochains
+--   δ(C_0^q(X; G)) <= C_0^{q+1}(X; G)
+def asDeltaPreservesLocallyZero (S : ASCovSpace) (G : abgroup) (q : ℕ)
+    (f : ASCochain (asSpaceX S) G q) (hf : isASLocallyZero S G q f)
+  : isASLocallyZero S G (succ q) (asCoboundary (asSpaceX S) G q f)
+ := trunc-ind (Σ (c : asCovIdx S), asVanishesOnCover S G q c f) zero
+      (λ (_ : isASLocallyZero S G q f), isASLocallyZero S G (succ q) (asCoboundary (asSpaceX S) G q f))
+      (λ (u : Σ (c : asCovIdx S), asVanishesOnCover S G q c f),
+        trunc₁ (Σ (c : asCovIdx S), asVanishesOnCover S G (succ q) c (asCoboundary (asSpaceX S) G q f)) zero
+          (u.1,
+           λ (t : ASTuple (asSpaceX S) (succ q)) (hs : isASTupleSmall S u.1 (succ q) t),
+             pcomp G.1.1
+               (abAltSum G (succ (succ q))
+                 (λ (j : Fin (succ (succ q))), f (asFace (asSpaceX S) q j t)))
+               (abAltSum G (succ (succ q)) (λ (_ : Fin (succ (succ q))), idCGroup G))
+               (idCGroup G)
+               (abAltSumCong G (succ (succ q))
+                 (λ (j : Fin (succ (succ q))), f (asFace (asSpaceX S) q j t))
+                 (λ (_ : Fin (succ (succ q))), idCGroup G)
+                 (λ (j : Fin (succ (succ q))),
+                   u.2 (asFace (asSpaceX S) q j t) (asFacePreservesSmall S u.1 q j t hs)))
+               (abAltSumZero G (succ (succ q)))))
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G (succ q) (asCoboundary (asSpaceX S) G q f)),
+        hub' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G (succ q) c (asCoboundary (asSpaceX S) G q f)) nF)
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G q c f))
+         (nF : Π (_ : sphere zero), isASLocallyZero S G (succ q) (asCoboundary (asSpaceX S) G q f)) (s : sphere zero),
+        spoke' (sphere zero) (Σ (c : asCovIdx S), asVanishesOnCover S G (succ q) c (asCoboundary (asSpaceX S) G q f)) nF s)
+      hf
+
+-- Quotient group C̄^q(X; G) = C^q(X; G) / C_0^q(X; G)
+def ASQuotientGrp (S : ASCovSpace) (G : abgroup) (q : ℕ) : group
+ := factorGroup (abgroup' (ASCochainAbGroup (asSpaceX S) G q))
+      (abelianSubgroupIsNormal (ASCochainAbGroup (asSpaceX S) G q)
+        (asLocallyZeroSubgroup S G q))
+
+-- Alexander-Spanier Quotient Cochain Complex C̄•(X; G) (packaged with canonical projection)
+def ASQuotientComplexData (S : ASCovSpace) (G : abgroup) : U₁
+ := Σ (barC : cochainComplex)
+      (proj : cochainMap (ASRawComplex (asSpaceX S) G) barC),
+      Π (q : ℕ) (f : ASCochain (asSpaceX S) G q),
+        isASLocallyZero S G q f ->
+        Path (barC.1 q).1.1 ((proj.1 q).1 f) (idCGroup (barC.1 q))
+
+-- Alexander-Spanier Cohomology Group H̄^q(X; G) = H^q(C̄•(X; G))
+def ASCohomology (S : ASCovSpace) (G : abgroup) (Q : ASQuotientComplexData S G) (q : ℕ) : group
+ := Cohom Q.1 q
+
+-- Massey's Support & Compactly Supported Cochains C_c^q(X; G) (Massey Ch. 1 §1.3-1.4):
+-- A point x is outside supp(φ) if φ vanishes on some neighborhood of x.
+def isOutsideASSupport (S : ASCovSpace) (G : abgroup) (q : ℕ)
+    (f : ASCochain (asSpaceX S) G q) (x : asSpaceX S) : U
+ := ‖_‖₋₁ (Σ (c : asCovIdx S) (a : asMemIdx S c),
+            prod (asMem S c a x)
+                 (Π (t : ASTuple (asSpaceX S) q),
+                   (Π (j : Fin (succ q)), asMem S c a (t j)) ->
+                   Path G.1.1 (f t) (idCGroup G)))
+
+-- Compactly supported Alexander-Spanier complex C_c•(X; G) (for locally compact spaces)
+def ASCompactSupportData (S : ASCovSpace) (G : abgroup) : U₁
+ := Σ (Cc : cochainComplex)
+      (incl : cochainMap Cc (ASRawComplex (asSpaceX S) G)),
+      Π (q : ℕ) (x : (Cc.1 q).1.1),
+        Σ (isCompactSupp : U), isCompactSupp
+
+-- =============================================================================
+-- 3. Contravariant Functoriality, Relative Pairs, LES, Excision & Tautness
+-- =============================================================================
+
+-- Pullback f# : C^q(Y; G) -> C^q(X; G) along any map f : X -> Y
+def asPullback (X Y : U) (G : abgroup) (f : X -> Y) (q : ℕ)
+    (phi : ASCochain Y G q) : ASCochain X G q
+ := λ (t : ASTuple X q), phi (λ (j : Fin (succ q)), f (t j))
+
+-- Pullback is an abelian group homomorphism
+def asPullbackHom (X Y : U) (G : abgroup) (f : X -> Y) (q : ℕ)
+  : abgrouphom (ASCochainAbGroup Y G q) (ASCochainAbGroup X G q)
+ := (asPullback X Y G f q,
+     λ (phi psi : ASCochain Y G q), <_> asPullback X Y G f q (asAdd Y G q phi psi))
+
+-- Theorem: id# = id (exact by refl)
+def asPullbackId (X : U) (G : abgroup) (q : ℕ) (phi : ASCochain X G q)
+  : Path (ASCochain X G q) (asPullback X X G (λ (x : X), x) q phi) phi
+ := <_> phi
+
+-- Theorem: (g o f)# = f# o g# (exact by refl)
+def asPullbackComp (X Y Z : U) (G : abgroup) (f : X -> Y) (g : Y -> Z) (q : ℕ)
+    (phi : ASCochain Z G q)
+  : Path (ASCochain X G q)
+      (asPullback X Z G (λ (x : X), g (f x)) q phi)
+      (asPullback X Y G f q (asPullback Y Z G g q phi))
+ := <_> asPullback X Y G f q (asPullback Y Z G g q phi)
+
+-- Theorem: Pullback commutes with coboundary: f# o δ = δ o f# (exact by refl)
+def asPullbackDeltaComm (X Y : U) (G : abgroup) (f : X -> Y) (q : ℕ)
+    (phi : ASCochain Y G q)
+  : Path (ASCochain X G (succ q))
+      (asCoboundary X G q (asPullback X Y G f q phi))
+      (asPullback X Y G f (succ q) (asCoboundary Y G q phi))
+ := <_> asCoboundary X G q (asPullback X Y G f q phi)
+
+-- Pullback as a cochainMap on the raw Alexander-Spanier complexes
+def asPullbackMap (X Y : U) (G : abgroup) (f : X -> Y)
+  : cochainMap (ASRawComplex Y G) (ASRawComplex X G)
+ := (asPullbackHom X Y G f, asPullbackDeltaComm X Y G f)
+
+-- Continuous map between covering spaces: pullback of any cover is refined by a cover
+def ASContMap (S1 S2 : ASCovSpace) : U
+ := Σ (f : asSpaceX S1 -> asSpaceX S2)
+      (pullCov : asCovIdx S2 -> asCovIdx S1),
+      Π (c2 : asCovIdx S2) (a1 : asMemIdx S1 (pullCov c2)),
+        Σ (a2 : asMemIdx S2 c2),
+          Π (x : asSpaceX S1), asMem S1 (pullCov c2) a1 x -> asMem S2 c2 a2 (f x)
+
+-- Theorem: Continuous pullback preserves locally zero cochains: f#(C_0^q(Y)) <= C_0^q(X)
+def asPullbackPreservesLocZero (S1 S2 : ASCovSpace) (G : abgroup) (cm : ASContMap S1 S2) (q : ℕ)
+    (phi : ASCochain (asSpaceX S2) G q) (hphi : isASLocallyZero S2 G q phi)
+  : isASLocallyZero S1 G q (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)
+ := trunc-ind (Σ (c : asCovIdx S2), asVanishesOnCover S2 G q c phi) zero
+      (λ (_ : isASLocallyZero S2 G q phi),
+        isASLocallyZero S1 G q (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi))
+      (λ (u : Σ (c : asCovIdx S2), asVanishesOnCover S2 G q c phi),
+        trunc₁ (Σ (c : asCovIdx S1),
+                  asVanishesOnCover S1 G q c (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)) zero
+          (cm.2.1 u.1,
+           λ (t : ASTuple (asSpaceX S1) q) (hs : isASTupleSmall S1 (cm.2.1 u.1) q t),
+             u.2 (λ (j : Fin (succ q)), cm.1 (t j))
+               ((cm.2.2 u.1 hs.1).1,
+                λ (j : Fin (succ q)), (cm.2.2 u.1 hs.1).2 (t j) (hs.2 j))))
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S2), asVanishesOnCover S2 G q c phi))
+         (nF : Π (_ : sphere zero),
+           isASLocallyZero S1 G q (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)),
+        hub' (sphere zero)
+          (Σ (c : asCovIdx S1),
+            asVanishesOnCover S1 G q c (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)) nF)
+      (λ (_ : sphere zero -> hs (sphere zero) (Σ (c : asCovIdx S2), asVanishesOnCover S2 G q c phi))
+         (nF : Π (_ : sphere zero),
+           isASLocallyZero S1 G q (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)) (s : sphere zero),
+        spoke' (sphere zero)
+          (Σ (c : asCovIdx S1),
+            asVanishesOnCover S1 G q c (asPullback (asSpaceX S1) (asSpaceX S2) G cm.1 q phi)) nF s)
+      hphi
+
+-- Relative Pair (X, A) with inclusion i : A -> X
+def ASPair : U₁
+ := Σ (X : ASCovSpace) (A : ASCovSpace), ASContMap A X
+
+-- Short Exact Sequence of a pair: 0 -> C̄•(X, A; G) -> C̄•(X; G) -> C̄•(A; G) -> 0
+def ASPairExactData (P : ASPair) (G : abgroup)
+    (QX : ASQuotientComplexData P.1 G) (QA : ASQuotientComplexData P.2.1 G) : U₁
+ := Σ (relC : cochainComplex)
+      (incl : cochainMap relC QX.1)
+      (rest : cochainMap QX.1 QA.1),
+      isShortExactCochain relC QX.1 QA.1 incl rest
+
+-- Homotopy Invariance of Alexander-Spanier Cohomology (Spanier Ch. 6 §5; Massey Ch. 1 §1.6)
+def ASHomotopyInvarianceData (S1 S2 : ASCovSpace) (G : abgroup)
+    (Q1 : ASQuotientComplexData S1 G) (Q2 : ASQuotientComplexData S2 G)
+    (f g : cochainMap Q2.1 Q1.1) : U
+ := cochainHomotopy Q2.1 Q1.1 f g
+
+-- Strong Excision (Massey Ch. 1 Theorem 1.5; Spanier Ch. 6 §6):
+-- For a closed subspace A of a locally compact Hausdorff space X,
+-- H^q_c(X \ A; G) ≅ H^q_c(X, A; G).
+def ASStrongExcisionData (HOpen HRel : ℕ -> group) : U
+ := Π (q : ℕ), equiv (HOpen q).1.1 (HRel q).1.1
+
+-- Tautness (Spanier Ch. 6 §6): H̄^q(A; G) ≅ colim_{U ⊃ A} H̄^q(U; G)
+def ASTautnessData (HA HColim : ℕ -> group) : U
+ := Π (q : ℕ), equiv (HA q).1.1 (HColim q).1.1
+
+-- =============================================================================
+-- 4. Massey Duality: Homology as Algebraic Dual of Cochains C_q = Hom(C^q, G)
+-- =============================================================================
+
+-- Hom_Ab(A, B) is a set (helper for dualizing any cochain complex)
+def asIsAbHomProp (A B : abgroup) (f : A.1.1 -> B.1.1) : isProp (isAbGroupHom A B f)
+ := propPi A.1.1
+      (λ (x : A.1.1), Π (y : A.1.1), Path B.1.1 (f (opCGroup A x y)) (opCGroup B (f x) (f y)))
+      (λ (x : A.1.1),
+        propPi A.1.1
+          (λ (y : A.1.1), Path B.1.1 (f (opCGroup A x y)) (opCGroup B (f x) (f y)))
+          (λ (y : A.1.1), B.1.2 (f (opCGroup A x y)) (opCGroup B (f x) (f y))))
+
+def asAbHomSet (A B : abgroup) : isSet (abgrouphom A B)
+ := subSetIsSet (A.1.1 -> B.1.1) (isAbGroupHom A B) (setFun A.1.1 B.1.1 B.1.2) (asIsAbHomProp A B)
+
+def asAbHomEq (A B : abgroup) (f g : abgrouphom A B)
+    (p : Π (x : A.1.1), Path B.1.1 (f.1 x) (g.1 x)) : Path (abgrouphom A B) f g
+ := lemSig (A.1.1 -> B.1.1) (isAbGroupHom A B) (asIsAbHomProp A B) f g (<i> λ (x : A.1.1), p x @ i)
+
+-- Pointwise operations on Hom_Ab(A, B)
+def asAbHomAdd (A B : abgroup) (f g : abgrouphom A B) : abgrouphom A B
+ := (λ (x : A.1.1), opCGroup B (f.1 x) (g.1 x),
+     λ (x y : A.1.1),
+       pcomp B.1.1
+         (opCGroup B (f.1 (opCGroup A x y)) (g.1 (opCGroup A x y)))
+         (opCGroup B (opCGroup B (f.1 x) (f.1 y)) (opCGroup B (g.1 x) (g.1 y)))
+         (opCGroup B (opCGroup B (f.1 x) (g.1 x)) (opCGroup B (f.1 y) (g.1 y)))
+         (<i> opCGroup B (f.2 x y @ i) (g.2 x y @ i))
+         (drAbInterchange B (f.1 x) (f.1 y) (g.1 x) (g.1 y)))
+
+def asAbHomNeg (A B : abgroup) (f : abgrouphom A B) : abgrouphom A B
+ := (λ (x : A.1.1), invCGroup B (f.1 x),
+     λ (x y : A.1.1),
+       pcomp B.1.1
+         (invCGroup B (f.1 (opCGroup A x y)))
+         (invCGroup B (opCGroup B (f.1 x) (f.1 y)))
+         (opCGroup B (invCGroup B (f.1 x)) (invCGroup B (f.1 y)))
+         (cong B.1.1 B.1.1 (invCGroup B) (f.1 (opCGroup A x y)) (opCGroup B (f.1 x) (f.1 y)) (f.2 x y))
+         (pcomp B.1.1
+           (invCGroup B (opCGroup B (f.1 x) (f.1 y)))
+           (opCGroup B (invCGroup B (f.1 y)) (invCGroup B (f.1 x)))
+           (opCGroup B (invCGroup B (f.1 x)) (invCGroup B (f.1 y)))
+           (groupInvOp (abgroup' B) (f.1 x) (f.1 y))
+           (isCommCGroup B (invCGroup B (f.1 y)) (invCGroup B (f.1 x)))))
+
+-- Abelian group Hom_Ab(A, B)
+def ASHomAbGroup (A B : abgroup) : abgroup
+ := ((abgrouphom A B, asAbHomSet A B),
+     ((((asAbHomAdd A B),
+        ((λ (f g h : abgrouphom A B),
+            asAbHomEq A B (asAbHomAdd A B f (asAbHomAdd A B g h))
+                          (asAbHomAdd A B (asAbHomAdd A B f g) h)
+              (λ (x : A.1.1), isAssocCGroup B (f.1 x) (g.1 x) (h.1 x))),
+         ((trivabgrouphom A B),
+          ((λ (f : abgrouphom A B),
+              asAbHomEq A B (asAbHomAdd A B (trivabgrouphom A B) f) f
+                (λ (x : A.1.1), (hasIdCGroup B).1 (f.1 x))),
+           (λ (f : abgrouphom A B),
+              asAbHomEq A B (asAbHomAdd A B f (trivabgrouphom A B)) f
+                (λ (x : A.1.1), (hasIdCGroup B).2 (f.1 x))))))),
+       ((asAbHomNeg A B),
+        ((λ (f : abgrouphom A B),
+            asAbHomEq A B (asAbHomAdd A B (asAbHomNeg A B f) f) (trivabgrouphom A B)
+              (λ (x : A.1.1), (hasInvCGroup B).1 (f.1 x))),
+         (λ (f : abgrouphom A B),
+            asAbHomEq A B (asAbHomAdd A B f (asAbHomNeg A B f)) (trivabgrouphom A B)
+              (λ (x : A.1.1), (hasInvCGroup B).2 (f.1 x)))))),
+      (λ (f g : abgrouphom A B),
+         asAbHomEq A B (asAbHomAdd A B f g) (asAbHomAdd A B g f)
+           (λ (x : A.1.1), isCommCGroup B (f.1 x) (g.1 x)))))
+
+-- Massey's Dual Chain Group (Massey Ch. 4 §4.1):
+--   C_q(X; G) := Hom_Ab(C^q, G)
+def MasseyDualChain (C : cochainComplex) (G : abgroup) (q : ℕ) : abgroup
+ := ASHomAbGroup (C.1 q) G
+
+-- Massey's Dual Boundary Operator ∂_q : C_{q+1}(X; G) -> C_q(X; G):
+--   (∂_q α)(φ) := α(δ^q φ)
+def masseyDualBoundary (C : cochainComplex) (G : abgroup) (q : ℕ)
+  : abgrouphom (MasseyDualChain C G (succ q)) (MasseyDualChain C G q)
+ := (λ (alpha : abgrouphom (C.1 (succ q)) G), abgrouphomcomp (C.1 q) (C.1 (succ q)) G (C.2.1 q) alpha,
+     λ (alpha beta : abgrouphom (C.1 (succ q)) G),
+       asAbHomEq (C.1 q) G
+         (abgrouphomcomp (C.1 q) (C.1 (succ q)) G (C.2.1 q) (asAbHomAdd (C.1 (succ q)) G alpha beta))
+         (asAbHomAdd (C.1 q) G
+           (abgrouphomcomp (C.1 q) (C.1 (succ q)) G (C.2.1 q) alpha)
+           (abgrouphomcomp (C.1 q) (C.1 (succ q)) G (C.2.1 q) beta))
+         (λ (x : (C.1 q).1.1), <_> opCGroup G (alpha.1 ((C.2.1 q).1 x)) (beta.1 ((C.2.1 q).1 x))))
+
+-- Theorem (Massey Ch. 4): ∂_q o ∂_{q+1} = 0 unconditionally from δ^{q+1} o δ^q = 0!
+def masseyDualBoundarySqZero (C : cochainComplex) (G : abgroup) (q : ℕ)
+  : Path (abgrouphom (MasseyDualChain C G (succ2 q)) (MasseyDualChain C G q))
+      (abgrouphomcomp (MasseyDualChain C G (succ2 q))
+                      (MasseyDualChain C G (succ q))
+                      (MasseyDualChain C G q)
+                      (masseyDualBoundary C G (succ q))
+                      (masseyDualBoundary C G q))
+      (trivabgrouphom (MasseyDualChain C G (succ2 q)) (MasseyDualChain C G q))
+ := asAbHomEq (MasseyDualChain C G (succ2 q)) (MasseyDualChain C G q)
+      (abgrouphomcomp (MasseyDualChain C G (succ2 q))
+                      (MasseyDualChain C G (succ q))
+                      (MasseyDualChain C G q)
+                      (masseyDualBoundary C G (succ q))
+                      (masseyDualBoundary C G q))
+      (trivabgrouphom (MasseyDualChain C G (succ2 q)) (MasseyDualChain C G q))
+      (λ (alpha : abgrouphom (C.1 (succ2 q)) G),
+        asAbHomEq (C.1 q) G
+          (abgrouphomcomp (C.1 q) (C.1 (succ q)) G (C.2.1 q)
+            (abgrouphomcomp (C.1 (succ q)) (C.1 (succ2 q)) G (C.2.1 (succ q)) alpha))
+          (trivabgrouphom (C.1 q) G)
+          (λ (x : (C.1 q).1.1),
+            pcomp G.1.1
+              (alpha.1 ((C.2.1 (succ q)).1 ((C.2.1 q).1 x)))
+              (alpha.1 (idCGroup (C.1 (succ2 q))))
+              (idCGroup G)
+              (cong (C.1 (succ2 q)).1.1 G.1.1 alpha.1
+                ((C.2.1 (succ q)).1 ((C.2.1 q).1 x)) (idCGroup (C.1 (succ2 q)))
+                (C.2.2 q x))
+              (lem_abgrouphom_id (C.1 (succ2 q)) G alpha)))
+
+-- Massey's Dual Chain Complex C•(X; G) := Hom_Ab(C^•, G) (genuine chainComplex!)
+def MasseyDualChainComplex (C : cochainComplex) (G : abgroup) : chainComplex
+ := (MasseyDualChain C G, (masseyDualBoundary C G, masseyDualBoundarySqZero C G))
+
+-- Massey Homology H_q(X; G) := H_q(Hom_Ab(C^•, G))
+def MasseyHomology (C : cochainComplex) (G : abgroup) (q : ℕ) : group
+ := Homology (MasseyDualChainComplex C G) q
+
+-- Covariant functoriality on dual chains: f# : D^q -> C^q induces f_* : C_q -> D_q
+def masseyDualPushforward (C D : cochainComplex) (G : abgroup)
+    (f : cochainMap D C) (q : ℕ)
+  : abgrouphom (MasseyDualChain C G q) (MasseyDualChain D G q)
+ := (λ (alpha : abgrouphom (C.1 q) G), abgrouphomcomp (D.1 q) (C.1 q) G (f.1 q) alpha,
+     λ (alpha beta : abgrouphom (C.1 q) G),
+       asAbHomEq (D.1 q) G
+         (abgrouphomcomp (D.1 q) (C.1 q) G (f.1 q) (asAbHomAdd (C.1 q) G alpha beta))
+         (asAbHomAdd (D.1 q) G
+           (abgrouphomcomp (D.1 q) (C.1 q) G (f.1 q) alpha)
+           (abgrouphomcomp (D.1 q) (C.1 q) G (f.1 q) beta))
+         (λ (x : (D.1 q).1.1), <_> opCGroup G (alpha.1 ((f.1 q).1 x)) (beta.1 ((f.1 q).1 x))))
+
+-- Theorem: Pushforward commutes with Massey dual boundary: ∂ o f_* = f_* o ∂
+def masseyDualPushforwardComm (C D : cochainComplex) (G : abgroup)
+    (f : cochainMap D C) (q : ℕ) (alpha : (MasseyDualChain C G (succ q)).1.1)
+  : Path (MasseyDualChain D G q).1.1
+      ((masseyDualBoundary D G q).1 ((masseyDualPushforward C D G f (succ q)).1 alpha))
+      ((masseyDualPushforward C D G f q).1 ((masseyDualBoundary C G q).1 alpha))
+ := asAbHomEq (D.1 q) G
+      ((masseyDualBoundary D G q).1 ((masseyDualPushforward C D G f (succ q)).1 alpha))
+      ((masseyDualPushforward C D G f q).1 ((masseyDualBoundary C G q).1 alpha))
+      (λ (x : (D.1 q).1.1),
+        cong (C.1 (succ q)).1.1 G.1.1 alpha.1
+          ((f.1 (succ q)).1 ((D.2.1 q).1 x))
+          ((C.2.1 q).1 ((f.1 q).1 x))
+          (sym (C.1 (succ q)).1.1 ((C.2.1 q).1 ((f.1 q).1 x)) ((f.1 (succ q)).1 ((D.2.1 q).1 x)) (f.2 q x)))
+
+-- Kronecker Pairing <α, φ> = α(φ) : C_q(X; G) x C^q(X) -> G
+def masseyKronecker (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha : (MasseyDualChain C G q).1.1) (phi : (C.1 q).1.1) : G.1.1
+ := alpha.1 phi
+
+-- Theorem: Kronecker pairing is additive in the chain argument
+def masseyKroneckerAddL (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha beta : (MasseyDualChain C G q).1.1) (phi : (C.1 q).1.1)
+  : Path G.1.1
+      (masseyKronecker C G q (opCGroup (MasseyDualChain C G q) alpha beta) phi)
+      (opCGroup G (masseyKronecker C G q alpha phi) (masseyKronecker C G q beta phi))
+ := <_> opCGroup G (alpha.1 phi) (beta.1 phi)
+
+-- Theorem: Kronecker pairing is additive in the cochain argument
+def masseyKroneckerAddR (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha : (MasseyDualChain C G q).1.1) (phi psi : (C.1 q).1.1)
+  : Path G.1.1
+      (masseyKronecker C G q alpha (opCGroup (C.1 q) phi psi))
+      (opCGroup G (masseyKronecker C G q alpha phi) (masseyKronecker C G q alpha psi))
+ := alpha.2 phi psi
+
+-- Theorem (Stokes / Adjunction of ∂ and δ): <∂α, φ> = <α, δφ> (exact by refl!)
+def masseyKroneckerAdjoint (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha : (MasseyDualChain C G (succ q)).1.1) (phi : (C.1 q).1.1)
+  : Path G.1.1
+      (masseyKronecker C G q ((masseyDualBoundary C G q).1 alpha) phi)
+      (masseyKronecker C G (succ q) alpha ((C.2.1 q).1 phi))
+ := <_> alpha.1 ((C.2.1 q).1 phi)
+
+-- Cycle predicate on Massey dual chains
+def isMasseyCycle (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha : (MasseyDualChain C G (succ q)).1.1) : U
+ := Path (MasseyDualChain C G q).1.1
+      ((masseyDualBoundary C G q).1 alpha) (idCGroup (MasseyDualChain C G q))
+
+-- Theorem (Well-Definedness I): <cycle, coboundary> = 0
+def masseyKroneckerCycleCoboundary (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (alpha : (MasseyDualChain C G (succ q)).1.1) (zcyc : isMasseyCycle C G q alpha)
+    (phi : (C.1 (succ q)).1.1) (cb : isCoboundary C q phi)
+  : Path G.1.1 (masseyKronecker C G (succ q) alpha phi) (idCGroup G)
+ := pcomp G.1.1
+      (alpha.1 phi)
+      (alpha.1 ((C.2.1 q).1 cb.1))
+      (idCGroup G)
+      (cong (C.1 (succ q)).1.1 G.1.1 alpha.1 phi ((C.2.1 q).1 cb.1)
+        (sym (C.1 (succ q)).1.1 ((C.2.1 q).1 cb.1) phi cb.2))
+      (<i> (zcyc @ i).1 cb.1)
+
+-- Theorem (Well-Definedness II): <boundary, cocycle> = 0
+def masseyKroneckerBoundaryCocycle (C : cochainComplex) (G : abgroup) (q : ℕ)
+    (beta : (MasseyDualChain C G (succ (succ q))).1.1)
+    (phi : (C.1 (succ q)).1.1) (zc : isCocycle C (succ q) phi)
+  : Path G.1.1
+      (masseyKronecker C G (succ q) ((masseyDualBoundary C G (succ q)).1 beta) phi)
+      (idCGroup G)
+ := pcomp G.1.1
+      (beta.1 ((C.2.1 (succ q)).1 phi))
+      (beta.1 (idCGroup (C.1 (succ2 q))))
+      (idCGroup G)
+      (cong (C.1 (succ2 q)).1.1 G.1.1 beta.1
+        ((C.2.1 (succ q)).1 phi) (idCGroup (C.1 (succ2 q))) zc)
+      (lem_abgrouphom_id (C.1 (succ2 q)) G beta)
+
+-- Universal Coefficient Theorem for Massey Homology & Cohomology (Massey Ch. 4 §4.3, Ch. 10):
+--   0 -> Ext(H^{q+1}_c(X; Z), G) -> H_q(X; G) -> Hom(H^q_c(X; Z), G) -> 0
+def ASUniversalCoeffData (ExtGrp HGrp HomGrp : abgroup) : U
+ := Σ (i : abgrouphom ExtGrp HGrp)
+      (p : abgrouphom HGrp HomGrp)
+      (s : abgrouphom HomGrp HGrp),
+      prod (Π (x : ExtGrp.1.1), Path HomGrp.1.1 (p.1 (i.1 x)) (idCGroup HomGrp))
+           (Π (y : HomGrp.1.1), Path HomGrp.1.1 (p.1 (s.1 y)) y)
+
+-- =============================================================================
+-- 5. Cup Product, Alexander & Poincare-Lefschetz Duality & Comparisons
+-- =============================================================================
+
+-- Alexander-Whitney Cup Product in degree 0 x q -> q for a ring R:
+--   (f ∪ φ)(x_0, ..., x_q) = f(x_0) · φ(x_0, ..., x_q)
+def asCup0 (X : U) (R : ring) (q : ℕ)
+    (f : ASCochain X (ringAbGroup R) zero)
+    (phi : ASCochain X (ringAbGroup R) q)
+  : ASCochain X (ringAbGroup R) q
+ := λ (t : ASTuple X q),
+      ringMul R (f (λ (_ : Fin one), t (fzero q))) (phi t)
+
+-- Theorem: Left-additivity of degree-0 cup product
+def asCup0AddL (X : U) (R : ring) (q : ℕ)
+    (f g : ASCochain X (ringAbGroup R) zero)
+    (phi : ASCochain X (ringAbGroup R) q)
+  : Path (ASCochain X (ringAbGroup R) q)
+      (asCup0 X R q (asAdd X (ringAbGroup R) zero f g) phi)
+      (asAdd X (ringAbGroup R) q (asCup0 X R q f phi) (asCup0 X R q g phi))
+ := <i> λ (t : ASTuple X q),
+      ringRDistr R (phi t)
+                   (f (λ (_ : Fin one), t (fzero q)))
+                   (g (λ (_ : Fin one), t (fzero q))) @ i
+
+-- Theorem: Right-additivity of degree-0 cup product
+def asCup0AddR (X : U) (R : ring) (q : ℕ)
+    (f : ASCochain X (ringAbGroup R) zero)
+    (phi psi : ASCochain X (ringAbGroup R) q)
+  : Path (ASCochain X (ringAbGroup R) q)
+      (asCup0 X R q f (asAdd X (ringAbGroup R) q phi psi))
+      (asAdd X (ringAbGroup R) q (asCup0 X R q f phi) (asCup0 X R q f psi))
+ := <i> λ (t : ASTuple X q),
+      ringLDistr R (f (λ (_ : Fin one), t (fzero q))) (phi t) (psi t) @ i
+
+-- Graded Cup Product & Cap Product Interfaces (Massey Ch. 7, Ch. 11)
+def ASCupProductData (H : ℕ -> abgroup) : U
+ := Σ (cup : Π (p q : ℕ), (H p).1.1 -> (H q).1.1 -> (H (plus p q)).1.1),
+      Π (p q : ℕ) (a b : (H p).1.1) (c : (H q).1.1),
+        Path (H (plus p q)).1.1
+          (cup p q (opCGroup (H p) a b) c)
+          (opCGroup (H (plus p q)) (cup p q a c) (cup p q b c))
+
+def ASCapProductData (Hcoh Hhom : ℕ -> abgroup) : U
+ := Π (p q : ℕ), (Hhom (plus p q)).1.1 -> (Hcoh p).1.1 -> (Hhom q).1.1
+
+-- Alexander Duality (Massey Ch. 11 §11.6):
+-- For compact K ⊂ S^n: H̃_q(S^n \ K; G) ≅ H̄^{n-q-1}(K; G)
+def ASAlexanderDualityData (HComp HK : group) : U
+ := equiv HComp.1.1 HK.1.1
+
+-- Poincare-Lefschetz Duality (Massey Ch. 11 §11.3-11.5):
+-- For an oriented n-manifold M: H^q_c(M; G) ≅ H_{n-q}(M; G)
+def ASPoincareLefschetzData (HCoh HHom : group) : U
+ := equiv HCoh.1.1 HHom.1.1
+
+-- Comparison Theorems (Spanier Ch. 6 §7, §9; Massey Ch. 8; Bredon Ch. III):
+-- 1. Alexander-Spanier ≅ Singular Cohomology on locally contractible / HLC spaces
+def ASSingularComparisonData (HAS HSing : ℕ -> group) : U
+ := Π (q : ℕ), equiv (HAS q).1.1 (HSing q).1.1
+
+-- 2. Alexander-Spanier ≅ Cech Cohomology on paracompact Hausdorff spaces (Dowker 1952)
+def ASCechComparisonData (HAS HCech : ℕ -> group) : U
+ := Π (q : ℕ), equiv (HAS q).1.1 (HCech q).1.1
+
+-- 3. Alexander-Spanier ≅ Sheaf Cohomology H^q(X; G_X) via fine/soft resolution
+def ASSheafComparisonData (HAS HSheaf : ℕ -> group) : U
+ := Π (q : ℕ), equiv (HAS q).1.1 (HSheaf q).1.1
+
+-- =============================================================================
+-- 6. Modal HTS Layer: Infinitesimal Locally-Zero Cochains & de Rham Bridge
+-- =============================================================================
+
+-- In Modal HTS, an Alexander-Spanier q-cochain φ : X^{q+1} -> G restricts canonically
+-- to Kock's infinitesimal q-simplices X_{[q]} = Σ (z : ℑ X), Fin (q+1) -> unitDisc X z.
+def asToInfKForm (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q) : InfKForm X G q
+ := λ (s : InfSimplex X q), f (λ (j : Fin (succ q)), (s.2 j).1)
+
+-- Infinitesimally locally zero predicate (intrinsic cover-free Modal HTS version!):
+-- φ vanishes on every (q+1)-tuple lying in a common formal infinitesimal disc D_z.
+def isASInfLocallyZero (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q) : U
+ := Π (s : InfSimplex X q), Path G.1.1 (asToInfKForm X G q f s) (idCGroup G)
+
+-- Theorem: Restriction to infinitesimal simplices is a homomorphism
+def asToInfKFormHom (X : U) (G : abgroup) (q : ℕ)
+  : abgrouphom (ASCochainAbGroup X G q) (InfKFormAbGroup X G q)
+ := (asToInfKForm X G q,
+     λ (f g : ASCochain X G q), <_> asToInfKForm X G q (asAdd X G q f g))
+
+-- Theorem (Exact de Rham Bridge): asToInfKForm commutes with coboundary δ and exterior derivative d_q!
+--   d_q (asToInfKForm φ) = asToInfKForm (δ^q φ)  (by refl in ALL degrees q : ℕ!)
+def asToInfKFormDeltaComm (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q)
+  : Path (InfKForm X G (succ q))
+      (extDiffK X G q (asToInfKForm X G q f))
+      (asToInfKForm X G (succ q) (asCoboundary X G q f))
+ := <_> extDiffK X G q (asToInfKForm X G q f)
+
+-- Theorem: Infinitesimal locally-zero cochains are closed under δ
+def asInfLocZeroClosedDelta (X : U) (G : abgroup) (q : ℕ) (f : ASCochain X G q)
+    (hf : isASInfLocallyZero X G q f)
+  : isASInfLocallyZero X G (succ q) (asCoboundary X G q f)
+ := λ (s : InfSimplex X (succ q)),
+      pcomp G.1.1
+        (abAltSum G (succ (succ q))
+          (λ (j : Fin (succ (succ q))), asToInfKForm X G q f (infSimplexFace X q j s)))
+        (abAltSum G (succ (succ q)) (λ (_ : Fin (succ (succ q))), idCGroup G))
+        (idCGroup G)
+        (abAltSumCong G (succ (succ q))
+          (λ (j : Fin (succ (succ q))), asToInfKForm X G q f (infSimplexFace X q j s))
+          (λ (_ : Fin (succ (succ q))), idCGroup G)
+          (λ (j : Fin (succ (succ q))), hf (infSimplexFace X q j s)))
+        (abAltSumZero G (succ (succ q)))
+
+-- Crisp (discrete) coefficient bundle ♭G in Modal HTS for locally constant sheaves
+def ASFlatCoeff (G : abgroup) : U := ♭ G.1.1
+
+def asFlatUnit (G : abgroup) (x : G.1.1) : ASFlatCoeff G := ♭-unit x
+
+-- Consistency Witness: Alexander-Spanier and Massey Dual Complexes on the Point 𝟏
+def asPointComplex (G : abgroup) : cochainComplex := ASRawComplex 𝟏 G
+def asPointDualComplex (G : abgroup) : chainComplex := MasseyDualChainComplex (asPointComplex G) G
+
+def asPointAcyclic (G : abgroup) (q : ℕ) (f : ASCochain 𝟏 G (succ q)) (t : ASTuple 𝟏 (succ q))
+  : Path G.1.1
+      (opCGroup G (asCoboundary 𝟏 G q (asConeHomotopy 𝟏 G ★ q f) t)
+                  (asConeHomotopy 𝟏 G ★ (succ q) (asCoboundary 𝟏 G (succ q) f) t))
+      (f t)
+ := asRawContractible 𝟏 G ★ q f t

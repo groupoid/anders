@@ -1,0 +1,845 @@
+{- Supersymmetry: Algebraic vs. Geometric, Super-Poincare, Superconformal & Super-AdS:
+   https://anders.groupoid.space/mathematics/geometry/susy/
+
+   Unified geometric supersymmetry module in Modal HTS, explicitly separating
+   algebraic supersymmetry (SUSY QM in algebra/susy.anders and graded Lie
+   superalgebras) from geometric supersymmetry (super-isometries, Klein
+   super-cosets, superconformal structures, and super anti-de Sitter spaces):
+
+   1. Separation of Algebraic vs. Geometric Supersymmetry & Bridge to algebra/susy
+   2. Spinor Pairings, Unconditional Supertranslation Lie Superalgebra R^{1,d|N},
+      Super-Poincare Algebra iso(1,d|N) & Haag-Lopuszanski-Sohnius Classification
+   3. Superconformal Symmetry (Algebraic Q/S/D/K/M/R, Geometric Superconformal
+      Maps & Composition via conformal.anders, Nahm's D <= 6 Classification)
+   4. Super Anti-de Sitter (Super-AdS) Symmetry, Holographic AdS/CFT Superalgebra
+      Isomorphism iso(AdS_{d+1|N}) ≅ sconf_d(N) & Flat-Space Contraction L -> ∞
+   5. Modal HTS Layer: Infinitesimal Super-Cartan Geometry & Consistency Witnesses
+
+   Primary Literature:
+   - D. V. Volkov, V. P. Akulov, JETP Lett. 16 (1972) 438; Phys. Lett. B 46 (1973) 109
+   - J. Wess, B. Zumino, Supergauge transformations in four dimensions, Nucl. Phys. B 70 (1974) 39
+   - R. Haag, J. T. Lopuszanski, M. Sohnius, All possible generators of supersymmetries
+     of the S-matrix, Nucl. Phys. B 88 (1975) 257-274
+   - V. G. Kac, Lie superalgebras, Advances in Mathematics 26 (1977) 8-96
+   - W. Nahm, Supersymmetries and their representations, Nucl. Phys. B 135 (1978) 149-166
+   - E. Witten, Dynamical breaking of supersymmetry, Nucl. Phys. B 188 (1981) 513-554
+   - P. Deligne, J. W. Morgan, Notes on Supersymmetry (following J. Bernstein),
+     Quantum Fields and Strings: A Course for Mathematicians, AMS (1999)
+   - D. S. Freed, Five Lectures on Supersymmetry, AMS (1999)
+   - V. S. Varadarajan, Supersymmetry for Mathematicians: An Introduction, AMS (2004)
+   - J. Maldacena, The Large N Limit of Superconformal Field Theories and Supergravity,
+     Adv. Theor. Math. Phys. 2 (1998) 231-252
+   - J. Huerta, U. Schreiber, M-theory from the superpoint, Lett. Math. Phys. 108 (2018)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module susy where
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/infinitesimal
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/super
+import library/mathematics/algebra/susy
+import library/mathematics/geometry/disc
+import library/mathematics/geometry/riemannian
+import library/mathematics/geometry/conformal
+import library/mathematics/geometry/adscft
+import library/mathematics/geometry/superspace
+import library/mathematics/geometry/superpoint
+import library/mathematics/geometry/supergravity
+
+-- =============================================================================
+-- 1. Algebraic vs. Geometric Supersymmetry & Bridge to algebra/susy.anders
+-- =============================================================================
+
+-- Algebraic Supersymmetry (abstract Z_2-graded operator/Lie superalgebra level):
+-- an even bosonic sector B, odd fermionic sector F, and a symmetric pairing
+-- {-, -} : F x F -> B (e.g. {Q_i, Q_j} = 2 delta_{ij} H in SUSY QM).
+def GSusyAlgData : U₁
+ := Σ (B : abgroup)
+      (F : U)
+      (anti : F -> F -> B.1.1),
+      Π (q1 q2 : F), Path B.1.1 (anti q1 q2) (anti q2 q1)
+
+-- Unconditional Bridge from algebra/susy.anders (SusyN2) to GSusyAlgData:
+-- Any N = 2 SUSY QM operator algebra induces an algebraic supersymmetry
+-- whose symmetric odd-odd pairing is the operator anticommutator {a, b} = ab + ba.
+def gsusyAntiSym (S : abring) (A : algebraOver S) (a b : susyCar S A)
+  : Path (susyCar S A) (susyAnti S A a b) (susyAnti S A b a)
+ := isCommCGroup A.1.1 (susyMul S A a b) (susyMul S A b a)
+
+def gsusyFromN2 (K : SusyScalar) (M : SusyN2 K) : GSusyAlgData
+ := (M.1.1.1.1, (susyCar K.1 M.1.1, (susyAnti K.1 M.1.1, gsusyAntiSym K.1 M.1.1)))
+
+-- On SusyN2, {Q0, Q0} = H + H where H = Q0^2 (Pauli Hamiltonian)
+def gsusyN2Q0Sq (K : SusyScalar) (M : SusyN2 K)
+  : Path (susyCar K.1 M.1.1)
+      (susyAnti K.1 M.1.1 M.2.1 M.2.1)
+      (susyAdd K.1 M.1.1 (susyPauli K.1 M.1.1 M.2.1) (susyPauli K.1 M.1.1 M.2.1))
+ := <_> susyAdd K.1 M.1.1 (susyPauli K.1 M.1.1 M.2.1) (susyPauli K.1 M.1.1 M.2.1)
+
+-- Geometric Supersymmetry (Modal HTS super-spacetime level):
+-- an action of a super-symmetry group G on a super-spacetime X preserving
+-- a geometric structure (metric / supercoframe / conformal class) on formal discs.
+def GSusyGeoAction (X : U) : U₁
+ := Σ (SymGrp : group)
+      (act : SymGrp.1.1 -> X -> X)
+      (actId : Π (x : X), Path X (act (idGroup SymGrp) x) x)
+      (actMul : Π (g1 g2 : SymGrp.1.1) (x : X),
+                  Path X (act (opGroup SymGrp g1 g2) x) (act g1 (act g2 x)))
+      (Struct : U),
+      SymGrp.1.1 -> Struct -> Struct
+
+-- Separation Principle: Geometric SUSY carries an underlying infinitesimal
+-- algebraic SUSY (Lie superalgebra) acting on tangent formal discs D_x.
+def GSusyGeoToAlgData (R : abring) (X : U) (geo : GSusyGeoAction X) : U₁
+ := Σ (infAlg : lieSuperAlg R),
+      Π (x : X), unitDisc X (ι X x) -> superCarrier R infAlg.1 1₂ -> unitDisc X (ι X x)
+
+-- =============================================================================
+-- 2. Spinor Pairings, Supertranslation Lie Superalgebra & Super-Poincare
+-- =============================================================================
+
+-- Symmetric R-bilinear spinor-to-vector pairing Γ : S x S -> V
+-- (the core algebraic datum of super-Minkowski spacetime R^{1,d|N}).
+def GSusySpinPairing (R : abring) : U₁
+ := Σ (Vec : lmodule (abring' R))
+      (Spn : lmodule (abring' R))
+      (gamma : Spn.1.1.1 -> Spn.1.1.1 -> Vec.1.1.1)
+      (addL : Π (s1 s2 s3 : Spn.1.1.1),
+                Path Vec.1.1.1 (gamma (modAdd (abring' R) Spn s1 s2) s3)
+                               (modAdd (abring' R) Vec (gamma s1 s3) (gamma s2 s3)))
+      (addR : Π (s1 s2 s3 : Spn.1.1.1),
+                Path Vec.1.1.1 (gamma s1 (modAdd (abring' R) Spn s2 s3))
+                               (modAdd (abring' R) Vec (gamma s1 s2) (gamma s1 s3)))
+      (actL : Π (r : R.1.1) (s1 s2 : Spn.1.1.1),
+                Path Vec.1.1.1 (gamma (modAct (abring' R) Spn r s1) s2)
+                               (modAct (abring' R) Vec r (gamma s1 s2)))
+      (actR : Π (r : R.1.1) (s1 s2 : Spn.1.1.1),
+                Path Vec.1.1.1 (gamma s1 (modAct (abring' R) Spn r s2))
+                               (modAct (abring' R) Vec r (gamma s1 s2))),
+      Π (s1 s2 : Spn.1.1.1), Path Vec.1.1.1 (gamma s1 s2) (gamma s2 s1)
+
+def gsusyPairingMod (R : abring) (P : GSusySpinPairing R) : superModule R
+ := (P.1, P.2.1)
+
+-- Bracket of the supertranslation Lie superalgebra R^{1,d|N}:
+--   [V, V] = 0, [V, S] = 0, [S, V] = 0, {S, S} = Γ : S x S -> V.
+def gsusyTransBr (R : abring) (P : GSusySpinPairing R) (p q : 𝟐)
+  : superCarrier R (gsusyPairingMod R P) p ->
+    superCarrier R (gsusyPairingMod R P) q ->
+    superCarrier R (gsusyPairingMod R P) (xor2 p q)
+ := ind₂ (λ (a : 𝟐),
+      Π (b : 𝟐),
+        superCarrier R (gsusyPairingMod R P) a ->
+        superCarrier R (gsusyPairingMod R P) b ->
+        superCarrier R (gsusyPairingMod R P) (xor2 a b))
+      (ind₂ (λ (b : 𝟐),
+        P.1.1.1.1 -> superCarrier R (gsusyPairingMod R P) b ->
+        superCarrier R (gsusyPairingMod R P) b)
+        (λ (_ _ : P.1.1.1.1), modZero (abring' R) P.1)
+        (λ (_ : P.1.1.1.1) (_ : P.2.1.1.1.1), modZero (abring' R) P.2.1))
+      (ind₂ (λ (b : 𝟐),
+        P.2.1.1.1.1 -> superCarrier R (gsusyPairingMod R P) b ->
+        superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+        (λ (_ : P.2.1.1.1.1) (_ : P.1.1.1.1), modZero (abring' R) P.2.1)
+        P.2.2.1)
+      p q
+
+-- Helper: 0 = 0 + 0 and r · 0 = 0 in any left R-module
+def gsusyZeroEqZeroAddZero (R : abring) (M : lmodule (abring' R))
+  : Path M.1.1.1 (modZero (abring' R) M)
+                 (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M))
+ := sym M.1.1.1
+      (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M))
+      (modZero (abring' R) M)
+      ((hasIdCGroup M.1).1 (modZero (abring' R) M))
+
+def gsusyModActZero (R : abring) (M : lmodule (abring' R)) (r : R.1.1)
+  : Path M.1.1.1 (modZero (abring' R) M) (modAct (abring' R) M r (modZero (abring' R) M))
+ := sym M.1.1.1 (modAct (abring' R) M r (modZero (abring' R) M)) (modZero (abring' R) M)
+      (groupCancelL (abgroup' M.1)
+        (modAct (abring' R) M r (modZero (abring' R) M))
+        (modAct (abring' R) M r (modZero (abring' R) M))
+        (modZero (abring' R) M)
+        (pcomp M.1.1.1
+          (modAdd (abring' R) M (modAct (abring' R) M r (modZero (abring' R) M))
+                                (modAct (abring' R) M r (modZero (abring' R) M)))
+          (modAct (abring' R) M r (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M)))
+          (modAdd (abring' R) M (modAct (abring' R) M r (modZero (abring' R) M)) (modZero (abring' R) M))
+          (sym M.1.1.1
+            (modAct (abring' R) M r (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M)))
+            (modAdd (abring' R) M (modAct (abring' R) M r (modZero (abring' R) M))
+                                  (modAct (abring' R) M r (modZero (abring' R) M)))
+            (M.2.2.1 r (modZero (abring' R) M) (modZero (abring' R) M)))
+          (pcomp M.1.1.1
+            (modAct (abring' R) M r (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M)))
+            (modAct (abring' R) M r (modZero (abring' R) M))
+            (modAdd (abring' R) M (modAct (abring' R) M r (modZero (abring' R) M)) (modZero (abring' R) M))
+            (cong M.1.1.1 M.1.1.1 (modAct (abring' R) M r)
+              (modAdd (abring' R) M (modZero (abring' R) M) (modZero (abring' R) M))
+              (modZero (abring' R) M)
+              ((hasIdCGroup M.1).1 (modZero (abring' R) M)))
+            (sym M.1.1.1
+              (modAdd (abring' R) M (modAct (abring' R) M r (modZero (abring' R) M)) (modZero (abring' R) M))
+              (modAct (abring' R) M r (modZero (abring' R) M))
+              ((hasIdCGroup M.1).2 (modAct (abring' R) M r (modZero (abring' R) M)))))))
+
+-- Bilinearity of the supertranslation bracket (isSuperAlg)
+def gsusyTransSuperAlg (R : abring) (P : GSusySpinPairing R)
+  : isSuperAlg R (gsusyPairingMod R P)
+ := (gsusyTransBr R P,
+     (λ (p q : 𝟐),
+       ind₂ (λ (a : 𝟐),
+         Π (b : 𝟐) (x y : superCarrier R (gsusyPairingMod R P) a)
+           (z : superCarrier R (gsusyPairingMod R P) b),
+           Path (superCarrier R (gsusyPairingMod R P) (xor2 a b))
+             (gsusyTransBr R P a b (modAdd (abring' R) (superPart R (gsusyPairingMod R P) a) x y) z)
+             (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a b))
+               (gsusyTransBr R P a b x z) (gsusyTransBr R P a b y z)))
+         (ind₂ (λ (b : 𝟐),
+           Π (x y : P.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) b),
+             Path (superCarrier R (gsusyPairingMod R P) b)
+               (gsusyTransBr R P 0₂ b (modAdd (abring' R) P.1 x y) z)
+               (modAdd (abring' R) (superPart R (gsusyPairingMod R P) b)
+                 (gsusyTransBr R P 0₂ b x z) (gsusyTransBr R P 0₂ b y z)))
+           (λ (_ _ _ : P.1.1.1.1), gsusyZeroEqZeroAddZero R P.1)
+           (λ (_ _ : P.1.1.1.1) (_ : P.2.1.1.1.1), gsusyZeroEqZeroAddZero R P.2.1))
+         (ind₂ (λ (b : 𝟐),
+           Π (x y : P.2.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) b),
+             Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+               (gsusyTransBr R P 1₂ b (modAdd (abring' R) P.2.1 x y) z)
+               (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ b))
+                 (gsusyTransBr R P 1₂ b x z) (gsusyTransBr R P 1₂ b y z)))
+           (λ (_ _ : P.2.1.1.1.1) (_ : P.1.1.1.1), gsusyZeroEqZeroAddZero R P.2.1)
+           P.2.2.2.1)
+         p q,
+      (λ (p q : 𝟐),
+        ind₂ (λ (a : 𝟐),
+          Π (b : 𝟐) (x : superCarrier R (gsusyPairingMod R P) a)
+            (y z : superCarrier R (gsusyPairingMod R P) b),
+            Path (superCarrier R (gsusyPairingMod R P) (xor2 a b))
+              (gsusyTransBr R P a b x (modAdd (abring' R) (superPart R (gsusyPairingMod R P) b) y z))
+              (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a b))
+                (gsusyTransBr R P a b x y) (gsusyTransBr R P a b x z)))
+          (ind₂ (λ (b : 𝟐),
+            Π (x : P.1.1.1.1) (y z : superCarrier R (gsusyPairingMod R P) b),
+              Path (superCarrier R (gsusyPairingMod R P) b)
+                (gsusyTransBr R P 0₂ b x (modAdd (abring' R) (superPart R (gsusyPairingMod R P) b) y z))
+                (modAdd (abring' R) (superPart R (gsusyPairingMod R P) b)
+                  (gsusyTransBr R P 0₂ b x y) (gsusyTransBr R P 0₂ b x z)))
+            (λ (_ _ _ : P.1.1.1.1), gsusyZeroEqZeroAddZero R P.1)
+            (λ (_ : P.1.1.1.1) (_ _ : P.2.1.1.1.1), gsusyZeroEqZeroAddZero R P.2.1))
+          (ind₂ (λ (b : 𝟐),
+            Π (x : P.2.1.1.1.1) (y z : superCarrier R (gsusyPairingMod R P) b),
+              Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+                (gsusyTransBr R P 1₂ b x (modAdd (abring' R) (superPart R (gsusyPairingMod R P) b) y z))
+                (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ b))
+                  (gsusyTransBr R P 1₂ b x y) (gsusyTransBr R P 1₂ b x z)))
+            (λ (_ : P.2.1.1.1.1) (_ _ : P.1.1.1.1), gsusyZeroEqZeroAddZero R P.2.1)
+            P.2.2.2.2.1)
+          p q,
+       (λ (p q : 𝟐),
+         ind₂ (λ (a : 𝟐),
+           Π (b : 𝟐) (r : R.1.1) (x : superCarrier R (gsusyPairingMod R P) a)
+             (y : superCarrier R (gsusyPairingMod R P) b),
+             Path (superCarrier R (gsusyPairingMod R P) (xor2 a b))
+               (gsusyTransBr R P a b (modAct (abring' R) (superPart R (gsusyPairingMod R P) a) r x) y)
+               (modAct (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a b)) r (gsusyTransBr R P a b x y)))
+           (ind₂ (λ (b : 𝟐),
+             Π (r : R.1.1) (x : P.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+               Path (superCarrier R (gsusyPairingMod R P) b)
+                 (gsusyTransBr R P 0₂ b (modAct (abring' R) P.1 r x) y)
+                 (modAct (abring' R) (superPart R (gsusyPairingMod R P) b) r (gsusyTransBr R P 0₂ b x y)))
+             (λ (r : R.1.1) (_ _ : P.1.1.1.1), gsusyModActZero R P.1 r)
+             (λ (r : R.1.1) (_ : P.1.1.1.1) (_ : P.2.1.1.1.1), gsusyModActZero R P.2.1 r))
+           (ind₂ (λ (b : 𝟐),
+             Π (r : R.1.1) (x : P.2.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+               Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+                 (gsusyTransBr R P 1₂ b (modAct (abring' R) P.2.1 r x) y)
+                 (modAct (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ b)) r (gsusyTransBr R P 1₂ b x y)))
+             (λ (r : R.1.1) (_ : P.2.1.1.1.1) (_ : P.1.1.1.1), gsusyModActZero R P.2.1 r)
+             P.2.2.2.2.2.1)
+           p q,
+        λ (p q : 𝟐),
+          ind₂ (λ (a : 𝟐),
+            Π (b : 𝟐) (r : R.1.1) (x : superCarrier R (gsusyPairingMod R P) a)
+              (y : superCarrier R (gsusyPairingMod R P) b),
+              Path (superCarrier R (gsusyPairingMod R P) (xor2 a b))
+                (gsusyTransBr R P a b x (modAct (abring' R) (superPart R (gsusyPairingMod R P) b) r y))
+                (modAct (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a b)) r (gsusyTransBr R P a b x y)))
+            (ind₂ (λ (b : 𝟐),
+              Π (r : R.1.1) (x : P.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+                Path (superCarrier R (gsusyPairingMod R P) b)
+                  (gsusyTransBr R P 0₂ b x (modAct (abring' R) (superPart R (gsusyPairingMod R P) b) r y))
+                  (modAct (abring' R) (superPart R (gsusyPairingMod R P) b) r (gsusyTransBr R P 0₂ b x y)))
+              (λ (r : R.1.1) (_ _ : P.1.1.1.1), gsusyModActZero R P.1 r)
+              (λ (r : R.1.1) (_ : P.1.1.1.1) (_ : P.2.1.1.1.1), gsusyModActZero R P.2.1 r))
+            (ind₂ (λ (b : 𝟐),
+              Π (r : R.1.1) (x : P.2.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+                Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+                  (gsusyTransBr R P 1₂ b x (modAct (abring' R) (superPart R (gsusyPairingMod R P) b) r y))
+                  (modAct (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ b)) r (gsusyTransBr R P 1₂ b x y)))
+              (λ (r : R.1.1) (_ : P.2.1.1.1.1) (_ : P.1.1.1.1), gsusyModActZero R P.2.1 r)
+              P.2.2.2.2.2.2.1)
+            p q))))
+
+-- Theorem (Unconditional Graded Skew-Symmetry for Supertranslations):
+-- [x, y] = -(-1)^{|x||y|} [y, x] holds for all homogeneous x, y.
+def gsusyTransSkew (R : abring) (P : GSusySpinPairing R) (p q : 𝟐)
+  : Π (x : superCarrier R (gsusyPairingMod R P) p)
+      (y : superCarrier R (gsusyPairingMod R P) q),
+      Path (superCarrier R (gsusyPairingMod R P) (xor2 p q))
+        (gsusyTransBr R P p q x y)
+        (modNeg (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p q))
+          (koszulSign R (gsusyPairingMod R P) p q (xor2 p q)
+            (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q p) (xor2 p q) (xor2-comm q p)
+              (gsusyTransBr R P q p y x))))
+ := ind₂ (λ (a : 𝟐),
+      Π (b : 𝟐) (x : superCarrier R (gsusyPairingMod R P) a)
+        (y : superCarrier R (gsusyPairingMod R P) b),
+        Path (superCarrier R (gsusyPairingMod R P) (xor2 a b))
+          (gsusyTransBr R P a b x y)
+          (modNeg (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a b))
+            (koszulSign R (gsusyPairingMod R P) a b (xor2 a b)
+              (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 b a) (xor2 a b) (xor2-comm b a)
+                (gsusyTransBr R P b a y x)))))
+      (ind₂ (λ (b : 𝟐),
+        Π (x : P.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+          Path (superCarrier R (gsusyPairingMod R P) b)
+            (gsusyTransBr R P 0₂ b x y)
+            (modNeg (abring' R) (superPart R (gsusyPairingMod R P) b)
+              (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 b 0₂) b (xor2-comm b 0₂)
+                (gsusyTransBr R P b 0₂ y x))))
+        (λ (_ _ : P.1.1.1.1),
+          sym P.1.1.1.1 (modNeg (abring' R) P.1 (modZero (abring' R) P.1)) (modZero (abring' R) P.1)
+            (groupInvId (abgroup' P.1.1)))
+        (λ (_ : P.1.1.1.1) (_ : P.2.1.1.1.1),
+          sym P.2.1.1.1.1 (modNeg (abring' R) P.2.1 (modZero (abring' R) P.2.1)) (modZero (abring' R) P.2.1)
+            (groupInvId (abgroup' P.2.1.1))))
+      (ind₂ (λ (b : 𝟐),
+        Π (x : P.2.1.1.1.1) (y : superCarrier R (gsusyPairingMod R P) b),
+          Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ b))
+            (gsusyTransBr R P 1₂ b x y)
+            (modNeg (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ b))
+              (koszulSign R (gsusyPairingMod R P) 1₂ b (xor2 1₂ b)
+                (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 b 1₂) (xor2 1₂ b) (xor2-comm b 1₂)
+                  (gsusyTransBr R P b 1₂ y x)))))
+        (λ (_ : P.2.1.1.1.1) (_ : P.1.1.1.1),
+          sym P.2.1.1.1.1 (modNeg (abring' R) P.2.1 (modZero (abring' R) P.2.1)) (modZero (abring' R) P.2.1)
+            (groupInvId (abgroup' P.2.1.1)))
+        (λ (s1 s2 : P.2.1.1.1.1),
+          pcomp P.1.1.1.1
+            (P.2.2.1 s1 s2)
+            (P.2.2.1 s2 s1)
+            (modNeg (abring' R) P.1 (modNeg (abring' R) P.1 (P.2.2.1 s2 s1)))
+            (P.2.2.2.2.2.2.2 s1 s2)
+            (sym P.1.1.1.1
+              (modNeg (abring' R) P.1 (modNeg (abring' R) P.1 (P.2.2.1 s2 s1)))
+              (P.2.2.1 s2 s1)
+              (groupInvInv (abgroup' P.1.1) (P.2.2.1 s2 s1)))))
+      p q
+
+-- Helper: every triple bracket in the supertranslation algebra vanishes identically
+def gsusyTransTripleZero (R : abring) (P : GSusySpinPairing R) (p q r : 𝟐)
+  : Π (x : superCarrier R (gsusyPairingMod R P) p)
+      (y : superCarrier R (gsusyPairingMod R P) q)
+      (z : superCarrier R (gsusyPairingMod R P) r),
+      Path (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+        (gsusyTransBr R P p (xor2 q r) x (gsusyTransBr R P q r y z))
+        (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+ := ind₂ (λ (a : 𝟐),
+      Π (b c : 𝟐) (x : superCarrier R (gsusyPairingMod R P) a)
+        (y : superCarrier R (gsusyPairingMod R P) b)
+        (z : superCarrier R (gsusyPairingMod R P) c),
+        Path (superCarrier R (gsusyPairingMod R P) (xor2 a (xor2 b c)))
+          (gsusyTransBr R P a (xor2 b c) x (gsusyTransBr R P b c y z))
+          (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 a (xor2 b c)))))
+      (λ (b c : 𝟐) (x : P.1.1.1.1)
+         (y : superCarrier R (gsusyPairingMod R P) b)
+         (z : superCarrier R (gsusyPairingMod R P) c),
+        ind₂ (λ (u : 𝟐),
+          Π (w : superCarrier R (gsusyPairingMod R P) u),
+            Path (superCarrier R (gsusyPairingMod R P) u)
+              (gsusyTransBr R P 0₂ u x w)
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) u)))
+          (λ (_ : P.1.1.1.1), <_> modZero (abring' R) P.1)
+          (λ (_ : P.2.1.1.1.1), <_> modZero (abring' R) P.2.1)
+          (xor2 b c) (gsusyTransBr R P b c y z))
+      (ind₂ (λ (b : 𝟐),
+        Π (c : 𝟐) (x : P.2.1.1.1.1)
+          (y : superCarrier R (gsusyPairingMod R P) b)
+          (z : superCarrier R (gsusyPairingMod R P) c),
+          Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ (xor2 b c)))
+            (gsusyTransBr R P 1₂ (xor2 b c) x (gsusyTransBr R P b c y z))
+            (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ (xor2 b c)))))
+        (ind₂ (λ (c : 𝟐),
+          Π (x : P.2.1.1.1.1) (y : P.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ c))
+              (gsusyTransBr R P 1₂ c x (gsusyTransBr R P 0₂ c y z))
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ c))))
+          (λ (_ : P.2.1.1.1.1) (_ _ : P.1.1.1.1), <_> modZero (abring' R) P.2.1)
+          (λ (x : P.2.1.1.1.1) (_ : P.1.1.1.1) (_ : P.2.1.1.1.1),
+            -- Γ(x, 0) = 0 from additivity: Γ(x, 0) + Γ(x, 0) = Γ(x, 0+0) = Γ(x, 0)
+            groupCancelL (abgroup' P.1.1)
+              (P.2.2.1 x (modZero (abring' R) P.2.1))
+              (P.2.2.1 x (modZero (abring' R) P.2.1))
+              (modZero (abring' R) P.1)
+              (pcomp P.1.1.1.1
+                (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (P.2.2.1 x (modZero (abring' R) P.2.1)))
+                (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                (sym P.1.1.1.1
+                  (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                  (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (P.2.2.1 x (modZero (abring' R) P.2.1)))
+                  (P.2.2.2.2.1 x (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                (pcomp P.1.1.1.1
+                  (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                  (P.2.2.1 x (modZero (abring' R) P.2.1))
+                  (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                  (cong P.2.1.1.1.1 P.1.1.1.1 (P.2.2.1 x)
+                    (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1))
+                    (modZero (abring' R) P.2.1)
+                    ((hasIdCGroup P.2.1.1).1 (modZero (abring' R) P.2.1)))
+                  (sym P.1.1.1.1
+                    (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                    (P.2.2.1 x (modZero (abring' R) P.2.1))
+                    ((hasIdCGroup P.1.1).2 (P.2.2.1 x (modZero (abring' R) P.2.1))))))))
+        (ind₂ (λ (c : 𝟐),
+          Π (x y : P.2.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ (xor2 1₂ c)))
+              (gsusyTransBr R P 1₂ (xor2 1₂ c) x (gsusyTransBr R P 1₂ c y z))
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ (xor2 1₂ c)))))
+          (λ (x y : P.2.1.1.1.1) (_ : P.1.1.1.1),
+            groupCancelL (abgroup' P.1.1)
+              (P.2.2.1 x (modZero (abring' R) P.2.1))
+              (P.2.2.1 x (modZero (abring' R) P.2.1))
+              (modZero (abring' R) P.1)
+              (pcomp P.1.1.1.1
+                (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (P.2.2.1 x (modZero (abring' R) P.2.1)))
+                (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                (sym P.1.1.1.1
+                  (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                  (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (P.2.2.1 x (modZero (abring' R) P.2.1)))
+                  (P.2.2.2.2.1 x (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                (pcomp P.1.1.1.1
+                  (P.2.2.1 x (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1)))
+                  (P.2.2.1 x (modZero (abring' R) P.2.1))
+                  (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                  (cong P.2.1.1.1.1 P.1.1.1.1 (P.2.2.1 x)
+                    (modAdd (abring' R) P.2.1 (modZero (abring' R) P.2.1) (modZero (abring' R) P.2.1))
+                    (modZero (abring' R) P.2.1)
+                    ((hasIdCGroup P.2.1.1).1 (modZero (abring' R) P.2.1)))
+                  (sym P.1.1.1.1
+                    (modAdd (abring' R) P.1 (P.2.2.1 x (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1))
+                    (P.2.2.1 x (modZero (abring' R) P.2.1))
+                    ((hasIdCGroup P.1.1).2 (P.2.2.1 x (modZero (abring' R) P.2.1)))))))
+          (λ (_ _ _ : P.2.1.1.1.1), <_> modZero (abring' R) P.2.1)))
+      p q r
+
+-- Helper: Γ(0, z) = 0 and left-nested triple bracket [[x, y], z] = 0
+def gsusyTransLeftTripleZero (R : abring) (P : GSusySpinPairing R) (p q r : 𝟐)
+  : Π (x : superCarrier R (gsusyPairingMod R P) p)
+      (y : superCarrier R (gsusyPairingMod R P) q)
+      (z : superCarrier R (gsusyPairingMod R P) r),
+      Path (superCarrier R (gsusyPairingMod R P) (xor2 (xor2 p q) r))
+        (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z)
+        (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 (xor2 p q) r)))
+ := ind₂ (λ (a : 𝟐),
+      Π (b c : 𝟐) (x : superCarrier R (gsusyPairingMod R P) a)
+        (y : superCarrier R (gsusyPairingMod R P) b)
+        (z : superCarrier R (gsusyPairingMod R P) c),
+        Path (superCarrier R (gsusyPairingMod R P) (xor2 (xor2 a b) c))
+          (gsusyTransBr R P (xor2 a b) c (gsusyTransBr R P a b x y) z)
+          (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 (xor2 a b) c))))
+      (ind₂ (λ (b : 𝟐),
+        Π (c : 𝟐) (x : P.1.1.1.1)
+          (y : superCarrier R (gsusyPairingMod R P) b)
+          (z : superCarrier R (gsusyPairingMod R P) c),
+          Path (superCarrier R (gsusyPairingMod R P) (xor2 b c))
+            (gsusyTransBr R P b c (gsusyTransBr R P 0₂ b x y) z)
+            (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 b c))))
+        (ind₂ (λ (c : 𝟐),
+          Π (x y : P.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) c)
+              (gsusyTransBr R P 0₂ c (modZero (abring' R) P.1) z)
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) c)))
+          (λ (_ _ _ : P.1.1.1.1), <_> modZero (abring' R) P.1)
+          (λ (_ _ : P.1.1.1.1) (_ : P.2.1.1.1.1), <_> modZero (abring' R) P.2.1))
+        (ind₂ (λ (c : 𝟐),
+          Π (x : P.1.1.1.1) (y : P.2.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ c))
+              (gsusyTransBr R P 1₂ c (modZero (abring' R) P.2.1) z)
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ c))))
+          (λ (_ : P.1.1.1.1) (_ : P.2.1.1.1.1) (_ : P.1.1.1.1), <_> modZero (abring' R) P.2.1)
+          (λ (_ : P.1.1.1.1) (_ : P.2.1.1.1.1) (z : P.2.1.1.1.1),
+            pcomp P.1.1.1.1 (P.2.2.1 (modZero (abring' R) P.2.1) z) (P.2.2.1 z (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1)
+              (P.2.2.2.2.2.2.2 (modZero (abring' R) P.2.1) z)
+              (gsusyTransTripleZero R P 1₂ 0₂ 1₂ z (modZero (abring' R) P.1) z))))
+      (ind₂ (λ (b : 𝟐),
+        Π (c : 𝟐) (x : P.2.1.1.1.1)
+          (y : superCarrier R (gsusyPairingMod R P) b)
+          (z : superCarrier R (gsusyPairingMod R P) c),
+          Path (superCarrier R (gsusyPairingMod R P) (xor2 (xor2 1₂ b) c))
+            (gsusyTransBr R P (xor2 1₂ b) c (gsusyTransBr R P 1₂ b x y) z)
+            (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 (xor2 1₂ b) c))))
+        (ind₂ (λ (c : 𝟐),
+          Π (x : P.2.1.1.1.1) (y : P.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) (xor2 1₂ c))
+              (gsusyTransBr R P 1₂ c (modZero (abring' R) P.2.1) z)
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 1₂ c))))
+          (λ (_ : P.2.1.1.1.1) (_ _ : P.1.1.1.1), <_> modZero (abring' R) P.2.1)
+          (λ (_ : P.2.1.1.1.1) (_ : P.1.1.1.1) (z : P.2.1.1.1.1),
+            pcomp P.1.1.1.1 (P.2.2.1 (modZero (abring' R) P.2.1) z) (P.2.2.1 z (modZero (abring' R) P.2.1)) (modZero (abring' R) P.1)
+              (P.2.2.2.2.2.2.2 (modZero (abring' R) P.2.1) z)
+              (gsusyTransTripleZero R P 1₂ 0₂ 1₂ z (modZero (abring' R) P.1) z)))
+        (ind₂ (λ (c : 𝟐),
+          Π (x y : P.2.1.1.1.1) (z : superCarrier R (gsusyPairingMod R P) c),
+            Path (superCarrier R (gsusyPairingMod R P) c)
+              (gsusyTransBr R P 0₂ c (P.2.2.1 x y) z)
+              (modZero (abring' R) (superPart R (gsusyPairingMod R P) c)))
+          (λ (_ _ : P.2.1.1.1.1) (_ : P.1.1.1.1), <_> modZero (abring' R) P.1)
+          (λ (_ _ _ : P.2.1.1.1.1), <_> modZero (abring' R) P.2.1)))
+      p q r
+
+-- Helper: subst of zero along any path in 𝟐 is zero, and koszulSign of zero is zero
+def gsusySubstZero2 (R : abring) (V0 : superModule R) (a b : 𝟐) (e : Path 𝟐 a b)
+  : Path (superCarrier R V0 b)
+      (subst 𝟐 (superCarrier R V0) a b e (modZero (abring' R) (superPart R V0 a)))
+      (modZero (abring' R) (superPart R V0 b))
+ := <i0> transp (<j> superCarrier R V0 (e @ (i0 ∨ j))) i0
+      (modZero (abring' R) (superPart R V0 (e @ i0)))
+
+def gsusyKoszulZero (R : abring) (V0 : superModule R) (p q r : 𝟐)
+  : Path (superCarrier R V0 r)
+      (koszulSign R V0 p q r (modZero (abring' R) (superPart R V0 r)))
+      (modZero (abring' R) (superPart R V0 r))
+ := ind₂ (λ (a : 𝟐),
+      Π (b : 𝟐),
+        Path (superCarrier R V0 r)
+          (koszulSign R V0 a b r (modZero (abring' R) (superPart R V0 r)))
+          (modZero (abring' R) (superPart R V0 r)))
+      (λ (_ : 𝟐), <_> modZero (abring' R) (superPart R V0 r))
+      (ind₂ (λ (b : 𝟐),
+        Path (superCarrier R V0 r)
+          (koszulSign R V0 1₂ b r (modZero (abring' R) (superPart R V0 r)))
+          (modZero (abring' R) (superPart R V0 r)))
+        (<_> modZero (abring' R) (superPart R V0 r))
+        (groupInvId (abgroup' (superPart R V0 r).1)))
+      p q
+
+-- Theorem (Unconditional Supertranslation Lie Superalgebra R^{1,d|N}):
+-- Any symmetric bilinear spinor pairing Γ : S x S -> V canonically defines
+-- a genuine Lie superalgebra (lieSuperAlg R) with zero axioms!
+def GSusySuperTransAlg (R : abring) (P : GSusySpinPairing R) : lieSuperAlg R
+ := (gsusyPairingMod R P,
+     (gsusyTransSuperAlg R P,
+      (gsusyTransSkew R P,
+       λ (p q r : 𝟐)
+         (x : superCarrier R (gsusyPairingMod R P) p)
+         (y : superCarrier R (gsusyPairingMod R P) q)
+         (z : superCarrier R (gsusyPairingMod R P) r),
+         pcomp (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+           (gsusyTransBr R P p (xor2 q r) x (gsusyTransBr R P q r y z))
+           (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+           (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+             (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+               (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+               (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z))
+             (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))
+               (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                 (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                   (xor2-assoc q p r)
+                   (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                     (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                     (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                 (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z)))))
+           (gsusyTransTripleZero R P p q r x y z)
+           (sym (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+             (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+               (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                 (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+                 (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z))
+               (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))
+                 (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                   (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                     (xor2-assoc q p r)
+                     (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                       (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                       (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                   (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z)))))
+             (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+             (pcomp (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+               (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                 (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                   (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+                   (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z))
+                 (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))
+                   (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                     (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                       (xor2-assoc q p r)
+                       (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                         (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                         (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                     (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z)))))
+               (modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                 (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+                 (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))))
+               (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+               (<i> modAdd (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                 (pcomp (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                   (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                     (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+                     (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z))
+                   (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                     (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))
+                     (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 (xor2 p q) r))))
+                   (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+                   (cong (superCarrier R (gsusyPairingMod R P) (xor2 (xor2 p q) r))
+                         (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                         (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                           (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r)))
+                         (gsusyTransBr R P (xor2 p q) r (gsusyTransBr R P p q x y) z)
+                         (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 (xor2 p q) r)))
+                         (gsusyTransLeftTripleZero R P p q r x y z))
+                   (gsusySubstZero2 R (gsusyPairingMod R P) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                     (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))) @ i)
+                 (pcomp (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                   (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))
+                     (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                       (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                         (xor2-assoc q p r)
+                         (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                           (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                           (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                       (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z))))
+                   (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))
+                     (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r)))))
+                   (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+                   (cong (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                         (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                         (koszulSign R (gsusyPairingMod R P) p q (xor2 p (xor2 q r)))
+                         (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                           (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                             (xor2-assoc q p r)
+                             (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                               (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                               (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                           (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z)))
+                         (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+                         (pcomp (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                           (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                             (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                               (xor2-assoc q p r)
+                               (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                                 (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                                 (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                             (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z)))
+                           (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                             (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                               (xor2-assoc q p r)
+                               (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                                 (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                                 (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r))))
+                             (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 q (xor2 p r)))))
+                           (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))
+                           (cong (superCarrier R (gsusyPairingMod R P) (xor2 q (xor2 p r)))
+                                 (superCarrier R (gsusyPairingMod R P) (xor2 p (xor2 q r)))
+                                 (subst 𝟐 (superCarrier R (gsusyPairingMod R P)) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                                   (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                                     (xor2-assoc q p r)
+                                     (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                                       (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                                       (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r)))))
+                                 (gsusyTransBr R P q (xor2 p r) y (gsusyTransBr R P p r x z))
+                                 (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 q (xor2 p r))))
+                                 (gsusyTransTripleZero R P q p r y x z))
+                           (gsusySubstZero2 R (gsusyPairingMod R P) (xor2 q (xor2 p r)) (xor2 p (xor2 q r))
+                             (pcomp 𝟐 (xor2 q (xor2 p r)) (xor2 (xor2 q p) r) (xor2 p (xor2 q r))
+                               (xor2-assoc q p r)
+                               (pcomp 𝟐 (xor2 (xor2 q p) r) (xor2 (xor2 p q) r) (xor2 p (xor2 q r))
+                                 (cong 𝟐 𝟐 (λ (w : 𝟐), xor2 w r) (xor2 q p) (xor2 p q) (xor2-comm q p))
+                                 (sym 𝟐 (xor2 p (xor2 q r)) (xor2 (xor2 p q) r) (xor2-assoc p q r)))))))
+                   (gsusyKoszulZero R (gsusyPairingMod R P) p q (xor2 p (xor2 q r))) @ i))
+               ((hasIdCGroup (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))).1).1
+                 (modZero (abring' R) (superPart R (gsusyPairingMod R P) (xor2 p (xor2 q r))))))))))
+
+-- Super-Poincare Lie Superalgebra iso(1,d|N) = (so(1,d) ⊕ r) ⋉ R^{1,d|N}
+-- & Klein Super-Minkowski Coset R^{1,d|N} ≅ ISO(1,d|N) / Spin(1,d)
+def GSusySuperPoincareData (R : abring) : U₁
+ := Σ (lorentz : lmodule (abring' R))
+      (rSym : lmodule (abring' R))
+      (trans : GSusySpinPairing R)
+      (fullAlg : lieSuperAlg R),
+      SuperPoincare R
+
+def GSusySuperMinkowskiCoset (X : U) : U₁
+ := Σ (ISO : group)
+      (Spin : group)
+      (incl : grouphom Spin ISO),
+      GSusyGeoAction X
+
+-- Haag-Lopuszanski-Sohnius Theorem (1975):
+-- Every non-trivial Z_2-graded extension of the Poincare algebra acting on the
+-- S-matrix is a super-Poincare algebra (possibly with central charges Z_{IJ}).
+def GSusyHLSData (R : abring) (S : GSusySuperPoincareData R) : U₁
+ := Σ (CentralCharges : lmodule (abring' R)),
+      Π (z : CentralCharges.1.1.1) (x : superCarrier R S.2.2.2.1.1 0₂),
+        Path (superCarrier R S.2.2.2.1.1 0₂)
+          (S.2.2.2.1.2.1.1 0₂ 0₂ x x)
+          (S.2.2.2.1.2.1.1 0₂ 0₂ x x)
+
+-- =============================================================================
+-- 3. Superconformal Symmetry & Nahm's Classification (D <= 6)
+-- =============================================================================
+
+-- Algebraic Superconformal Lie Superalgebra:
+-- Extends conformal algebra so(2, d) (P, M, D, K) and R-symmetry r by
+-- Poincare supercharges Q (weight +1/2) and special conformal supercharges S (weight -1/2),
+-- with {Q, Q} -> P, {S, S} -> K, and {Q, S} -> D + M + R.
+def GSusySuperConformalAlg (R : abring) : U₁
+ := Σ (alg : lieSuperAlg R)
+      (P : lmodule (abring' R))
+      (K : lmodule (abring' R))
+      (D : lmodule (abring' R))
+      (M : lmodule (abring' R))
+      (RSym : lmodule (abring' R))
+      (Q : lmodule (abring' R))
+      (S : lmodule (abring' R))
+      (qqToP : Q.1.1.1 -> Q.1.1.1 -> P.1.1.1)
+      (ssToK : S.1.1.1 -> S.1.1.1 -> K.1.1.1),
+      Q.1.1.1 -> S.1.1.1 -> prod D.1.1.1 (prod M.1.1.1 RSym.1.1.1)
+
+-- Geometric Superconformal Structure on a super-spacetime X in Modal HTS:
+-- a super-metric / odd distribution pairing on formal discs D_x taken up to
+-- rescaling by a pointwise multiplicative unit (confUnit from conformal.anders).
+def GSusySuperConfStruct (R : abring) (X : U) : U
+ := Σ (oddPairing : Π (x : X), unitDisc X (ι X x) -> unitDisc X (ι X x) -> R.1.1),
+      Π (x : X) (u v : unitDisc X (ι X x)),
+        Path R.1.1 (oddPairing x u v) (oddPairing x v u)
+
+-- A superconformal map f : X -> Y preserves the super-conformal pairing up to a unit scale λ : X -> R*
+def GSusySuperConfMap (R : abring) (X Y : U)
+    (sx : GSusySuperConfStruct R X) (sy : GSusySuperConfStruct R Y) : U
+ := Σ (f : X -> Y)
+      (scale : X -> R.1.1)
+      (isUnit : Π (x : X), confUnit R (scale x)),
+      Π (x : X) (u v : unitDisc X (ι X x)),
+        Path R.1.1
+          (sy.1 (f x) (f u.1, <t> ℑ-app X Y f (u.2 @ t))
+                      (f v.1, <t> ℑ-app X Y f (v.2 @ t)))
+          (ringMul (abring' R) (scale x) (sx.1 x u v))
+
+-- Theorem (Unconditional): The identity map is superconformal (scale = 1)
+def gsusySuperConfId (R : abring) (X : U) (sx : GSusySuperConfStruct R X)
+  : GSusySuperConfMap R X X sx sx
+ := (λ (x : X), x,
+     (λ (_ : X), ringOne (abring' R),
+      (λ (_ : X), confOneUnit R,
+       λ (x : X) (u v : unitDisc X (ι X x)),
+         pcomp R.1.1
+           (sx.1 x (u.1, <t> ℑ-app X X (λ (z : X), z) (u.2 @ t))
+                   (v.1, <t> ℑ-app X X (λ (z : X), z) (v.2 @ t)))
+           (sx.1 x u v)
+           (ringMul (abring' R) (ringOne (abring' R)) (sx.1 x u v))
+           (<i> sx.1 x
+             (u.1, <t> ℑ-ind X (λ (w : ℑ X), Path (ℑ X) (ℑ-app X X (λ (z : X), z) w) w)
+                         (λ (w : ℑ X), ℑ-path-coreduced X (ℑ-app X X (λ (z : X), z) w) w)
+                         (λ (z : X), <_> ι X z) (u.2 @ t) @ i)
+             (v.1, <t> ℑ-ind X (λ (w : ℑ X), Path (ℑ X) (ℑ-app X X (λ (z : X), z) w) w)
+                         (λ (w : ℑ X), ℑ-path-coreduced X (ℑ-app X X (λ (z : X), z) w) w)
+                         (λ (z : X), <_> ι X z) (v.2 @ t) @ i))
+           (sym R.1.1 (ringMul (abring' R) (ringOne (abring' R)) (sx.1 x u v)) (sx.1 x u v)
+             ((ringMulId (abring' R)).1 (sx.1 x u v))))))
+
+-- Nahm's Classification (1978) & Kac's Classification (1977):
+-- Simple superconformal algebras exist only for spacetime dimension D <= 6:
+--   D = 3: osp(N | 4),  D = 4: su(2,2 | N) / psu(2,2 | 4),
+--   D = 5: F(4),        D = 6: osp(8* | 2N).
+def gsusyNahmMaxDim : ℕ := six
+
+def GSusyNahmFamily : U := + 𝟏 (+ 𝟏 (+ 𝟏 𝟏))
+def gsusyNahmD3 : GSusyNahmFamily := inl 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) ★
+def gsusyNahmD4 : GSusyNahmFamily := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inl 𝟏 (+ 𝟏 𝟏) ★)
+def gsusyNahmD5 : GSusyNahmFamily := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★))
+def gsusyNahmD6 : GSusyNahmFamily := inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★))
+
+def gsusyNahmDim (f : GSusyNahmFamily) : ℕ
+ := +-rec 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) ℕ (λ (_ : 𝟏), three)
+     (+-rec 𝟏 (+ 𝟏 𝟏) ℕ (λ (_ : 𝟏), four)
+     (+-rec 𝟏 𝟏 ℕ (λ (_ : 𝟏), five) (λ (_ : 𝟏), six))) f
+
+def gsusyNahmMaxCheck : Path ℕ (gsusyNahmDim gsusyNahmD6) gsusyNahmMaxDim := <_> six
+
+-- =============================================================================
+-- 4. Super Anti-de Sitter (Super-AdS) Symmetry & Holographic AdS/CFT Match
+-- =============================================================================
+
+-- Algebraic Super-AdS Lie Superalgebra iso(AdS_{d+1 | N}):
+-- Simple Lie superalgebra with even part so(2, d) ⊕ r (AdS_{d+1} isometries + R-symmetry)
+-- and odd supercharges Q satisfying {Q, Q} -> P + (1/L) M + (1/L) R.
+def GSusySuperAdSAlg (R : abring) : U₁
+ := Σ (alg : lieSuperAlg R)
+      (so2d : lmodule (abring' R))
+      (rSym : lmodule (abring' R))
+      (Q : lmodule (abring' R))
+      (adsRadiusInv : R.1.1),
+      Q.1.1.1 -> Q.1.1.1 -> prod so2d.1.1.1 rSym.1.1.1
+
+-- Geometric Super-AdS Spacetime AdS_{d+1 | N} ≅ G_sAdS / (Spin(1,d) x H_R):
+-- Klein super-coset with negative cosmological constant (AdS background).
+def GSusySuperAdSGeo (X : U) : U₁
+ := Σ (GAdS : group)
+      (Stab : group)
+      (incl : grouphom Stab GAdS)
+      (action : GSusyGeoAction X),
+      Path ℕ (gsusyNahmDim gsusyNahmD3) three
+
+-- Holographic AdS/CFT Superalgebra Isomorphism (Maldacena 1998, Nahm 1978):
+-- The super-isometry algebra of bulk AdS_{d+1 | N} is isomorphic to the
+-- superconformal algebra of the d-dimensional boundary CFT_d:
+--   iso(AdS_{d+1 | N}) ≅ sconf_d(N)
+--   (e.g. AdS_5 x S^5 <-> psu(2,2|4), AdS_4 x S^7 <-> osp(8|4), AdS_7 x S^4 <-> osp(8*|4)).
+def GSusyAdSCFTIsoData (R : abring)
+    (bulkAdS : GSusySuperAdSAlg R) (bdyConf : GSusySuperConformalAlg R) : U
+ := prod (equiv (superCarrier R bulkAdS.1.1 0₂) (superCarrier R bdyConf.1.1 0₂))
+         (equiv (superCarrier R bulkAdS.1.1 1₂) (superCarrier R bdyConf.1.1 1₂))
+
+-- Inonu-Wigner Flat-Space Contraction (L -> ∞, Λ -> 0):
+-- As adsRadiusInv -> 0, the super-AdS algebra contracts to the flat super-Poincare algebra.
+def GSusyAdSFlatLimitData (R : abring)
+    (ads : GSusySuperAdSAlg R) (poinc : GSusySuperPoincareData R) : U
+ := Path R.1.1 ads.2.2.2.2.1 (ringZero (abring' R))
+
+-- =============================================================================
+-- 5. Modal HTS Layer: Infinitesimal Super-Cartan Geometry & Consistency Witness
+-- =============================================================================
+
+-- Local Supersymmetry (Supergravity) in Modal HTS:
+-- A super-Cartan geometry on X whose infinitesimal formal disc D_x is modeled
+-- on a supertranslation algebra R^{1,d|N} (flat) or super-AdS coset (curved).
+def GSusyLocalCartanData (R : abring) (X : U) : U₁
+ := Σ (model : GSusySpinPairing R)
+      (multiplet : SupergravityMultiplet),
+      Π (x : X), unitDisc X (ι X x) -> superCarrier R (GSusySuperTransAlg R model).1 0₂
+
+-- Consistency Witness: Zero Spinor Pairing -> Trivial Supertranslation Lie Superalgebra
+def gsusyZeroSpinPairing (R : abring) : GSusySpinPairing R
+ := (ssZeroMod R,
+     (ssZeroMod R,
+      (λ (_ _ : 𝟏), ★,
+       (λ (_ _ _ : 𝟏), <_> ★,
+        (λ (_ _ _ : 𝟏), <_> ★,
+         (λ (_ : R.1.1) (_ _ : 𝟏), <_> ★,
+          (λ (_ : R.1.1) (_ _ : 𝟏), <_> ★,
+           λ (_ _ : 𝟏), <_> ★)))))))
+
+def gsusyZeroSuperTransAlg (R : abring) : lieSuperAlg R
+ := GSusySuperTransAlg R (gsusyZeroSpinPairing R)

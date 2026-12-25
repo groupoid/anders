@@ -15,6 +15,9 @@
       - Superposition principle for linear elliptic BVPs
       - Uniqueness from trivial homogeneous kernel
       - Spectral reduction via HybridIntegralTransform (hybrid.anders)
+   6. Homogeneous problem, outer boundary, integral
+      representation law, and spectral statements for
+      parabolic and hyperbolic problems
 
    References:
    [1] I. M. Konet. Stationary and Non-Stationary Temperature Fields in Orthotropic
@@ -150,3 +153,253 @@ def ellipticHybridReduction (n : ℕ) (D : PiecewiseDomain n) (R : abring)
     (conj : satisfiesConjugation n D R C u)
   : EllipticBVP n D R M C src
  := (u, (hybridSolveSpectral n D R M H u src specEq, conj))
+
+-- 5. Homogeneous problem, outer boundary, elliptic superposition
+
+def isHomogeneousBVP (R : abring) (Dom Bnd : U)
+    (S : LinearBVPSystem R Dom Bnd)
+    (bndZero : Bnd) (u : Dom) : U
+ := isBVPSolution R Dom Bnd S u S.2.1 bndZero
+
+def bvpZeroSolution (R : abring) (Dom Bnd : U)
+    (S : LinearBVPSystem R Dom Bnd) (bndZero : Bnd)
+    (hL : Path Dom (S.2.2.2.1 S.2.1) S.2.1)
+    (hB : Path Bnd (S.2.2.2.2.1 S.2.1) bndZero)
+  : isHomogeneousBVP R Dom Bnd S bndZero S.2.1
+ := (hL, hB)
+
+def OuterBoundary (n : ℕ) (D : PiecewiseDomain n)
+    (R : abring) (Bnd : U) : U
+ := Σ (trace : LayerField n D R -> Bnd)
+      (bndAdd : Bnd -> Bnd -> Bnd),
+      Π (u v : LayerField n D R),
+        Path Bnd
+          (trace (layerAdd n D R u v))
+          (bndAdd (trace u) (trace v))
+
+def ellipticSuperposition (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring)
+    (M : HybridDiffOp n D R)
+    (C : ConjugationSystem n D R)
+    (src1 src2 : LayerField n D R)
+    (s1 : EllipticBVP n D R M C src1)
+    (s2 : EllipticBVP n D R M C src2)
+  : EllipticBVP n D R M C
+      (layerAdd n D R src1 src2)
+ := (layerAdd n D R s1.1 s2.1,
+     (pcomp (LayerField n D R)
+        (evalHybridOp n D R M
+          (layerAdd n D R s1.1 s2.1))
+        (layerAdd n D R
+          (evalHybridOp n D R M s1.1)
+          (evalHybridOp n D R M s2.1))
+        (layerAdd n D R src1 src2)
+        (<i> λ (k : Fin (succ n)) (x : D.1 k),
+          hybridOpAdd n D R M s1.1 s2.1 k x @ i)
+        (<j> layerAdd n D R
+          (s1.2.1 @ j) (s2.2.1 @ j)),
+      conjugationAdd n D R C s1.1 s2.1
+        s1.2.2 s2.2.2))
+
+def zeroEllipticBVP (n : ℕ) (D : PiecewiseDomain n)
+    (R : abring) (M : HybridDiffOp n D R)
+    (C : ConjugationSystem n D R)
+    (hM : Path (LayerField n D R)
+            (evalHybridOp n D R M (layerZero n D R))
+            (layerZero n D R))
+    (hL : Π (j : Fin n) (p : D.2.1 j),
+      Path R.1.1 (C.1 j (layerZero n D R) p)
+        (ringZero (abring' R)))
+    (hR : Π (j : Fin n) (p : D.2.1 j),
+      Path R.1.1 (C.2.1 j (layerZero n D R) p)
+        (ringZero (abring' R)))
+  : EllipticBVP n D R M C (layerZero n D R)
+ := (layerZero n D R,
+     (hM, conjugationZero n D R C hL hR))
+
+-- 6. Integral representation law and spectral statements
+
+def IntegralRepSolves (R : abring) (Dom Bnd Init : U)
+    (S : LinearBVPSystem R Dom Bnd)
+    (IR : IntegralRepresentation Dom Dom Bnd Init) : U
+ := Π (f : Dom) (g : Bnd) (h : Init),
+      isBVPSolution R Dom Bnd S
+        (evalIntegralRep Dom Dom Bnd Init IR f g h)
+        f g
+
+def idIntegralRepresentation (Dom Bnd Init : U)
+    (domAdd : Dom -> Dom -> Dom) (domZero : Dom)
+  : IntegralRepresentation Dom Dom Bnd Init
+ := (domAdd,
+     (λ (f : Dom), f,
+      (λ (_ : Bnd), domZero,
+       λ (_ : Init), domZero)))
+
+def idIntegralRepLaw (Dom Bnd Init : U)
+    (domAdd : Dom -> Dom -> Dom) (domZero : Dom)
+    (hAdd : Π (f : Dom),
+      Path Dom (domAdd (domAdd f domZero) domZero) f)
+    (f : Dom) (g : Bnd) (h : Init)
+  : Path Dom
+      (evalIntegralRep Dom Dom Bnd Init
+        (idIntegralRepresentation Dom Bnd Init
+          domAdd domZero)
+        f g h)
+      f
+ := hAdd f
+
+def ParabolicSpectralStatement (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (H : HybridIntegralTransform n D R M)
+    (dt : (Time -> LayerField n D R) ->
+          (Time -> LayerField n D R))
+    (u : Time -> LayerField n D R)
+    (src : Time -> LayerField n D R) : U
+ := Π (t : Time),
+      Path H.2.1
+        (H.2.2.1 ((dt u) t))
+        (H.2.2.1
+          (layerAdd n D R
+            (evalHybridOp n D R M (u t))
+            (src t)))
+
+def HyperbolicSpectralStatement (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (H : HybridIntegralTransform n D R M)
+    (dtt : (Time -> LayerField n D R) ->
+           (Time -> LayerField n D R))
+    (u : Time -> LayerField n D R)
+    (src : Time -> LayerField n D R) : U
+ := Π (t : Time),
+      Path H.2.1
+        (H.2.2.1 ((dtt u) t))
+        (H.2.2.1
+          (layerAdd n D R
+            (evalHybridOp n D R M (u t))
+            (src t)))
+
+def parabolicSpectralLaw (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (H : HybridIntegralTransform n D R M)
+    (dt : (Time -> LayerField n D R) ->
+          (Time -> LayerField n D R))
+    (u : Time -> LayerField n D R)
+    (src : Time -> LayerField n D R)
+    (pde : Π (t : Time),
+      Path (LayerField n D R) ((dt u) t)
+        (layerAdd n D R
+          (evalHybridOp n D R M (u t))
+          (src t)))
+  : ParabolicSpectralStatement n D R Time M H dt u src
+ := λ (t : Time),
+      cong (LayerField n D R) H.2.1 H.2.2.1
+        ((dt u) t)
+        (layerAdd n D R
+          (evalHybridOp n D R M (u t))
+          (src t))
+        (pde t)
+
+def hyperbolicSpectralLaw (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (H : HybridIntegralTransform n D R M)
+    (dtt : (Time -> LayerField n D R) ->
+           (Time -> LayerField n D R))
+    (u : Time -> LayerField n D R)
+    (src : Time -> LayerField n D R)
+    (pde : Π (t : Time),
+      Path (LayerField n D R) ((dtt u) t)
+        (layerAdd n D R
+          (evalHybridOp n D R M (u t))
+          (src t)))
+  : HyperbolicSpectralStatement n D R Time M H dtt u src
+ := λ (t : Time),
+      cong (LayerField n D R) H.2.1 H.2.2.1
+        ((dtt u) t)
+        (layerAdd n D R
+          (evalHybridOp n D R M (u t))
+          (src t))
+        (pde t)
+
+def zeroParabolicPDE (n : ℕ) (D : PiecewiseDomain n)
+    (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (hM : Path (LayerField n D R)
+            (evalHybridOp n D R M (layerZero n D R))
+            (layerZero n D R))
+    (hAdd : Path (LayerField n D R)
+            (layerAdd n D R (layerZero n D R)
+              (layerZero n D R))
+            (layerZero n D R))
+    (t : Time)
+  : Path (LayerField n D R) (layerZero n D R)
+      (layerAdd n D R
+        (evalHybridOp n D R M (layerZero n D R))
+        (layerZero n D R))
+ := pcomp (LayerField n D R)
+      (layerZero n D R)
+      (layerAdd n D R (layerZero n D R)
+        (layerZero n D R))
+      (layerAdd n D R
+        (evalHybridOp n D R M (layerZero n D R))
+        (layerZero n D R))
+      (sym (LayerField n D R)
+        (layerAdd n D R (layerZero n D R)
+          (layerZero n D R))
+        (layerZero n D R)
+        hAdd)
+      (<i> layerAdd n D R (hM @ -i)
+        (layerZero n D R))
+
+def zeroParabolicSpectralLaw (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (hM : Path (LayerField n D R)
+            (evalHybridOp n D R M (layerZero n D R))
+            (layerZero n D R))
+    (hAdd : Path (LayerField n D R)
+            (layerAdd n D R (layerZero n D R)
+              (layerZero n D R))
+            (layerZero n D R))
+  : ParabolicSpectralStatement n D R Time M
+      (idHybridTransform n D R M)
+      (λ (_ : Time -> LayerField n D R)
+         (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+ := parabolicSpectralLaw n D R Time M
+      (idHybridTransform n D R M)
+      (λ (_ : Time -> LayerField n D R)
+         (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (t : Time),
+        zeroParabolicPDE n D R Time M hM hAdd t)
+
+def zeroHyperbolicSpectralLaw (n : ℕ)
+    (D : PiecewiseDomain n) (R : abring) (Time : U)
+    (M : HybridDiffOp n D R)
+    (hM : Path (LayerField n D R)
+            (evalHybridOp n D R M (layerZero n D R))
+            (layerZero n D R))
+    (hAdd : Path (LayerField n D R)
+            (layerAdd n D R (layerZero n D R)
+              (layerZero n D R))
+            (layerZero n D R))
+  : HyperbolicSpectralStatement n D R Time M
+      (idHybridTransform n D R M)
+      (λ (_ : Time -> LayerField n D R)
+         (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+ := hyperbolicSpectralLaw n D R Time M
+      (idHybridTransform n D R M)
+      (λ (_ : Time -> LayerField n D R)
+         (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (_ : Time), layerZero n D R)
+      (λ (t : Time),
+        zeroParabolicPDE n D R Time M hM hAdd t)

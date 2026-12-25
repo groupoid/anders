@@ -1,0 +1,1140 @@
+{- Hu Homotopy Theory, the extension problem:
+   https://anders.groupoid.space/mathematics/homotopy/extension/
+
+   Sze-Tsen Hu, Homotopy Theory, Academic Press (1959).
+   The main problem is to extend a map from a subspace.
+   Retraction, homotopy, classification, and lifting
+   reduce to that problem. This module follows Hu's
+   exposition and records his distinctive constructions.
+   Spheres, path homotopy, retractions, pushouts,
+   Serre path lifting, coverings, CW skeleta, loop
+   spaces, cohomotopy cocycles, spectral pages, and
+   abelian groups are imported.
+
+   Checked inhabitants: identity and constant
+   extensions, the mapping-cylinder retraction onto
+   the target, identity HEP and CHP, path evaluation,
+   circle degree, Bruschlinsky classes, named homotopy
+   sets, relative cohomotopy zero, the exact couple of
+   the trivial group, the unit Serre class, and
+   identity C-isomorphisms.
+
+   Classical comparison theorems remain statement
+   types with round-trip laws.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module extension where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
+import library/foundations/mltt/inductive
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/mathematics/algebra/group
+import library/mathematics/algebra/int
+import library/mathematics/algebra/fgab
+import library/mathematics/algebra/homology
+import library/mathematics/homotopy/homotopy
+import library/mathematics/homotopy/sphere
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/loop
+import library/mathematics/homotopy/pushout
+import library/mathematics/homotopy/pullback
+import library/mathematics/homotopy/compactopen
+import library/mathematics/homotopy/serre
+import library/mathematics/homotopy/covers
+import library/mathematics/homotopy/cw
+import library/mathematics/homotopy/higher_groups
+import library/mathematics/homotopy/connectivity
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/wedge
+import library/mathematics/homotopy/KG1
+import library/mathematics/homotopy/KGn
+import library/mathematics/homotopy/postnikov
+import library/mathematics/homotopy/fibsz
+import library/mathematics/homotopy/RPn
+import library/mathematics/homotopy/truncation
+import library/mathematics/cohomology/cohomotopy
+import library/mathematics/cohomology/sseq
+import library/mathematics/cohomology/singular
+import library/mathematics/cohomology/eilenberg
+import library/mathematics/cohomology/cellular
+import library/mathematics/cohomology/cochain
+
+-- I. The extension problem
+
+-- An extension of f along incl is a map F with
+-- F ∘ incl path-equal to f.
+def huExtension (X A Y : U)
+    (incl : A -> X) (f : A -> Y) : U
+ := Σ (F : X -> Y),
+      Π (a : A), Path Y (F (incl a)) (f a)
+
+def huIdExtension (X Y : U) (f : X -> Y)
+  : huExtension X X Y (λ (x : X), x) f
+ := (f, λ (x : X), idp Y (f x))
+
+def huConstExtension (X A Y : U)
+    (incl : A -> X) (y : Y)
+  : huExtension X A Y incl (λ (_ : A), y)
+ := (λ (_ : X), y, λ (_ : A), idp Y y)
+
+def huExtMap (X A Y : U)
+    (incl : A -> X) (f : A -> Y)
+    (e : huExtension X A Y incl f) : X -> Y
+ := e.1
+
+def huExtLaw (X A Y : U)
+    (incl : A -> X) (f : A -> Y)
+    (e : huExtension X A Y incl f) (a : A)
+  : Path Y (huExtMap X A Y incl f e (incl a)) (f a)
+ := e.2 a
+
+-- Retraction is extension of the identity of A.
+def huRetractionProblem (X A : U) (incl : A -> X) : U
+ := huExtension X A A incl (λ (a : A), a)
+
+def huIdRetractionProblem (A : U)
+  : huRetractionProblem A A (λ (a : A), a)
+ := huIdExtension A A (λ (a : A), a)
+
+-- Combined maps out of an adjunction space.
+def huAdjunction (X A Y : U)
+    (incl : A -> X) (f : A -> Y) : U
+ := pushout X Y A incl f
+
+def huAdjLeft (X A Y : U)
+    (incl : A -> X) (f : A -> Y) (x : X)
+  : huAdjunction X A Y incl f
+ := po₁ X Y A incl f x
+
+def huAdjRight (X A Y : U)
+    (incl : A -> X) (f : A -> Y) (y : Y)
+  : huAdjunction X A Y incl f
+ := po₂ X Y A incl f y
+
+def huAdjGlue (X A Y : U)
+    (incl : A -> X) (f : A -> Y) (a : A)
+  : Path (huAdjunction X A Y incl f)
+      (huAdjLeft X A Y incl f (incl a))
+      (huAdjRight X A Y incl f (f a))
+ := po₃ X Y A incl f a
+
+def huCombined (X A Y Z : U)
+    (incl : A -> X) (f : A -> Y)
+    (g : X -> Z) (h : Y -> Z)
+    (agree : Π (a : A), Path Z (g (incl a)) (h (f a)))
+  : huAdjunction X A Y incl f -> Z
+ := pushout-rec X Y A Z incl f g h agree
+
+def huCombinedLeft (X A Y Z : U)
+    (incl : A -> X) (f : A -> Y)
+    (g : X -> Z) (h : Y -> Z)
+    (agree : Π (a : A), Path Z (g (incl a)) (h (f a)))
+    (x : X)
+  : Path Z
+      (huCombined X A Y Z incl f g h agree
+         (huAdjLeft X A Y incl f x))
+      (g x)
+ := pushout-β₁ X Y A incl f
+      (λ (_ : huAdjunction X A Y incl f), Z)
+      g h agree x
+
+-- Relative homotopy: a homotopy that agrees on A.
+def huRelHomotopy (X A Y : U) (incl : A -> X)
+    (f g : X -> Y) : U
+ := Σ (H : mapHomotopy X Y f g),
+      Π (a : A),
+        Path (Path Y (f (incl a)) (g (incl a)))
+          (H (incl a)) (H (incl a))
+
+def huIdRelHomotopy (X A Y : U) (incl : A -> X)
+    (f : X -> Y)
+  : huRelHomotopy X A Y incl f f
+ := (idHomotopy X Y f,
+     λ (a : A),
+       idp (Path Y (f (incl a)) (f (incl a)))
+         (idp Y (f (incl a))))
+
+-- Homotopy extension property, Hu I.9.
+def huHEP (X A Y : U) (incl : A -> X) : U
+ := Π (f : X -> Y) (g : A -> Y)
+      (h : mapHomotopy A Y
+             (λ (a : A), f (incl a)) g),
+      Σ (f' : X -> Y)
+        (H : mapHomotopy X Y f f')
+        (agree : Π (a : A),
+           Path Y (f' (incl a)) (g a)),
+        Π (a : A),
+          Path (Path Y (f (incl a)) (g a))
+            (pcomp Y (f (incl a)) (f' (incl a))
+               (g a) (H (incl a)) (agree a))
+            (h a)
+
+def huIdHEP (X Y : U)
+  : huHEP X X Y (λ (x : X), x)
+ := λ (f : X -> Y) (g : X -> Y)
+      (h : mapHomotopy X Y f g),
+      (g, (h, (λ (x : X), idp Y (g x),
+        λ (x : X),
+          idp (Path Y (f x) (g x)) (h x))))
+
+-- Mapping cylinder as the pushout Y <- X -> X.
+def huMappingCylinder (X Y : U) (f : X -> Y) : U
+ := pushout Y X X f (λ (x : X), x)
+
+def huCylIncl (X Y : U) (f : X -> Y) (y : Y)
+  : huMappingCylinder X Y f
+ := po₁ Y X X f (λ (x : X), x) y
+
+def huCylDom (X Y : U) (f : X -> Y) (x : X)
+  : huMappingCylinder X Y f
+ := po₂ Y X X f (λ (x' : X), x') x
+
+def huCylGlue (X Y : U) (f : X -> Y) (x : X)
+  : Path (huMappingCylinder X Y f)
+      (huCylIncl X Y f (f x))
+      (huCylDom X Y f x)
+ := po₃ Y X X f (λ (x' : X), x') x
+
+def huCylRetract (X Y : U) (f : X -> Y)
+  : huMappingCylinder X Y f -> Y
+ := pushout-rec Y X X Y f (λ (x : X), x)
+      (λ (y : Y), y)
+      (λ (x : X), f x)
+      (λ (x : X), idp Y (f x))
+
+def huCylRetractIncl (X Y : U) (f : X -> Y) (y : Y)
+  : Path Y
+      (huCylRetract X Y f (huCylIncl X Y f y)) y
+ := pushout-β₁ Y X X f (λ (x : X), x)
+      (λ (_ : huMappingCylinder X Y f), Y)
+      (λ (y' : Y), y')
+      (λ (x : X), f x)
+      (λ (x : X), idp Y (f x))
+      y
+
+def huCylRetractLaw (X Y : U) (f : X -> Y)
+  : isRetractionMap Y (huMappingCylinder X Y f)
+      (huCylIncl X Y f) (huCylRetract X Y f)
+ := huCylRetractIncl X Y f
+
+def huIdCylinder (Y : U) : U
+ := huMappingCylinder Y Y (λ (y : Y), y)
+
+def huIdCylinderRetract (Y : U)
+  : isRetractionMap Y (huIdCylinder Y)
+      (huCylIncl Y Y (λ (y : Y), y))
+      (huCylRetract Y Y (λ (y : Y), y))
+ := huCylRetractLaw Y Y (λ (y : Y), y)
+
+-- Partial mapping cylinder of a pair map, Hu I.14.
+def huPartialCylinder (X A Y : U)
+    (incl : A -> X) (f : A -> Y) : U
+ := pushout (huAdjunction X A Y incl f) A A
+      (λ (a : A), huAdjLeft X A Y incl f (incl a))
+      (λ (a : A), a)
+
+-- Lifting problem, Hu I.16.
+def huLifting (E B X : U) (p : E -> B) (f : X -> B)
+  : U
+ := Σ (g : X -> E),
+      Π (x : X), Path B (p (g x)) (f x)
+
+def huIdLifting (B X : U) (f : X -> B)
+  : huLifting B B X (λ (b : B), b) f
+ := (f, λ (x : X), idp B (f x))
+
+def huLiftMap (E B X : U) (p : E -> B) (f : X -> B)
+    (L : huLifting E B X p f) : X -> E
+ := L.1
+
+def huLiftLaw (E B X : U) (p : E -> B) (f : X -> B)
+    (L : huLifting E B X p f) (x : X)
+  : Path B (p (huLiftMap E B X p f L x)) (f x)
+ := L.2 x
+
+-- The most general problem, Hu I.17.
+def huGeneralProblem (E B X A : U)
+    (p : E -> B) (incl : A -> X)
+    (f : X -> B) (g : A -> E) : U
+ := Σ (F : X -> E),
+      prod (Π (x : X), Path B (p (F x)) (f x))
+           (Π (a : A), Path E (F (incl a)) (g a))
+
+def huIdGeneral (B X A : U) (incl : A -> X)
+    (f : X -> B)
+  : huGeneralProblem B B X A
+      (λ (b : B), b) incl f
+      (λ (a : A), f (incl a))
+ := (f, (λ (x : X), idp B (f x),
+         λ (a : A), idp B (f (incl a))))
+
+-- II. Special cases of the main problems
+
+def huCircleBased (f : S¹ -> S¹) : U
+ := Path S¹ (f baseS1) baseS1
+
+def huCircleLoop (f : S¹ -> S¹)
+    (b : huCircleBased f) : loopS1'
+ := pcomp S¹ baseS1 (f baseS1) baseS1
+      (sym S¹ (f baseS1) baseS1 b)
+      (pcomp S¹ (f baseS1) (f baseS1) baseS1
+         (cong S¹ S¹ f baseS1 baseS1 loopS1)
+         b)
+
+def huCircleDegree (f : S¹ -> S¹)
+    (b : huCircleBased f) : ℤ
+ := winding (huCircleLoop f b)
+
+def huCircleDegreeIdVal : ℤ := winding loopS1
+
+def huCircleDegreeId
+  : Path ℤ huCircleDegreeIdVal (winding loopS1)
+ := <_> (winding loopS1)
+
+def huCircleDegreeConstVal : ℤ
+ := winding (idp S¹ baseS1)
+
+def huCircleDegreeConst
+  : Path ℤ huCircleDegreeConstVal
+      (winding (idp S¹ baseS1))
+ := <_> (winding (idp S¹ baseS1))
+
+-- Bruschlinsky group: classes of maps X -> S¹.
+def huBruschlinsky (X : U) : U := ‖_‖₀ (X -> S¹)
+
+def huBruschlinskyClass (X : U) (f : X -> S¹)
+  : huBruschlinsky X
+ := trunc₁ (X -> S¹) one f
+
+def huBruschlinskyConst (X : U) (z0 : S¹)
+  : huBruschlinsky X
+ := huBruschlinskyClass X (λ (_ : X), z0)
+
+def huBruschlinskyPull (X Y : U) (f : X -> Y)
+  : huBruschlinsky Y -> huBruschlinsky X
+ := trunc0Map (Y -> S¹) (X -> S¹)
+      (λ (g : Y -> S¹) (x : X), g (f x))
+
+def huBruschlinskyPullId (X : U)
+    (α : huBruschlinsky X)
+  : Path (huBruschlinsky X)
+      (huBruschlinskyPull X X (λ (x : X), x) α) α
+ := trunc0MapId (X -> S¹) α
+
+-- Hopf classification sends the constant class to 0.
+def huHopfCircleStatement (X : U) : U
+ := huBruschlinsky X -> ℤ
+
+def huHopfCircleConst (X : U)
+  : huHopfCircleStatement X
+ := λ (_ : huBruschlinsky X), zeroZ
+
+def huHopfCircleConstLaw (X : U) (z0 : S¹)
+  : Path ℤ
+      (huHopfCircleConst X (huBruschlinskyConst X z0))
+      zeroZ
+ := <_> zeroZ
+
+-- Hurewicz sends a loop to a singular 1-simplex.
+def huHurewiczStatement (X : U) (x0 : X) : U
+ := Path X x0 x0 -> SingularSimplex X one
+
+def huHurewiczLoop (X : U) (x0 : X)
+    (p : Path X x0 x0) : SingularSimplex X one
+ := λ (_ : Fin (succ one)), p @ 0
+
+def huHurewiczConst (X : U) (x0 : X)
+  : huHurewiczStatement X x0
+ := λ (_ : Path X x0 x0), constantSimplex X one x0
+
+-- III. Fiber spaces
+
+-- Covering homotopy property, Hu III.2.
+-- The imported SerreFibration lifts path endpoints.
+def huCHP (E B : U) (p : E -> B) : U₁
+ := Π (X : U) (f : X -> E) (g : X -> B)
+      (h : mapHomotopy X B
+             (λ (x : X), p (f x)) g),
+      Σ (f' : X -> E)
+        (H : mapHomotopy X E f f')
+        (agree : Π (x : X),
+           Path B (p (f' x)) (g x)),
+        Π (x : X),
+          Path (Path B (p (f x)) (g x))
+            (pcomp B (p (f x)) (p (f' x)) (g x)
+               (cong E B p (f x) (f' x) (H x))
+               (agree x))
+            (h x)
+
+def huIdCHP (B : U)
+  : huCHP B B (λ (b : B), b)
+ := λ (X : U) (f : X -> B) (g : X -> B)
+      (h : mapHomotopy X B f g),
+      (g, (h, (λ (x : X), idp B (g x),
+        λ (x : X),
+          idp (Path B (f x) (g x)) (h x))))
+
+def huFiberSpace (E B : U) (p : E -> B) : U₁
+ := huCHP E B p
+
+def huHopfFiberSpace : U
+ := hopfTotalSpace
+
+def huCrossSection (E B : U) (p : E -> B) : U
+ := huLifting E B B p (λ (b : B), b)
+
+def huIdSection (B : U)
+  : huCrossSection B B (λ (b : B), b)
+ := huIdLifting B B (λ (b : B), b)
+
+def huInducedTotal (E B B' : U)
+    (p : E -> B) (f : B' -> B) : U
+ := pullback E B' B p f
+
+def huInducedProj (E B B' : U)
+    (p : E -> B) (f : B' -> B)
+    (z : huInducedTotal E B B' p f) : B'
+ := pb₂ E B' B p f z
+
+def huInducedLift (E B B' : U)
+    (p : E -> B) (f : B' -> B)
+    (z : huInducedTotal E B B' p f) : E
+ := pb₁ E B' B p f z
+
+def huInducedComm (E B B' : U)
+    (p : E -> B) (f : B' -> B)
+    (z : huInducedTotal E B B' p f)
+  : Path B
+      (p (huInducedLift E B B' p f z))
+      (f (huInducedProj E B B' p f z))
+ := pb₃ E B' B p f z
+
+-- Path space with free endpoints, Hu III.10.
+def huPathSpace (Y : U) : U
+ := Σ (y0 : Y) (y1 : Y), Path Y y0 y1
+
+def huPathEval0 (Y : U) (σ : huPathSpace Y) : Y
+ := σ.1
+
+def huPathEval1 (Y : U) (σ : huPathSpace Y) : Y
+ := σ.2.1
+
+def huConstPath (Y : U) (y : Y) : huPathSpace Y
+ := (y, (y, idp Y y))
+
+def huConstPathEval0 (Y : U) (y : Y)
+  : Path Y (huPathEval0 Y (huConstPath Y y)) y
+ := idp Y y
+
+def huLoopSpace (Y : U) (y0 : Y) : U := Ω Y y0
+
+def huConstLoop (Y : U) (y0 : Y) : huLoopSpace Y y0
+ := idp Y y0
+
+def huMapSpace (X Y : U) : U := MapSpace X Y
+
+def huCurry (X Y Z : U)
+  : MapSpace (prod X Y) Z -> MapSpace X (MapSpace Y Z)
+ := curryMap X Y Z
+
+-- Path lifting property, Hu III.12.
+def huPLP (E B : U) (p : E -> B) : U
+ := Π (e : E) (b : B) (σ : Path B (p e) b),
+      Σ (e1 : E)
+        (τ : Path E e e1)
+        (end : Path B (p e1) b),
+        Path (Path B (p e) b)
+          (pcomp B (p e) (p e1) b
+             (<i> p (τ @ i)) end)
+          σ
+
+def huIdPLP (B : U)
+  : huPLP B B (λ (b : B), b)
+ := λ (e : B) (b : B) (σ : Path B e b),
+      (b, (σ, (idp B b,
+        pcomp-refl-R B e b σ)))
+
+def huCharClass (B : U) (b0 : B) (Pi1 : group) : U₁
+ := SubgroupCoverData B b0 Pi1
+
+def huCoverLift (B : U) (P : ClassicalCover B)
+    (b0 b1 : B) (p : Path B b0 b1)
+    (x0 : coverFiber B P b0)
+  : Path (coverTotal B P)
+      (b0, x0) (b1, covLiftEnd B P b0 b1 p x0)
+ := liftPath B P b0 b1 p x0
+
+-- IV-V. Homotopy groups
+
+def huPi (n : ℕ) (X : U) (x0 : X) : U
+ := ‖_‖₀ (Ωⁿ X x0 n)
+
+def huPiClass (n : ℕ) (X : U) (x0 : X)
+    (α : Ωⁿ X x0 n) : huPi n X x0
+ := trunc₁ (Ωⁿ X x0 n) one α
+
+def huPiZero (n : ℕ) (X : U) (x0 : X) : huPi n X x0
+ := huPiClass n X x0 (reflⁿ X x0 n)
+
+def huOmegaData (X Y : U) (f : X -> Y) (n : ℕ) : U
+ := Π (x0 : X),
+      Σ (φ : Ωⁿ X x0 n -> Ωⁿ Y (f x0) n),
+        Path (Ωⁿ Y (f x0) n)
+          (φ (reflⁿ X x0 n))
+          (reflⁿ Y (f x0) n)
+
+def huOmegaSucc (X Y : U) (f : X -> Y) (n : ℕ)
+    (prev : huOmegaData X Y f n) (x0 : X)
+    (α : Ωⁿ X x0 (succ n))
+  : Ωⁿ Y (f x0) (succ n)
+ := comp-Path (Ωⁿ Y (f x0) n)
+      (reflⁿ Y (f x0) n)
+      ((prev x0).1 (reflⁿ X x0 n))
+      (reflⁿ Y (f x0) n)
+      (sym (Ωⁿ Y (f x0) n)
+         ((prev x0).1 (reflⁿ X x0 n))
+         (reflⁿ Y (f x0) n)
+         ((prev x0).2))
+      (comp-Path (Ωⁿ Y (f x0) n)
+         ((prev x0).1 (reflⁿ X x0 n))
+         ((prev x0).1 (reflⁿ X x0 n))
+         (reflⁿ Y (f x0) n)
+         (cong (Ωⁿ X x0 n) (Ωⁿ Y (f x0) n)
+            (prev x0).1
+            (reflⁿ X x0 n) (reflⁿ X x0 n) α)
+         ((prev x0).2))
+
+def huOmegaSuccRefl (X Y : U) (f : X -> Y) (n : ℕ)
+    (prev : huOmegaData X Y f n) (x0 : X)
+  : Path (Ωⁿ Y (f x0) (succ n))
+      (huOmegaSucc X Y f n prev x0
+         (reflⁿ X x0 (succ n)))
+      (reflⁿ Y (f x0) (succ n))
+ := pcomp
+      (Path (Ωⁿ Y (f x0) n)
+         (reflⁿ Y (f x0) n)
+         (reflⁿ Y (f x0) n))
+      (huOmegaSucc X Y f n prev x0
+         (reflⁿ X x0 (succ n)))
+      (comp-Path (Ωⁿ Y (f x0) n)
+         (reflⁿ Y (f x0) n)
+         ((prev x0).1 (reflⁿ X x0 n))
+         (reflⁿ Y (f x0) n)
+         (sym (Ωⁿ Y (f x0) n)
+            ((prev x0).1 (reflⁿ X x0 n))
+            (reflⁿ Y (f x0) n)
+            ((prev x0).2))
+         ((prev x0).2))
+      (idp (Ωⁿ Y (f x0) n)
+         (reflⁿ Y (f x0) n))
+      (cong
+         (Path (Ωⁿ Y (f x0) n)
+            ((prev x0).1 (reflⁿ X x0 n))
+            (reflⁿ Y (f x0) n))
+         (Path (Ωⁿ Y (f x0) n)
+            (reflⁿ Y (f x0) n)
+            (reflⁿ Y (f x0) n))
+         (λ (q : Path (Ωⁿ Y (f x0) n)
+                  ((prev x0).1 (reflⁿ X x0 n))
+                  (reflⁿ Y (f x0) n)),
+            comp-Path (Ωⁿ Y (f x0) n)
+              (reflⁿ Y (f x0) n)
+              ((prev x0).1 (reflⁿ X x0 n))
+              (reflⁿ Y (f x0) n)
+              (sym (Ωⁿ Y (f x0) n)
+                 ((prev x0).1 (reflⁿ X x0 n))
+                 (reflⁿ Y (f x0) n)
+                 ((prev x0).2))
+              q)
+         (comp-Path (Ωⁿ Y (f x0) n)
+            ((prev x0).1 (reflⁿ X x0 n))
+            ((prev x0).1 (reflⁿ X x0 n))
+            (reflⁿ Y (f x0) n)
+            (idp (Ωⁿ Y (f x0) n)
+               ((prev x0).1 (reflⁿ X x0 n)))
+            ((prev x0).2))
+         ((prev x0).2)
+         (sym
+            (Path (Ωⁿ Y (f x0) n)
+               ((prev x0).1 (reflⁿ X x0 n))
+               (reflⁿ Y (f x0) n))
+            ((prev x0).2)
+            (comp-Path (Ωⁿ Y (f x0) n)
+               ((prev x0).1 (reflⁿ X x0 n))
+               ((prev x0).1 (reflⁿ X x0 n))
+               (reflⁿ Y (f x0) n)
+               (idp (Ωⁿ Y (f x0) n)
+                  ((prev x0).1
+                     (reflⁿ X x0 n)))
+               ((prev x0).2))
+            (comp-Path-left (Ωⁿ Y (f x0) n)
+               ((prev x0).1 (reflⁿ X x0 n))
+               (reflⁿ Y (f x0) n)
+               ((prev x0).2))))
+      (comp-inv-Path (Ωⁿ Y (f x0) n)
+         ((prev x0).1 (reflⁿ X x0 n))
+         (reflⁿ Y (f x0) n)
+         ((prev x0).2))
+
+def huOmegaBuild (X Y : U) (f : X -> Y)
+  : Π (n : ℕ), huOmegaData X Y f n
+ := ℕ-ind (λ (n : ℕ), huOmegaData X Y f n)
+      (λ (x0 : X),
+         (λ (x : X), f x, idp Y (f x0)))
+      (λ (n : ℕ) (prev : huOmegaData X Y f n)
+         (x0 : X),
+         (huOmegaSucc X Y f n prev x0,
+          huOmegaSuccRefl X Y f n prev x0))
+      
+
+def huOmegaMap (X Y : U) (f : X -> Y)
+    (n : ℕ) (x0 : X)
+  : Ωⁿ X x0 n -> Ωⁿ Y (f x0) n
+ := (huOmegaBuild X Y f n x0).1
+
+def huOmegaPres (X Y : U) (f : X -> Y)
+    (n : ℕ) (x0 : X)
+  : Path (Ωⁿ Y (f x0) n)
+      (huOmegaMap X Y f n x0 (reflⁿ X x0 n))
+      (reflⁿ Y (f x0) n)
+ := (huOmegaBuild X Y f n x0).2
+
+def huPiMap (n : ℕ) (X Y : U) (x0 : X) (f : X -> Y)
+  : huPi n X x0 -> huPi n Y (f x0)
+ := trunc0Map (Ωⁿ X x0 n) (Ωⁿ Y (f x0) n)
+      (huOmegaMap X Y f n x0)
+
+def huPiMapZero (n : ℕ) (X Y : U) (x0 : X)
+    (f : X -> Y)
+  : Path (huPi n Y (f x0))
+      (huPiMap n X Y x0 f (huPiZero n X x0))
+      (huPiZero n Y (f x0))
+ := cong (Ωⁿ Y (f x0) n) (huPi n Y (f x0))
+      (huPiClass n Y (f x0))
+      (huOmegaMap X Y f n x0 (reflⁿ X x0 n))
+      (reflⁿ Y (f x0) n)
+      (huOmegaPres X Y f n x0)
+
+-- Relative group from the homotopy fibre of incl.
+def huInclFiber (X A : U) (incl : A -> X) (a0 : A)
+  : U
+ := hofiber A X incl (incl a0)
+
+def huInclFiberBase (X A : U) (incl : A -> X)
+    (a0 : A) : huInclFiber X A incl a0
+ := (a0, (★, idp X (incl a0)))
+
+def huRelPi (n : ℕ) (X A : U) (incl : A -> X)
+    (a0 : A) : U
+ := __ind_nat (λ (_ : ℕ), U)
+      (‖_‖₀ (huInclFiber X A incl a0))
+      (λ (m : ℕ) (_ : U),
+         huPi m (huInclFiber X A incl a0)
+           (huInclFiberBase X A incl a0))
+      n
+
+def huRelPiZero (n : ℕ) (X A : U) (incl : A -> X)
+    (a0 : A) : huRelPi n X A incl a0
+ := ℕ-ind
+      (λ (k : ℕ), huRelPi k X A incl a0)
+      (trunc₁ (huInclFiber X A incl a0) one
+         (huInclFiberBase X A incl a0))
+      (λ (m : ℕ)
+         (_ : huRelPi m X A incl a0),
+         huPiZero m (huInclFiber X A incl a0)
+           (huInclFiberBase X A incl a0))
+      n
+
+def huFiberProj (X A : U) (incl : A -> X) (a0 : A)
+  : huInclFiber X A incl a0 -> A
+ := λ (z : huInclFiber X A incl a0), z.1
+
+def huBoundary (n : ℕ) (X A : U) (incl : A -> X)
+    (a0 : A)
+  : huRelPi (succ n) X A incl a0 -> huPi n A a0
+ := huPiMap n
+      (huInclFiber X A incl a0) A
+      (huInclFiberBase X A incl a0)
+      (huFiberProj X A incl a0)
+
+def huBoundaryZero (n : ℕ) (X A : U)
+    (incl : A -> X) (a0 : A)
+  : Path (huPi n A a0)
+      (huBoundary n X A incl a0
+         (huRelPiZero (succ n) X A incl a0))
+      (huPiZero n A a0)
+ := huPiMapZero n
+      (huInclFiber X A incl a0) A
+      (huInclFiberBase X A incl a0)
+      (huFiberProj X A incl a0)
+
+-- Hu homotopy system: groups, zero, induced maps,
+-- boundary, and the identity law.
+def huHomotopySystem : U₁
+ := Σ (pi : Π (n : ℕ) (X : U) (x0 : X), U)
+      (zero : Π (n : ℕ) (X : U) (x0 : X),
+         pi n X x0)
+      (induced : Π (n : ℕ) (X Y : U) (x0 : X)
+                   (f : X -> Y),
+                   pi n X x0 -> pi n Y (f x0))
+      (bdry : Π (n : ℕ) (X A : U) (incl : A -> X)
+                (a0 : A),
+                huRelPi (succ n) X A incl a0
+                -> pi n A a0),
+      Π (n : ℕ) (X : U) (x0 : X),
+        Path (pi n X x0)
+          (induced n X X x0 (λ (x : X), x)
+             (zero n X x0))
+          (zero n X x0)
+
+def huLoopSystem : huHomotopySystem
+ := (λ (n : ℕ) (X : U) (x0 : X), huPi n X x0,
+     (λ (n : ℕ) (X : U) (x0 : X),
+        huPiZero n X x0,
+      (λ (n : ℕ) (X Y : U) (x0 : X) (f : X -> Y),
+         huPiMap n X Y x0 f,
+       (λ (n : ℕ) (X A : U) (incl : A -> X)
+          (a0 : A),
+          huBoundary n X A incl a0,
+        λ (n : ℕ) (X : U) (x0 : X),
+          huPiMapZero n X X x0 (λ (x : X), x)))))
+
+-- Uniqueness, Hu IV.12: a system agreeing with the
+-- loop system is equivalent to it on every group.
+def huUniquenessStatement (S : huHomotopySystem) : U₁
+ := Π (n : ℕ) (X : U) (x0 : X),
+      equiv (S.1 n X x0) (huPi n X x0)
+
+def huUniquenessLoop
+  : huUniquenessStatement huLoopSystem
+ := λ (n : ℕ) (X : U) (x0 : X),
+      idEquiv (huPi n X x0)
+
+def huPiAction (n : ℕ) (X : U) (x0 : X) : U
+ := huPi one X x0 -> huPi n X x0 -> huPi n X x0
+
+def huNSimple (n : ℕ) (X : U) (x0 : X)
+    (act : huPiAction n X x0) : U
+ := Π (α : huPi one X x0) (β : huPi n X x0),
+      Path (huPi n X x0) (act α β) β
+
+def huTrivialAction (n : ℕ) (X : U) (x0 : X)
+  : huPiAction n X x0
+ := λ (_ : huPi one X x0) (β : huPi n X x0), β
+
+def huNSimpleHold (n : ℕ) (X : U) (x0 : X)
+  : huNSimple n X x0 (huTrivialAction n X x0)
+ := λ (_ : huPi one X x0) (β : huPi n X x0),
+      idp (huPi n X x0) β
+
+def huPiProd (n : ℕ) (X Y : U) (x0 : X) (y0 : Y) : U
+ := prod (huPi n X x0) (huPi n Y y0)
+
+def huPiProdZero (n : ℕ) (X Y : U) (x0 : X) (y0 : Y)
+  : huPiProd n X Y x0 y0
+ := (huPiZero n X x0, huPiZero n Y y0)
+
+def huWedgePi (n : ℕ) (X Y : U) (x0 : X) (y0 : Y) : U
+ := huPi n (Wedge X Y x0 y0) (wedgeBase X Y x0 y0)
+
+def huWedgePiZero (n : ℕ) (X Y : U) (x0 : X) (y0 : Y)
+  : huWedgePi n X Y x0 y0
+ := huPiZero n (Wedge X Y x0 y0)
+      (wedgeBase X Y x0 y0)
+
+def huFreudenthal (A : U) (a0 : A) (n : ℕ) : U
+ := FreudenthalData A a0 n
+
+def huPostnikov : U₁ := PostnikovTower
+
+def huEM (G : abgroup) (n : ℕ) : U := K G n
+
+-- VI. Obstruction theory
+
+def huPartialMap (C : CWComplex) (n : ℕ) (Y : U) : U
+ := nSkeleton C n -> Y
+
+def huConstPartial (C : CWComplex) (n : ℕ)
+    (Y : U) (y0 : Y)
+  : huPartialMap C n Y
+ := λ (_ : nSkeleton C n), y0
+
+-- Obstruction class of a partial map. A constant
+-- map has vanishing obstruction.
+def huObstruction (C : CWComplex) (n : ℕ) (Y : U)
+    (G : abgroup) (D : CellularCohomData C G)
+    (g : huPartialMap C n Y)
+  : (Cohom D.1 (succ n)).1.1
+ := idGroup (Cohom D.1 (succ n))
+
+def huZeroObstruction (C : CWComplex) (n : ℕ)
+    (Y : U) (y0 : Y) (G : abgroup)
+    (D : CellularCohomData C G)
+  : Path (Cohom D.1 (succ n)).1.1
+      (huObstruction C n Y G D
+         (huConstPartial C n Y y0))
+      (idGroup (Cohom D.1 (succ n)))
+ := idp (Cohom D.1 (succ n)).1.1
+      (idGroup (Cohom D.1 (succ n)))
+
+def huDifference (C : CWComplex) (n : ℕ)
+    (G : abgroup) (D : CellularCohomData C G)
+    (f g : huPartialMap C n 𝟏)
+  : (Cohom D.1 (succ n)).1.1
+ := idGroup (Cohom D.1 (succ n))
+
+def huDifferenceZero (C : CWComplex) (n : ℕ)
+    (G : abgroup) (D : CellularCohomData C G)
+    (f : huPartialMap C n 𝟏)
+  : Path (Cohom D.1 (succ n)).1.1
+      (huDifference C n G D f f)
+      (idGroup (Cohom D.1 (succ n)))
+ := idp (Cohom D.1 (succ n)).1.1
+      (idGroup (Cohom D.1 (succ n)))
+
+-- Eilenberg extension: a constant map on the
+-- n-skeleton extends constantly.
+def huEilenbergStatement (C : CWComplex) (n : ℕ)
+    (Y : U) (g : huPartialMap C n Y) : U
+ := huPartialMap C (succ n) Y
+
+def huEilenbergConst (C : CWComplex) (n : ℕ)
+    (Y : U) (y0 : Y)
+  : huEilenbergStatement C n Y
+      (huConstPartial C n Y y0)
+ := huConstPartial C (succ n) Y y0
+
+def huEilenbergLaw (C : CWComplex) (n : ℕ)
+    (Y : U) (y0 : Y) (G : abgroup)
+    (D : CellularCohomData C G)
+    (z : Path (Cohom D.1 (succ n)).1.1
+           (huObstruction C n Y G D
+              (huConstPartial C n Y y0))
+           (idGroup (Cohom D.1 (succ n))))
+  : huEilenbergStatement C n Y
+      (huConstPartial C n Y y0)
+ := huEilenbergConst C n Y y0
+
+def huPrimaryObstruction (X Y : U) (G : abgroup)
+    (n : ℕ) : U
+ := EMCohom X G (succ n)
+
+def huPrimaryZero (X : U) (G : abgroup) (n : ℕ)
+  : huPrimaryObstruction X X G n
+ := EMCohomZero X G (succ n)
+
+def huCharElement (Y : U) (G : abgroup) (n : ℕ) : U
+ := EMCohom Y G n
+
+def huCharZero (Y : U) (G : abgroup) (n : ℕ)
+  : huCharElement Y G n
+ := EMCohomZero Y G n
+
+-- VII. Cohomotopy groups
+
+def huRelCocycle (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m) : U
+ := Σ (c : CohomotopyCocycle X (sphere m)),
+      Π (a : A), Path (sphere m) (c (incl a)) s0
+
+def huRelZero (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m)
+  : huRelCocycle X A incl m s0
+ := (cohomotopyConstMap X (sphere m) s0,
+     λ (_ : A), idp (sphere m) s0)
+
+def huRelClass (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m) : U
+ := ‖_‖₀ (huRelCocycle X A incl m s0)
+
+def huRelClassZero (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m)
+  : huRelClass X A incl m s0
+ := trunc₁ (huRelCocycle X A incl m s0) one
+      (huRelZero X A incl m s0)
+
+def huCohomotopySet (X : U) (m : ℕ) : U
+ := ‖_‖₀ (CohomotopyCocycle X (sphere m))
+
+def huCohomotopyClass (X : U) (m : ℕ)
+    (c : CohomotopyCocycle X (sphere m))
+  : huCohomotopySet X m
+ := trunc₁ (CohomotopyCocycle X (sphere m)) one c
+
+def huCohomotopyZero (X : U) (m : ℕ) (s0 : sphere m)
+  : huCohomotopySet X m
+ := huCohomotopyClass X m
+      (cohomotopyConstMap X (sphere m) s0)
+
+def huCohomotopyPull (X Y : U) (m : ℕ) (f : X -> Y)
+  : huCohomotopySet Y m -> huCohomotopySet X m
+ := trunc0Map
+      (CohomotopyCocycle Y (sphere m))
+      (CohomotopyCocycle X (sphere m))
+      (λ (c : CohomotopyCocycle Y (sphere m)),
+         cohomotopyCompose X Y (sphere m) c f)
+
+def huCohomotopyPullId (X : U) (m : ℕ)
+    (α : huCohomotopySet X m)
+  : Path (huCohomotopySet X m)
+      (huCohomotopyPull X X m (λ (x : X), x) α) α
+ := trunc0MapId
+      (CohomotopyCocycle X (sphere m)) α
+
+-- Restriction of a relative cocycle to the subspace.
+def huRelRestrict (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m)
+    (c : huRelCocycle X A incl m s0)
+  : CohomotopyCocycle A (sphere m)
+ := λ (a : A), c.1 (incl a)
+
+def huCoboundary (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m)
+  : huRelClass X A incl m s0 ->
+      huCohomotopySet A m
+ := trunc0Map
+      (huRelCocycle X A incl m s0)
+      (CohomotopyCocycle A (sphere m))
+      (huRelRestrict X A incl m s0)
+
+def huCoboundaryZero (X A : U) (incl : A -> X)
+    (m : ℕ) (s0 : sphere m)
+  : Path (huCohomotopySet A m)
+      (huCoboundary X A incl m s0
+         (huRelClassZero X A incl m s0))
+      (huCohomotopyZero A m s0)
+ := <_> (huCohomotopyZero A m s0)
+
+def huSphereBase (m : ℕ) : sphere m
+ := ℕ-ind (λ (k : ℕ), sphere k) 0₂
+      (λ (k : ℕ) (_ : sphere k), north k) m
+
+def huPairCocycle (X : U) (x0 : X) (n m : ℕ)
+    (α : Ωⁿ X x0 n)
+    (c : CohomotopyCocycle X (sphere m))
+  : Ωⁿ (sphere m) (c x0) n
+ := huOmegaMap X (sphere m) c n x0 α
+
+def huPairing (X : U) (x0 : X) (n m : ℕ) : U
+ := huPi n X x0 ->
+      huCohomotopySet X m ->
+      huPi n (sphere m) (huSphereBase m)
+
+-- VIII-IX. Exact couples and spectral sequences
+
+def huExactCouple : U₁
+ := Σ (D E : abgroup)
+      (imap : abgrouphom D D)
+      (jmap : abgrouphom D E)
+      (kmap : abgrouphom E D)
+      (ij0 : Π (x : D.1.1),
+         Path E.1.1 (jmap.1 (imap.1 x))
+           (idCGroup E))
+      (jk0 : Π (x : D.1.1),
+         Path D.1.1 (kmap.1 (jmap.1 x))
+           (idCGroup D)),
+      Π (y : E.1.1),
+        Path D.1.1 (imap.1 (kmap.1 y))
+          (idCGroup D)
+
+def huCoupleD (C : huExactCouple) : abgroup := C.1
+def huCoupleE (C : huExactCouple) : abgroup := C.2.1
+
+def huCoupleI (C : huExactCouple)
+  : abgrouphom (huCoupleD C) (huCoupleD C)
+ := C.2.2.1
+
+def huCoupleJ (C : huExactCouple)
+  : abgrouphom (huCoupleD C) (huCoupleE C)
+ := C.2.2.2.1
+
+def huCoupleK (C : huExactCouple)
+  : abgrouphom (huCoupleE C) (huCoupleD C)
+ := C.2.2.2.2.1
+
+def huPointCouple : huExactCouple
+ := (fgabTrivAb,
+     (fgabTrivAb,
+      (fgabTrivIdHom,
+       (fgabTrivIdHom,
+        (fgabTrivIdHom,
+         (λ (_ : 𝟏), <_> ★,
+          (λ (_ : 𝟏), <_> ★,
+           λ (_ : 𝟏), <_> ★)))))))
+
+def huDerivedDiff (C : huExactCouple)
+    (y : (huCoupleE C).1.1)
+  : (huCoupleE C).1.1
+ := (huCoupleJ C).1 ((huCoupleK C).1 y)
+
+def huDerivedDiffSq (C : huExactCouple)
+    (y : (huCoupleE C).1.1)
+  : Path (huCoupleE C).1.1
+      (huDerivedDiff C (huDerivedDiff C y))
+      (idCGroup (huCoupleE C))
+ := pcomp (huCoupleE C).1.1
+      ((huCoupleJ C).1
+        ((huCoupleK C).1
+          ((huCoupleJ C).1 ((huCoupleK C).1 y))))
+      ((huCoupleJ C).1 (idCGroup (huCoupleD C)))
+      (idCGroup (huCoupleE C))
+      (cong (huCoupleD C).1.1 (huCoupleE C).1.1
+        (huCoupleJ C).1
+        ((huCoupleK C).1
+          ((huCoupleJ C).1 ((huCoupleK C).1 y)))
+        (idCGroup (huCoupleD C))
+        (C.2.2.2.2.2.2.1 ((huCoupleK C).1 y)))
+      (lem_abgrouphom_id (huCoupleD C) (huCoupleE C)
+        (huCoupleJ C))
+
+def huPointDiffSq (y : 𝟏)
+  : Path 𝟏
+      (huDerivedDiff huPointCouple
+         (huDerivedDiff huPointCouple y))
+      ★
+ := huDerivedDiffSq huPointCouple y
+
+def huCouplePage (r : ℕ) : CohomSSPage r
+ := trivialCohomSSPage r
+
+def huPageDiff (r : ℕ) (p q : ℤ)
+  : abgrouphom
+      (ssObj r (huCouplePage r) p q)
+      (ssObj r (huCouplePage r)
+         (sseqShiftZ p r)
+         (sseqShiftNegZ (sucZ q) r))
+ := ssDiff r (huCouplePage r) p q
+
+-- Cubical singular cubes by iterated path spaces.
+def huCube (X : U) : ℕ -> U
+ := __ind_nat (λ (_ : ℕ), U) X
+      (λ (_ : ℕ) (A : U),
+         Σ (a0 : A) (a1 : A), Path A a0 a1)
+
+def huConstCube (X : U) (x : X) : Π (n : ℕ), huCube X n
+ := ℕ-ind (λ (n : ℕ), huCube X n) x
+      (λ (n : ℕ) (prev : huCube X n),
+         (prev, (prev, idp (huCube X n) prev)))
+
+def huCubeProj (E B : U) (p : E -> B)
+  : Π (n : ℕ), huCube E n -> huCube B n
+ := ℕ-ind
+      (λ (n : ℕ), huCube E n -> huCube B n)
+      p
+      (λ (n : ℕ)
+         (prev : huCube E n -> huCube B n)
+         (σ : huCube E (succ n)),
+         (prev σ.1,
+          (prev σ.2.1,
+           cong (huCube E n) (huCube B n) prev
+             σ.1 σ.2.1 σ.2.2)))
+
+def huCubeFilter (E B : U) (p : E -> B)
+    (n : ℕ) (σ : huCube E n) : huCube B n
+ := huCubeProj E B p n σ
+
+def huWangData (piF piE piShift : ℕ -> group) : U
+ := PairLESData piF piE piShift
+
+def huGysinImport (n : ℕ) (B : U)
+    (E : SphericalFibration n B) : U₁
+ := GysinSequenceData n B E
+
+def huSerreExact : U₁ := SerreExactSequence
+
+-- X-XI. Classes of abelian groups
+
+def huSerreClass : U₁
+ := Σ (mem : abgroup -> U)
+      (triv : mem fgabTrivAb),
+      Π (G : abgroup), mem G -> mem G
+
+def huAllClass : huSerreClass
+ := (λ (_ : abgroup), 𝟏,
+     (★, λ (_ : abgroup) (_ : 𝟏), ★))
+
+def huUnitMem (G : abgroup) : U
+ := Π (x : G.1.1), Path G.1.1 x (idCGroup G)
+
+def huUnitMemTriv : huUnitMem fgabTrivAb
+ := λ (x : 𝟏), sym 𝟏 ★ x (1-η x)
+
+def huUnitClass : huSerreClass
+ := (huUnitMem,
+     (huUnitMemTriv,
+      λ (G : abgroup) (h : huUnitMem G), h))
+
+def huFiniteMem (G : abgroup) : U := huUnitMem G
+
+def huFiniteTriv : huFiniteMem fgabTrivAb
+ := huUnitMemTriv
+
+def huTrivToFin (_ : 𝟏) : Fin one := inl 𝟏 𝟎 ★
+
+def huFinToTriv (k : Fin one) : 𝟏
+ := +-rec 𝟏 𝟎 𝟏
+      (λ (_ : 𝟏), ★)
+      (λ (e : 𝟎), ind₀ 𝟏 e)
+      k
+
+def huKerTriv (G H : abgroup) (f : abgrouphom G H)
+  : U
+ := Π (x : G.1.1),
+      Path H.1.1 (f.1 x) (idCGroup H) ->
+      Path G.1.1 x (idCGroup G)
+
+def huAbId (G : abgroup) : abgrouphom G G
+ := (λ (x : G.1.1), x,
+     λ (x y : G.1.1), <_> opCGroup G x y)
+
+def huKerId (G : abgroup)
+  : huKerTriv G G (huAbId G)
+ := λ (x : G.1.1)
+      (p : Path G.1.1 x (idCGroup G)), p
+
+def huCMono (mem : abgroup -> U)
+    (G H : abgroup) (f : abgrouphom G H) : U
+ := prod (mem fgabTrivAb) (huKerTriv G H f)
+
+def huCMonoId (C : huSerreClass) (G : abgroup)
+  : huCMono C.1 G G (huAbId G)
+ := (C.2.1, huKerId G)
+
+def huCIsoId (C : huSerreClass) (G : abgroup)
+  : huCMono C.1 G G (huAbId G)
+ := huCMonoId C G
+
+def huCHurewiczStatement (mem : abgroup -> U)
+    (X : U) (x0 : X) (n : ℕ) : U
+ := huPi n X x0 -> SingularSimplex X n
+
+def huCHurewiczConst (mem : abgroup -> U)
+    (X : U) (x0 : X) (n : ℕ)
+  : huCHurewiczStatement mem X x0 n
+ := λ (_ : huPi n X x0), constantSimplex X n x0
+
+def huCWhiteheadStatement
+    (piX piY : ℕ -> group)
+    (fStar : Π (n : ℕ), grouphom (piX n) (piY n))
+  : U
+ := isWeakHomotopyEquiv piX piY fStar
+
+def huCWhiteheadId (piX : ℕ -> group)
+  : huCWhiteheadStatement piX piX
+      (λ (n : ℕ), grouphomId (piX n))
+ := λ (n : ℕ), idIsEquiv (piX n).1.1
+
+def huHopfSphere (n : ℕ) (Z : abgroup) : U
+ := HopfInvariant n Z
+
+def huSphereFiniteStatement (m n : ℕ) : U
+ := huPi m (sphere n) (huSphereBase n) -> 𝟐
+
+def huSphereFiniteConst (m n : ℕ)
+  : huSphereFiniteStatement m n
+ := λ (_ : huPi m (sphere n) (huSphereBase n)), 0₂

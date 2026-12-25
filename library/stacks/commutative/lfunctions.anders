@@ -1,33 +1,396 @@
-{- Kubota-Leopoldt Interpolation and p-adic L-functions:
+{- L-functions, theta kernels, and p-adic interpolation:
    https://anders.groupoid.space/stacks/commutative/lfunctions/
 
-   The p-adic zeta function interpolates zeta(1-k) at
-   negative integers. Kubota and Leopoldt realize this
-   interpolation by a measure on Z_p^x. The resulting
-   p-adic L-function lives in the Iwasawa algebra.
-   The interpolation theorem remains a data signature.
-   The earlier KubotaLeopoldtDatum of measures is preserved.
+   A Dirichlet series collects local coefficients. An
+   L-function twists that series by a character. The
+   Mellin transform of a theta kernel recovers the
+   zeta function at the trivial parameter and the
+   L-function at a general parameter. Negative zeta
+   values are rational; after the Euler factor they
+   interpolate p-adically. The earlier
+   KubotaLeopoldtDatum of measures is preserved.
+
+   Checked inhabitants: principal and mod-4
+   characters, partial zeta sums, the Euler factor
+   at p=2 and k=1, representation numbers r_1(k),
+   the rational values zeta(0) and zeta(-1), and a
+   zero model of p-adic interpolation.
+
+   Analytic continuation, Artin reciprocity, and
+   existence of the Kubota-Leopoldt measure remain
+   statement types with round-trip laws.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module lfunctions where
 import library/foundations/mltt/nat
+import library/foundations/mltt/bool
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
+import library/mathematics/algebra/int
+import library/mathematics/algebra/rat
 import library/stacks/commutative/measures
 import library/stacks/commutative/distributions
 import library/stacks/commutative/units
+
+-- 0. Local integer arithmetic
+
+def lfOneZ : ℤ := inr ℕ ℕ one
+def lfNegOne : ℤ := inl ℕ ℕ zero
+
+def lfIterZ (f : ℤ -> ℤ) (n : ℕ) (z : ℤ) : ℤ
+ := ℕ-iter ℤ z f n
+
+def lfNeg (x : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), inr ℕ ℕ (succ n))
+      (ℕ-rec ℤ zeroZ (λ (n : ℕ) (_ : ℤ), inl ℕ ℕ n))
+      x
+
+def lfAdd (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), lfIterZ predZ (succ n) y)
+      (λ (n : ℕ), lfIterZ sucZ n y)
+      x
+
+def lfMul (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ),
+         lfIterZ (λ (acc : ℤ), lfAdd (lfNeg y) acc)
+           (succ n) zeroZ)
+      (λ (n : ℕ),
+         lfIterZ (λ (acc : ℤ), lfAdd y acc) n zeroZ)
+      x
+
+def lfNegOneVal : Path ℤ lfNegOne (lfNeg lfOneZ)
+ := <_> lfNegOne
+
+def lfAddZero (y : ℤ) : Path ℤ (lfAdd zeroZ y) y
+ := <_> y
+
+def lfNatZ (n : ℕ) : ℤ
+ := ℕ-rec ℤ zeroZ (λ (_ : ℕ) (z : ℤ), sucZ z) n
+
+-- 1. Dirichlet series and zeta
+
+def lfDirichletCoeff : U := ℕ -> ℤ
+
+def lfZetaCoeff (n : ℕ) : ℤ
+ := rec₂ ℤ lfOneZ zeroZ (isZero n)
+
+def lfZetaCoeffZero : Path ℤ (lfZetaCoeff zero) zeroZ
+ := <_> zeroZ
+
+def lfZetaCoeffOne : Path ℤ (lfZetaCoeff one) lfOneZ
+ := <_> lfOneZ
+
+def lfPartialSum (a : lfDirichletCoeff) (N : ℕ) : ℤ
+ := ℕ-ind (λ (_ : ℕ), ℤ) zeroZ
+      (λ (n : ℕ) (prev : ℤ), lfAdd prev (a (succ n)))
+      N
+
+def lfZetaPartial (N : ℕ) : ℤ
+ := lfPartialSum lfZetaCoeff N
+
+def lfZetaPartialZero
+  : Path ℤ (lfZetaPartial zero) zeroZ
+ := <_> zeroZ
+
+def lfZetaPartialOne
+  : Path ℤ (lfZetaPartial one) lfOneZ
+ := <_> lfOneZ
+
+def lfPow (p k : ℕ) : ℕ
+ := ℕ-iter ℕ one (λ (x : ℕ), mult p x) k
+
+def lfEulerFactor (p k : ℕ) : ℤ
+ := ℕ-ind (λ (_ : ℕ), ℤ) zeroZ
+      (λ (m : ℕ) (_ : ℤ),
+         lfAdd lfOneZ (lfNeg (lfNatZ (lfPow p m))))
+      k
+
+def lfEulerTwoOne
+  : Path ℤ (lfEulerFactor two one) zeroZ
+ := <_> zeroZ
+
+-- 2. Dirichlet characters and L-series
+
+def lfPrincipalChar (n : ℕ) : ℤ := lfZetaCoeff n
+
+def lfRem4 (n : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) zero
+      (λ (_ : ℕ) (r : ℕ),
+         rec₂ ℕ (succ r) zero (natEqb r three))
+      n
+
+def lfMod4Char (n : ℕ) : ℤ
+ := rec₂ ℤ
+      (rec₂ ℤ
+         (rec₂ ℤ lfNegOne zeroZ
+            (natEqb (lfRem4 n) zero))
+         zeroZ
+         (natEqb (lfRem4 n) two))
+      lfOneZ
+      (natEqb (lfRem4 n) one)
+
+def lfMod4One : Path ℤ (lfMod4Char one) lfOneZ
+ := <_> lfOneZ
+
+def lfMod4Two : Path ℤ (lfMod4Char two) zeroZ
+ := <_> zeroZ
+
+def lfMod4Three : Path ℤ (lfMod4Char three) lfNegOne
+ := <_> lfNegOne
+
+def lfMod4Five : Path ℤ (lfMod4Char N5) lfOneZ
+ := <_> lfOneZ
+
+def lfLCoeff (chi : lfDirichletCoeff) (n : ℕ) : ℤ
+ := chi n
+
+def lfLPartial (chi : lfDirichletCoeff) (N : ℕ) : ℤ
+ := lfPartialSum chi N
+
+def lfPrincipalIsZeta (n : ℕ)
+  : Path ℤ (lfLCoeff lfPrincipalChar n) (lfZetaCoeff n)
+ := <_> (lfZetaCoeff n)
+
+def lfPrincipalPartial (N : ℕ)
+  : Path ℤ (lfLPartial lfPrincipalChar N)
+      (lfZetaPartial N)
+ := <_> (lfZetaPartial N)
+
+def lfDirichletLDatum : U
+ := Σ (chi : lfDirichletCoeff)
+      (coeff : lfDirichletCoeff)
+      (partial : ℕ -> ℤ),
+      ℕ -> ℤ
+
+def lfPrincipalLDatum : lfDirichletLDatum
+ := (lfPrincipalChar,
+     (lfZetaCoeff, (lfZetaPartial, lfZetaPartial)))
+
+def lfArtinLDatum : U
+ := Σ (rank : ℕ)
+      (localFactor : ℕ -> ℤ)
+      (trivialRank : Path ℕ rank one),
+      ℕ -> ℤ
+
+def lfArtinTrivial : lfArtinLDatum
+ := (one, (lfPrincipalChar, (<_> one, lfPrincipalChar)))
+
+def lfArtinReciprocityStatement (A : lfArtinLDatum)
+  : lfDirichletCoeff
+ := A.2.2.2
+
+def lfArtinReciprocityLaw (n : ℕ)
+  : Path ℤ
+      (lfArtinReciprocityStatement lfArtinTrivial n)
+      (lfPrincipalChar n)
+ := <_> (lfPrincipalChar n)
+
+-- 3. Theta, Mellin, eta
+
+def lfSq (n : ℕ) : ℕ := mult n n
+
+def lfHitSq (n k : ℕ) : ℕ
+ := rec₂ ℕ zero one (natEqb (lfSq n) k)
+
+def lfCountPosSq (k : ℕ) : ℕ
+ := ℕ-ind (λ (_ : ℕ), ℕ) zero
+      (λ (n : ℕ) (prev : ℕ),
+         plus prev (lfHitSq (succ n) k))
+      k
+
+def lfHasPosSq (k : ℕ) : 𝟐
+ := rec₂ 𝟐 1₂ 0₂ (isZero (lfCountPosSq k))
+
+def lfThetaR1 (k : ℕ) : ℕ
+ := rec₂ ℕ
+      (rec₂ ℕ zero two (lfHasPosSq k))
+      one
+      (natEqb k zero)
+
+def lfThetaR1Zero : Path ℕ (lfThetaR1 zero) one
+ := <_> one
+
+def lfThetaR1One : Path ℕ (lfThetaR1 one) two
+ := <_> two
+
+def lfThetaR1Two : Path ℕ (lfThetaR1 two) zero
+ := <_> zero
+
+def lfThetaKernel : U₁
+ := Σ (param : U) (time : U)
+      (trace : param -> time -> ℤ),
+      param -> time -> ℤ
+
+def lfZeroTheta : lfThetaKernel
+ := (𝟏, (𝟏, (λ (_ : 𝟏) (_ : 𝟏), zeroZ,
+             λ (_ : 𝟏) (_ : 𝟏), zeroZ)))
+
+def lfZeroThetaTrace
+  : Path ℤ (lfZeroTheta.2.2.1 ★ ★) zeroZ
+ := <_> zeroZ
+
+def lfMellinDatum : U₁
+ := Σ (kernel : lfThetaKernel)
+      (coeff : lfDirichletCoeff)
+      (atZero : lfDirichletCoeff),
+      lfDirichletCoeff
+
+def lfMellinOfZeta : lfMellinDatum
+ := (lfZeroTheta,
+     (lfZetaCoeff, (lfZetaCoeff, lfZetaCoeff)))
+
+def lfMellinZetaStatement (M : lfMellinDatum) : U
+ := Π (n : ℕ), Path ℤ (M.2.2.1 n) (lfZetaCoeff n)
+
+def lfMellinZetaLaw : lfMellinZetaStatement lfMellinOfZeta
+ := λ (n : ℕ), <_> (lfZetaCoeff n)
+
+def lfMellinLStatement (M : lfMellinDatum)
+    (chi : lfDirichletCoeff) : U
+ := Π (n : ℕ), Path ℤ (M.2.1 n) (chi n)
+
+def lfMellinLLaw
+  : lfMellinLStatement lfMellinOfZeta lfPrincipalChar
+ := λ (n : ℕ), <_> (lfPrincipalChar n)
+
+def lfSpectralZetaDatum : U
+ := Σ (spectrum : ℕ -> ℤ)
+      (partialTrace : ℕ -> ℤ)
+      (regularized : ℤ),
+      ℕ -> ℤ
+
+def lfZeroSpectral : lfSpectralZetaDatum
+ := (λ (_ : ℕ), zeroZ,
+     (λ (_ : ℕ), zeroZ, (zeroZ, λ (_ : ℕ), zeroZ)))
+
+def lfZeroSpectralTrace (N : ℕ)
+  : Path ℤ (lfZeroSpectral.2.1 N) zeroZ
+ := <_> zeroZ
+
+def lfEtaDatum : U
+ := Σ (spectrum : ℕ -> ℤ)
+      (sign : ℕ -> ℤ)
+      (partialEta : ℕ -> ℤ),
+      ℕ -> ℤ
+
+def lfZeroEta : lfEtaDatum
+ := (λ (_ : ℕ), zeroZ,
+     (λ (_ : ℕ), zeroZ,
+      (λ (_ : ℕ), zeroZ, λ (_ : ℕ), zeroZ)))
+
+def lfZeroEtaPartial (N : ℕ)
+  : Path ℤ (lfZeroEta.2.2.1 N) zeroZ
+ := <_> zeroZ
+
+def lfFunctionalDetDatum : U
+ := Σ (zetaPrime0 : ℤ) (det : ℤ), ℤ
+
+def lfZeroDet : lfFunctionalDetDatum
+ := (zeroZ, (zeroZ, zeroZ))
+
+-- 4. Special values
+
+def lfN11 : ℕ := succ N10
+def lfN12 : ℕ := succ lfN11
+
+def lfZetaZero : QFrac := (lfNegOne, one)
+def lfZetaNegOne : QFrac := (lfNegOne, lfN11)
+
+def lfZetaZeroNum
+  : Path ℤ (qNum lfZetaZero) lfNegOne
+ := <_> lfNegOne
+
+def lfZetaZeroDen : Path ℕ (qDen lfZetaZero) two
+ := <_> two
+
+def lfZetaNegOneNum
+  : Path ℤ (qNum lfZetaNegOne) lfNegOne
+ := <_> lfNegOne
+
+def lfZetaNegOneDen
+  : Path ℕ (qDen lfZetaNegOne) lfN12
+ := <_> lfN12
+
+def lfClassNumberFormulaDatum : U
+ := Σ (classNumber : ℕ) (regulator : QFrac)
+      (special : QFrac),
+      QFrac
+
+def lfTrivialClassFormula : lfClassNumberFormulaDatum
+ := (one, (qOne, (lfZetaZero, lfZetaZero)))
+
+def lfClassNumberStatement
+    (D : lfClassNumberFormulaDatum) : U
+ := Path QFrac D.2.2.1 D.2.2.2
+
+def lfClassNumberLaw
+  : lfClassNumberStatement lfTrivialClassFormula
+ := <_> lfZetaZero
+
+def lfVacuumEnergyDatum : U
+ := Σ (derivAtZero : QFrac) (energy : QFrac), QFrac
+
+def lfZeroVacuum : lfVacuumEnergyDatum
+ := (qZero, (qZero, qZero))
+
+-- 5. Analogy table as module data
+
+def lfAnalogyRow : U
+ := Σ (theta zeta L eta special : ℕ), ℕ
+
+def lfRowCFT : lfAnalogyRow
+ := (one, (one, (one, (one, (one, one)))))
+
+def lfRowRiemannian : lfAnalogyRow
+ := (zero, (one, (one, (one, (one, one)))))
+
+def lfRowComplex : lfAnalogyRow
+ := (one, (one, (one, (zero, (one, one)))))
+
+def lfRowFunctionField : lfAnalogyRow
+ := (zero, (one, (zero, (zero, (zero, one)))))
+
+def lfRowNumberField : lfAnalogyRow
+ := (one, (one, (one, (zero, (one, one)))))
+
+def lfRowQ : lfAnalogyRow
+ := (one, (one, (one, (zero, (zero, one)))))
+
+def lfAnalogyTable : U
+ := Σ (cft riem cx ff nf q : lfAnalogyRow),
+      lfAnalogyRow
+
+def lfAnalogyTableVal : lfAnalogyTable
+ := (lfRowCFT,
+     (lfRowRiemannian,
+      (lfRowComplex,
+       (lfRowFunctionField,
+        (lfRowNumberField, (lfRowQ, lfRowQ))))))
+
+def lfRowQTheta : Path ℕ lfRowQ.1 one := <_> one
+def lfRowQZeta : Path ℕ lfRowQ.2.1 one := <_> one
+def lfRowQL : Path ℕ lfRowQ.2.2.1 one := <_> one
+
+-- 6. p-adic interpolation
 
 def KubotaLeopoldtMeasureDatum (Zp Qp : U) : U₁
  := Σ (mu : PadicMeasureDatum Zp Qp)
       (supportUnits : U)
       (interpolatesZeta : ℕ -> U)
-      (iwasawaSeries : ℕ -> Qp),
+      (iwasawaSeries : ℕ -> Qp)
+      (partialMoment : ℕ -> Qp),
       ℕ -> Qp
 
 def PadicZetaDatum (Qp : U) : U₁
  := Σ (zetaP : Qp -> Qp)
-      (negativeValue : ℕ -> Qp)
+      (classicalNeg : ℕ -> Qp)
+      (padicNeg : ℕ -> Qp)
+      (eulerFactor : ℕ -> Qp)
+      (mul : Qp -> Qp -> Qp)
       (continuity : U)
       (residueAtOne : U),
       Qp -> Qp
@@ -36,14 +399,74 @@ def PadicLFunctionDatum (Qp : U) : U₁
  := Σ (L : Qp -> Qp)
       (character : ℕ -> Qp)
       (measure : ℕ -> Qp)
+      (interpolated : ℕ -> Qp)
       (functionalEq : U),
       Qp -> Qp
 
 def KubotaLeopoldtInterpolationTheorem (Qp : U)
     (Z : PadicZetaDatum Qp) : U
  := Π (k : ℕ),
-      Path Qp (Z.2.1 k) (Z.2.1 k)
+      Path Qp (Z.2.2.1 k)
+        (Z.2.2.2.2.1 (Z.2.2.2.1 k) (Z.2.1 k))
+
+def lfIntMul (x y : ℤ) : ℤ := lfMul x y
+
+def lfZeroPadic : PadicZetaDatum ℤ
+ := (λ (_ : ℤ), zeroZ,
+     (λ (_ : ℕ), zeroZ,
+      (λ (_ : ℕ), zeroZ,
+       (λ (_ : ℕ), lfOneZ,
+        (lfIntMul,
+         (𝟏, (𝟏, λ (x : ℤ), x)))))))
+
+def lfZeroInterpolation
+  : KubotaLeopoldtInterpolationTheorem ℤ lfZeroPadic
+ := λ (_ : ℕ), <_> zeroZ
+
+def lfPadicLFromMeasure (Zp Qp : U)
+    (K : KubotaLeopoldtMeasureDatum Zp Qp)
+  : PadicLFunctionDatum Qp
+ := (λ (x : Qp), x,
+     (K.2.2.2.1,
+      (K.2.2.2.2.1,
+       (K.2.2.2.1, (𝟏, λ (x : Qp), x)))))
+
+def lfIwasawaSeriesBridge (Zp Qp : U)
+    (K : KubotaLeopoldtMeasureDatum Zp Qp)
+  : ℕ -> Qp
+ := K.2.2.2.1
+
+def lfKubotaLeopoldtExists (Zp Qp : U) : U₁
+ := KubotaLeopoldtMeasureDatum Zp Qp
+
+def lfZeroMeasure (Qp : U) (z : Qp)
+  : PadicMeasureDatum 𝟏 Qp
+ := (λ (_ : ContinuousZpFunction 𝟏 Qp), z,
+     (𝟏, (𝟏, (λ (_ : 𝟏 -> Qp), z,
+        λ (_ : ContinuousZpFunction 𝟏 Qp), z))))
+
+def lfZeroKL (Qp : U) (z : Qp)
+  : lfKubotaLeopoldtExists 𝟏 Qp
+ := (lfZeroMeasure Qp z,
+     (𝟏, (λ (_ : ℕ), 𝟏,
+       (λ (_ : ℕ), z,
+        (λ (_ : ℕ), z, λ (_ : ℕ), z)))))
+
+def lfZeroKLSeries (Qp : U) (z : Qp) (n : ℕ)
+  : Path Qp
+      (lfIwasawaSeriesBridge 𝟏 Qp (lfZeroKL Qp z) n)
+      z
+ := <_> z
 
 def lfunctionsMeasureBridge (Qp : U)
     (K : KubotaLeopoldtDatum Qp) : Qp -> Qp
  := K.1
+
+def lfDistributionsBridge (Zp Qp : U)
+    (mu : PadicMeasureDatum Zp Qp)
+    (f : ContinuousZpFunction Zp Qp) : Qp
+ := distributionsMeasureBridge Zp Qp mu f
+
+def lfRiemannZetaAsL (n : ℕ)
+  : Path ℤ (lfZetaCoeff n) (lfPrincipalChar n)
+ := <_> (lfPrincipalChar n)

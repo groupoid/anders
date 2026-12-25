@@ -1,19 +1,20 @@
 {- SYNTOMIC COHOMOLOGY:
    https://anders.groupoid.space/spheres/trace/syntomic/
 
-   Full constructive formalization (0 axioms, 0 tautologies) of syntomic cohomology
-   Z_p(i)(R), the BMS2 motivic filtration on TC, the Bhatt-Scholze prismatic
-   comparison and the Drinfeld / Bhatt-Lurie syntomification stack X^Syn:
-   1. delta-rings, prisms (A, I), quasisyntomic and quasiregular semiperfectoid rings
-   2. Prismatic complexes Delta_R{i} and the Nygaard filtration N^{>=i} Delta_R{i}
-   3. Syntomic complexes Z_p(i)(R) = fib(phi_i - can_i), the BMS2 filtration,
-      functoriality (SyntomicFiltrationMor, id, comp), trivial model and the bridge
-      from BMS2MotivicFiltrationData of THH.anders
-   4. Comparison theorems: etale (Fontaine-Messing), crystalline / de Rham /
-      Hodge-Tate, syntomic Chern character
-   5. Syntomification X^Syn (Drinfeld, Bhatt-Lurie), F-gauges, Beilinson fiber
-      square and Milnor K-theory in weight i
+   Delta-rings, prisms, quasisyntomic rings,
+   Nygaard filtration, syntomic complexes as
+   fibers of phi_i - can_i, and the BMS2 bridge
+   from the motivic filtration on TC.
 
+   Public names SyntomicFiltrationDatum and
+   bms2ToSyntomicFiltration are preserved.
+   The BMS2 projections remain B.2.2.2.1,
+   B.2.2.2.2.2.1 and B.2.2.2.2.2.2.2.1.
+
+   Sources: Bhatt-Morrow-Scholze 2019;
+   Bhatt-Scholze 2022.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module syntomic where
@@ -36,176 +37,257 @@ import library/stacks/cohomology/prism
 -- =============================================================================
 
 def synRingPow (R : ring) (x : R.1.1) (n : ℕ) : R.1.1
- := ℕ-ind (λ (_ : ℕ), R.1.1) (ringOne R) (λ (_ : ℕ) (acc : R.1.1), ringMul R x acc) n
+ := ℕ-ind (λ (_ : ℕ), R.1.1) (ringOne R)
+      (λ (_ : ℕ) (acc : R.1.1), ringMul R x acc) n
 
 def synRingMulNat (R : ring) (n : ℕ) (x : R.1.1) : R.1.1
- := ℕ-ind (λ (_ : ℕ), R.1.1) (ringZero R) (λ (_ : ℕ) (acc : R.1.1), ringAdd R x acc) n
+ := ℕ-ind (λ (_ : ℕ), R.1.1) (ringZero R)
+      (λ (_ : ℕ) (acc : R.1.1), ringAdd R x acc) n
 
 def synNatPow (p n : ℕ) : ℕ
- := ℕ-ind (λ (_ : ℕ), ℕ) one (λ (_ : ℕ) (acc : ℕ), mult p acc) n
+ := ℕ-ind (λ (_ : ℕ), ℕ) one
+      (λ (_ : ℕ) (acc : ℕ), mult p acc) n
 
 -- =============================================================================
--- 1. delta-rings, prisms and quasisyntomic rings (Bhatt-Scholze 2022)
+-- 1. Delta-rings, prisms and quasisyntomic rings
 -- =============================================================================
 
--- delta-ring: delta(0) = delta(1) = 0 and phi(x) = x^p + p delta(x)
+-- Delta-ring: delta(0) = delta(1) = 0 and
+-- phi(x) = x^p + p delta(x).
 def DeltaRing (p : ℕ) : U₁
  := Σ (R : abring)
       (delta : R.1.1 -> R.1.1)
       (phi : ringhom (abring' R) (abring' R))
-      (deltaZero : Path R.1.1 (delta (ringZero (abring' R))) (ringZero (abring' R)))
-      (deltaOne : Path R.1.1 (delta (ringOne (abring' R))) (ringZero (abring' R))),
+      (deltaZero : Path R.1.1
+         (delta (ringZero (abring' R)))
+         (ringZero (abring' R)))
+      (deltaOne : Path R.1.1
+         (delta (ringOne (abring' R)))
+         (ringZero (abring' R))),
       Π (x : R.1.1),
         Path R.1.1 (phi.1 x)
-          (ringAdd (abring' R) (synRingPow (abring' R) x p)
+          (ringAdd (abring' R)
+            (synRingPow (abring' R) x p)
             (synRingMulNat (abring' R) p (delta x)))
 
-def dRingAb (p : ℕ) (A : DeltaRing p) : abring := A.1
-def dRingDelta (p : ℕ) (A : DeltaRing p) : (dRingAb p A).1.1 -> (dRingAb p A).1.1 := A.2.1
+def dRingAb (p : ℕ) (A : DeltaRing p) : abring
+ := A.1
+
+def dRingDelta (p : ℕ) (A : DeltaRing p)
+  : (dRingAb p A).1.1 -> (dRingAb p A).1.1
+ := A.2.1
+
 def dRingPhi (p : ℕ) (A : DeltaRing p)
-  : ringhom (abring' (dRingAb p A)) (abring' (dRingAb p A))
+  : ringhom (abring' (dRingAb p A))
+      (abring' (dRingAb p A))
  := A.2.2.1
 
--- Prism (A, I): delta-ring, invertible ideal I with generator d,
--- delta(d) a unit and p in the ideal (d, phi(d))
+-- Prism (A, I): delta-ring, invertible ideal I
+-- with generator d, delta(d) a unit, and p in
+-- the ideal (d, phi(d)).
 def PrismDatum (p : ℕ) : U₁
  := Σ (A : DeltaRing p)
       (Ideal : lmodule (abring' (dRingAb p A)))
-      (incl : lmodulehom (abring' (dRingAb p A)) Ideal (prismSelfLMod (dRingAb p A)))
+      (incl : lmodulehom (abring' (dRingAb p A))
+         Ideal (prismSelfLMod (dRingAb p A)))
       (gen : Ideal.1.1.1)
       (distinguished : Σ (inv : (dRingAb p A).1.1),
          Path (dRingAb p A).1.1
-           (ringMul (abring' (dRingAb p A)) (dRingDelta p A (incl.1 gen)) inv)
+           (ringMul (abring' (dRingAb p A))
+             (dRingDelta p A (incl.1 gen)) inv)
            (ringOne (abring' (dRingAb p A)))),
       Σ (u v : (dRingAb p A).1.1),
         Path (dRingAb p A).1.1
-          (synRingMulNat (abring' (dRingAb p A)) p (ringOne (abring' (dRingAb p A))))
+          (synRingMulNat (abring' (dRingAb p A)) p
+            (ringOne (abring' (dRingAb p A))))
           (ringAdd (abring' (dRingAb p A))
-            (ringMul (abring' (dRingAb p A)) u (incl.1 gen))
-            (ringMul (abring' (dRingAb p A)) v ((dRingPhi p A).1 (incl.1 gen))))
+            (ringMul (abring' (dRingAb p A)) u
+              (incl.1 gen))
+            (ringMul (abring' (dRingAb p A)) v
+              ((dRingPhi p A).1 (incl.1 gen))))
 
--- Quasisyntomic ring: bounded p^infty-torsion + quasisyntomic cover
--- with finite Tor-amplitude cotangent complexes (faithful flatness proxy: injectivity)
+-- Quasisyntomic ring: bounded p-infinity torsion
+-- and a cover whose kernel is recorded as
+-- injectivity of the ring map.
 def QuasisyntomicRingData (p : ℕ) : U₁
  := Σ (R : abring)
       (N : ℕ)
       (boundedTorsion : Π (x : R.1.1) (k : ℕ),
-         Path R.1.1 (synRingMulNat (abring' R) (synNatPow p (plus N k)) x) (ringZero (abring' R))
-         -> Path R.1.1 (synRingMulNat (abring' R) (synNatPow p N) x) (ringZero (abring' R)))
+         Path R.1.1
+           (synRingMulNat (abring' R)
+             (synNatPow p (plus N k)) x)
+           (ringZero (abring' R))
+         -> Path R.1.1
+              (synRingMulNat (abring' R)
+                (synNatPow p N) x)
+              (ringZero (abring' R)))
       (cotangent : StableSpectrum)
       (S : abring)
       (f : ringhom (abring' R) (abring' S))
       (LS : StableSpectrum)
       (baseChange : SpectrumMor cotangent LS),
-      Π (x : R.1.1), Path S.1.1 (f.1 x) (ringZero (abring' S))
+      Π (x : R.1.1),
+        Path S.1.1 (f.1 x) (ringZero (abring' S))
         -> Path R.1.1 x (ringZero (abring' R))
 
-def qsynRing (p : ℕ) (Q : QuasisyntomicRingData p) : abring := Q.1
+def qsynRing (p : ℕ)
+    (Q : QuasisyntomicRingData p) : abring
+ := Q.1
 
--- Quasiregular semiperfectoid ring: perfectoid cover S (Frobenius bijective),
--- A_inf a delta-ring with surjection theta : A_inf -> S
+-- Quasiregular semiperfectoid ring: perfectoid
+-- cover with bijective Frobenius, and a delta-ring
+-- A_inf with a surjection onto the cover.
 def QRSPData (p : ℕ) : U₁
  := Σ (Q : QuasisyntomicRingData p)
       (S : abring)
-      (f : ringhom (abring' (qsynRing p Q)) (abring' S))
+      (f : ringhom (abring' (qsynRing p Q))
+         (abring' S))
       (frobS : ringhom (abring' S) (abring' S))
-      (frobIsFrob : Π (x : S.1.1), Path S.1.1 (frobS.1 x) (synRingPow (abring' S) x p))
-      (frobSurj : Π (y : S.1.1), Σ (x : S.1.1), Path S.1.1 (frobS.1 x) y)
-      (frobInj : Π (x y : S.1.1), Path S.1.1 (frobS.1 x) (frobS.1 y) -> Path S.1.1 x y)
+      (frobIsFrob : Π (x : S.1.1),
+         Path S.1.1 (frobS.1 x)
+           (synRingPow (abring' S) x p))
+      (frobSurj : Π (y : S.1.1),
+         Σ (x : S.1.1), Path S.1.1 (frobS.1 x) y)
+      (frobInj : Π (x y : S.1.1),
+         Path S.1.1 (frobS.1 x) (frobS.1 y)
+         -> Path S.1.1 x y)
       (Ainf : DeltaRing p)
-      (theta : ringhom (abring' (dRingAb p Ainf)) (abring' S)),
-      Π (y : S.1.1), Σ (x : (dRingAb p Ainf).1.1), Path S.1.1 (theta.1 x) y
+      (theta : ringhom (abring' (dRingAb p Ainf))
+         (abring' S)),
+      Π (y : S.1.1),
+        Σ (x : (dRingAb p Ainf).1.1),
+          Path S.1.1 (theta.1 x) y
 
 -- =============================================================================
 -- 2. Prismatic complexes and the Nygaard filtration
 -- =============================================================================
 
--- Absolute prismatic complex Delta_R, Breuil-Kisin twists Delta_R{i}, Hodge-Tate
--- specialization and prismatic Frobenius
 def PrismaticComplexData (p : ℕ) (R : abring) : U₁
  := Σ (prism : StableSpectrum)
       (twist : ℕ -> StableSpectrum)
       (hodgeTate : ℕ -> StableSpectrum)
-      (frob : Π (i : ℕ), SpectrumMor (twist i) (twist i))
-      (htMap : Π (i : ℕ), SpectrumMor (twist i) (hodgeTate i))
+      (frob : Π (i : ℕ),
+         SpectrumMor (twist i) (twist i))
+      (htMap : Π (i : ℕ),
+         SpectrumMor (twist i) (hodgeTate i))
       (pi0 : abring)
       (rToPi0 : ringhom (abring' R) (abring' pi0)),
       SpectrumMor prism (twist zero)
 
-def prTwist (p : ℕ) (R : abring) (D : PrismaticComplexData p R) (i : ℕ) : StableSpectrum
+def prTwist (p : ℕ) (R : abring)
+    (D : PrismaticComplexData p R) (i : ℕ)
+  : StableSpectrum
  := D.2.1 i
-def prHT (p : ℕ) (R : abring) (D : PrismaticComplexData p R) (i : ℕ) : StableSpectrum
+
+def prHT (p : ℕ) (R : abring)
+    (D : PrismaticComplexData p R) (i : ℕ)
+  : StableSpectrum
  := D.2.2.1 i
 
--- Nygaard filtration N^{>=i} Delta_R{i} with can_i and divided Frobenius phi_i
+-- Nygaard filtration with can_i and divided
+-- Frobenius phi_i, both landing in the twisted
+-- prismatic complex.
 def NygaardFiltrationData (p : ℕ) (R : abring) : U₁
  := Σ (D : PrismaticComplexData p R)
       (nyg : ℕ -> StableSpectrum)
-      (canMap : Π (i : ℕ), SpectrumMor (nyg i) (prTwist p R D i))
-      (divFrob : Π (i : ℕ), SpectrumMor (nyg i) (prTwist p R D i)),
-      Π (i : ℕ), SpectrumMor (nyg i) (prHT p R D i)
+      (canMap : Π (i : ℕ),
+         SpectrumMor (nyg i) (prTwist p R D i))
+      (divFrob : Π (i : ℕ),
+         SpectrumMor (nyg i) (prTwist p R D i)),
+      Π (i : ℕ),
+        SpectrumMor (nyg i) (prHT p R D i)
 
-def nygBase (p : ℕ) (R : abring) (N : NygaardFiltrationData p R) : PrismaticComplexData p R := N.1
-def nygSpec (p : ℕ) (R : abring) (N : NygaardFiltrationData p R) (i : ℕ) : StableSpectrum
+def nygBase (p : ℕ) (R : abring)
+    (N : NygaardFiltrationData p R)
+  : PrismaticComplexData p R
+ := N.1
+
+def nygSpec (p : ℕ) (R : abring)
+    (N : NygaardFiltrationData p R) (i : ℕ)
+  : StableSpectrum
  := N.2.1 i
-def nygCan (p : ℕ) (R : abring) (N : NygaardFiltrationData p R) (i : ℕ)
-  : SpectrumMor (nygSpec p R N i) (prTwist p R (nygBase p R N) i)
+
+def nygCan (p : ℕ) (R : abring)
+    (N : NygaardFiltrationData p R) (i : ℕ)
+  : SpectrumMor (nygSpec p R N i)
+      (prTwist p R (nygBase p R N) i)
  := N.2.2.1 i
-def nygFrob (p : ℕ) (R : abring) (N : NygaardFiltrationData p R) (i : ℕ)
-  : SpectrumMor (nygSpec p R N i) (prTwist p R (nygBase p R N) i)
+
+def nygFrob (p : ℕ) (R : abring)
+    (N : NygaardFiltrationData p R) (i : ℕ)
+  : SpectrumMor (nygSpec p R N i)
+      (prTwist p R (nygBase p R N) i)
  := N.2.2.2.1 i
 
 -- =============================================================================
--- 3. Syntomic complexes Z_p(i)(R) and the BMS2 filtration
+-- 3. Syntomic complexes and the BMS2 filtration
 -- =============================================================================
 
--- Preserved core definition
+-- Public core: filtration, graded pieces, and
+-- levelwise maps from filtration to graded pieces.
 def SyntomicFiltrationDatum (p : ℕ) (R : abring) : U₁
- := Σ (fil gr : ℕ → StableSpectrum),
+ := Σ (fil gr : ℕ -> StableSpectrum),
       Π (i : ℕ) (k : ℤ),
         PtdMap ((fil i).1 k) ((gr i).1 k)
 
--- Z_p(i)(R) = fib(phi_i - can_i : N^{>=i} Delta_R{i} -> Delta_R{i}) with its
--- universal property (existence of factorisations)
+-- Syntomic complex as the fiber of
+-- phi_i - can_i, with the universal property of
+-- the equalizer.
 def SyntomicComplexData (p : ℕ) (R : abring) : U₁
  := Σ (N : NygaardFiltrationData p R)
       (syn : ℕ -> StableSpectrum)
-      (toNyg : Π (i : ℕ), SpectrumMor (syn i) (nygSpec p R N i))
-      (equalizes : Π (i : ℕ) (k : ℤ) (x : ((syn i).1 k).1),
+      (toNyg : Π (i : ℕ),
+         SpectrumMor (syn i) (nygSpec p R N i))
+      (equalizes : Π (i : ℕ) (k : ℤ)
+         (x : ((syn i).1 k).1),
          Path ((prTwist p R (nygBase p R N) i).1 k).1
-           (((nygCan p R N i).1 k).1 (((toNyg i).1 k).1 x))
-           (((nygFrob p R N i).1 k).1 (((toNyg i).1 k).1 x))),
-      Π (T : StableSpectrum) (i : ℕ) (g : SpectrumMor T (nygSpec p R N i))
+           (((nygCan p R N i).1 k).1
+             (((toNyg i).1 k).1 x))
+           (((nygFrob p R N i).1 k).1
+             (((toNyg i).1 k).1 x))),
+      Π (T : StableSpectrum) (i : ℕ)
+        (g : SpectrumMor T (nygSpec p R N i))
         (h : Π (k : ℤ) (x : (T.1 k).1),
            Path ((prTwist p R (nygBase p R N) i).1 k).1
              (((nygCan p R N i).1 k).1 ((g.1 k).1 x))
-             (((nygFrob p R N i).1 k).1 ((g.1 k).1 x))),
+             (((nygFrob p R N i).1 k).1
+               ((g.1 k).1 x))),
         Σ (u : SpectrumMor T (syn i)),
           Π (k : ℤ) (x : (T.1 k).1),
             Path ((nygSpec p R N i).1 k).1
-              (((toNyg i).1 k).1 ((u.1 k).1 x)) ((g.1 k).1 x)
+              (((toNyg i).1 k).1 ((u.1 k).1 x))
+              ((g.1 k).1 x)
 
-def synSpec (p : ℕ) (R : abring) (S : SyntomicComplexData p R) (i : ℕ) : StableSpectrum
+def synSpec (p : ℕ) (R : abring)
+    (S : SyntomicComplexData p R) (i : ℕ)
+  : StableSpectrum
  := S.2.1 i
 
--- BMS2 / Bhatt-Scholze: gr^i TC(R; Z_p) = Z_p(i)(R)[2i]
-def PrismaticSyntomicComp (p : ℕ) (R : abring) (D : SyntomicFiltrationDatum p R) : U₁
+-- BMS2 comparison: gr^i TC is the syntomic
+-- complex shifted by 2i.
+def PrismaticSyntomicComp (p : ℕ) (R : abring)
+    (D : SyntomicFiltrationDatum p R) : U₁
  := Σ (S : SyntomicComplexData p R),
       Π (i : ℕ) (k : ℤ),
-        equiv ((D.2.1 i).1 (addZ k (inr ℕ ℕ (plus i i)))).1
-              ((synSpec p R S i).1 k).1
+        equiv
+          ((D.2.1 i).1
+            (addZ k (inr ℕ ℕ (plus i i)))).1
+          ((synSpec p R S i).1 k).1
 
--- Morphisms of syntomic filtrations
 def SyntomicFiltrationMor (p : ℕ) (R S : abring)
-    (D1 : SyntomicFiltrationDatum p R) (D2 : SyntomicFiltrationDatum p S) : U
- := Σ (filMap : Π (i : ℕ), SpectrumMor (D1.1 i) (D2.1 i))
-      (grMap : Π (i : ℕ), SpectrumMor (D1.2.1 i) (D2.2.1 i)),
+    (D1 : SyntomicFiltrationDatum p R)
+    (D2 : SyntomicFiltrationDatum p S) : U
+ := Σ (filMap : Π (i : ℕ),
+         SpectrumMor (D1.1 i) (D2.1 i))
+      (grMap : Π (i : ℕ),
+         SpectrumMor (D1.2.1 i) (D2.2.1 i)),
       Π (i : ℕ) (k : ℤ) (x : ((D1.1 i).1 k).1),
         Path ((D2.2.1 i).1 k).1
           (((grMap i).1 k).1 ((D1.2.2 i k).1 x))
           ((D2.2.2 i k).1 (((filMap i).1 k).1 x))
 
-def idSyntomicFiltrationMor (p : ℕ) (R : abring) (D : SyntomicFiltrationDatum p R)
+def idSyntomicFiltrationMor (p : ℕ) (R : abring)
+    (D : SyntomicFiltrationDatum p R)
   : SyntomicFiltrationMor p R R D D
  := (λ (i : ℕ), lurieIdSpectrumMor (D.1 i),
      (λ (i : ℕ), lurieIdSpectrumMor (D.2.1 i),
@@ -213,118 +295,183 @@ def idSyntomicFiltrationMor (p : ℕ) (R : abring) (D : SyntomicFiltrationDatum 
         idp ((D.2.1 i).1 k).1 ((D.2.2 i k).1 x)))
 
 def compSyntomicFiltrationMor (p : ℕ) (R S T : abring)
-    (D1 : SyntomicFiltrationDatum p R) (D2 : SyntomicFiltrationDatum p S)
+    (D1 : SyntomicFiltrationDatum p R)
+    (D2 : SyntomicFiltrationDatum p S)
     (D3 : SyntomicFiltrationDatum p T)
-    (f : SyntomicFiltrationMor p R S D1 D2) (g : SyntomicFiltrationMor p S T D2 D3)
+    (f : SyntomicFiltrationMor p R S D1 D2)
+    (g : SyntomicFiltrationMor p S T D2 D3)
   : SyntomicFiltrationMor p R T D1 D3
- := (λ (i : ℕ), lurieCompSpectrumMor (D1.1 i) (D2.1 i) (D3.1 i) (f.1 i) (g.1 i),
-     (λ (i : ℕ), lurieCompSpectrumMor (D1.2.1 i) (D2.2.1 i) (D3.2.1 i) (f.2.1 i) (g.2.1 i),
+ := (λ (i : ℕ),
+       lurieCompSpectrumMor (D1.1 i) (D2.1 i)
+         (D3.1 i) (f.1 i) (g.1 i),
+     (λ (i : ℕ),
+        lurieCompSpectrumMor (D1.2.1 i) (D2.2.1 i)
+          (D3.2.1 i) (f.2.1 i) (g.2.1 i),
       λ (i : ℕ) (k : ℤ) (x : ((D1.1 i).1 k).1),
         pcomp ((D3.2.1 i).1 k).1
-          (((g.2.1 i).1 k).1 (((f.2.1 i).1 k).1 ((D1.2.2 i k).1 x)))
-          (((g.2.1 i).1 k).1 ((D2.2.2 i k).1 (((f.1 i).1 k).1 x)))
-          ((D3.2.2 i k).1 (((g.1 i).1 k).1 (((f.1 i).1 k).1 x)))
-          (cong ((D2.2.1 i).1 k).1 ((D3.2.1 i).1 k).1 ((g.2.1 i).1 k).1
+          (((g.2.1 i).1 k).1
+            (((f.2.1 i).1 k).1 ((D1.2.2 i k).1 x)))
+          (((g.2.1 i).1 k).1
+            ((D2.2.2 i k).1
+              (((f.1 i).1 k).1 x)))
+          ((D3.2.2 i k).1
+            (((g.1 i).1 k).1
+              (((f.1 i).1 k).1 x)))
+          (cong ((D2.2.1 i).1 k).1
+            ((D3.2.1 i).1 k).1
+            ((g.2.1 i).1 k).1
             (((f.2.1 i).1 k).1 ((D1.2.2 i k).1 x))
-            ((D2.2.2 i k).1 (((f.1 i).1 k).1 x))
+            ((D2.2.2 i k).1
+              (((f.1 i).1 k).1 x))
             (f.2.2 i k x))
           (g.2.2 i k (((f.1 i).1 k).1 x))))
 
--- Trivial (zero) syntomic filtration
-def trivialSyntomicFiltration (p : ℕ) : SyntomicFiltrationDatum p trivialAbRing
+def trivialSyntomicFiltration (p : ℕ)
+  : SyntomicFiltrationDatum p trivialAbRing
  := (λ (_ : ℕ), trivialStableSpectrum,
      (λ (_ : ℕ), trivialStableSpectrum,
-      λ (_ : ℕ) (k : ℤ), ptdMapId (trivialStableSpectrum.1 k)))
+      λ (_ : ℕ) (k : ℤ),
+        ptdMapId (trivialStableSpectrum.1 k)))
 
--- Bridge: BMS2 motivic filtration on TC (THH.anders) gives a syntomic filtration
-def bms2ToSyntomicFiltration (R : EInftyRingSpectrum) (p : ℕ) (TR : FullTHHData R p)
+-- Bridge from the BMS2 filtration on TC.
+-- filTC is B.2.2.2.1, grSyntomic is
+-- B.2.2.2.2.2.1, and filToGrTC is
+-- B.2.2.2.2.2.2.2.1.
+def bms2ToSyntomicFiltration
+    (R : EInftyRingSpectrum) (p : ℕ)
+    (TR : FullTHHData R p)
     (B : BMS2MotivicFiltrationData R p TR)
   : SyntomicFiltrationDatum p (eInftyPi0 R)
  := (λ (i : ℕ), B.2.2.2.1 i,
      (λ (i : ℕ), B.2.2.2.2.2.1 i,
-      λ (i : ℕ) (k : ℤ), (B.2.2.2.2.2.2.2.1 i).1 k))
+      λ (i : ℕ) (k : ℤ),
+        (B.2.2.2.2.2.2.2.1 i).1 k))
 
 -- =============================================================================
 -- 4. Comparison theorems
 -- =============================================================================
 
--- Fontaine-Messing / BMS2 etale comparison: Z_p(i)(R)[1/p] = R Gamma_et(R[1/p], Z_p(i))
-def EtaleSyntomicComparisonData (p : ℕ) (R : abring) : U₁
+-- After inverting p, syntomic cohomology agrees
+-- with etale cohomology.
+def EtaleSyntomicComparisonData (p : ℕ)
+    (R : abring) : U₁
  := Σ (S : SyntomicComplexData p R)
       (etale synInvP : ℕ -> StableSpectrum)
-      (comp : Π (i : ℕ), SpectrumMor (synSpec p R S i) (etale i))
-      (loc : Π (i : ℕ), SpectrumMor (synSpec p R S i) (synInvP i))
-      (etEq : Π (i : ℕ) (k : ℤ), equiv ((synInvP i).1 k).1 ((etale i).1 k).1),
-      Π (i : ℕ) (k : ℤ) (x : ((synSpec p R S i).1 k).1),
+      (comp : Π (i : ℕ),
+         SpectrumMor (synSpec p R S i) (etale i))
+      (loc : Π (i : ℕ),
+         SpectrumMor (synSpec p R S i) (synInvP i))
+      (etEq : Π (i : ℕ) (k : ℤ),
+         equiv ((synInvP i).1 k).1
+           ((etale i).1 k).1),
+      Π (i : ℕ) (k : ℤ)
+        (x : ((synSpec p R S i).1 k).1),
         Path ((etale i).1 k).1
-          ((etEq i k).1 (((loc i).1 k).1 x)) (((comp i).1 k).1 x)
+          ((etEq i k).1 (((loc i).1 k).1 x))
+          (((comp i).1 k).1 x)
 
--- Crystalline, de Rham and Hodge-Tate comparison (conjugate filtration pieces Omega^j[-j])
-def CrystallineDeRhamComparisonData (p : ℕ) (R : abring) : U₁
+def CrystallineDeRhamComparisonData (p : ℕ)
+    (R : abring) : U₁
  := Σ (D : PrismaticComplexData p R)
       (cris dR : StableSpectrum)
       (frobCris : SpectrumMor cris cris)
-      (crisFromPrism : SpectrumMor (prTwist p R D zero) cris)
+      (crisFromPrism : SpectrumMor
+         (prTwist p R D zero) cris)
       (dRFromCris : SpectrumMor cris dR)
       (omega conjGr : ℕ -> StableSpectrum)
-      (conjIncl : Π (j : ℕ), SpectrumMor (conjGr j) (prHT p R D zero)),
-      Π (j : ℕ) (k : ℤ), equiv ((omega j).1 k).1 ((conjGr j).1 k).1
+      (conjIncl : Π (j : ℕ),
+         SpectrumMor (conjGr j)
+           (prHT p R D zero)),
+      Π (j : ℕ) (k : ℤ),
+        equiv ((omega j).1 k).1 ((conjGr j).1 k).1
 
--- Syntomic Chern character K(R) -> gr^i, compatible with the cyclotomic trace
-def ChernCharacterSyntomicData (p : ℕ) (R : abring) : U₁
+def ChernCharacterSyntomicData (p : ℕ)
+    (R : abring) : U₁
  := Σ (kSp tcSp : StableSpectrum)
       (F : SyntomicFiltrationDatum p R)
       (trc : SpectrumMor kSp tcSp)
-      (filToTC : Π (i : ℕ), SpectrumMor (F.1 i) tcSp)
+      (filToTC : Π (i : ℕ),
+         SpectrumMor (F.1 i) tcSp)
       (lift : SpectrumMor kSp (F.1 zero))
-      (chern : Π (i : ℕ), SpectrumMor kSp (F.2.1 i))
+      (chern : Π (i : ℕ),
+         SpectrumMor kSp (F.2.1 i))
       (liftTrace : Π (k : ℤ) (x : (kSp.1 k).1),
-         Path (tcSp.1 k).1 (((filToTC zero).1 k).1 ((lift.1 k).1 x)) ((trc.1 k).1 x)),
+         Path (tcSp.1 k).1
+           (((filToTC zero).1 k).1
+             ((lift.1 k).1 x))
+           ((trc.1 k).1 x)),
       Π (k : ℤ) (x : (kSp.1 k).1),
-        Path ((F.2.1 zero).1 k).1 (((chern zero).1 k).1 x)
+        Path ((F.2.1 zero).1 k).1
+          (((chern zero).1 k).1 x)
           ((F.2.2 zero k).1 ((lift.1 k).1 x))
 
 -- =============================================================================
--- 5. Syntomification (Drinfeld, Bhatt-Lurie), Beilinson square, Milnor K-theory
+-- 5. Syntomification, Beilinson square, Milnor K-theory
 -- =============================================================================
 
--- Z_p(i)(X) = R Gamma(X^Syn, O{i}) on the syntomification stack of prism.anders
-def DrinfeldSyntomificationBridge (p : ℕ) (R : abring) : U₁
+def DrinfeldSyntomificationBridge (p : ℕ)
+    (R : abring) : U₁
  := Σ (N : NygaardFilteredStack)
       (Syn : SyntomificationStack N)
       (O : ℕ -> FGauge N)
       (S : SyntomicComplexData p R)
       (global : ℕ -> StableSpectrum)
-      (globalEq : Π (i : ℕ) (k : ℤ), equiv ((global i).1 k).1 ((synSpec p R S i).1 k).1)
-      (realization : Π (i : ℕ), FGaugeRealizations N (O i)),
+      (globalEq : Π (i : ℕ) (k : ℤ),
+         equiv ((global i).1 k).1
+           ((synSpec p R S i).1 k).1)
+      (realization : Π (i : ℕ),
+         FGaugeRealizations N (O i)),
       Π (i : ℕ) (z : N.1),
-        abgrouphom ((O i).1 (N.2.2.1 z)) ((fGaugeToCrystal N (O i)).1 z)
+        abgrouphom ((O i).1 (N.2.2.1 z))
+          ((fGaugeToCrystal N (O i)).1 z)
 
--- Beilinson fiber square (AMMN 2022): K(R) and TC(R) over K(R[1/p]) and rational HP
-def BeilinsonFiberSquareData (p : ℕ) (R : abring) : U₁
+-- Beilinson fiber square with fillers along both
+-- legs of the pullback.
+def BeilinsonFiberSquareData (p : ℕ)
+    (R : abring) : U₁
  := Σ (kSp kInv tcSp hp : StableSpectrum)
       (KtoTC : SpectrumMor kSp tcSp)
       (KtoKinv : SpectrumMor kSp kInv)
       (TCtoHP : SpectrumMor tcSp hp)
       (KinvToHP : SpectrumMor kInv hp)
       (commutes : Π (k : ℤ) (x : (kSp.1 k).1),
-         Path (hp.1 k).1 ((TCtoHP.1 k).1 ((KtoTC.1 k).1 x))
-                         ((KinvToHP.1 k).1 ((KtoKinv.1 k).1 x))),
-      Π (T : StableSpectrum) (a : SpectrumMor T tcSp) (b : SpectrumMor T kInv)
+         Path (hp.1 k).1
+           ((TCtoHP.1 k).1 ((KtoTC.1 k).1 x))
+           ((KinvToHP.1 k).1
+             ((KtoKinv.1 k).1 x))),
+      Π (T : StableSpectrum)
+        (a : SpectrumMor T tcSp)
+        (b : SpectrumMor T kInv)
         (h : Π (k : ℤ) (x : (T.1 k).1),
-           Path (hp.1 k).1 ((TCtoHP.1 k).1 ((a.1 k).1 x)) ((KinvToHP.1 k).1 ((b.1 k).1 x))),
-        Σ (u : SpectrumMor T kSp),
+           Path (hp.1 k).1
+             ((TCtoHP.1 k).1 ((a.1 k).1 x))
+             ((KinvToHP.1 k).1 ((b.1 k).1 x))),
+        Σ (u : SpectrumMor T kSp)
+          (fillTC : Π (k : ℤ) (x : (T.1 k).1),
+             Path (tcSp.1 k).1
+               ((KtoTC.1 k).1 ((u.1 k).1 x))
+               ((a.1 k).1 x)),
           Π (k : ℤ) (x : (T.1 k).1),
-            Path (tcSp.1 k).1 ((KtoTC.1 k).1 ((u.1 k).1 x)) ((a.1 k).1 x)
+            Path (kInv.1 k).1
+              ((KtoKinv.1 k).1 ((u.1 k).1 x))
+              ((b.1 k).1 x)
 
--- Weight one (Kummer sequence) and Galois symbol from Milnor K-theory
-def MilnorKTheorySyntomicData (p : ℕ) (R : abring) : U₁
+def MilnorKTheorySyntomicData (p : ℕ)
+    (R : abring) : U₁
  := Σ (S : SyntomicComplexData p R)
       (gmHat : StableSpectrum)
       (kummer : Π (k : ℤ),
-         equiv ((synSpec p R S one).1 k).1 (gmHat.1 (addZ k (inr ℕ ℕ one))).1)
+         equiv ((synSpec p R S one).1 k).1
+           (gmHat.1 (addZ k (inr ℕ ℕ one))).1)
       (milnorK hSyn : ℕ -> abgroup)
-      (symbolMap : Π (i : ℕ), abgrouphom (milnorK i) (hSyn i))
-      (hSynIn : Π (i : ℕ), (hSyn i).1.1 -> ((synSpec p R S i).1 (inr ℕ ℕ i)).1)
-      (hSynBase : Π (i : ℕ), ((synSpec p R S i).1 (inr ℕ ℕ i)).1 -> (hSyn i).1.1),
-      Π (i : ℕ) (x : (hSyn i).1.1), Path (hSyn i).1.1 (hSynBase i (hSynIn i x)) x
+      (symbolMap : Π (i : ℕ),
+         abgrouphom (milnorK i) (hSyn i))
+      (hSynIn : Π (i : ℕ),
+         (hSyn i).1.1 ->
+           ((synSpec p R S i).1 (inr ℕ ℕ i)).1)
+      (hSynBase : Π (i : ℕ),
+         ((synSpec p R S i).1 (inr ℕ ℕ i)).1 ->
+           (hSyn i).1.1),
+      Π (i : ℕ) (x : (hSyn i).1.1),
+        Path (hSyn i).1.1
+          (hSynBase i (hSynIn i x)) x

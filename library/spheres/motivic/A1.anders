@@ -1,9 +1,16 @@
-{- A¹-HOMOTOPY MOREL–VOEVODSKY:
+{- A1-HOMOTOPY OF SCHEMES:
    https://anders.groupoid.space/spheres/motivic/A1/
 
-   Motivic Spheres · Nisnevich Sheaves · A¹-Invariance
-   Morel–Voevodsky A¹-homotopy theory of schemes and bigraded motivic spheres S^{p,q}.
+   The affine line as an interval, Nisnevich sheaves,
+   A1-invariance, the two motivic circles, and the
+   bigraded sphere S^{p,q}.
 
+   Public names MotivicSpherePair and
+   A1InvarianceDatum are preserved.
+
+   Source: Morel-Voevodsky 1999.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module A1 where
@@ -17,12 +24,174 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
+import library/mathematics/geometry/scheme
+import library/mathematics/geometry/a1
+import library/mathematics/geometry/nisnevich
+import library/mathematics/cohomology/motivic
 
--- Bigraded motivic sphere S^{p,q}
-def MotivicSpherePair (p q : ℕ) : U₁
- := Σ (S : StableSpectrum),
-      prod (Path ℕ p p) (Path ℕ q q)
+-- =============================================================================
+-- 1. The affine line as an interval
+-- =============================================================================
 
--- A¹-invariance equivalence F(X) ≃ F(X × 𝔸¹)
+-- The projection X x A1 -> X, the sections at 0
+-- and 1, and the two retractions.
+def AffineLineIntervalData : U₁
+ := Σ (line : AffFunctor)
+      (proj : Π (X : AffFunctor),
+         AffNat (affFunctorProd X line) X)
+      (sec0 : Π (X : AffFunctor),
+         AffNat X (affFunctorProd X line))
+      (sec1 : Π (X : AffFunctor),
+         AffNat X (affFunctorProd X line))
+      (ret0 : Π (X : AffFunctor) (B : abring)
+         (x : (X.1 B).1),
+         Path (X.1 B).1
+           ((proj X).1 B ((sec0 X).1 B x)) x),
+      Π (X : AffFunctor) (B : abring)
+        (x : (X.1 B).1),
+        Path (X.1 B).1
+          ((proj X).1 B ((sec1 X).1 B x)) x
+
+def canonicalAffineLine : AffineLineIntervalData
+ := (affineLineFunctor,
+     (a1Proj,
+      (a1ZeroSec,
+       (a1OneSec,
+        (a1ZeroRet, a1OneRet)))))
+
+-- =============================================================================
+-- 2. Nisnevich sheaves and A1-invariance
+-- =============================================================================
+
+-- A motivic space is a Nisnevich sheaf of sets
+-- on smooth affine schemes.
+def NisnevichMotivicSpace : U₁
+ := NisnevichSheaf
+
+-- A1-invariance: pullback along X x A1 -> X is
+-- an equivalence, and the zero section retracts it.
 def A1InvarianceDatum (FX FXA1 : PtdSpace) : U
- := Σ (p : PtdMap FX FXA1), isEquiv FX.1 FXA1.1 p.1
+ := Σ (pull : PtdMap FX FXA1)
+      (restr : PtdMap FXA1 FX)
+      (isEq : isEquiv FX.1 FXA1.1 pull.1),
+      Π (x : FX.1),
+        Path FX.1 (restr.1 (pull.1 x)) x
+
+def motivicA1Pull (T : MotivicCohomology)
+    (p q : ℕ) (X : AffFunctor)
+  : abgrouphom (motivicGroup T p q X)
+      (motivicGroup T p q
+        (affFunctorProd X affineLineFunctor))
+ := motivicPull T p q
+      (affFunctorProd X affineLineFunctor) X
+      (a1Proj X)
+
+-- =============================================================================
+-- 3. Motivic circles and the bigraded sphere
+-- =============================================================================
+
+-- The simplicial circle S^{1,0} and the Tate
+-- circle S^{1,1} represented by the multiplicative
+-- group.
+def MotivicCircleData : U₁
+ := Σ (S10 S11 : StableSpectrum)
+      (gm : AffFunctor)
+      (gmIsMultiplicative :
+         AffNat gm multiplicativeGroupFunctor),
+      AffNat multiplicativeGroupFunctor gm
+
+-- The sphere S^{p,q} is the smash of p-q copies
+-- of S^{1,0} with q copies of S^{1,1}.
+def MotivicSpherePair (p q : ℕ) : U₁
+ := Σ (circles : MotivicCircleData)
+      (sphere : StableSpectrum)
+      (simpDeg : ℕ)
+      (weight : ℕ)
+      (simpIs : Path ℕ simpDeg p)
+      (weightIs : Path ℕ weight q)
+      (fromSimp : SpectrumMor circles.1 sphere),
+      SpectrumMor circles.2.1 sphere
+
+def motivicSphereSpectrum (p q : ℕ)
+    (S : MotivicSpherePair p q) : StableSpectrum
+ := S.2.1
+
+-- =============================================================================
+-- 4. Unstable and stable motivic categories
+-- =============================================================================
+
+-- Unstable motivic homotopy: a Nisnevich sheaf,
+-- A1-localization data, and the two circles.
+def UnstableMotivicHomotopyData : U₁
+ := Σ (space : NisnevichMotivicSpace)
+      (circles : MotivicCircleData)
+      (interval : AffineLineIntervalData)
+      (localize : SpectrumMor
+         circles.1 circles.1),
+      SpectrumMor circles.2.1 circles.2.1
+
+-- Stable motivic homotopy inverts the Tate
+-- circle. Bonding maps raise the weight by one.
+def StableMotivicHomotopyData : U₁
+ := Σ (unstable : UnstableMotivicHomotopyData)
+      (level : ℤ -> StableSpectrum)
+      (bond : Π (n : ℤ),
+         SpectrumMor (level n) (level (sucZ n)))
+      (sphere : MotivicSpherePair one one),
+      SpectrumMor (level zeroZ)
+        (motivicSphereSpectrum one one sphere)
+
+-- =============================================================================
+-- 5. Zero model
+-- =============================================================================
+
+def motivicUnitPath (a b : 𝟏) : Path 𝟏 a b
+ := lurieUnitIsProp a b
+
+def trivialPtdSpace : PtdSpace
+ := (𝟏, ★)
+
+def trivialA1Invariance
+  : A1InvarianceDatum trivialPtdSpace
+      trivialPtdSpace
+ := (ptdMapId trivialPtdSpace,
+     (ptdMapId trivialPtdSpace,
+      (idIsEquiv 𝟏,
+       λ (x : 𝟏), motivicUnitPath x x)))
+
+def trivialMotivicCircles : MotivicCircleData
+ := (trivialStableSpectrum,
+     (trivialStableSpectrum,
+      (multiplicativeGroupFunctor,
+       (AffNatId multiplicativeGroupFunctor,
+        AffNatId multiplicativeGroupFunctor))))
+
+def trivialMotivicSpherePair (p q : ℕ)
+  : MotivicSpherePair p q
+ := (trivialMotivicCircles,
+     (trivialStableSpectrum,
+      (p, (q,
+        (idp ℕ p, (idp ℕ q,
+          (lurieIdSpectrumMor trivialStableSpectrum,
+           lurieIdSpectrumMor
+             trivialStableSpectrum)))))))
+
+def trivialUnstableMotivic
+    (space : NisnevichMotivicSpace)
+  : UnstableMotivicHomotopyData
+ := (space,
+     (trivialMotivicCircles,
+      (canonicalAffineLine,
+       (lurieIdSpectrumMor trivialStableSpectrum,
+        lurieIdSpectrumMor trivialStableSpectrum))))
+
+def trivialStableMotivic
+    (space : NisnevichMotivicSpace)
+  : StableMotivicHomotopyData
+ := (trivialUnstableMotivic space,
+     (λ (_ : ℤ), trivialStableSpectrum,
+      (λ (_ : ℤ),
+         lurieIdSpectrumMor trivialStableSpectrum,
+       (trivialMotivicSpherePair one one,
+        lurieIdSpectrumMor trivialStableSpectrum))))

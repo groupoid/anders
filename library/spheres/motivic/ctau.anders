@@ -1,9 +1,17 @@
-{- Cτ AND ALGEBRAIC NOVIKOV:
+{- C-TAU AND ALGEBRAIC NOVIKOV:
    https://anders.groupoid.space/spheres/motivic/ctau/
 
-   Cofiber of τ · Algebraic Novikov · Gheorghe–Wang–Xu
-   Gheorghe–Wang–Xu equivalence between Cτ-modules and the algebraic Novikov spectral sequence.
+   The motivic class tau, the cofiber C tau,
+   cellular C tau-modules, and the
+   Gheorghe-Wang-Xu equivalence with the
+   algebraic Novikov spectral sequence.
 
+   Public names CTauCofiberDatum and
+   AlgebraicNovikovEquiv are preserved.
+
+   Source: Gheorghe-Wang-Xu 2021.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module ctau where
@@ -17,12 +25,112 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
+import library/spheres/motivic/A1
+import library/spheres/motivic/slices
+import library/spheres/motivic/adams
 
--- Cofiber Cτ = cofib(τ : S^{0,-1} → S^{0,0})
+-- =============================================================================
+-- 1. The class tau and its cofiber
+-- =============================================================================
+
+-- Over the complex numbers, tau is a class in
+-- pi_{0,-1} of the motivic sphere, represented
+-- by a map S^{0,-1} -> S^{0,0}.
+def MotivicTauData : U₁
+ := Σ (S00 S0m1 : StableSpectrum)
+      (tauMap : SpectrumMor S0m1 S00)
+      (spheres : MotivicSpherePair zero zero),
+      SpectrumMor
+        (motivicSphereSpectrum zero zero spheres)
+        S00
+
+-- The cofiber C tau = cofib(tau), with the
+-- cofiber sequence S^{0,-1} -> S^{0,0} -> C tau.
 def CTauCofiberDatum : U₁
- := Σ (S00 Ctau : StableSpectrum),
-      Π (k : ℤ), PtdMap (S00.1 k) (Ctau.1 k)
+ := Σ (tau : MotivicTauData)
+      (Ctau : StableSpectrum)
+      (toCtau : SpectrumMor tau.1 Ctau)
+      (nullComp : Π (k : ℤ)
+         (x : ((tau.2.1).1 k).1),
+         Path (Ctau.1 k).1
+           ((toCtau.1 k).1
+             (((tau.2.2.1).1 k).1 x))
+           (Ctau.1 k).2),
+      SpectrumMor Ctau Ctau
 
--- GWX equivalence to algebraic Novikov spectral sequence
-def AlgebraicNovikovEquiv (D : CTauCofiberDatum) : U₁
- := Σ (ANSS : SpectralSequence), Path ℕ zero zero
+def ctauSpectrum (D : CTauCofiberDatum)
+  : StableSpectrum
+ := D.2.1
+
+-- Cellular modules over the cofiber.
+def CTauModuleData (D : CTauCofiberDatum) : U₁
+ := Σ (M : StableSpectrum)
+      (act : SpectrumMor
+         (ctauSpectrum D) M)
+      (cell : ℕ -> StableSpectrum),
+      Π (n : ℕ), SpectrumMor (cell n) M
+
+-- =============================================================================
+-- 2. Algebraic Novikov equivalence
+-- =============================================================================
+
+-- Gheorghe-Wang-Xu: cellular C tau-modules are
+-- equivalent to BP_* BP-comodules, and the
+-- C tau Adams page is the algebraic Novikov
+-- page.
+def AlgebraicNovikovEquiv
+    (D : CTauCofiberDatum) : U₁
+ := Σ (cellMod comod : U)
+      (toComod : cellMod -> comod)
+      (fromComod : comod -> cellMod)
+      (sec : Π (m : cellMod),
+         Path cellMod (fromComod (toComod m)) m)
+      (retr : Π (c : comod),
+         Path comod (toComod (fromComod c)) c)
+      (algPage : ℤ -> ℤ -> abgroup)
+      (ctauAdams : MotivicAdamsSS
+         (ctauSpectrum D)),
+      Π (s t : ℤ),
+        equiv (ctauAdams.1 s t zeroZ).1.1
+          (algPage s t).1.1
+
+-- =============================================================================
+-- 3. Zero model
+-- =============================================================================
+
+def trivialMotivicTau : MotivicTauData
+ := (trivialStableSpectrum,
+     (trivialStableSpectrum,
+      (lurieIdSpectrumMor trivialStableSpectrum,
+       (trivialMotivicSpherePair zero zero,
+        lurieIdSpectrumMor
+          trivialStableSpectrum))))
+
+def trivialCTauCofiber : CTauCofiberDatum
+ := (trivialMotivicTau,
+     (trivialStableSpectrum,
+      (lurieIdSpectrumMor trivialStableSpectrum,
+       (λ (_ : ℤ) (x : 𝟏), motivicUnitPath x ★,
+        lurieIdSpectrumMor
+          trivialStableSpectrum))))
+
+def trivialCTauModule
+  : CTauModuleData trivialCTauCofiber
+ := (trivialStableSpectrum,
+     (lurieIdSpectrumMor trivialStableSpectrum,
+      (λ (_ : ℕ), trivialStableSpectrum,
+       λ (_ : ℕ),
+         lurieIdSpectrumMor
+           trivialStableSpectrum)))
+
+def trivialAlgebraicNovikov
+  : AlgebraicNovikovEquiv trivialCTauCofiber
+ := (𝟏, (𝟏,
+     (λ (m : 𝟏), m,
+      (λ (c : 𝟏), c,
+       (λ (m : 𝟏), motivicUnitPath m m,
+        (λ (c : 𝟏), motivicUnitPath c c,
+         (λ (_ _ : ℤ), trivialAbGroup,
+          (trivialMotivicAdams,
+           λ (_ _ : ℤ), idEquiv 𝟏))))))))

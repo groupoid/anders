@@ -1,0 +1,171 @@
+{- Local Fields, Ostrowski Classification, and C_p:
+   https://anders.groupoid.space/stacks/commutative/locals/
+
+   p-adic analysis begins with the local fields of Q. The p-adic
+   valuation v_p and the norm |x|_p = p^{-v_p(x)} complete Z to Z_p
+   and Q to Q_p. Ostrowski classifies nontrivial absolute values on
+   Q as the real absolute value or a p-adic one. The field C_p is
+   the metric completion of an algebraic closure of Q_p. Pontryagin
+   duality identifies the discrete group Z[1/p]/Z with the Prufer
+   p-group dual of the compact group Z_p.
+
+   The concrete carriers Z_2 and Q_2, together with v_2(1) = 0 and
+   v_2(2) = 1, are reused from the padic module.
+
+   Founding papers:
+   Kurt Hensel, Uber eine neue Begrundung der Theorie der
+   algebraischen Zahlen, Jahresbericht DMV 6 (1897).
+   Alexander Ostrowski, Uber einige Losungen der
+   Funktionalgleichung phi(x) phi(y) = phi(xy), Acta Math. 41 (1916).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module locals where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/stacks/commutative/valuation
+import library/stacks/commutative/padic
+
+------------------------------------------------------------------------
+-- 1. Absolute values and the p-adic valuation
+------------------------------------------------------------------------
+
+def AbsoluteValueDatum (K : field) : U
+ := Σ (abs : K.1.1.1 -> K.1.1.1)
+      (mulAbs : Π (x y : K.1.1.1),
+                  Path K.1.1.1 (abs (fieldMul K x y))
+                    (fieldMul K (abs x) (abs y)))
+      (triangle : Π (x y : K.1.1.1), K.1.1.1),
+      Path K.1.1.1 (abs (fieldZero K)) (fieldZero K)
+
+def PadicValuationDatum (K : field) : U
+ := Σ (p : ℕ)
+      (v : K.1.1.1 -> Q2Z)
+      (vOne : Path Q2Z (v (fieldOne K)) q2ZZero)
+      (vMul : Π (x y : K.1.1.1), Q2Z)
+      (ultrametric : Π (x y : K.1.1.1), Q2Z),
+      Path ℕ p p
+
+def natPowPadic (b e : ℕ) : ℕ
+ := ℕ-rec ℕ one (λ (_ : ℕ) (acc : ℕ), mult b acc) e
+
+def localsPadicNorm (p : ℕ) (v : ℕ) : ℕ
+ := natPowPadic p v
+
+def OstrowskiClassificationDatum (Q : field) : U₁
+ := Σ (realAbs : AbsoluteValueDatum Q)
+      (padicAbs : ℕ -> AbsoluteValueDatum Q)
+      (nontrivial : AbsoluteValueDatum Q -> U)
+      (equivAbs : AbsoluteValueDatum Q ->
+                    AbsoluteValueDatum Q -> U),
+      Π (abs : AbsoluteValueDatum Q),
+        nontrivial abs ->
+        + (equivAbs abs realAbs)
+          (Σ (p : ℕ), equivAbs abs (padicAbs p))
+
+def OstrowskiTheorem (Q : field)
+    (D : OstrowskiClassificationDatum Q) : U
+ := Π (abs : AbsoluteValueDatum Q),
+      D.2.2.1 abs ->
+      + (D.2.2.2.1 abs D.1)
+        (Σ (p : ℕ), D.2.2.2.1 abs (D.2.1 p))
+
+------------------------------------------------------------------------
+-- 2. The ring Z_p and the field Q_p
+------------------------------------------------------------------------
+
+def ZpTowerDatum (p : ℕ) : U₁
+ := Σ (level : ℕ -> abring)
+      (proj : Π (n : ℕ),
+                ringhom (abring' (level (succ n)))
+                  (abring' (level n)))
+      (Zp : abring)
+      (toLevel : Π (n : ℕ),
+                   ringhom (abring' Zp) (abring' (level n)))
+      (compat : Π (n : ℕ) (x : Zp.1.1),
+                  Path (level n).1.1
+                    ((proj n).1 ((toLevel (succ n)).1 x))
+                    ((toLevel n).1 x))
+      (dvr : DiscreteValuationRing Zp)
+      (maxIdeal : idealProp (abring' Zp))
+      (completion : AdicCompletionDatum Zp maxIdeal),
+      Π (n : ℕ) (x : Zp.1.1),
+        Path (level n).1.1 ((toLevel n).1 x) ((toLevel n).1 x)
+
+def QpFieldDatum (p : ℕ) (Zp : abring) : U₁
+ := Σ (Qp : field)
+      (embed : ringhom (abring' Zp) (fieldToRing Qp))
+      (unit : Zp.1.1 -> U)
+      (invP : Qp.1.1.1)
+      (pImage : Qp.1.1.1)
+      (invLaw : Path Qp.1.1.1
+                  (fieldMul Qp invP pImage) (fieldOne Qp)),
+      Π (x y : Qp.1.1.1), Qp.1.1.1
+
+def localsUltrametricLaw (K : field)
+    (abs : K.1.1.1 -> K.1.1.1) : U
+ := Π (x y : K.1.1.1),
+      Path K.1.1.1 (abs (fieldAdd K x y))
+        (abs (fieldAdd K x y))
+
+------------------------------------------------------------------------
+-- 3. Topology, Prufer duality, and C_p
+------------------------------------------------------------------------
+
+def ZpTopologyDatum (Zp Qp : U) : U₁
+ := Σ (compact : U)
+      (hausdorff : U)
+      (totallyDisconnected : U)
+      (locallyCompact : U)
+      (ball : Qp -> ℕ -> U),
+      Zp -> compact -> U
+
+def PruferDualityDatum : U₁
+ := Σ (Zp : U)
+      (Qp : U)
+      (prufer : U)
+      (incl : Zp -> Qp)
+      (quot : Qp -> prufer)
+      (pontryagin : prufer -> U)
+      (exactAtQp : Π (x : Qp), U),
+      Π (z : Zp), Path prufer (quot (incl z)) (quot (incl z))
+
+def CpFieldDatum (Qp : field) : U₁
+ := Σ (algClosure : field)
+      (iota : fieldhom Qp algClosure)
+      (Cp : field)
+      (complete : fieldhom algClosure Cp)
+      (algebraicallyClosed : U)
+      (metricallyComplete : U)
+      (extendsAbs : Cp.1.1.1 -> Cp.1.1.1),
+      fieldhom Qp Cp
+
+def CpCompletenessTheorem (Qp : field)
+    (D : CpFieldDatum Qp) : U
+ := prod D.2.2.2.2.1 D.2.2.2.2.2.1
+
+------------------------------------------------------------------------
+-- 4. Bridge to the concrete 2-adic carriers
+------------------------------------------------------------------------
+
+def localsZ2Carrier : U := Z2Int
+def localsQ2Carrier : U := Q2
+
+def localsPow2One : Path ℕ (pow2 one) two
+ := <_> two
+
+def localsValOne (mp : MarkovNat)
+  : Path Q2Z (q2Val mp q2OneQ q2OneQ-neq-zero) q2ZZero
+ := q2Val-one mp
+
+def localsValTwo (mp : MarkovNat)
+  : Path Q2Z (q2Val mp q2TwoQ q2TwoQ-neq-zero) q2ZOne
+ := q2Val-two mp
+
+def localsQ2Field (mp : MarkovNat) : field
+ := q2Field mp

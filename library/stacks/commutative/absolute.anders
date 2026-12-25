@@ -1,0 +1,246 @@
+{- Absolute Geometry of Borger and Arithmetic Geometry:
+   https://anders.groupoid.space/stacks/commutative/absolute/
+
+   Arithmetic geometry studies schemes of finite type over Spec(Z).
+   The function-field analogy places Z beside F_q[z] and the ring of
+   holomorphic functions. For each prime p the Fermat quotient
+   d_p(n) = (n^p - n)/p is a p-derivation on Z. A Lambda_p-ring is a
+   lift of Frobenius Phi together with a p-derivation satisfying
+   x^p = Phi(x) + p * d_p(x). A Lambda-ring is a compatible family of
+   such lifts. Borger interprets that structure as descent data from
+   Spec(Z) to Spec(F_1). The forgetful functor from Lambda-rings to
+   commutative rings has left adjoint Symm and right adjoint Witt.
+   Passing to opposite categories yields an essential geometric
+   morphism of etale toposes, with Witt vectors producing arithmetic
+   jet spaces.
+
+   Founding papers:
+   James Borger, Lambda-rings and the field with one element,
+   arXiv:0906.3146 (2009).
+   James Borger, The basic geometry of Witt vectors, I: The affine
+   case, arXiv:0801.1691 (2008).
+   James Borger, The basic geometry of Witt vectors, II: Spaces,
+   arXiv:1006.0092 (2010).
+   Alexandru Buium, Arithmetic differential equations, AMS 2005.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module absolute where
+import library/foundations/mltt/nat
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/mltt/fin
+import library/foundations/univalent/path
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/int
+import library/mathematics/cohomology/z_cohom
+import library/stacks/commutative/f1
+import library/stacks/commutative/witt
+import library/stacks/cohomology/prism
+
+------------------------------------------------------------------------
+-- 1. Integer carriers
+------------------------------------------------------------------------
+
+def oneZAbs : ℤ := sucZ zeroZ
+def twoZAbs : ℤ := sucZ oneZAbs
+def threeZAbs : ℤ := sucZ twoZAbs
+def fourZAbs : ℤ := sucZ threeZAbs
+def eightZAbs : ℤ := sucZ (sucZ (sucZ (sucZ fourZAbs)))
+
+def absNatToZ (n : ℕ) : ℤ
+ := ℕ-rec ℤ zeroZ (λ (_ : ℕ) (acc : ℤ), sucZ acc) n
+
+def intPow (x : ℤ) : ℕ -> ℤ
+ := ℕ-rec ℤ oneZAbs (λ (_ : ℕ) (acc : ℤ), mulZ x acc)
+
+def intNsmul (x : ℤ) : ℕ -> ℤ
+ := ℕ-rec ℤ zeroZ (λ (_ : ℕ) (acc : ℤ), addZ x acc)
+
+------------------------------------------------------------------------
+-- 2. Arithmetic schemes of finite type
+------------------------------------------------------------------------
+
+def absRingPow (R : abring) (x : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringOne (abring' R))
+      (λ (_ : ℕ) (acc : R.1.1), ringMul (abring' R) x acc)
+
+def absNsmul (R : abring) (x : R.1.1) : ℕ -> R.1.1
+ := ℕ-rec R.1.1 (ringZero (abring' R))
+      (λ (_ : ℕ) (acc : R.1.1), ringAdd (abring' R) x acc)
+
+def FiniteTypeAlgebraDatum (R : abring) : U₁
+ := Σ (A : abring)
+      (structHom : ringhom (abring' R) (abring' A))
+      (nGens : ℕ)
+      (generator : Fin nGens -> A.1.1)
+      (generated : A.1.1 -> U),
+      Π (i : Fin nGens), generated (generator i)
+
+def ArithmeticSchemeDatum (Z : abring) : U₁
+ := FiniteTypeAlgebraDatum Z
+
+def ArakelovInfinityDatum (carrier : U) : U₁
+ := Σ (archPlace : U)
+      (fiberAtInfinity : archPlace -> U)
+      (hermitian : Π (v : archPlace),
+                     fiberAtInfinity v -> fiberAtInfinity v -> U),
+      carrier -> archPlace -> U
+
+------------------------------------------------------------------------
+-- 3. Primes and p-derivations
+------------------------------------------------------------------------
+
+def IsPrimeAbs (p : ℕ) : U
+ := Σ (gtOne : Σ (k : ℕ), Path ℕ p (succ (succ k))),
+      Π (a b : ℕ), Path ℕ (mult a b) p ->
+        + (Path ℕ a one) (Path ℕ b one)
+
+def PDerivationDatum (R : abring) (p : ℕ) : U
+ := Σ (delta : R.1.1 -> R.1.1),
+      Π (x : R.1.1),
+        Path R.1.1 (absRingPow R x p)
+          (ringAdd (abring' R) x (absNsmul R (delta x) p))
+
+def FermatQuotientDatum (p : ℕ) : U
+ := Σ (delta : ℤ -> ℤ),
+      Π (n : ℤ),
+        Path ℤ (intPow n p) (addZ n (mulZ (absNatToZ p) (delta n)))
+
+------------------------------------------------------------------------
+-- 4. Lambda_p-rings and Lambda-rings
+------------------------------------------------------------------------
+
+def LambdaPRingDatum (R : abring) (p : ℕ) : U
+ := Σ (Phi : ringhom (abring' R) (abring' R))
+      (delta : R.1.1 -> R.1.1),
+      Π (x : R.1.1),
+        Path R.1.1 (absRingPow R x p)
+          (ringAdd (abring' R) (Phi.1 x)
+            (absNsmul R (delta x) p))
+
+def LambdaRingDatum (R : abring) : U
+ := Σ (psi : Π (n : ℕ), ringhom (abring' R) (abring' R))
+      (psiOne : Π (x : R.1.1), Path R.1.1 ((psi one).1 x) x)
+      (psiComp : Π (m n : ℕ) (x : R.1.1),
+                   Path R.1.1 ((psi (mult m n)).1 x)
+                     ((psi m).1 ((psi n).1 x)))
+      (delta : ℕ -> R.1.1 -> R.1.1),
+      Π (p : ℕ) (prime : IsPrimeAbs p) (x : R.1.1),
+        Path R.1.1 (absRingPow R x p)
+          (ringAdd (abring' R) ((psi p).1 x)
+            (absNsmul R (delta p x) p))
+
+def lambdaAdams (R : abring) (L : LambdaRingDatum R)
+    (n : ℕ) : ringhom (abring' R) (abring' R)
+ := L.1 n
+
+def lambdaToF1Data (R : abring) (L : LambdaRingDatum R)
+  : F1LambdaRingData R
+ := (λ (n : ℕ) (x : R.1.1), (L.1 n).1 x, (L.2.1, L.2.2.1))
+
+def lambdaPOfLambda (R : abring) (L : LambdaRingDatum R)
+    (p : ℕ) (prime : IsPrimeAbs p) : LambdaPRingDatum R p
+ := (L.1 p, (L.2.2.2.1 p, λ (x : R.1.1), L.2.2.2.2 p prime x))
+
+------------------------------------------------------------------------
+-- 5. Forgetful functor, Witt, and symmetric functions
+------------------------------------------------------------------------
+
+def lambdaForget (R : abring) (L : LambdaRingDatum R) : abring := R
+
+def WittCofreeDatum (wittRing : abring -> abring) : U₁
+ := Σ (lambdaW : Π (R : abring), LambdaRingDatum (wittRing R))
+      (ghost : Π (R : abring),
+                 ringhom (abring' (wittRing R)) (abring' R))
+      (coords : WittVector)
+      (lift : Π (R L : abring),
+                LambdaRingDatum L ->
+                ringhom (abring' L) (abring' R) ->
+                ringhom (abring' L) (abring' (wittRing R))),
+      Π (R L : abring) (lam : LambdaRingDatum L)
+        (f : ringhom (abring' L) (abring' R)) (x : L.1.1),
+        Path R.1.1 ((ghost R).1 ((lift R L lam f).1 x)) (f.1 x)
+
+def SymmFreeDatum (S : abring -> abring) : U₁
+ := Σ (lambdaS : Π (R : abring), LambdaRingDatum (S R))
+      (unitS : Π (R : abring),
+                 ringhom (abring' R) (abring' (S R)))
+      (extend : Π (R L : abring),
+                  LambdaRingDatum L ->
+                  ringhom (abring' R) (abring' L) ->
+                  ringhom (abring' (S R)) (abring' L)),
+      Π (R L : abring) (lam : LambdaRingDatum L)
+        (f : ringhom (abring' R) (abring' L)) (x : R.1.1),
+        Path L.1.1 ((extend R L lam f).1 ((unitS R).1 x)) (f.1 x)
+
+def LambdaAdjointTripleDatum
+    (wittRing symmRing : abring -> abring) : U₁
+ := Σ (wittRight : WittCofreeDatum wittRing),
+      SymmFreeDatum symmRing
+
+------------------------------------------------------------------------
+-- 6. Etale descent to the absolute base
+------------------------------------------------------------------------
+
+def AbsoluteEtaleDescentDatum : U₁
+ := Σ (EtZ : U)
+      (EtF1 : U)
+      (forgetU : EtF1 -> EtZ)
+      (wittDirect : EtZ -> EtF1)
+      (symmInverse : EtF1 -> EtZ)
+      (wittUnit : Π (x : EtZ), EtZ)
+      (symmCounit : Π (x : EtF1), EtF1)
+      (jetSpace : EtZ -> EtZ),
+      Π (x : EtZ), Path EtZ (jetSpace x) (forgetU (wittDirect x))
+
+def AbsolutePrismBridge : U₁
+ := Σ (specZ : GlobalSpecZStack)
+      (descent : AbsoluteEtaleDescentDatum),
+      F1Scheme -> U
+
+------------------------------------------------------------------------
+-- 7. Fermat witnesses on Z
+------------------------------------------------------------------------
+
+def intSquareTwo : Path ℤ (intPow twoZAbs two) fourZAbs
+ := <_> fourZAbs
+
+def intTwoTimesOne : Path ℤ (mulZ twoZAbs oneZAbs) twoZAbs
+ := <_> twoZAbs
+
+def intTwoPlusTwo : Path ℤ (addZ twoZAbs twoZAbs) fourZAbs
+ := <_> fourZAbs
+
+def intFermatTwo
+  : Path ℤ (intPow twoZAbs two)
+      (addZ twoZAbs (mulZ twoZAbs oneZAbs))
+ := pcomp ℤ (intPow twoZAbs two) fourZAbs
+      (addZ twoZAbs (mulZ twoZAbs oneZAbs))
+      intSquareTwo
+      (sym ℤ (addZ twoZAbs (mulZ twoZAbs oneZAbs)) fourZAbs
+        (pcomp ℤ (addZ twoZAbs (mulZ twoZAbs oneZAbs))
+          (addZ twoZAbs twoZAbs) fourZAbs
+          (cong ℤ ℤ (addZ twoZAbs) (mulZ twoZAbs oneZAbs)
+            twoZAbs intTwoTimesOne)
+          intTwoPlusTwo))
+
+def intCubeThree
+  : Path ℤ (intPow threeZAbs three)
+      (mulZ threeZAbs (mulZ threeZAbs threeZAbs))
+ := <_> mulZ threeZAbs (mulZ threeZAbs threeZAbs)
+
+def intThreeCubeSum
+  : Path ℤ (mulZ threeZAbs (mulZ threeZAbs threeZAbs))
+      (addZ threeZAbs (mulZ threeZAbs eightZAbs))
+ := <_> addZ threeZAbs (mulZ threeZAbs eightZAbs)
+
+def intFermatThree
+  : Path ℤ (intPow threeZAbs three)
+      (addZ threeZAbs (mulZ threeZAbs eightZAbs))
+ := pcomp ℤ (intPow threeZAbs three)
+      (mulZ threeZAbs (mulZ threeZAbs threeZAbs))
+      (addZ threeZAbs (mulZ threeZAbs eightZAbs))
+      intCubeThree
+      intThreeCubeSum

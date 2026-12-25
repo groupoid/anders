@@ -1,9 +1,13 @@
 {- DESCENT FOR K(T(n)):
    https://anders.groupoid.space/spheres/chromatic/descent/
 
-   Galois Extensions · Hyperdescent · K(n)-Local Picard
-   Rognes Galois extensions of ring spectra and descent for T(n)-local algebraic K-theory.
+   Rognes Galois extensions of ring spectra, homotopy
+   fixed points, and Galois descent for T(n)-local
+   algebraic K-theory.
 
+   Sources: Rognes 2008; Mathew 2016.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module descent where
@@ -17,18 +21,152 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/spheres/chromatic/cyclotomic
 
--- Rognes faithful G-Galois extension A → B
+-- =============================================================================
+-- 1. Rognes Galois extensions
+-- =============================================================================
+
 def RognesGaloisExtension (G : group)
     (A B : StableSpectrum) : U
- := Σ (unitMap : Π (k : ℤ), PtdMap (A.1 k) (B.1 k))
-      (act : Π (g : G.1.1) (k : ℤ), PtdMap (B.1 k) (B.1 k)),
+ := Σ (unitMap : Π (k : ℤ),
+         PtdMap (A.1 k) (B.1 k))
+      (act : Π (g : G.1.1) (k : ℤ),
+         PtdMap (B.1 k) (B.1 k)),
       Π (k : ℤ) (x : (A.1 k).1) (g : G.1.1),
         Path (B.1 k).1
-          ((act g k).1 ((unitMap k).1 x)) ((unitMap k).1 x)
+          ((act g k).1 ((unitMap k).1 x))
+          ((unitMap k).1 x)
 
--- Chromatic descent datum for K(T(n))
+def galUnit (G : group) (A B : StableSpectrum)
+    (gal : RognesGaloisExtension G A B)
+    (k : ℤ) : PtdMap (A.1 k) (B.1 k)
+ := gal.1 k
+
+def galAct (G : group) (A B : StableSpectrum)
+    (gal : RognesGaloisExtension G A B)
+    (g : G.1.1) (k : ℤ)
+  : PtdMap (B.1 k) (B.1 k)
+ := gal.2.1 g k
+
+def GaloisActionLaws (G : group)
+    (B : StableSpectrum)
+    (act : Π (g : G.1.1) (k : ℤ),
+       PtdMap (B.1 k) (B.1 k)) : U
+ := Σ (unitLaw : Π (k : ℤ) (x : (B.1 k).1),
+         Path (B.1 k).1
+           ((act (idGroup G) k).1 x) x),
+      Π (g h : G.1.1) (k : ℤ)
+        (x : (B.1 k).1),
+        Path (B.1 k).1
+          ((act (opGroup G g h) k).1 x)
+          ((act g k).1 ((act h k).1 x))
+
+def trivialRognesGalois (G : group)
+  : RognesGaloisExtension G
+      zeroStableSpectrum zeroStableSpectrum
+ := (λ (k : ℤ), cycZeroPtdMor,
+     (λ (g : G.1.1) (k : ℤ), cycZeroPtdMor,
+      λ (k : ℤ) (x : 𝟏) (g : G.1.1),
+        idp 𝟏 ★))
+
+def trivialGaloisActionLaws (G : group)
+  : GaloisActionLaws G zeroStableSpectrum
+      (λ (g : G.1.1) (k : ℤ), cycZeroPtdMor)
+ := (λ (k : ℤ) (x : 𝟏),
+       sym 𝟏 x ★ (𝟏-contr x),
+     λ (g h : G.1.1) (k : ℤ) (x : 𝟏),
+       idp 𝟏 ★)
+
+-- =============================================================================
+-- 2. Homotopy fixed points
+-- =============================================================================
+
+def HomotopyFixedPts (G : group)
+    (B : StableSpectrum)
+    (act : Π (g : G.1.1) (k : ℤ),
+       PtdMap (B.1 k) (B.1 k))
+    (k : ℤ) : U
+ := Σ (x : (B.1 k).1),
+      Π (g : G.1.1),
+        Path (B.1 k).1 ((act g k).1 x) x
+
+def homotopyFixedIncl (G : group)
+    (B : StableSpectrum)
+    (act : Π (g : G.1.1) (k : ℤ),
+       PtdMap (B.1 k) (B.1 k))
+    (k : ℤ)
+    (fix : HomotopyFixedPts G B act k)
+  : (B.1 k).1
+ := fix.1
+
+def unitToFixed (G : group)
+    (A B : StableSpectrum)
+    (gal : RognesGaloisExtension G A B)
+    (k : ℤ) (x : (A.1 k).1)
+  : HomotopyFixedPts G B (gal.2.1) k
+ := ((galUnit G A B gal k).1 x,
+     λ (g : G.1.1), gal.2.2 k x g)
+
+def RognesGaloisComparison (G : group)
+    (A B : StableSpectrum)
+    (gal : RognesGaloisExtension G A B) : U
+ := Π (k : ℤ),
+      isEquiv (A.1 k).1
+        (HomotopyFixedPts G B (gal.2.1) k)
+        (unitToFixed G A B gal k)
+
+-- =============================================================================
+-- 3. Descent data for T(n)-local K-theory
+-- =============================================================================
+
 def ChromaticDescentDatum (G : group)
     (A B : StableSpectrum) : U₁
  := Σ (gal : RognesGaloisExtension G A B)
-      (KA KB : abgroup), abgrouphom KA KB
+      (KA KB : StableSpectrum)
+      (desc : SpectrumMor KA KB),
+      GaloisActionLaws G B (gal.2.1)
+
+def descentGalois (G : group)
+    (A B : StableSpectrum)
+    (D : ChromaticDescentDatum G A B)
+  : RognesGaloisExtension G A B
+ := D.1
+
+def descentKA (G : group) (A B : StableSpectrum)
+    (D : ChromaticDescentDatum G A B)
+  : StableSpectrum
+ := D.2.1
+
+def descentKB (G : group) (A B : StableSpectrum)
+    (D : ChromaticDescentDatum G A B)
+  : StableSpectrum
+ := D.2.2.1
+
+def chromaticDescentMor (G : group)
+    (A B : StableSpectrum)
+    (D : ChromaticDescentDatum G A B)
+  : SpectrumMor (descentKA G A B D)
+      (descentKB G A B D)
+ := D.2.2.2.1
+
+def trivialChromaticDescent (G : group)
+  : ChromaticDescentDatum G
+      zeroStableSpectrum zeroStableSpectrum
+ := (trivialRognesGalois G,
+     (zeroStableSpectrum,
+      (zeroStableSpectrum,
+       (cycZeroSpectrumMor,
+        trivialGaloisActionLaws G))))
+
+def ChromaticGaloisDescent (n : ℕ) (G : group)
+    (A B : StableSpectrum)
+    (D : ChromaticDescentDatum G A B) : U₁
+ := Σ (fixedK : StableSpectrum)
+      (cmp : SpectrumMor
+         (descentKA G A B D) fixedK),
+      Π (k : ℤ),
+        isEquiv
+          ((descentKA G A B D).1 k).1
+          (fixedK.1 k).1
+          ((cmp.1 k).1)

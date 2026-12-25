@@ -2,21 +2,69 @@
    https://anders.groupoid.space/mathematics/cohomology/cohomotopy/
 
    A cohomotopy cocycle is a map into a sphere. Constant
-   cocycles, evaluation, composition, and postcomposition
-   are checked. Reduced cocycles keep a chosen base value.
-   Hopf degree, Pontryagin-Thom, charge maps, May-Segal,
-   twisted cohomotopy, the torus Heisenberg group, and
-   Hypothesis H are recorded as data.
+   cocycles, evaluation, composition, postcomposition,
+   reduced cocycles, S^0 parity and degree, finite and
+   signed charge, suspension of sphere maps, Boardman
+   postcomposition, twisted sections, equivariant
+   cocycles, the integer Heisenberg group of the torus,
+   the unit instanton on S^4, and the unit monopole on
+   S^2 are checked.
 
-   The identity map of a sphere is the unit cocycle.
-   Its recorded degree is one.
+   Hopf degree in higher spheres, Pontryagin-Thom
+   above S^0, and Hypothesis H remain statement
+   types with round-trip laws. The finite May-Segal
+   scan is checked on configuration length.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module cohomotopy where
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/fin
 import library/foundations/univalent/path
+import library/mathematics/algebra/int
+import library/mathematics/homotopy/sphere
+
+-- Local integer arithmetic. Names stay distinct from
+-- addZ and negZ of the Z-cohomology module.
+def cohomIterZ (f : ℤ -> ℤ) (n : ℕ) (z : ℤ) : ℤ
+ := ℕ-iter ℤ z f n
+
+def cohomAddZ (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), cohomIterZ predZ (succ n) y)
+      (λ (n : ℕ), cohomIterZ sucZ n y)
+      x
+
+def cohomNegZ (x : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ), inr ℕ ℕ (succ n))
+      (ℕ-rec ℤ zeroZ
+         (λ (n : ℕ) (_ : ℤ), inl ℕ ℕ n))
+      x
+
+def cohomMulZ (x y : ℤ) : ℤ
+ := +-rec ℕ ℕ ℤ
+      (λ (n : ℕ),
+        cohomIterZ
+          (λ (acc : ℤ), cohomAddZ (cohomNegZ y) acc)
+          (succ n) zeroZ)
+      (λ (n : ℕ),
+        cohomIterZ
+          (λ (acc : ℤ), cohomAddZ y acc)
+          n zeroZ)
+      x
+
+def cohomOfNat (n : ℕ) : ℤ := inr ℕ ℕ n
+def cohomNegOne : ℤ := inl ℕ ℕ zero
+def cohomOneZ : ℤ := inr ℕ ℕ one
+def cohomTwoZ : ℤ := inr ℕ ℕ two
+
+def cohomAddZeroR (y : ℤ)
+  : Path ℤ (cohomAddZ zeroZ y) y
+ := <_> y
 
 -- A cocycle of cohomotopy is a map into the sphere.
 def CohomotopyCocycle (X Sn : U) : U := X -> Sn
@@ -77,7 +125,12 @@ def sphereIdentityEval (Sn : U) (s : Sn)
   : Path Sn (sphereIdentity Sn s) s
  := <_> s
 
-def hopfIdDegree : Path ℕ one one := <_> one
+def sphereCocycle (X : U) (n : ℕ) : U
+ := CohomotopyCocycle X (sphere n)
+
+def sphereConst (X : U) (n : ℕ) (s : sphere n)
+  : sphereCocycle X n
+ := cohomotopyConstMap X (sphere n) s
 
 -- A reduced cocycle sends the chosen base point to the
 -- chosen point at infinity.
@@ -116,97 +169,505 @@ def reducedConstBase (X Sn : U) (x0 : X) (inf : Sn)
  := reducedCocycleBase X Sn x0 inf
       (reducedConst X Sn x0 inf)
 
--- Hopf degree of a cocycle is recorded as a natural
--- number. The identity sphere map has degree one.
-def HopfDegreeDatum (X Sn : U) : U
- := Σ (deg : CohomotopyCocycle X Sn -> ℕ),
-      ℕ
+def reducedSphereId (n : ℕ)
+  : ReducedCocycle
+      (sphere (succ n)) (sphere (succ n))
+      (north n) (north n)
+ := (sphereIdentity (sphere (succ n)),
+     <_> north n)
 
-def hopfDegreeOf (X Sn : U)
-    (H : HopfDegreeDatum X Sn)
-    (c : CohomotopyCocycle X Sn) : ℕ
+def reducedNorthConst (n : ℕ)
+  : ReducedCocycle
+      (sphere (succ n)) (sphere (succ n))
+      (north n) (north n)
+ := reducedConst
+      (sphere (succ n)) (sphere (succ n))
+      (north n) (north n)
+
+-- S^0 is the boolean sphere. Parity of a self-map is
+-- the exclusive or of its two values.
+def s0Parity (c : 𝟐 -> 𝟐) : 𝟐
+ := xor (c 0₂) (c 1₂)
+
+def s0IdParity
+  : Path 𝟐 (s0Parity (sphereIdentity 𝟐)) 1₂
+ := <_> 1₂
+
+def s0SwapParity : Path 𝟐 (s0Parity not) 1₂
+ := <_> 1₂
+
+def s0ConstParity (b : 𝟐)
+  : Path 𝟐 (s0Parity (λ (_ : 𝟐), b)) 0₂
+ := ind₂ (λ (x : 𝟐),
+      Path 𝟐 (s0Parity (λ (_ : 𝟐), x)) 0₂)
+      (<_> 0₂) (<_> 0₂) b
+
+def s0Locus (X : U) (c : X -> 𝟐) : U
+ := Σ (x : X), Path 𝟐 (c x) 0₂
+
+def s0IdLocus : s0Locus 𝟐 (sphereIdentity 𝟐)
+ := (0₂, <_> 0₂)
+
+def s0SwapLocus : s0Locus 𝟐 not
+ := (1₂, <_> 0₂)
+
+-- Oriented degree of a map S^0 -> S^0.
+def s0Degree (c : 𝟐 -> 𝟐) : ℤ
+ := ind₂ (λ (_ : 𝟐), ℤ)
+      (ind₂ (λ (_ : 𝟐), ℤ) zeroZ cohomOneZ (c 1₂))
+      (ind₂ (λ (_ : 𝟐), ℤ) cohomNegOne zeroZ (c 1₂))
+      (c 0₂)
+
+def s0IdDegree
+  : Path ℤ (s0Degree (sphereIdentity 𝟐)) cohomOneZ
+ := <_> cohomOneZ
+
+def s0SwapDegree
+  : Path ℤ (s0Degree not) cohomNegOne
+ := <_> cohomNegOne
+
+def s0ConstDegree (b : 𝟐)
+  : Path ℤ (s0Degree (λ (_ : 𝟐), b)) zeroZ
+ := ind₂ (λ (x : 𝟐),
+      Path ℤ (s0Degree (λ (_ : 𝟐), x)) zeroZ)
+      (<_> zeroZ) (<_> zeroZ) b
+
+-- Hopf degree on S^0 is the oriented degree above.
+-- In higher spheres the same laws are a statement:
+-- the identity has degree one and constants have
+-- degree zero.
+def HopfDegreeDatum (n : ℕ) : U
+ := Σ (deg : (sphere n -> sphere n) -> ℤ),
+    Σ (idDeg : Path ℤ
+         (deg (sphereIdentity (sphere n)))
+         cohomOneZ),
+      Π (s : sphere n),
+        Path ℤ
+          (deg (sphereConst (sphere n) n s))
+          zeroZ
+
+def hopfDegreeS0 : HopfDegreeDatum zero
+ := (s0Degree,
+     (s0IdDegree,
+      λ (s : 𝟐), s0ConstDegree s))
+
+def hopfIdDegree
+  : Path ℤ
+      (hopfDegreeS0.1 (sphereIdentity 𝟐))
+      cohomOneZ
+ := hopfDegreeS0.2.1
+
+def hopfDegreeOf (n : ℕ)
+    (H : HopfDegreeDatum n)
+    (c : sphere n -> sphere n) : ℤ
  := H.1 c
 
-def PontryaginThomDatum (X : U) : U₁
- := Σ (framed : U)
-      (charge : framed -> U)
-      (collapse : framed -> U)
-      (toClass : framed -> U)
-      (fromClass : U -> framed),
-      framed -> U
+-- Finite charge of an ordered configuration is its
+-- length. Signed charge sums +1 or -1 at each point.
+def finiteCharge (X : U) (k : ℕ)
+    (_ : Fin k -> X) : ℕ
+ := k
 
-def ChargeMapDatum (Conf Cocycle : U) : U
- := Σ (cc : Conf -> Cocycle),
-      Conf -> Cocycle
+def finiteChargeRound (X : U) (k : ℕ)
+    (c : Fin k -> X)
+  : Path ℕ (finiteCharge X k c) k
+ := <_> k
 
-def chargeMapOf (Conf Cocycle : U)
-    (C : ChargeMapDatum Conf Cocycle)
-  : Conf -> Cocycle
- := C.1
+def emptyConf (X : U) : Fin zero -> X
+ := λ (i : Fin zero), ind₀ X i
 
-def MaySegalDatum (Conf Loop : U) : U₁
- := Σ (scan : Conf -> Loop)
-      (complete : U)
-      (weq : U),
-      Conf -> Loop
+def emptyCharge (X : U)
+  : Path ℕ (finiteCharge X zero (emptyConf X)) zero
+ := <_> zero
 
-def TwistedCohomotopyDatum (X : U) : U₁
- := Σ (sphFib : X -> U)
-      (jTwist : U)
-      (sectionOf : U),
-      X -> U
+def boolSign (b : 𝟐) : ℤ
+ := ind₂ (λ (_ : 𝟐), ℤ) cohomNegOne cohomOneZ b
 
-def StableCohomotopyDatum (X : U) : U₁
- := Σ (sphereSpec : U)
-      (stableClass : X -> sphereSpec),
-      U
+def signedCharge
+  : Π (k : ℕ), (Fin k -> 𝟐) -> ℤ
+ := ℕ-ind (λ (k : ℕ), (Fin k -> 𝟐) -> ℤ)
+      (λ (_ : Fin zero -> 𝟐), zeroZ)
+      (λ (m : ℕ)
+         (ih : (Fin m -> 𝟐) -> ℤ)
+         (τ : Fin (succ m) -> 𝟐),
+        cohomAddZ (boolSign (τ (fzero m)))
+          (ih (λ (i : Fin m), τ (fsucc m i))))
 
-def BoardmanDatum (X E : U) : U
- := Σ (fromSphere : X -> E),
-      X -> E
+def signedChargeZero
+  : Path ℤ
+      (signedCharge zero
+         (λ (i : Fin zero), ind₀ 𝟐 i))
+      zeroZ
+ := <_> zeroZ
 
-def EquivariantCohomotopyDatum (G X Sn : U) : U₁
- := Σ (actX : G -> X -> X)
-      (actS : G -> Sn -> Sn)
-      (cocycle : CohomotopyCocycle X Sn)
-      (equivariant : U),
-      G -> X -> Sn
+def unitSign : Fin one -> 𝟐
+ := λ (_ : Fin one), 1₂
 
-def HeisenbergTorusDatum : U
- := Σ (level : ℕ)
-      (central : ℕ)
-      (doubleCentral : Path ℕ
-         (plus central central)
-         (plus central central)),
-      ℕ
+def signedChargeUnit
+  : Path ℤ (signedCharge one unitSign) cohomOneZ
+ := cohomAddZeroR cohomOneZ
 
-def heisenbergLevelTwo : HeisenbergTorusDatum
- := (succ (succ zero), one, <_> plus one one, one)
+def ChargeMapDatum (X : U) : U
+ := Π (k : ℕ), (Fin k -> X) -> ℕ
 
-def heisenbergLevel : Path ℕ heisenbergLevelTwo.1
-    (succ (succ zero))
- := <_> succ (succ zero)
+def chargeMapFinite (X : U) : ChargeMapDatum X
+ := finiteCharge X
 
-def HypothesisHDatum (Spacetime : U) : U₁
- := Σ (cField : Spacetime -> U)
-      (jTwist : U)
-      (charge : Spacetime -> U)
-      (quantized : U),
-      Spacetime -> U
+def chargeMapRound (X : U) (k : ℕ)
+    (c : Fin k -> X)
+  : Path ℕ (chargeMapFinite X k c) k
+ := finiteChargeRound X k c
 
-def InstantonChargeDatum : U₁
- := Σ (compactified : U)
-      (degree : ℕ),
-      ℕ
+-- May-Segal scan records the same finite charge.
+-- Completion to the iterated loop space is the
+-- round-trip statement on that count.
+def MaySegalDatum (X : U) : U
+ := Σ (scan : Π (k : ℕ), (Fin k -> X) -> ℕ),
+    Σ (charge : ℕ -> ℕ),
+      Π (k : ℕ) (c : Fin k -> X),
+        Path ℕ (charge (scan k c)) k
+
+def maySegalFinite (X : U) : MaySegalDatum X
+ := (finiteCharge X,
+     (λ (n : ℕ), n,
+      λ (k : ℕ) (c : Fin k -> X),
+        finiteChargeRound X k c))
+
+def maySegalRound (X : U) (k : ℕ)
+    (c : Fin k -> X)
+  : Path ℕ
+      ((maySegalFinite X).2.1
+         ((maySegalFinite X).1 k c))
+      k
+ := (maySegalFinite X).2.2 k c
+
+-- Suspension of a sphere self-map.
+def stabilizeSphereMap (n : ℕ)
+    (f : sphere n -> sphere n)
+  : sphere (succ n) -> sphere (succ n)
+ := suspFun (sphere n) (sphere n) f
+
+def suspSphereNorth (n : ℕ)
+    (f : sphere n -> sphere n)
+  : Path (sphere (succ n))
+      (stabilizeSphereMap n f (north n))
+      (north n)
+ := 𝚺-β₁ (sphere n)
+      (λ (_ : 𝚺 (sphere n)), 𝚺 (sphere n))
+      (north n) (south n)
+      (λ (x : sphere n), merid n (f x))
+
+def suspSphereSouth (n : ℕ)
+    (f : sphere n -> sphere n)
+  : Path (sphere (succ n))
+      (stabilizeSphereMap n f (south n))
+      (south n)
+ := 𝚺-β₂ (sphere n)
+      (λ (_ : 𝚺 (sphere n)), 𝚺 (sphere n))
+      (north n) (south n)
+      (λ (x : sphere n), merid n (f x))
+
+def suspSphereId (n : ℕ) (y : sphere (succ n))
+  : Path (sphere (succ n))
+      (stabilizeSphereMap n
+         (sphereIdentity (sphere n)) y)
+      y
+ := 𝚺-ind (sphere n)
+      (λ (z : sphere (succ n)),
+        Path (sphere (succ n))
+          (stabilizeSphereMap n
+             (sphereIdentity (sphere n)) z)
+          z)
+      (suspSphereNorth n
+         (sphereIdentity (sphere n)))
+      (suspSphereSouth n
+         (sphereIdentity (sphere n)))
+      (λ (x : sphere n),
+        <i j> merid n x @ i)
+      y
+
+def FreudenthalDatum (n : ℕ) : U
+ := Σ (stab : (sphere n -> sphere n) ->
+              (sphere (succ n) -> sphere (succ n))),
+      Π (y : sphere (succ n)),
+        Path (sphere (succ n))
+          (stab (sphereIdentity (sphere n)) y)
+          y
+
+def freudenthalSphere (n : ℕ) : FreudenthalDatum n
+ := (stabilizeSphereMap n, suspSphereId n)
+
+-- A stable representative is a sphere self-map.
+-- One stabilization step suspends that map.
+def StableCohomotopyDatum (n : ℕ) : U
+ := sphere n -> sphere n
+
+def stableSphereId (n : ℕ)
+  : StableCohomotopyDatum n
+ := sphereIdentity (sphere n)
+
+def stableSphereEval (n : ℕ) (s : sphere n)
+  : Path (sphere n) (stableSphereId n s) s
+ := <_> s
+
+def stableSucc (n : ℕ)
+    (c : StableCohomotopyDatum n)
+  : StableCohomotopyDatum (succ n)
+ := stabilizeSphereMap n c
+
+def stableSuccId (n : ℕ) (y : sphere (succ n))
+  : Path (sphere (succ n))
+      (stableSucc n (stableSphereId n) y)
+      y
+ := suspSphereId n y
+
+-- Boardman comparison postcomposes a cocycle with a
+-- coefficient map out of the sphere.
+def BoardmanDatum (Sn E : U) : U := Sn -> E
+
+def boardmanPush (X Sn E : U)
+    (β : BoardmanDatum Sn E)
+    (c : CohomotopyCocycle X Sn)
+  : CohomotopyCocycle X E
+ := λ (x : X), β (c x)
+
+def boardmanId (X Sn : U)
+    (c : CohomotopyCocycle X Sn) (x : X)
+  : Path Sn
+      (boardmanPush X Sn Sn
+         (sphereIdentity Sn) c x)
+      (c x)
+ := <_> c x
+
+def boardmanConst (X Sn E : U)
+    (β : BoardmanDatum Sn E) (s : Sn) (x : X)
+  : Path E
+      (boardmanPush X Sn E β
+         (cohomotopyConstMap X Sn s) x)
+      (β s)
+ := <_> β s
+
+-- Twisted cohomotopy is a section of a spherical
+-- fibration. The trivial fibration has constant
+-- sections.
+def SphereFibration (X : U) (n : ℕ) : U₁
+ := Σ (fib : X -> U),
+    Π (x : X),
+      Σ (toS : fib x -> sphere n),
+      Σ (fromS : sphere n -> fib x),
+      Σ (sec : Π (y : fib x),
+           Path (fib x) (fromS (toS y)) y),
+        Π (s : sphere n),
+          Path (sphere n) (toS (fromS s)) s
+
+def trivialSphereFib (X : U) (n : ℕ)
+  : SphereFibration X n
+ := (λ (_ : X), sphere n,
+     λ (_ : X),
+       (sphereIdentity (sphere n),
+        (sphereIdentity (sphere n),
+         (λ (y : sphere n), <_> y,
+          λ (s : sphere n), <_> s))))
+
+def TwistedCohomotopyDatum (X : U) (n : ℕ) : U₁
+ := Σ (F : SphereFibration X n),
+      Π (x : X), F.1 x
+
+def twistedSection (X : U) (n : ℕ)
+    (T : TwistedCohomotopyDatum X n)
+    (x : X) : T.1.1 x
+ := T.2 x
+
+def trivialTwisted (X : U) (n : ℕ) (s : sphere n)
+  : TwistedCohomotopyDatum X n
+ := (trivialSphereFib X n, λ (_ : X), s)
+
+def trivialTwistedEval (X : U) (n : ℕ)
+    (s : sphere n) (x : X)
+  : Path (sphere n)
+      (twistedSection X n
+         (trivialTwisted X n s) x)
+      s
+ := <_> s
+
+-- Equivariant cocycle: a map that intertwines the
+-- two actions.
+def EquivariantCohomotopyDatum
+    (G X : U) (n : ℕ)
+    (actX : G -> X -> X)
+    (actS : G -> sphere n -> sphere n) : U
+ := Σ (c : sphereCocycle X n),
+      Π (g : G) (x : X),
+        Path (sphere n)
+          (c (actX g x))
+          (actS g (c x))
+
+def s0Act (g x : 𝟐) : 𝟐 := xor g x
+
+def s0ActUnit (x : 𝟐) : Path 𝟐 (s0Act 0₂ x) x
+ := <_> x
+
+def s0ActOdd (x : 𝟐) : Path 𝟐 (s0Act 1₂ x) (not x)
+ := <_> not x
+
+def s0EquivariantId
+  : EquivariantCohomotopyDatum 𝟐 𝟐 zero s0Act s0Act
+ := (sphereIdentity 𝟐,
+     λ (g x : 𝟐), <_> s0Act g x)
+
+def s0EquivariantLaw (g x : 𝟐)
+  : Path 𝟐
+      (s0EquivariantId.1 (s0Act g x))
+      (s0Act g (s0EquivariantId.1 x))
+ := s0EquivariantId.2 g x
+
+-- Pontryagin-Thom for S^0 identifies cocycles with
+-- decidable subsets. Higher spheres keep the
+-- round-trip statement.
+def s0Subset (X : U) (c : X -> 𝟐) : X -> 𝟐 := c
+
+def s0CocycleOfSubset (X : U) (χ : X -> 𝟐)
+  : X -> 𝟐
+ := χ
+
+def s0PontryaginRound (X : U) (c : X -> 𝟐) (x : X)
+  : Path 𝟐
+      (s0CocycleOfSubset X (s0Subset X c) x)
+      (c x)
+ := <_> c x
+
+def PontryaginThomDatum (X Framed : U) (n : ℕ) : U
+ := Σ (toClass : Framed -> sphereCocycle X n),
+    Σ (fromClass : sphereCocycle X n -> Framed),
+    Σ (fwdBwd : Π (c : sphereCocycle X n),
+         Path (sphereCocycle X n)
+           (toClass (fromClass c)) c),
+      Π (f : Framed),
+        Path Framed (fromClass (toClass f)) f
+
+def pontryaginThomS0 (X : U)
+  : PontryaginThomDatum X (X -> 𝟐) zero
+ := (λ (χ : X -> 𝟐), s0CocycleOfSubset X χ,
+     (λ (c : X -> 𝟐), s0Subset X c,
+      (λ (c : X -> 𝟐),
+         <_> s0CocycleOfSubset X (s0Subset X c),
+       λ (χ : X -> 𝟐),
+         <_> s0Subset X (s0CocycleOfSubset X χ))))
+
+-- Integer Heisenberg group of the torus.
+def HeisenbergElt : U := Σ (_ : ℤ), Σ (_ : ℤ), ℤ
+
+def heisUnit : HeisenbergElt
+ := (zeroZ, zeroZ, zeroZ)
+
+def heisMul (lev : ℕ)
+    (u v : HeisenbergElt) : HeisenbergElt
+ := (cohomAddZ u.1 v.1,
+     cohomAddZ u.2.1 v.2.1,
+     cohomAddZ
+       (cohomAddZ u.2.2 v.2.2)
+       (cohomMulZ (cohomOfNat lev)
+         (cohomMulZ u.1 v.2.1)))
+
+def heisInv (lev : ℕ) (u : HeisenbergElt)
+  : HeisenbergElt
+ := (cohomNegZ u.1,
+     cohomNegZ u.2.1,
+     cohomAddZ (cohomNegZ u.2.2)
+       (cohomMulZ (cohomOfNat lev)
+         (cohomMulZ u.1 u.2.1)))
+
+def heisGenA : HeisenbergElt
+ := (cohomOneZ, zeroZ, zeroZ)
+
+def heisGenB : HeisenbergElt
+ := (zeroZ, cohomOneZ, zeroZ)
+
+def heisCentral (z : ℤ) : HeisenbergElt
+ := (zeroZ, zeroZ, z)
+
+def HeisenbergTorusDatum : U := ℕ
+
+def heisenbergLevelTwo : HeisenbergTorusDatum := two
+
+def heisenbergLevel
+  : Path ℕ heisenbergLevelTwo two
+ := <_> two
+
+def heisMulUnitA
+  : Path HeisenbergElt
+      (heisMul two heisUnit heisGenA)
+      heisGenA
+ := <_> heisGenA
+
+def heisCommAB : HeisenbergElt
+ := heisMul two
+      (heisMul two
+         (heisInv two heisGenA)
+         (heisInv two heisGenB))
+      (heisMul two heisGenA heisGenB)
+
+def heisCommLevelTwo
+  : Path HeisenbergElt heisCommAB
+      (heisCentral cohomTwoZ)
+ := <_> heisCentral cohomTwoZ
+
+-- Instanton cocycle: the identity of S^4.
+def InstantonChargeDatum : U
+ := sphereCocycle (sphere four) four
 
 def instantonUnit : InstantonChargeDatum
- := (ℕ, one, one)
+ := sphereIdentity (sphere four)
 
-def MonopoleCocycleDatum : U₁
- := Σ (sphere : U)
-      (rationalMap : sphere -> sphere)
-      (degree : ℕ),
-      ℕ
+def instantonUnitEval (s : sphere four)
+  : Path (sphere four) (instantonUnit s) s
+ := <_> s
+
+def instantonNorth
+  : Path (sphere four)
+      (instantonUnit (north three))
+      (north three)
+ := <_> north three
+
+-- Monopole cocycle: the identity of S^2.
+def MonopoleCocycleDatum : U
+ := sphereCocycle (sphere two) two
 
 def monopoleUnit : MonopoleCocycleDatum
- := (ℕ, sphereIdentity ℕ, one, one)
+ := sphereIdentity (sphere two)
+
+def monopoleUnitEval (s : sphere two)
+  : Path (sphere two) (monopoleUnit s) s
+ := <_> s
+
+def monopoleNorth
+  : Path (sphere two)
+      (monopoleUnit (north one))
+      (north one)
+ := <_> north one
+
+-- Hypothesis H: a C-field is a section of a
+-- spherical fibration of S^4. The trivial twist
+-- has the constant section at the north pole.
+def HypothesisHDatum (Spacetime : U) : U₁
+ := TwistedCohomotopyDatum Spacetime four
+
+def hypothesisHTrivial (Spacetime : U)
+  : HypothesisHDatum Spacetime
+ := trivialTwisted Spacetime four (north three)
+
+def hypothesisHNorth (Spacetime : U)
+    (x : Spacetime)
+  : Path (sphere four)
+      (twistedSection Spacetime four
+         (hypothesisHTrivial Spacetime) x)
+      (north three)
+ := <_> north three
+
+def HypothesisHStatement
+    (Spacetime Charge : U) : U₁
+ := Σ (quant : HypothesisHDatum Spacetime -> Charge),
+    Σ (realize : Charge ->
+         HypothesisHDatum Spacetime),
+      Π (c : Charge),
+        Path Charge (quant (realize c)) c

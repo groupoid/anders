@@ -1,13 +1,20 @@
 {- DERIVED & SPECTRAL STACKS:
    https://anders.groupoid.space/spheres/higher/derived/
 
-   Spectral Algebraic Geometry · CAlg^{cn} · Derived Atlases
-   Spectral algebraic geometry and derived stacks over connective E_∞-rings.
+   Connective E_∞-rings, spectral affine objects, étale
+   sheaves, and spectral Deligne-Mumford and Artin stacks.
 
+   Public name SpectralStackDatum is preserved.
+
+   Sources: Toën-Vezzosi, Mem. Amer. Math. Soc. 193 (2008);
+   Lurie, Spectral Algebraic Geometry (2018).
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module derived where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
@@ -15,12 +22,156 @@ import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
-import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
 import library/mathematics/categories/category
+import library/mathematics/homotopy/simplicial
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
 
--- Spectral stack over connective E_∞-rings
+------------------------------------------------------------------------
+-- 1. Connective E_∞-rings
+------------------------------------------------------------------------
+
+def derivedUnitPath (a b : 𝟏) : Path 𝟏 a b
+ := lurieUnitIsProp a b
+
+def derivedUnitSET : SET := (𝟏, SetIsSet1)
+
+def derivedUnitSSet : SimplicialSet
+ := (λ (_ : ℕ), derivedUnitSET,
+     (λ (n : ℕ) (_ : Fin (succ (succ n))) (_ : 𝟏), ★,
+      (λ (n : ℕ) (_ : Fin (succ n)) (_ : 𝟏), ★,
+       (λ (n : ℕ) (_ : Fin (succ n)) (x : 𝟏), derivedUnitPath ★ x, ★))))
+
+def derivedUnitKan : isKanComplex derivedUnitSSet
+ := λ (n : ℕ) (k : Fin (succ (succ n)))
+      (h : Horn derivedUnitSSet n k),
+      (★,
+       λ (i : Fin (succ (succ n)))
+         (neq : Path (Fin (succ (succ n))) i k -> 𝟎),
+         derivedUnitPath ★ (h i neq))
+
+def ConnectiveEInftyDatum : U₁
+ := Σ (R : EInftyRingSpectrum), IsConnectiveEInfty R
+
+def trivialConnectiveEInfty : ConnectiveEInftyDatum
+ := (trivialEInftyRing,
+     λ (_ : ℕ), (★, λ (x : 𝟏), derivedUnitPath ★ x))
+
+def connectiveRing (R : ConnectiveEInftyDatum) : EInftyRingSpectrum
+ := R.1
+def connectiveWitness (R : ConnectiveEInftyDatum)
+  : IsConnectiveEInfty (connectiveRing R)
+ := R.2
+
+------------------------------------------------------------------------
+-- 2. Spectral affine objects
+------------------------------------------------------------------------
+
+def derivedUnitGroupoid : InfinityGroupoid
+ := (derivedUnitSSet, derivedUnitKan)
+
+def SpectralAffineDatum : U₁
+ := Σ (R : ConnectiveEInftyDatum)
+      (points : EInftyRingSpectrum -> InfinityGroupoid),
+      SimplicialMap (points (connectiveRing R)).1 derivedUnitSSet
+
+def spectralAffineRing (X : SpectralAffineDatum) : EInftyRingSpectrum
+ := connectiveRing X.1
+def spectralAffinePoints (X : SpectralAffineDatum)
+  : EInftyRingSpectrum -> InfinityGroupoid
+ := X.2.1
+
+def trivialSpectralAffine : SpectralAffineDatum
+ := (trivialConnectiveEInfty,
+     (λ (_ : EInftyRingSpectrum), derivedUnitGroupoid,
+      sSetMapId derivedUnitSSet))
+
+------------------------------------------------------------------------
+-- 3. Étale sheaves
+------------------------------------------------------------------------
+
+def SpectralEtaleCover (F : EInftyRingSpectrum -> InfinityGroupoid)
+    (R : EInftyRingSpectrum) : U₁
+ := Σ (S : EInftyRingSpectrum)
+      (cover : SimplicialMap (F S).1 (F R).1),
+      EInftyRingHom R S
+
+def SpectralEtaleSheafDatum : U₁
+ := Σ (F : EInftyRingSpectrum -> InfinityGroupoid)
+      (restrict : Π (R S : EInftyRingSpectrum),
+                    EInftyRingHom R S ->
+                    SimplicialMap (F S).1 (F R).1)
+      (descent : Π (R : EInftyRingSpectrum),
+                   SpectralEtaleCover F R -> InfinityGroupoid),
+      Π (R : EInftyRingSpectrum),
+        SimplicialMap (F R).1 derivedUnitSSet
+
+def etaleFunctor (X : SpectralEtaleSheafDatum)
+  : EInftyRingSpectrum -> InfinityGroupoid
+ := X.1
+
+def trivialEtaleSheaf : SpectralEtaleSheafDatum
+ := (λ (_ : EInftyRingSpectrum), derivedUnitGroupoid,
+     (λ (R S : EInftyRingSpectrum) (_ : EInftyRingHom R S),
+        sSetMapId derivedUnitSSet,
+      (λ (R : EInftyRingSpectrum)
+         (_ : SpectralEtaleCover
+                (λ (_ : EInftyRingSpectrum), derivedUnitGroupoid) R),
+         derivedUnitGroupoid,
+       λ (_ : EInftyRingSpectrum), sSetMapId derivedUnitSSet)))
+
+------------------------------------------------------------------------
+-- 4. Spectral Deligne-Mumford and Artin stacks
+------------------------------------------------------------------------
+
+def SpectralStackKind : U := 𝟐
+
+def spectralDM : SpectralStackKind := 0₂
+def spectralArtin : SpectralStackKind := 1₂
+
 def SpectralStackDatum : U₁
- := Σ (F : abring → SET) (atlas : StableSpectrum),
-      Path ℕ zero zero
+ := Σ (sheaf : SpectralEtaleSheafDatum)
+      (atlas : SpectralAffineDatum)
+      (kind : SpectralStackKind)
+      (atlasMap : SimplicialMap
+                    (spectralAffinePoints atlas
+                       (spectralAffineRing atlas)).1
+                    (etaleFunctor sheaf
+                       (spectralAffineRing atlas)).1),
+      IsConnectiveEInfty (spectralAffineRing atlas)
+
+def stackSheaf (X : SpectralStackDatum) : SpectralEtaleSheafDatum
+ := X.1
+def stackAtlas (X : SpectralStackDatum) : SpectralAffineDatum
+ := X.2.1
+def stackKind (X : SpectralStackDatum) : SpectralStackKind
+ := X.2.2.1
+
+def trivialSpectralDM : SpectralStackDatum
+ := (trivialEtaleSheaf,
+     (trivialSpectralAffine,
+      (spectralDM,
+       (sSetMapId derivedUnitSSet,
+        trivialConnectiveEInfty.2))))
+
+def trivialSpectralArtin : SpectralStackDatum
+ := (trivialEtaleSheaf,
+     (trivialSpectralAffine,
+      (spectralArtin,
+       (sSetMapId derivedUnitSSet,
+        trivialConnectiveEInfty.2))))
+
+def SpectralDMStackDatum : U₁
+ := Σ (X : SpectralStackDatum),
+      Path 𝟐 (stackKind X) spectralDM
+
+def SpectralArtinStackDatum : U₁
+ := Σ (X : SpectralStackDatum),
+      Path 𝟐 (stackKind X) spectralArtin
+
+def trivialDMStack : SpectralDMStackDatum
+ := (trivialSpectralDM, idp 𝟐 spectralDM)
+
+def trivialArtinStack : SpectralArtinStackDatum
+ := (trivialSpectralArtin, idp 𝟐 spectralArtin)

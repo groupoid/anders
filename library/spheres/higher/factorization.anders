@@ -1,26 +1,285 @@
 {- FACTORIZATION HOMOLOGY:
    https://anders.groupoid.space/spheres/higher/factorization/
 
-   E_n-Algebras · Framed Manifolds · Excision
-   Factorization homology ∫_M A of E_n-algebras over framed n-manifolds.
+   E_n-algebras, framed n-manifolds, the disk colimit
+   integral, excision, and the circle comparison with
+   Hochschild homology.
 
+   Public name FactorizationHomologyDatum is preserved.
+
+   Source: Ayala-Francis, J. Topol. 8 (2015).
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module factorization where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
 import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/funext
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
-import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
-import library/mathematics/categories/category
+import library/mathematics/algebra/operad
+import library/mathematics/algebra/einfty
 import library/mathematics/cohomology/stable
+import library/spheres/higher/operads
 
--- Factorization homology ∫_M A of an E_n-algebra A
+------------------------------------------------------------------------
+-- 1. E_n-algebras
+------------------------------------------------------------------------
+
+def fhUnitPath (a b : 𝟏) : Path 𝟏 a b
+ := pcomp 𝟏 a ★ b (𝟏-contr a) (sym 𝟏 b ★ (𝟏-contr b))
+
+def fhUnitArr : Π (n : ℕ), Arr 𝟏 n
+ := ℕ-ind (λ (n : ℕ), Arr 𝟏 n) ★
+      (λ (n : ℕ) (ih : Arr 𝟏 n), λ (_ : 𝟏), ih)
+
+def fhArrPath (n : ℕ) (u v : Arr 𝟏 n) : Path (Arr 𝟏 n) u v
+ := ℕ-ind (λ (k : ℕ), Π (x y : Arr 𝟏 k), Path (Arr 𝟏 k) x y)
+      (λ (x y : 𝟏), fhUnitPath x y)
+      (λ (k : ℕ)
+         (ih : Π (x y : Arr 𝟏 k), Path (Arr 𝟏 k) x y)
+         (f g : Arr 𝟏 (succ k)),
+         funext 𝟏 (Arr 𝟏 k) f g (λ (a : 𝟏), ih (f a) (g a)))
+      n u v
+
+def terminalUnitAlgebra : isAlgebra terminalOperad 𝟏
+ := (λ (n : ℕ) (_ : opOps terminalOperad n), fhUnitArr (succ n),
+     (fhArrPath (succ zero) (fhUnitArr (succ zero)) (endUnit 𝟏),
+      (λ (m k : ℕ) (i : Fin (succ m))
+         (_ : opOps terminalOperad m)
+         (_ : opOps terminalOperad k),
+         fhArrPath (succ (plus m k))
+           (endCirc 𝟏 m k i (fhUnitArr (succ m)) (fhUnitArr (succ k)))
+           (fhUnitArr (succ (plus m k))),
+       λ (m k p : ℕ) (j : Fin (succ m))
+         (_ : opOps terminalOperad (succ m))
+         (_ : opOps terminalOperad k)
+         (_ : opOps terminalOperad p),
+         fhArrPath (succ (plus (plus (succ m) k) p))
+           (endCirc 𝟏 (plus (succ m) k) p (fzero (plus (succ m) k))
+              (endCirc 𝟏 (succ m) k (fsucc (succ m) j)
+                 (fhUnitArr (succ (succ m)))
+                 (fhUnitArr (succ k)))
+              (fhUnitArr (succ p)))
+           (arrCast 𝟏 (succ (plus (plus (succ m) p) k))
+              (succ (plus (plus (succ m) k) p))
+              (cong ℕ ℕ succ
+                 (plus (plus (succ m) p) k)
+                 (plus (plus (succ m) k) p)
+                 (parArity m k p))
+              (endCirc 𝟏 (plus (succ m) p) k (parShift m p j)
+                 (endCirc 𝟏 (succ m) p (fzero (succ m))
+                    (fhUnitArr (succ (succ m)))
+                    (fhUnitArr (succ p)))
+                 (fhUnitArr (succ k)))))))
+
+def fhZeroSpectrum : StableSpectrum
+ := (λ (_ : ℤ), (𝟏, ★),
+     (λ (_ : ℤ), (λ (_ : 𝚺 𝟏), ★, idp 𝟏 ★),
+      λ (_ : ℤ),
+        (λ (_ : 𝟏), idp 𝟏 ★,
+         isoToEquiv 𝟏 (Path 𝟏 ★ ★)
+           (λ (_ : 𝟏), idp 𝟏 ★)
+           (λ (_ : Path 𝟏 ★ ★), ★)
+           (λ (p : Path 𝟏 ★ ★), SetIsSet1 ★ ★ (idp 𝟏 ★) p)
+           (λ (x : 𝟏), fhUnitPath ★ x))))
+
+def fhIdZeroSpectrum : SpectrumMor fhZeroSpectrum fhZeroSpectrum
+ := (λ (_ : ℤ), ptdMapId (𝟏, ★),
+     λ (_ : ℤ) (_ : (ptdSusp (𝟏, ★)).1), fhUnitPath ★ ★)
+
+def EnAlgebraDatum (n : ℕ) : U₁
+ := Σ (P : Operad)
+      (carrier : U)
+      (alg : isAlgebra P carrier)
+      (littleDisks : EInfOperad),
+      StableSpectrum
+
+def enOperad (n : ℕ) (A : EnAlgebraDatum n) : Operad := A.1
+def enCarrier (n : ℕ) (A : EnAlgebraDatum n) : U := A.2.1
+def enAction (n : ℕ) (A : EnAlgebraDatum n)
+  : isAlgebra (enOperad n A) (enCarrier n A)
+ := A.2.2.1
+def enSpectrum (n : ℕ) (A : EnAlgebraDatum n) : StableSpectrum
+ := A.2.2.2.2
+
+def terminalEnAlgebra (n : ℕ) : EnAlgebraDatum n
+ := (terminalOperad,
+     (𝟏,
+      (terminalUnitAlgebra,
+       (commAsEInfOperad, fhZeroSpectrum))))
+
+------------------------------------------------------------------------
+-- 2. Framed n-manifolds and disk embeddings
+------------------------------------------------------------------------
+
+def FramedNManifoldDatum (n : ℕ) : U₁
+ := Σ (carrier : U)
+      (pt : carrier)
+      (frame : carrier -> U)
+      (framePt : frame pt),
+      Π (x : carrier), isContr (frame x)
+
+def framedCarrier (n : ℕ) (M : FramedNManifoldDatum n) : U := M.1
+def framedPoint (n : ℕ) (M : FramedNManifoldDatum n)
+  : framedCarrier n M
+ := M.2.1
+def framedSpace (n : ℕ) (M : FramedNManifoldDatum n)
+  : framedCarrier n M -> U
+ := M.2.2.1
+
+def unitFramedManifold (n : ℕ) : FramedNManifoldDatum n
+ := (𝟏,
+     (★,
+      (λ (_ : 𝟏), 𝟏,
+       (★, λ (_ : 𝟏), (★, λ (y : 𝟏), sym 𝟏 y ★ (𝟏-contr y))))))
+
+def DiskEmbeddingDatum (n : ℕ) (M : FramedNManifoldDatum n) : U
+ := Σ (k : ℕ)
+      (centres : Fin k -> framedCarrier n M)
+      (framedDisk : Π (i : Fin k), framedSpace n M (centres i)),
+      Π (i j : Fin k),
+        Path (Fin k) i j ->
+        Path (framedCarrier n M) (centres i) (centres j)
+
+def emptyDiskEmbedding (n : ℕ) (M : FramedNManifoldDatum n)
+  : DiskEmbeddingDatum n M
+ := (zero,
+     (λ (i : Fin zero), ind₀ (framedCarrier n M) i,
+      (λ (i : Fin zero),
+         ind₀ (framedSpace n M (ind₀ (framedCarrier n M) i)) i,
+       λ (i j : Fin zero) (_ : Path (Fin zero) i j),
+         ind₀ (Path (framedCarrier n M)
+                 (ind₀ (framedCarrier n M) i)
+                 (ind₀ (framedCarrier n M) j)) i)))
+
+def unitDiskEmbedding (n : ℕ)
+  : DiskEmbeddingDatum n (unitFramedManifold n)
+ := (one,
+     (λ (_ : Fin one), ★,
+      (λ (_ : Fin one), ★,
+       λ (i j : Fin one) (_ : Path (Fin one) i j), fhUnitPath ★ ★)))
+
+------------------------------------------------------------------------
+-- 3. The integral as a colimit over disk embeddings
+------------------------------------------------------------------------
+
+def FactorizationCocone (n : ℕ) (M : FramedNManifoldDatum n)
+    (A : EnAlgebraDatum n) (H : StableSpectrum) : U₁
+ := Σ (term : DiskEmbeddingDatum n M -> StableSpectrum)
+      (leg : Π (d : DiskEmbeddingDatum n M),
+               SpectrumMor (term d) H),
+      SpectrumMor (enSpectrum n A) H
+
 def FactorizationHomologyDatum (n : ℕ) : U₁
- := Σ (M : U) (A intMA : StableSpectrum),
-      Π (k : ℤ), PtdMap (A.1 k) (intMA.1 k)
+ := Σ (M : FramedNManifoldDatum n)
+      (A : EnAlgebraDatum n)
+      (intMA : StableSpectrum)
+      (cocone : FactorizationCocone n M A intMA),
+      Π (d : DiskEmbeddingDatum n M),
+        SpectrumMor ((cocone.1) d) intMA
+
+def fhManifold (n : ℕ) (D : FactorizationHomologyDatum n)
+  : FramedNManifoldDatum n
+ := D.1
+def fhAlgebra (n : ℕ) (D : FactorizationHomologyDatum n)
+  : EnAlgebraDatum n
+ := D.2.1
+def fhIntegral (n : ℕ) (D : FactorizationHomologyDatum n)
+  : StableSpectrum
+ := D.2.2.1
+
+def unitFactorizationCocone (n : ℕ)
+  : FactorizationCocone n (unitFramedManifold n)
+      (terminalEnAlgebra n) fhZeroSpectrum
+ := (λ (_ : DiskEmbeddingDatum n (unitFramedManifold n)),
+       fhZeroSpectrum,
+     (λ (_ : DiskEmbeddingDatum n (unitFramedManifold n)),
+        fhIdZeroSpectrum,
+      fhIdZeroSpectrum))
+
+def zeroFactorizationHomology (n : ℕ) : FactorizationHomologyDatum n
+ := (unitFramedManifold n,
+     (terminalEnAlgebra n,
+      (fhZeroSpectrum,
+       (unitFactorizationCocone n,
+        λ (_ : DiskEmbeddingDatum n (unitFramedManifold n)),
+          fhIdZeroSpectrum))))
+
+def FactorizationUniversalStmt (n : ℕ)
+    (D : FactorizationHomologyDatum n) : U₁
+ := Π (H : StableSpectrum)
+      (other : FactorizationCocone n (fhManifold n D) (fhAlgebra n D) H),
+      SpectrumMor (fhIntegral n D) H
+
+------------------------------------------------------------------------
+-- 4. Excision
+------------------------------------------------------------------------
+
+def FactorizationExcisionDatum (n : ℕ) : U₁
+ := Σ (M N : FramedNManifoldDatum n)
+      (A : EnAlgebraDatum n)
+      (intM intN intMeet intUnion : StableSpectrum)
+      (inclM : SpectrumMor intMeet intM)
+      (inclN : SpectrumMor intMeet intN)
+      (glueM : SpectrumMor intM intUnion)
+      (glueN : SpectrumMor intN intUnion),
+      Π (k : ℤ),
+        Path (intUnion.1 k).1
+          ((glueM.1 k).1 ((inclM.1 k).1 ((intMeet.1 k).2)))
+          ((glueN.1 k).1 ((inclN.1 k).1 ((intMeet.1 k).2)))
+
+def unitExcision (n : ℕ) : FactorizationExcisionDatum n
+ := (unitFramedManifold n,
+     (unitFramedManifold n,
+      (terminalEnAlgebra n,
+       (fhZeroSpectrum,
+        (fhZeroSpectrum,
+         (fhZeroSpectrum,
+          (fhZeroSpectrum,
+           (fhIdZeroSpectrum,
+            (fhIdZeroSpectrum,
+             (fhIdZeroSpectrum,
+              (fhIdZeroSpectrum,
+               λ (_ : ℤ), fhUnitPath ★ ★)))))))))))
+
+------------------------------------------------------------------------
+-- 5. The circle returns Hochschild homology
+------------------------------------------------------------------------
+
+def CircleManifoldDatum : U₁
+ := Σ (M : FramedNManifoldDatum one)
+      (loop : Path (framedCarrier one M)
+                (framedPoint one M) (framedPoint one M)),
+      framedSpace one M (framedPoint one M)
+
+def unitCircle : CircleManifoldDatum
+ := (unitFramedManifold one, (idp 𝟏 ★, ★))
+
+def CircleHochschildDatum : U₁
+ := Σ (A : EnAlgebraDatum one)
+      (circle : CircleManifoldDatum)
+      (intS1 : StableSpectrum)
+      (HH : StableSpectrum)
+      (compare : SpectrumMor intS1 HH),
+      Π (k : ℤ),
+        isEquiv (intS1.1 k).1 (HH.1 k).1 (compare.1 k).1
+
+def CircleHochschildStmt : U₁
+ := CircleHochschildDatum
+
+def unitCircleHochschild : CircleHochschildDatum
+ := (terminalEnAlgebra one,
+     (unitCircle,
+      (fhZeroSpectrum,
+       (fhZeroSpectrum,
+        (fhIdZeroSpectrum,
+         λ (_ : ℤ), idIsEquiv 𝟏)))))

@@ -1,9 +1,17 @@
 {- COBORDISM HYPOTHESIS:
    https://anders.groupoid.space/spheres/higher/cobordism/
 
-   Extended TQFT · Bord_n^{fr} · Dualizable Objects
-   Baez–Dolan cobordism hypothesis and classification of extended framed TQFTs.
+   The framed bordism category, fully extended framed
+   theories, fully dualizable objects, evaluation at a
+   point, and the cobordism hypothesis as a statement
+   type.
 
+   Public name ExtendedTQFTDatum is preserved.
+
+   Sources: Baez-Dolan, J. Math. Phys. 36 (1995);
+   Lurie, Curr. Dev. Math. (2009).
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module cobordism where
@@ -15,11 +23,106 @@ import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
-import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
 import library/mathematics/categories/category
+import library/mathematics/categories/infinity_monoidal
+import library/mathematics/categories/cobordism
+import library/mathematics/geometry/tqft
 import library/mathematics/cohomology/stable
+import library/spheres/higher/factorization
 
--- Extended framed TQFT evaluated at a point
-def ExtendedTQFTDatum (n : ℕ) (C : precategory) : U
- := Σ (evalPt : C.1.1), Path ℕ n n
+------------------------------------------------------------------------
+-- 1. Framed bordism
+------------------------------------------------------------------------
+
+def FramedBordismDatum (n : ℕ) : U₁
+ := Σ (Cob : CobordismCategory)
+      (pt : cobClosed Cob)
+      (framing : cobClosed Cob -> U)
+      (framedPt : framing pt),
+      CobTQFT Cob unitSymMonoidalInfty
+
+def framedCobordism (n : ℕ) (B : FramedBordismDatum n)
+  : CobordismCategory
+ := B.1
+def framedPointObj (n : ℕ) (B : FramedBordismDatum n)
+  : cobClosed (framedCobordism n B)
+ := B.2.1
+
+def unitFramedBordism (n : ℕ) : FramedBordismDatum n
+ := (trivialCobordism,
+     (★, (λ (_ : 𝟏), 𝟏, (★, trivialTQFT))))
+
+------------------------------------------------------------------------
+-- 2. Fully extended framed theories
+------------------------------------------------------------------------
+
+def FullyExtendedFramedTQFT (n : ℕ) (C : precategory) : U₁
+ := Σ (B : FramedBordismDatum n)
+      (target : SymMonoidalInfinity)
+      (Z : CobTQFT (framedCobordism n B) target)
+      (extend : ExtendedTQFT)
+      (evalPt : C.1.1),
+      DualizableObj target (Z.1 (framedPointObj n B))
+
+def FullyDualizableObj (M : SymMonoidalInfinity) (X : M.1) : U
+ := Σ (dual : DualizableObj M X)
+      (higher : DualizableObj M dual.1),
+      DualizableObj M X
+
+def fullyDualizableUnit : FullyDualizableObj unitSymMonoidalInfty ★
+ := ((★, ★, ★), ((★, ★, ★), (★, ★, ★)))
+
+------------------------------------------------------------------------
+-- 3. Evaluation at a point
+------------------------------------------------------------------------
+
+def ExtendedTQFTDatum (n : ℕ) (C : precategory) : U₁
+ := Σ (Z : FullyExtendedFramedTQFT n C)
+      (ptVal : C.1.1)
+      (dual : FullyDualizableObj unitSymMonoidalInfty ★),
+      DualizableObj unitSymMonoidalInfty ★
+
+def extendedEvalAtPt (n : ℕ) (C : precategory)
+    (Z : ExtendedTQFTDatum n C) : C.1.1
+ := Z.2.1
+
+def unitGlobalTQFT : GlobalTQFT
+ := (𝟏,
+     (λ (_ _ : 𝟏), 𝟏,
+      (λ (_ : 𝟏), 𝟏,
+       λ (_ _ : 𝟏) (_ : 𝟏) (_ : 𝟏), ★)))
+
+def unitExtendedField : ExtendedTQFT
+ := (unitGlobalTQFT,
+     (λ (_ : 𝟏), 𝟏, λ (_ : 𝟏) (_ : 𝟏), ★))
+
+def unitFullyExtended (n : ℕ) : FullyExtendedFramedTQFT n unitPrecat
+ := (unitFramedBordism n,
+     (unitSymMonoidalInfty,
+      (trivialTQFT,
+       (unitExtendedField, (★, (★, ★, ★))))))
+
+def unitExtendedTQFT (n : ℕ) : ExtendedTQFTDatum n unitPrecat
+ := (unitFullyExtended n,
+     (★, (fullyDualizableUnit, (★, ★, ★))))
+
+------------------------------------------------------------------------
+-- 4. The cobordism hypothesis as a statement type
+------------------------------------------------------------------------
+
+def CobordismHypothesisHigherStmt (n : ℕ) (C : precategory) : U₁
+ := Σ (eval : ExtendedTQFTDatum n C -> C.1.1)
+      (classify : C.1.1 -> ExtendedTQFTDatum n C),
+      Π (Z : ExtendedTQFTDatum n C),
+        Path C.1.1 (eval Z) (extendedEvalAtPt n C Z)
+
+def unitCobordismHypothesis (n : ℕ)
+  : CobordismHypothesisHigherStmt n unitPrecat
+ := (λ (Z : ExtendedTQFTDatum n unitPrecat), extendedEvalAtPt n unitPrecat Z,
+     (λ (_ : 𝟏), unitExtendedTQFT n,
+      λ (Z : ExtendedTQFTDatum n unitPrecat),
+        idp 𝟏 (extendedEvalAtPt n unitPrecat Z)))
+
+def CobordismHypothesisInterface : U₁
+ := CobordismHypothesisData

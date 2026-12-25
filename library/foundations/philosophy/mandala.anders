@@ -1,0 +1,330 @@
+{- Mandala of Type Isomorphisms:
+   https://anders.groupoid.space/philosophy/mandala/
+
+   McBride ornaments, List/Vec isomorphism, univalent
+   transport, and wormholes of inverse, composite, and loop
+   paths in the universe.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module mandala where
+import library/foundations/mltt/list
+import library/foundations/mltt/vec
+import library/foundations/mltt/nat
+import library/foundations/mltt/stream
+import library/foundations/univalent/iso
+import library/foundations/univalent/equiv
+import library/foundations/univalent/path
+
+-- 1. Carrier ladder
+
+def mandalaEmpty : U := 𝟎
+def mandalaUnit : U := 𝟏
+def mandalaEndo (A : U) : U := A → A
+def mandalaNat : U := ℕ
+def mandalaStream (A : U) : U := stream A
+def mandalaList (A : U) : U := List A
+def mandalaVec (A : U) (n : ℕ) : U := Vec A n
+
+-- 2. Length ornament: forget and rebuild
+
+def vecForget (A : U)
+  : Π (n : ℕ), Vec A n → List A
+ := ℕ-ind (λ (n : ℕ), Vec A n → List A)
+      (λ (_ : Vec A zero), nil A)
+      (λ (n : ℕ) (ih : Vec A n → List A)
+         (v : Vec A (succ n)),
+        cons A v.1 (ih v.2))
+
+def vecForget-zero (A : U) (v : Vec A zero)
+  : Path (List A) (vecForget A zero v) (nil A)
+ := <_> nil A
+
+def vecForget-succ (A : U) (n : ℕ)
+    (v : Vec A (succ n))
+  : Path (List A)
+      (vecForget A (succ n) v)
+      (cons A v.1 (vecForget A n v.2))
+ := <_> cons A v.1 (vecForget A n v.2)
+
+def listToVec (A : U)
+  : Π (xs : List A), Vec A (listLength A xs)
+ := List-ind A
+      (λ (xs : List A), Vec A (listLength A xs))
+      (vzero A)
+      (λ (x : A) (xs : List A)
+         (ih : Vec A (listLength A xs)),
+        vsucc A (listLength A xs) x ih)
+
+def listToVec-nil (A : U)
+  : Path (Vec A zero) (listToVec A (nil A)) (vzero A)
+ := <_> vzero A
+
+def listToVec-cons (A : U) (x : A) (xs : List A)
+  : Path (Vec A (succ (listLength A xs)))
+      (listToVec A (cons A x xs))
+      (vsucc A (listLength A xs) x
+        (listToVec A xs))
+ := <_> vsucc A (listLength A xs) x
+      (listToVec A xs)
+
+def vecForgetLen (A : U) (n : ℕ) (v : Vec A n)
+  : Path ℕ (listLength A (vecForget A n v)) n
+ := Vec-ind A
+      (λ (k : ℕ) (w : Vec A k),
+        Path ℕ (listLength A (vecForget A k w)) k)
+      (<_> zero)
+      (λ (k : ℕ) (x : A) (w : Vec A k)
+         (ih : Path ℕ
+           (listLength A (vecForget A k w)) k),
+        <i> succ (ih @ i))
+      n v
+
+-- 3. Algebraic ornament of length
+
+def listVecPack (A : U) : U
+ := Σ (n : ℕ), Vec A n
+
+def listToPack (A : U) (xs : List A)
+  : listVecPack A
+ := (listLength A xs, listToVec A xs)
+
+def packToList (A : U) (p : listVecPack A)
+  : List A
+ := vecForget A p.1 p.2
+
+def listVecForget (A : U) (xs : List A)
+  : Path (List A)
+      (packToList A (listToPack A xs)) xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (packToList A (listToPack A l)) l)
+      (<_> nil A)
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (packToList A (listToPack A l)) l),
+        <i> cons A x (ih @ i))
+      xs
+
+def packRound (A : U) (p : listVecPack A)
+  : Path (listVecPack A)
+      (listToPack A (packToList A p)) p
+ := Vec-ind A
+      (λ (n : ℕ) (v : Vec A n),
+        Path (listVecPack A)
+          (listToPack A (vecForget A n v))
+          (n, v))
+      (<_> (zero, vzero A))
+      (λ (n : ℕ) (x : A) (v : Vec A n)
+         (ih : Path (listVecPack A)
+           (listToPack A (vecForget A n v))
+           (n, v)),
+        <i> (succ (ih @ i).1,
+             vsucc A (ih @ i).1 x (ih @ i).2))
+      p.1 p.2
+
+def listVecIso (A : U)
+  : iso (List A) (listVecPack A)
+ := (listToPack A,
+     packToList A,
+     packRound A,
+     listVecForget A,
+     ★)
+
+-- 4. Second ornament: List 𝟏 ≃ ℕ
+
+def natToUnitList : ℕ → List 𝟏
+ := ℕ-iter (List 𝟏) (nil 𝟏) (cons 𝟏 ★)
+
+def unitListToNat : List 𝟏 → ℕ
+ := listLength 𝟏
+
+def unitListNat (n : ℕ)
+  : Path ℕ (unitListToNat (natToUnitList n)) n
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path ℕ
+          (unitListToNat (natToUnitList k)) k)
+      (<_> zero)
+      (λ (k : ℕ)
+         (ih : Path ℕ
+           (unitListToNat (natToUnitList k)) k),
+        <i> succ (ih @ i))
+      n
+
+def unitListRound (xs : List 𝟏)
+  : Path (List 𝟏)
+      (natToUnitList (unitListToNat xs)) xs
+ := List-ind 𝟏
+      (λ (l : List 𝟏),
+        Path (List 𝟏)
+          (natToUnitList (unitListToNat l)) l)
+      (<_> nil 𝟏)
+      (λ (x : 𝟏) (l : List 𝟏)
+         (ih : Path (List 𝟏)
+           (natToUnitList (unitListToNat l)) l),
+        <i> cons 𝟏 (listUnitη x @ i) (ih @ i))
+      xs
+
+def listUnitIso : iso (List 𝟏) ℕ
+ := (unitListToNat,
+     natToUnitList,
+     unitListNat,
+     unitListRound,
+     ★)
+
+-- 5. Univalent transport
+
+def listPackPath (A : U)
+  : PathP (<_> U) (List A) (listVecPack A)
+ := iso→Path (List A) (listVecPack A)
+      (listToPack A) (packToList A)
+      (packRound A) (listVecForget A)
+
+def listPackTransport (A : U) (xs : List A)
+  : listVecPack A
+ := transport (List A) (listVecPack A)
+      (listPackPath A) xs
+
+def listPackTransportβ (A : U) (xs : List A)
+  : Path (listVecPack A)
+      (listPackTransport A xs) (listToPack A xs)
+ := happly (List A) (listVecPack A)
+      (transport (List A) (listVecPack A)
+        (listPackPath A))
+      (listToPack A)
+      (ua-β (List A) (listVecPack A)
+        (listToPack A,
+          isoToEquiv (List A) (listVecPack A)
+            (listToPack A) (packToList A)
+            (packRound A) (listVecForget A)))
+      xs
+
+def unitListPath : PathP (<_> U) (List 𝟏) ℕ
+ := iso→Path (List 𝟏) ℕ
+      unitListToNat natToUnitList
+      unitListNat unitListRound
+
+def unitListTransport (xs : List 𝟏) : ℕ
+ := transport (List 𝟏) ℕ unitListPath xs
+
+-- 6. Stream is already a function ℕ → A
+
+def streamMandalaEta (A : U) (xs : stream A)
+  : Path (stream A)
+      (stream-cons A (stream-head A xs)
+        (stream-tail A xs))
+      xs
+ := stream-eta A xs
+
+-- 7. Wormholes: inverse, composite, and loop paths
+
+def pathU-sym (A B : U) (p : PathP (<_> U) A B)
+  : PathP (<_> U) B A
+ := <i> p @ -i
+
+def pathU-comp (A B C : U)
+    (p : PathP (<_> U) A B)
+    (q : PathP (<_> U) B C)
+  : PathP (<_> U) A C
+ := <i> hcomp U (∂ i)
+      (λ (j : I),
+        [ (i = 0) → A, (i = 1) → q @ j ])
+      (p @ i)
+
+def unitListTransportβ (xs : List 𝟏)
+  : Path ℕ (unitListTransport xs) (unitListToNat xs)
+ := happly (List 𝟏) ℕ
+      (transport (List 𝟏) ℕ unitListPath)
+      unitListToNat
+      (ua-β (List 𝟏) ℕ
+        (unitListToNat,
+          isoToEquiv (List 𝟏) ℕ
+            unitListToNat natToUnitList
+            unitListNat unitListRound))
+      xs
+
+def listPackPath⁻ (A : U)
+  : PathP (<_> U) (listVecPack A) (List A)
+ := pathU-sym (List A) (listVecPack A)
+      (listPackPath A)
+
+def listPackReturn (A : U) (xs : List A) : List A
+ := transport (listVecPack A) (List A)
+      (listPackPath⁻ A) (listPackTransport A xs)
+
+def listPackRoundTrip (A : U) (xs : List A)
+  : Path (List A) xs (listPackReturn A xs)
+ := trans-trans⁻¹ (List A) (listVecPack A)
+      (listPackPath A) xs
+
+def unitPackPath
+  : PathP (<_> U) (List 𝟏) (listVecPack 𝟏)
+ := listPackPath 𝟏
+
+def unitChainPath
+  : PathP (<_> U) (listVecPack 𝟏) ℕ
+ := pathU-comp (listVecPack 𝟏) (List 𝟏) ℕ
+      (listPackPath⁻ 𝟏) unitListPath
+
+def unitWormhole
+  : PathP (<_> U) (List 𝟏) ℕ
+ := pathU-comp (List 𝟏) (listVecPack 𝟏) ℕ
+      unitPackPath unitChainPath
+
+def unitWormholeTransport (xs : List 𝟏) : ℕ
+ := transport (List 𝟏) ℕ unitWormhole xs
+
+def unitStepTransport (xs : List 𝟏) : ℕ
+ := transport (listVecPack 𝟏) ℕ unitChainPath
+      (transport (List 𝟏) (listVecPack 𝟏)
+        unitPackPath xs)
+
+def listPackLoop (A : U)
+  : PathP (<_> U) (List A) (List A)
+ := pathU-comp (List A) (listVecPack A) (List A)
+      (listPackPath A) (listPackPath⁻ A)
+
+def listPackLoopTransport (A : U) (xs : List A)
+  : List A
+ := transport (List A) (List A) (listPackLoop A) xs
+
+def listPackLoopEqReturn (A : U) (xs : List A)
+  : Path (List A)
+      (listPackLoopTransport A xs)
+      (listPackReturn A xs)
+ := <_> listPackLoopTransport A xs
+
+def unitWormholeEqStep (xs : List 𝟏)
+  : Path ℕ (unitWormholeTransport xs)
+      (unitStepTransport xs)
+ := <_> unitWormholeTransport xs
+
+def listPackLoopβ (A : U) (xs : List A)
+  : Path (List A) (listPackLoopTransport A xs) xs
+ := sym (List A) xs (listPackLoopTransport A xs)
+      (listPackRoundTrip A xs)
+
+def unitChainEqSeq (xs : List 𝟏)
+  : Path ℕ (unitStepTransport xs)
+      (unitListTransport (listPackReturn 𝟏 xs))
+ := <_> unitStepTransport xs
+
+def unitWormholeβ (xs : List 𝟏)
+  : Path ℕ (unitWormholeTransport xs)
+      (unitListToNat xs)
+ := pcomp ℕ
+      (unitWormholeTransport xs)
+      (unitListTransport (listPackReturn 𝟏 xs))
+      (unitListToNat xs)
+      (unitChainEqSeq xs)
+      (pcomp ℕ
+        (unitListTransport (listPackReturn 𝟏 xs))
+        (unitListTransport xs)
+        (unitListToNat xs)
+        (cong (List 𝟏) ℕ unitListTransport
+          (listPackReturn 𝟏 xs) xs
+          (sym (List 𝟏) xs (listPackReturn 𝟏 xs)
+            (listPackRoundTrip 𝟏 xs)))
+        (unitListTransportβ xs))

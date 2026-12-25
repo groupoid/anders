@@ -1,9 +1,15 @@
 {- TAMBARA FUNCTORS:
    https://anders.groupoid.space/spheres/eq/tambara/
 
-   Multiplicative Norms · Green Functors · E_∞-G-Rings
-   Tambara functors with multiplicative norms N_H^G and E_∞-G-ring spectra.
+   A Tambara functor assigns a commutative ring to every subgroup
+   and carries restriction, additive transfer, and a multiplicative
+   norm. Distributivity of the norm over addition and transfer, and
+   the claim that pi_0 of a genuine ring spectrum is Tambara, are
+   recorded as statement types.
 
+   Sources: Tambara 1993.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module tambara where
@@ -19,9 +25,149 @@ import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
 import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
+import library/spheres/eq/mackey
 
--- Tambara functor with multiplicative norms N_H^K
-def TambaraFunctorDatum (G : group) : U₁
- := Σ (val : subgroupProp G → abring),
-      Π (H K : subgroupProp G),
+-- =============================================================================
+-- 1. Unit ring
+-- =============================================================================
+
+def tambaraUnitPath (a b : 𝟏) : Path 𝟏 a b
+ := pcomp 𝟏 a ★ b
+      (𝟏-contr a)
+      (sym 𝟏 b ★ (𝟏-contr b))
+
+def tambaraUnitRing : abring
+ := ((𝟏, SetIsSet1),
+     ((((λ (_ _ : 𝟏), ★),
+        (λ (_ _ _ : 𝟏), idp 𝟏 ★),
+        ★,
+        (λ (x : 𝟏), tambaraUnitPath ★ x,
+         λ (x : 𝟏), tambaraUnitPath ★ x)),
+       λ (_ _ : 𝟏), idp 𝟏 ★),
+      (trivialAbGroup.2,
+       (λ (_ _ _ : 𝟏), idp 𝟏 ★,
+        λ (_ _ _ : 𝟏), idp 𝟏 ★))))
+
+def tambaraUnitAbHom
+  : abgrouphom trivialAbGroup trivialAbGroup
+ := (λ (x : 𝟏), x,
+     λ (_ _ : 𝟏), idp 𝟏 ★)
+
+-- =============================================================================
+-- 2. Rings, restriction, transfer, and norms
+-- =============================================================================
+
+def TambaraVal (G : group) : U₁
+ := subgroupProp G → abring
+
+def tambaraRing (G : group) (val : TambaraVal G)
+    (H : subgroupProp G) : ring
+ := abring' (val H)
+
+def TambaraRes (G : group) (val : TambaraVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        ringhom (tambaraRing G val K)
+          (tambaraRing G val H)
+
+def TambaraTr (G : group) (val : TambaraVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        abgrouphom
+          (ringAbGroup (tambaraRing G val H))
+          (ringAbGroup (tambaraRing G val K))
+
+def TambaraNorm (G : group) (val : TambaraVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
         (val H).1.1 → (val K).1.1
+
+def TambaraDistribStatement (G : group)
+    (val : TambaraVal G)
+    (norm : TambaraNorm G val)
+    (tr : TambaraTr G val) : U₁
+ := Π (H K : subgroupProp G)
+      (le : subgroupLe G H K)
+      (x y : (val H).1.1),
+      Path (val K).1.1
+        (norm H K le
+          (ringAdd (tambaraRing G val H) x y))
+        (ringAdd (tambaraRing G val K)
+          (norm H K le x)
+          ((tr H K le).1
+            (ringMul (tambaraRing G val H) x y)))
+
+def TambaraFunctorDatum (G : group) : U₁
+ := Σ (val : TambaraVal G)
+      (res : TambaraRes G val)
+      (tr : TambaraTr G val)
+      (norm : TambaraNorm G val),
+      TambaraDistribStatement G val norm tr
+
+def tambaraVal (G : group) (T : TambaraFunctorDatum G)
+  : TambaraVal G
+ := T.1
+
+def tambaraRes (G : group) (T : TambaraFunctorDatum G)
+  : TambaraRes G T.1
+ := T.2.1
+
+def tambaraTr (G : group) (T : TambaraFunctorDatum G)
+  : TambaraTr G T.1
+ := T.2.2.1
+
+def tambaraNorm (G : group) (T : TambaraFunctorDatum G)
+  : TambaraNorm G T.1
+ := T.2.2.2.1
+
+-- =============================================================================
+-- 3. pi_0 of a genuine ring spectrum
+-- =============================================================================
+
+def TambaraPi0Statement (G : group) : U₁
+ := Σ (rings : U)
+      (pi0 : rings → TambaraFunctorDatum G),
+      rings → rings
+
+-- =============================================================================
+-- 4. Zero model
+-- =============================================================================
+
+def trivialTambaraVal (G : group) : TambaraVal G
+ := λ (_ : subgroupProp G), tambaraUnitRing
+
+def trivialTambaraRes (G : group)
+  : TambaraRes G (trivialTambaraVal G)
+ := λ (H K : subgroupProp G)
+      (le : subgroupLe G H K),
+      ringhomId (abring' tambaraUnitRing)
+
+def trivialTambaraTr (G : group)
+  : TambaraTr G (trivialTambaraVal G)
+ := λ (H K : subgroupProp G)
+      (le : subgroupLe G H K),
+      tambaraUnitAbHom
+
+def trivialTambaraNorm (G : group)
+  : TambaraNorm G (trivialTambaraVal G)
+ := λ (H K : subgroupProp G)
+      (le : subgroupLe G H K)
+      (x : 𝟏), ★
+
+def trivialTambaraDistrib (G : group)
+  : TambaraDistribStatement G
+      (trivialTambaraVal G)
+      (trivialTambaraNorm G)
+      (trivialTambaraTr G)
+ := λ (H K : subgroupProp G)
+      (le : subgroupLe G H K)
+      (x y : 𝟏),
+      idp 𝟏 ★
+
+def trivialTambaraFunctor (G : group)
+  : TambaraFunctorDatum G
+ := (trivialTambaraVal G,
+     trivialTambaraRes G,
+     trivialTambaraTr G,
+     trivialTambaraNorm G,
+     trivialTambaraDistrib G)

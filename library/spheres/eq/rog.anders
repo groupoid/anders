@@ -1,13 +1,19 @@
 {- RO(G)-GRADED COHOMOLOGY:
    https://anders.groupoid.space/spheres/eq/rog/
 
-   Representation Spheres · RO(G)-Grading · Equivariant Cohomology
-   RO(G)-graded equivariant cohomology E_G^V(X) and representation spheres S^V.
+   Representation spheres S^V, the representation ring RO(G),
+   and RO(G)-graded equivariant cohomology. Integer grading is
+   the trivial representation. Equivariant Poincare duality and
+   the Thom isomorphism are recorded as statement types.
 
+   Sources: Lewis-May-Steinberger 1986; tom Dieck 1987.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module rog where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
@@ -16,15 +22,160 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
-import library/mathematics/algebra/ring
-import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
 
--- Representation sphere S^V with G-action
-def ROGSphereDatum (G : group) (dimV : ℕ) : U₁
- := Σ (SV : PtdSpace) (act : G.1.1 → SV.1 → SV.1),
-      Path ℕ dimV dimV
+-- =============================================================================
+-- 1. Group actions and orthogonal representations
+-- =============================================================================
 
--- RO(G)-graded cohomology family
+def GAction (G : group) (X : U) : U
+ := Σ (act : G.1.1 → X → X)
+      (unitAct : Π (x : X),
+         Path X (act (idGroup G) x) x),
+      Π (g h : G.1.1) (x : X),
+        Path X (act (opGroup G g h) x)
+          (act g (act h x))
+
+def gAct (G : group) (X : U) (act : GAction G X)
+  : G.1.1 → X → X
+ := act.1
+
+def trivialGAction (G : group) (X : U) : GAction G X
+ := (λ (g : G.1.1) (x : X), x,
+     λ (x : X), idp X x,
+     λ (g h : G.1.1) (x : X), idp X x)
+
+def TrivialGAction (G : group) (X : U)
+    (act : GAction G X) : U
+ := Π (g : G.1.1) (x : X),
+      Path X (gAct G X act g x) x
+
+def OrthogonalRep (G : group) : U₁
+ := Σ (dimV : ℕ)
+      (carrier : U)
+      (act : GAction G carrier)
+      (origin : carrier),
+      Π (g : G.1.1),
+        Path carrier
+          (gAct G carrier act g origin) origin
+
+def repDim (G : group) (repV : OrthogonalRep G) : ℕ
+ := repV.1
+
+def rogRepCarrier (G : group) (repV : OrthogonalRep G) : U
+ := repV.2.1
+
+def repAction (G : group) (repV : OrthogonalRep G)
+  : GAction G (rogRepCarrier G repV)
+ := repV.2.2.1
+
+def rogTrivialRep (G : group) (n : ℕ) : OrthogonalRep G
+ := (n, 𝟏, trivialGAction G 𝟏, ★,
+     λ (g : G.1.1), idp 𝟏 ★)
+
+def zeroRep (G : group) : OrthogonalRep G
+ := rogTrivialRep G zero
+
+-- =============================================================================
+-- 2. Representation spheres
+-- =============================================================================
+
+def ROGSphereDatum (G : group) (dimV : ℕ) : U₁
+ := Σ (rep : OrthogonalRep G)
+      (dimEq : Path ℕ (repDim G rep) dimV)
+      (SV : PtdSpace)
+      (sphereAct : GAction G SV.1)
+      (fixBase : Π (g : G.1.1),
+         Path SV.1
+           (gAct G SV.1 sphereAct g SV.2) SV.2)
+      (incl : rogRepCarrier G rep → SV.1),
+      Π (g : G.1.1) (v : rogRepCarrier G rep),
+        Path SV.1
+          (incl (gAct G (rogRepCarrier G rep)
+            (repAction G rep) g v))
+          (gAct G SV.1 sphereAct g (incl v))
+
+def sphereSpace (G : group) (dimV : ℕ)
+    (sph : ROGSphereDatum G dimV) : PtdSpace
+ := sph.2.2.1
+
+def sphereAction (G : group) (dimV : ℕ)
+    (sph : ROGSphereDatum G dimV)
+  : GAction G (sphereSpace G dimV sph).1
+ := sph.2.2.2.1
+
+def TrivialSphereDatum (G : group) (n : ℕ) : U₁
+ := Σ (sph : ROGSphereDatum G n),
+      TrivialGAction G
+        (sphereSpace G n sph).1
+        (sphereAction G n sph)
+
+def IntegerGradingDatum (G : group) : U₁
+ := Π (n : ℕ),
+      Σ (sph : TrivialSphereDatum G n),
+        Path ℕ (repDim G sph.1.1) n
+
+-- =============================================================================
+-- 3. RO(G) indices and graded cohomology
+-- =============================================================================
+
+def ROGIndex (G : group) : U₁
+ := Σ (pos : OrthogonalRep G), OrthogonalRep G
+
+def virtualRep (G : group)
+    (pos neg : OrthogonalRep G) : ROGIndex G
+ := (pos, neg)
+
+def integerIndex (G : group) (n : ℕ) : ROGIndex G
+ := (rogTrivialRep G n, zeroRep G)
+
 def ROGGradedCohom (G : group) : U₁
- := ℕ → abgroup
+ := ROGIndex G → abgroup
+
+def integerCohomSlice (G : group)
+    (E : ROGGradedCohom G) : ℕ → abgroup
+ := λ (n : ℕ), E (integerIndex G n)
+
+def rogCohomGroup (G : group) (E : ROGGradedCohom G)
+    (repV : OrthogonalRep G) : abgroup
+ := E (virtualRep G repV (zeroRep G))
+
+-- =============================================================================
+-- 4. Poincare duality and the Thom isomorphism
+-- =============================================================================
+
+def abIso (A B : abgroup) : U
+ := Σ (fwd : abgrouphom A B)
+      (bwd : abgrouphom B A)
+      (sec : Π (y : B.1.1),
+         Path B.1.1 (fwd.1 (bwd.1 y)) y),
+      Π (x : A.1.1),
+        Path A.1.1 (bwd.1 (fwd.1 x)) x
+
+def EquivariantPoincareStatement (G : group)
+    (coh homol : ROGGradedCohom G)
+    (fund : OrthogonalRep G) : U₁
+ := Π (repV : OrthogonalRep G),
+      abIso (rogCohomGroup G coh repV)
+        (homol (virtualRep G fund repV))
+
+def ThomClassDatum (G : group)
+    (E : ROGGradedCohom G)
+    (repV : OrthogonalRep G) : U
+ := Σ (thom : (rogCohomGroup G E repV).1.1),
+      ¬ (Path (rogCohomGroup G E repV).1.1
+           thom
+           (idCGroup (rogCohomGroup G E repV)))
+
+def ThomIsoStatement (G : group)
+    (E : ROGGradedCohom G) : U₁
+ := Π (repV : OrthogonalRep G),
+      Σ (mulThom : abgrouphom
+           (E (integerIndex G zero))
+           (rogCohomGroup G E repV)),
+        Σ (invThom : abgrouphom
+             (rogCohomGroup G E repV)
+             (E (integerIndex G zero))),
+          Σ (cls : ThomClassDatum G E repV),
+            abIso (E (integerIndex G zero))
+              (rogCohomGroup G E repV)

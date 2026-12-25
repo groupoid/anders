@@ -1,9 +1,14 @@
 {- SPECTRAL MACKEY FUNCTORS:
    https://anders.groupoid.space/spheres/eq/mackey/
 
-   Dress Mackey Functors · Transfers · Barwick Spectral Mackey
-   Dress Mackey functors and Barwick’s spectral Mackey functors.
+   Dress Mackey functors with restriction and transfer along
+   subgroup inclusions, the double-coset formula, and spectral
+   Mackey functors valued in stable spectra. Barwick's comparison
+   with genuine G-spectra is recorded as a statement type.
 
+   Sources: Dress 1973; Barwick 2017.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module mackey where
@@ -16,15 +21,178 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
-import library/mathematics/algebra/ring
-import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
+import library/spheres/eq/rog
 
--- G-Mackey functor on subgroups of G
+-- =============================================================================
+-- 1. Subgroup inclusions
+-- =============================================================================
+
+def subgroupLe (G : group)
+    (H K : subgroupProp G) : U
+ := Π (x : G.1.1), H.1 x → K.1 x
+
+def subgroupLeRefl (G : group) (H : subgroupProp G)
+  : subgroupLe G H H
+ := λ (x : G.1.1) (hx : H.1 x), hx
+
+def subgroupLeTrans (G : group)
+    (H K L : subgroupProp G)
+    (hk : subgroupLe G H K)
+    (kl : subgroupLe G K L)
+  : subgroupLe G H L
+ := λ (x : G.1.1) (hx : H.1 x), kl x (hk x hx)
+
+def unitIsPropMackey : isProp 𝟏
+ := λ (a b : 𝟏),
+      pcomp 𝟏 a ★ b
+        (𝟏-contr a)
+        (sym 𝟏 b ★ (𝟏-contr b))
+
+def fullSubgroup (G : group) : subgroupProp G
+ := (λ (x : G.1.1), 𝟏,
+     λ (x : G.1.1), unitIsPropMackey,
+     ★,
+     λ (x : G.1.1) (u : 𝟏), ★,
+     λ (x y : G.1.1) (u v : 𝟏), ★,
+     ★)
+
+def subgroupLeFull (G : group) (H : subgroupProp G)
+  : subgroupLe G H (fullSubgroup G)
+ := λ (x : G.1.1) (hx : H.1 x), ★
+
+-- =============================================================================
+-- 2. Dress Mackey functors
+-- =============================================================================
+
+def MackeyVal (G : group) : U₁
+ := subgroupProp G → abgroup
+
+def MackeyRes (G : group) (val : MackeyVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        abgrouphom (val K) (val H)
+
+def MackeyTr (G : group) (val : MackeyVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        abgrouphom (val H) (val K)
+
+def MackeyIdLaws (G : group) (val : MackeyVal G)
+    (res : MackeyRes G val)
+    (tr : MackeyTr G val) : U₁
+ := Σ (resId : Π (H : subgroupProp G)
+         (x : (val H).1.1),
+         Path (val H).1.1
+           ((res H H (subgroupLeRefl G H)).1 x) x),
+      Π (H : subgroupProp G)
+        (x : (val H).1.1),
+        Path (val H).1.1
+          ((tr H H (subgroupLeRefl G H)).1 x) x
+
 def MackeyFunctorDatum (G : group) : U₁
- := Σ (val : subgroupProp G → abgroup),
-      Π (H K : subgroupProp G), abgrouphom (val H) (val K)
+ := Σ (val : MackeyVal G)
+      (res : MackeyRes G val)
+      (tr : MackeyTr G val),
+      MackeyIdLaws G val res tr
 
--- Spectral Mackey functor valued in StableSpectrum
-def SpectralMackeyFunctor (G : group) : U₁
+def mackeyVal (G : group) (M : MackeyFunctorDatum G)
+  : MackeyVal G
+ := M.1
+
+def mackeyRes (G : group) (M : MackeyFunctorDatum G)
+  : MackeyRes G M.1
+ := M.2.1
+
+def mackeyTr (G : group) (M : MackeyFunctorDatum G)
+  : MackeyTr G M.1
+ := M.2.2.1
+
+-- =============================================================================
+-- 3. Double-coset formula
+-- =============================================================================
+
+def DoubleCosetFamily (G : group)
+    (H K : subgroupProp G) : U₁
+ := Σ (reps : U)
+      (cls : reps → G.1.1)
+      (meet : reps → subgroupProp G)
+      (meetH : Π (r : reps),
+         subgroupLe G (meet r) H),
+      Π (r : reps),
+        subgroupLe G (meet r) K
+
+def DoubleCosetFormula (G : group)
+    (M : MackeyFunctorDatum G)
+    (H K : subgroupProp G)
+    (fam : DoubleCosetFamily G H K) : U
+ := Σ (summand : fam.1 →
+         abgrouphom (mackeyVal G M H)
+           (mackeyVal G M K))
+      (combined : abgrouphom
+         (mackeyVal G M H) (mackeyVal G M K))
+      (summandEq : Π (r : fam.1)
+         (x : (mackeyVal G M H).1.1),
+         Path (mackeyVal G M K).1.1
+           ((summand r).1 x)
+           ((mackeyTr G M (fam.2.2.1 r) K
+               (fam.2.2.2.2 r)).1
+             ((mackeyRes G M (fam.2.2.1 r) H
+                 (fam.2.2.2.1 r)).1 x)))
+      (assemble :
+         (fam.1 → (mackeyVal G M K).1.1)
+           → (mackeyVal G M K).1.1)
+      (sumEq : Π (x : (mackeyVal G M H).1.1),
+         Path (mackeyVal G M K).1.1
+           (combined.1 x)
+           (assemble
+             (λ (r : fam.1), (summand r).1 x))),
+      Π (x : (mackeyVal G M H).1.1),
+        Path (mackeyVal G M K).1.1
+          (combined.1 x)
+          ((mackeyRes G M K (fullSubgroup G)
+              (subgroupLeFull G K)).1
+            ((mackeyTr G M H (fullSubgroup G)
+                (subgroupLeFull G H)).1 x))
+
+def DoubleCosetStatement (G : group)
+    (M : MackeyFunctorDatum G) : U₁
+ := Π (H K : subgroupProp G)
+      (fam : DoubleCosetFamily G H K),
+      DoubleCosetFormula G M H K fam
+
+def MackeyCohomCoefficient (G : group)
+    (E : ROGGradedCohom G)
+    (repV : OrthogonalRep G) : abgroup
+ := rogCohomGroup G E repV
+
+-- =============================================================================
+-- 4. Spectral Mackey functors
+-- =============================================================================
+
+def SpectralVal (G : group) : U₁
  := subgroupProp G → StableSpectrum
+
+def SpectralRes (G : group) (val : SpectralVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        SpectrumMor (val K) (val H)
+
+def SpectralTr (G : group) (val : SpectralVal G) : U₁
+ := Π (H K : subgroupProp G),
+      subgroupLe G H K →
+        SpectrumMor (val H) (val K)
+
+def SpectralMackeyFunctor (G : group) : U₁
+ := Σ (val : SpectralVal G)
+      (res : SpectralRes G val),
+      SpectralTr G val
+
+def spectralVal (G : group)
+    (M : SpectralMackeyFunctor G) : SpectralVal G
+ := M.1
+
+def BarwickSpectralStatement (G : group)
+    (GenuineSp : U₁) : U₁
+ := Σ (toMackey : GenuineSp → SpectralMackeyFunctor G),
+      SpectralMackeyFunctor G → GenuineSp

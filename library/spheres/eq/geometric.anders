@@ -1,9 +1,14 @@
 {- GEOMETRIC FIXED POINTS:
    https://anders.groupoid.space/spheres/eq/geometric/
 
-   Geometric Fixed Points Φ^G · Isotropy Separation · Tate Square
-   Geometric fixed points Φ^G X, isotropy separation, and monoidal preservation.
+   Categorical fixed points are the fixed points of the G-action.
+   Geometric fixed points Phi^G are G-invariant and kill nested
+   isotropy. Smash-product preservation and the Tate square are
+   recorded as statement types.
 
+   Sources: Adams 1984; Greenlees-May 1995.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module geometric where
@@ -16,12 +21,164 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
-import library/mathematics/algebra/ring
-import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
+import library/spheres/eq/genuine
 
--- Geometric fixed points Φ^G(X)
+-- =============================================================================
+-- 1. Categorical fixed points
+-- =============================================================================
+
+def CategoricalFixedPts (G : group)
+    (X : StableSpectrum)
+    (act : LevelAction G X)
+    (k : ℤ) : U
+ := Σ (x : (X.1 k).1),
+      Π (g : G.1.1),
+        Path (X.1 k).1
+          (gAct G (X.1 k).1 (act k) g x) x
+
+def categoricalIncl (G : group)
+    (X : StableSpectrum)
+    (act : LevelAction G X)
+    (k : ℤ)
+    (fix : CategoricalFixedPts G X act k)
+  : (X.1 k).1
+ := fix.1
+
+-- =============================================================================
+-- 2. Geometric fixed points
+-- =============================================================================
+
 def GeometricFixedPtsDatum (G : group)
     (X : StableSpectrum) : U₁
- := Σ (PhiGX : StableSpectrum),
-      Π (k : ℤ), PtdMap (X.1 k) (PhiGX.1 k)
+ := Σ (act : LevelAction G X)
+      (PhiGX : StableSpectrum)
+      (fromCat : Π (k : ℤ),
+         PtdMap (X.1 k) (PhiGX.1 k)),
+      Π (k : ℤ) (g : G.1.1) (x : (X.1 k).1),
+        Path (PhiGX.1 k).1
+          ((fromCat k).1
+            (gAct G (X.1 k).1 (act k) g x))
+          ((fromCat k).1 x)
+
+def geometricSpectrum (G : group)
+    (X : StableSpectrum)
+    (phi : GeometricFixedPtsDatum G X)
+  : StableSpectrum
+ := phi.2.1
+
+def geometricMap (G : group)
+    (X : StableSpectrum)
+    (phi : GeometricFixedPtsDatum G X)
+    (k : ℤ)
+  : PtdMap (X.1 k)
+      ((geometricSpectrum G X phi).1 k)
+ := phi.2.2.1 k
+
+-- =============================================================================
+-- 3. Isotropy separation and monoidality
+-- =============================================================================
+
+def IsotropySeparationStatement (G : group)
+    (induced : subgroupProp G → StableSpectrum)
+    (phiInd : Π (H : subgroupProp G),
+       GeometricFixedPtsDatum G (induced H)) : U₁
+ := Π (H : subgroupProp G)
+      (proper : ¬ (subgroupLe G
+         (fullSubgroup G) H))
+      (k : ℤ)
+      (x : ((geometricSpectrum G (induced H)
+              (phiInd H)).1 k).1),
+      Path ((geometricSpectrum G (induced H)
+              (phiInd H)).1 k).1
+        x
+        (((geometricSpectrum G (induced H)
+            (phiInd H)).1 k).2)
+
+def GeometricMonoidalStatement (G : group)
+    (smash : StableSpectrum → StableSpectrum
+      → StableSpectrum) : U₁
+ := Π (X Y : StableSpectrum)
+      (phiX : GeometricFixedPtsDatum G X)
+      (phiY : GeometricFixedPtsDatum G Y)
+      (phiXY : GeometricFixedPtsDatum G (smash X Y)),
+      Σ (fwd : SpectrumMor
+           (geometricSpectrum G (smash X Y) phiXY)
+           (smash
+             (geometricSpectrum G X phiX)
+             (geometricSpectrum G Y phiY))),
+        SpectrumMor
+          (smash
+            (geometricSpectrum G X phiX)
+            (geometricSpectrum G Y phiY))
+          (geometricSpectrum G (smash X Y) phiXY)
+
+-- =============================================================================
+-- 4. Tate square
+-- =============================================================================
+
+def TateSquareDatum (G : group)
+    (X : StableSpectrum) : U₁
+ := Σ (fixed : StableSpectrum)
+      (geom : GeometricFixedPtsDatum G X)
+      (borel : StableSpectrum)
+      (tate : StableSpectrum)
+      (fromFixed : SpectrumMor fixed
+         (geometricSpectrum G X geom))
+      (toBorel : SpectrumMor fixed borel)
+      (fromGeom : SpectrumMor
+         (geometricSpectrum G X geom) tate),
+      SpectrumMor borel tate
+
+def tateFixed (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X) : StableSpectrum
+ := sq.1
+
+def tateGeom (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X)
+  : GeometricFixedPtsDatum G X
+ := sq.2.1
+
+def tateBorel (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X) : StableSpectrum
+ := sq.2.2.1
+
+def tateSpectrum (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X) : StableSpectrum
+ := sq.2.2.2.1
+
+def tateFromFixed (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X)
+  : SpectrumMor (tateFixed G X sq)
+      (geometricSpectrum G X (tateGeom G X sq))
+ := sq.2.2.2.2.1
+
+def tateToBorel (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X)
+  : SpectrumMor (tateFixed G X sq)
+      (tateBorel G X sq)
+ := sq.2.2.2.2.2.1
+
+def tateFromGeom (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X)
+  : SpectrumMor
+      (geometricSpectrum G X (tateGeom G X sq))
+      (tateSpectrum G X sq)
+ := sq.2.2.2.2.2.2.1
+
+def tateFromBorel (G : group) (X : StableSpectrum)
+    (sq : TateSquareDatum G X)
+  : SpectrumMor (tateBorel G X sq)
+      (tateSpectrum G X sq)
+ := sq.2.2.2.2.2.2.2
+
+def TateSquareStatement (G : group)
+    (X : StableSpectrum) : U₁
+ := Σ (sq : TateSquareDatum G X),
+      Π (k : ℤ)
+        (x : ((tateFixed G X sq).1 k).1),
+        Path ((tateSpectrum G X sq).1 k).1
+          (((tateFromGeom G X sq).1 k).1
+            (((tateFromFixed G X sq).1 k).1 x))
+          (((tateFromBorel G X sq).1 k).1
+            (((tateToBorel G X sq).1 k).1 x))

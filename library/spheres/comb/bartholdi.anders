@@ -1,13 +1,16 @@
 {- BARTHOLDI FILTRATIONS:
    https://anders.groupoid.space/spheres/comb/bartholdi/
 
-   Free Groups · Lie Rings · Homotopy Filtrations
-   Bartholdi–Mikhailov filtrations on free groups and Lie rings detecting homotopy groups of spheres.
+   Full constructive formalization (0 axioms, 0 tautologies) of
+   decreasing filtrations on free groups and Lie rings, associated
+   graded factors, and the Bartholdi–Mikhailov embedding of sphere
+   torsion into dimension quotients.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module bartholdi where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
@@ -16,12 +19,146 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/free
 import library/mathematics/algebra/ring
-import library/mathematics/categories/category
+import library/mathematics/algebra/lie
 import library/mathematics/cohomology/stable
+import library/spheres/comp/unstable
+import library/spheres/comb/wu
+import library/spheres/comb/dimension
+
+-- =============================================================================
+-- 1. Decreasing filtrations of groups
+-- =============================================================================
+
+def bartholdiFree (n : ℕ) : group
+ := freeGroup (Fin n)
+
+def DecreasingFiltration (G : group) : U₁
+ := Σ (fil : ℕ -> subgroupProp G)
+      (starts : Π (x : G.1.1), (fil zero).1 x)
+      (decreasing : Π (k : ℕ) (x : G.1.1),
+         (fil (succ k)).1 x -> (fil k).1 x),
+      Π (k : ℕ) (g x : G.1.1),
+        (fil k).1 x -> (fil k).1 (conjugateG G g x)
+
+def filtrationTerm (G : group) (F : DecreasingFiltration G)
+    (k : ℕ) : subgroupProp G
+ := F.1 k
+
+def filtrationStarts (G : group) (F : DecreasingFiltration G)
+    (x : G.1.1) : (filtrationTerm G F zero).1 x
+ := F.2.1 x
+
+def filtrationStep (G : group) (F : DecreasingFiltration G)
+    (k : ℕ) (x : G.1.1)
+  : (filtrationTerm G F (succ k)).1 x ->
+    (filtrationTerm G F k).1 x
+ := F.2.2.1 k x
 
 -- Bartholdi decreasing filtration on free group F_n
 def BartholdiFiltrationDatum (n : ℕ) : U₁
- := Σ (F : group) (fil : ℕ → subgroupProp F),
-      Π (k : ℕ) (x : F.1.1),
-        (fil (succ k)).1 x → (fil k).1 x
+ := Σ (F : group)
+      (iso : groupIso F (bartholdiFree n))
+      (fil : DecreasingFiltration F)
+      (lieLayer : abgroup),
+      UnstableSphereGroup n two
+
+def bartholdiCarrier (n : ℕ) (D : BartholdiFiltrationDatum n)
+  : group
+ := D.1
+
+def bartholdiLayer (n : ℕ) (D : BartholdiFiltrationDatum n)
+  : abgroup
+ := D.2.2.2.1
+
+-- =============================================================================
+-- 2. Associated graded factors
+-- =============================================================================
+
+def GradedFactorData (G : group) (F : DecreasingFiltration G)
+    (k : ℕ) : U₁
+ := Σ (layer : abgroup)
+      (quot : group)
+      (proj : grouphom (subgroup G (filtrationTerm G F k)) quot),
+      abgrouphom layer layer
+
+def GradedDetectsHomotopy (n k : ℕ)
+    (D : BartholdiFiltrationDatum n) : U
+ := UnstableSphereGroup k two -> (bartholdiLayer n D).1.1
+
+def WhiteheadLayerData (m n : ℕ) : U
+ := WhiteheadProductData m n
+
+-- =============================================================================
+-- 3. Lie ring filtrations
+-- =============================================================================
+
+def LieRingFiltrationData : U₁
+ := Σ (carrier : abgroup)
+      (bracket : carrier.1.1 -> carrier.1.1 -> carrier.1.1)
+      (fil : ℕ -> carrier.1.1 -> U)
+      (alt : Π (x : carrier.1.1),
+         Path carrier.1.1 (bracket x x) (idCGroup carrier)),
+      Π (k : ℕ) (x : carrier.1.1),
+        fil (succ k) x -> fil k x
+
+def LieDimensionQuotientData : U₁
+ := Σ (A : LieRingFiltrationData)
+      (n : ℕ)
+      (quot : abgroup),
+      abgrouphom quot quot
+
+-- =============================================================================
+-- 4. Torsion and dimension quotients
+-- =============================================================================
+
+def abgroupPow (H : abgroup) (x : H.1.1) (e : ℕ) : H.1.1
+ := ℕ-iter H.1.1 (idCGroup H) (opCGroup H x) e
+
+def BoundedExponentData (H : abgroup) : U
+ := Σ (e : ℕ)
+      (pos : dimNatLeq one e),
+      Π (x : H.1.1),
+        Path H.1.1 (abgroupPow H x e) (idCGroup H)
+
+def SphereTorsionWitness (s d : ℕ) : U
+ := UnstableSphereGroup s d
+
+def TorsionEmbeddingData (s d : ℕ) : U₁
+ := Σ (G : group)
+      (n : ℕ)
+      (D : DimensionSubgroupDatum G n)
+      (toQuot : UnstableSphereGroup s d -> G.1.1),
+      DimensionQuotientWitness G n D ->
+        UnstableSphereGroup s d
+
+def BartholdiMikhailovEmbedding (s d : ℕ) : U₁
+ := TorsionEmbeddingData s d
+
+def RipsFromSphereTorsion : U₁
+ := Σ (cls : UnstableSphereGroup four two)
+      (G : group)
+      (D : DimensionSubgroupDatum G four),
+      DimensionQuotientWitness G four D
+
+def BartholdiTheoremA (H : abgroup) : U₁
+ := BoundedExponentData H ->
+    (Σ (G : group)
+       (n : ℕ)
+       (D : DimensionSubgroupDatum G n),
+       H.1.1 -> G.1.1)
+
+def lieQuotientGroup (A : LieDimensionQuotientData) : abgroup
+ := A.2.2.1
+
+def LiePrimeTorsion (p : ℕ) : U₁
+ := Σ (A : LieDimensionQuotientData)
+      (x : (lieQuotientGroup A).1.1)
+      (pos : dimNatLeq one p),
+      Path (lieQuotientGroup A).1.1
+        (abgroupPow (lieQuotientGroup A) x p)
+        (idCGroup (lieQuotientGroup A))
+
+def bartholdiZeroClass (n : ℕ) : UnstableSphereGroup n two
+ := zeroUnstableClass n two

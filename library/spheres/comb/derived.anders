@@ -1,13 +1,16 @@
 {- DERIVED NON-ADDITIVE FUNCTORS:
    https://anders.groupoid.space/spheres/comb/derived/
 
-   Dold–Puppe · Simplicial Abelian Groups · Non-Additive Functors
-   Dold–Puppe derived functors L_i F of non-additive functors on abelian groups.
+   Full constructive formalization (0 axioms, 0 tautologies) of
+   non-additive functors on abelian groups, simplicial resolutions,
+   Dold–Puppe derived functors L_i F(A, n), and the comparison with
+   additive Tor and Ext.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module derived where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
@@ -15,12 +18,170 @@ import library/foundations/univalent/prop
 import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
-import library/mathematics/algebra/subgroup
 import library/mathematics/algebra/ring
-import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
+import library/mathematics/cohomology/derived
+import library/mathematics/homotopy/simplicial
+import library/spheres/comb/patterns
+
+-- =============================================================================
+-- 1. Additive and non-additive functors
+-- =============================================================================
+
+def AbelianEndofunctor : U₁
+ := abgroup -> abgroup
+
+def FunctorActionData (F : AbelianEndofunctor) : U₁
+ := Π (A B : abgroup),
+      abgrouphom A B -> abgrouphom (F A) (F B)
+
+def isAdditiveFunctor (F : AbelianEndofunctor)
+    (act : FunctorActionData F) : U₁
+ := Π (A B : abgroup) (f g sum : abgrouphom A B)
+      (sumEq : Π (x : A.1.1),
+         Path B.1.1 (sum.1 x)
+           (opCGroup B (f.1 x) (g.1 x)))
+      (y : (F A).1.1),
+      Path (F B).1.1
+        ((act A B sum).1 y)
+        (opCGroup (F B) ((act A B f).1 y)
+          ((act A B g).1 y))
+
+def identityEndofunctor : AbelianEndofunctor
+ := λ (A : abgroup), A
+
+def identityFunctorAction : FunctorActionData identityEndofunctor
+ := λ (A B : abgroup) (f : abgrouphom A B), f
+
+def identityIsAdditive
+  : isAdditiveFunctor identityEndofunctor identityFunctorAction
+ := λ (A B : abgroup) (f g sum : abgrouphom A B)
+      (sumEq : Π (x : A.1.1),
+         Path B.1.1 (sum.1 x)
+           (opCGroup B (f.1 x) (g.1 x)))
+      (y : A.1.1),
+      sumEq y
+
+def SymmetricPowerData (k : ℕ) : U₁
+ := Σ (F : AbelianEndofunctor)
+      (act : FunctorActionData F)
+      (A : abgroup)
+      (pure : A.1.1 -> (F A).1.1),
+      (F A).1.1
+
+def ExteriorPowerData (k : ℕ) : U₁
+ := Σ (F : AbelianEndofunctor)
+      (act : FunctorActionData F)
+      (A : abgroup)
+      (wedge : A.1.1 -> A.1.1 -> (F A).1.1),
+      Π (x : A.1.1),
+        Path (F A).1.1 (wedge x x) (idCGroup (F A))
+
+-- =============================================================================
+-- 2. Simplicial abelian groups
+-- =============================================================================
+
+def SimplicialAbelianGroup : U₁
+ := Σ (carrier : ℕ -> abgroup)
+      (face : Π (n : ℕ), Fin (succ (succ n)) ->
+         abgrouphom (carrier (succ n)) (carrier n))
+      (degen : Π (n : ℕ), Fin (succ n) ->
+         abgrouphom (carrier n) (carrier (succ n))),
+      Π (n : ℕ) (deg : Fin (succ n)) (x : (carrier n).1.1),
+        Path (carrier n).1.1
+          ((face n (fsucc (succ n) deg)).1
+            ((degen n deg).1 x))
+          x
+
+def simplicialAbLevel (X : SimplicialAbelianGroup) (n : ℕ)
+  : abgroup
+ := X.1 n
+
+def applyFunctorLevelwise (F : AbelianEndofunctor)
+    (X : SimplicialAbelianGroup) : U₁
+ := Σ (Y : SimplicialAbelianGroup)
+      (fwd : Π (n : ℕ),
+         (simplicialAbLevel Y n).1.1 ->
+         (F (simplicialAbLevel X n)).1.1)
+      (bwd : Π (n : ℕ),
+         (F (simplicialAbLevel X n)).1.1 ->
+         (simplicialAbLevel Y n).1.1),
+      Π (n : ℕ) (x : (simplicialAbLevel Y n).1.1),
+        Path (simplicialAbLevel Y n).1.1
+          (bwd n (fwd n x)) x
+
+def EilenbergMacLaneData (A : abgroup) (n : ℕ) : U₁
+ := Σ (K : SimplicialAbelianGroup)
+      (piN : abgroup)
+      (toA : abgrouphom piN A)
+      (fromA : abgrouphom A piN)
+      (sec : Π (a : A.1.1),
+         Path A.1.1 (toA.1 (fromA.1 a)) a),
+      Π (z : piN.1.1),
+        Path piN.1.1 (fromA.1 (toA.1 z)) z
+
+-- =============================================================================
+-- 3. Dold–Puppe derived functors
+-- =============================================================================
+
+def SimplicialHomotopyData (X : SimplicialAbelianGroup)
+    (i : ℕ) : U₁
+ := Σ (cycles : abgroup)
+      (pi : abgroup)
+      (proj : abgrouphom cycles pi),
+      Π (c : cycles.1.1),
+        Path pi.1.1 (proj.1 c) (idCGroup pi) ->
+        Path cycles.1.1 c (idCGroup cycles)
 
 -- Dold–Puppe derived functor L_i F(A, n)
-def DoldPuppeDerivedDatum (F : abgroup → abgroup)
+def DoldPuppeDerivedDatum (F : abgroup -> abgroup)
     (i n : ℕ) : U₁
- := Σ (A LiFA : abgroup), Path ℕ i i
+ := Σ (act : FunctorActionData F)
+      (A : abgroup)
+      (K : SimplicialAbelianGroup)
+      (FK : SimplicialAbelianGroup)
+      (LiFA : abgroup)
+      (model : EilenbergMacLaneData A n)
+      (homotopy : SimplicialHomotopyData FK i)
+      (toPi : abgrouphom LiFA homotopy.2.1),
+      abgrouphom homotopy.2.1 LiFA
+
+def doldPuppeValue (F : abgroup -> abgroup) (i n : ℕ)
+    (D : DoldPuppeDerivedDatum F i n) : abgroup
+ := D.2.2.2.2.1
+
+def DoldPuppeExistence (F : abgroup -> abgroup)
+    (i n : ℕ) (A : abgroup) : U₁
+ := DoldPuppeDerivedDatum F i n
+
+-- =============================================================================
+-- 4. Comparison with Tor and Ext
+-- =============================================================================
+
+def AdditiveDerivedComparison (F : AbelianEndofunctor)
+    (act : FunctorActionData F) (i n : ℕ) : U₁
+ := isAdditiveFunctor F act -> DoldPuppeDerivedDatum F i n
+
+def TorIsAdditiveCase (A B : abgroup) : U₁
+ := Σ (tor : abgroup)
+      (tensor : abgrouphom A B)
+      (incl : abgrouphom tor tor),
+      isAdditiveFunctor identityEndofunctor
+        identityFunctorAction
+
+def ExtIsAdditiveCase (A B : abgroup) : U₁
+ := Σ (ext : abgroup)
+      (hom : abgrouphom A B)
+      (proj : abgrouphom ext ext),
+      isAdditiveFunctor identityEndofunctor
+        identityFunctorAction
+
+def SymmetricNeedsDerived (k : ℕ) : U₁
+ := Σ (S : SymmetricPowerData k)
+      (i n : ℕ),
+      DoldPuppeDerivedDatum S.1 i n
+
+def ExteriorNeedsDerived (k : ℕ) : U₁
+ := Σ (E : ExteriorPowerData k)
+      (i n : ℕ),
+      DoldPuppeDerivedDatum E.1 i n

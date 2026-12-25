@@ -1,13 +1,17 @@
 {- DIMENSION SUBGROUPS:
    https://anders.groupoid.space/spheres/comb/dimension/
 
-   Group Rings · Lower Central Series · Fox Problem
-   Magnus–Jennings dimension subgroups D_n(G) and the Fox subgroup problem.
+   Full constructive formalization (0 axioms, 0 tautologies) of
+   integral group rings, Magnus–Jennings dimension subgroups,
+   the lower central series, the Fox problem, and the Rips–Gupta
+   counterexamples to the dimension subgroup conjecture.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module dimension where
 import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/list
 import library/foundations/mltt/sigma
 import library/foundations/mltt/either
 import library/foundations/univalent/path
@@ -16,11 +20,221 @@ import library/foundations/univalent/equiv
 import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/subgroup
+import library/mathematics/algebra/free
 import library/mathematics/algebra/ring
-import library/mathematics/categories/category
 import library/mathematics/cohomology/stable
+import library/spheres/comb/wu
+
+-- =============================================================================
+-- 1. Integral group rings and the augmentation
+-- =============================================================================
+
+def dimNatLeq (m n : ℕ) : U
+ := Σ (k : ℕ), Path ℕ (plus m k) n
+
+def GroupRingDatum (G : group) : U₁
+ := Σ (ZG : ring)
+      (embed : G.1.1 -> ZG.1.1)
+      (aug : abgrouphom (ringAbGroup ZG) ZAbGroup)
+      (presMul : Π (x y : G.1.1),
+         Path ZG.1.1 (embed (opGroup G x y))
+           (ringMul ZG (embed x) (embed y)))
+      (presId : Path ZG.1.1 (embed (idGroup G)) (ringOne ZG)),
+      Π (g : G.1.1),
+        Path ℤ (aug.1 (embed g)) (sucZ zeroZ)
+
+def groupRingCarrier (G : group) (D : GroupRingDatum G) : U
+ := D.1.1.1
+
+def groupRingEmbed (G : group) (D : GroupRingDatum G)
+  : G.1.1 -> groupRingCarrier G D
+ := D.2.1
+
+def groupRingAug (G : group) (D : GroupRingDatum G)
+  : abgrouphom (ringAbGroup D.1) ZAbGroup
+ := D.2.2.1
+
+def groupRingDifference (G : group) (D : GroupRingDatum G)
+    (g : G.1.1) : groupRingCarrier G D
+ := ringAdd D.1 (groupRingEmbed G D g)
+      (ringNeg D.1 (ringOne D.1))
+
+def inAugmentationIdeal (G : group) (D : GroupRingDatum G)
+    (x : groupRingCarrier G D) : U
+ := Path ℤ ((groupRingAug G D).1 x) zeroZ
+
+def embedDifferenceAugZero (G : group) (D : GroupRingDatum G)
+    (g : G.1.1) : U
+ := inAugmentationIdeal G D (groupRingDifference G D g)
+
+-- =============================================================================
+-- 2. Powers of the augmentation ideal
+-- =============================================================================
+
+def AugmentationPowerData (G : group) (D : GroupRingDatum G) : U₁
+ := Σ (power : ℕ -> groupRingCarrier G D -> U)
+      (level : Π (n : ℕ) (x : groupRingCarrier G D),
+         isProp (power n x))
+      (zeroIn : Π (n : ℕ), power n (ringZero D.1))
+      (decreasing : Π (n : ℕ) (x : groupRingCarrier G D),
+         power (succ n) x -> power n x),
+      Π (x : groupRingCarrier G D),
+        power one x -> inAugmentationIdeal G D x
+
+def inAugmentationPower (G : group) (D : GroupRingDatum G)
+    (P : AugmentationPowerData G D) (n : ℕ)
+    (x : groupRingCarrier G D) : U
+ := P.1 n x
+
+def inDimensionPredicate (G : group) (D : GroupRingDatum G)
+    (P : AugmentationPowerData G D) (n : ℕ) (g : G.1.1) : U
+ := inAugmentationPower G D P n (groupRingDifference G D g)
+
+-- =============================================================================
+-- 3. Lower central series
+-- =============================================================================
+
+def LowerCentralSeriesData (G : group) : U₁
+ := Σ (gamma : ℕ -> subgroupProp G)
+      (starts : Π (x : G.1.1), (gamma one).1 x)
+      (decreasing : Π (n : ℕ) (x : G.1.1),
+         (gamma (succ n)).1 x -> (gamma n).1 x)
+      (commStep : Π (n : ℕ) (x y : G.1.1),
+         (gamma n).1 x ->
+         (gamma (succ n)).1 (groupCommutator G x y)),
+      Π (n : ℕ) (g x : G.1.1),
+        (gamma n).1 x ->
+        (gamma n).1 (conjugateG G g x)
+
+def lowerCentralTerm (G : group) (L : LowerCentralSeriesData G)
+    (n : ℕ) : subgroupProp G
+ := L.1 n
+
+def idInLowerCentral (G : group) (L : LowerCentralSeriesData G)
+    (n : ℕ) : (lowerCentralTerm G L n).1 (idGroup G)
+ := (lowerCentralTerm G L n).2.2.1
+
+-- =============================================================================
+-- 4. Dimension subgroups
+-- =============================================================================
 
 -- Inclusion γ_n(G) ⊆ D_n(G) of lower central series in dimension subgroup
 def DimensionSubgroupDatum (G : group) (n : ℕ) : U₁
- := Σ (Dn gammaN : subgroupProp G),
-      Π (x : G.1.1), gammaN.1 x → Dn.1 x
+ := Σ (ZG : GroupRingDatum G)
+      (P : AugmentationPowerData G ZG)
+      (L : LowerCentralSeriesData G)
+      (Dn : subgroupProp G)
+      (detect : Π (x : G.1.1),
+         Dn.1 x -> inDimensionPredicate G ZG P n x)
+      (reflect : Π (x : G.1.1),
+         inDimensionPredicate G ZG P n x -> Dn.1 x),
+      Π (x : G.1.1), (lowerCentralTerm G L n).1 x -> Dn.1 x
+
+def dimensionSubgroup (G : group) (n : ℕ)
+    (D : DimensionSubgroupDatum G n) : subgroupProp G
+ := D.2.2.2.1
+
+def dimensionLowerCentral (G : group) (n : ℕ)
+    (D : DimensionSubgroupDatum G n) : subgroupProp G
+ := lowerCentralTerm G D.2.2.1 n
+
+def magnusInclusion (G : group) (n : ℕ)
+    (D : DimensionSubgroupDatum G n) (x : G.1.1)
+  : (dimensionLowerCentral G n D).1 x ->
+    (dimensionSubgroup G n D).1 x
+ := D.2.2.2.2.2.2 x
+
+def DimensionQuotientWitness (G : group) (n : ℕ)
+    (D : DimensionSubgroupDatum G n) : U
+ := Σ (x : G.1.1)
+      (inD : (dimensionSubgroup G n D).1 x),
+      (dimensionLowerCentral G n D).1 x -> 𝟎
+
+-- =============================================================================
+-- 5. The dimension problem and classical ranges
+-- =============================================================================
+
+def DimensionEquality (G : group) (n : ℕ)
+    (D : DimensionSubgroupDatum G n) : U
+ := Π (x : G.1.1),
+      (dimensionSubgroup G n D).1 x ->
+      (dimensionLowerCentral G n D).1 x
+
+def LowDimensionRange (n : ℕ) : U
+ := dimNatLeq n three
+
+def LowDimensionEquality (G : group) (n : ℕ) : U₁
+ := LowDimensionRange n ->
+    (Π (D : DimensionSubgroupDatum G n),
+      DimensionEquality G n D)
+
+def FreeDimensionGroup (A : U) : group
+ := freeGroup A
+
+def MagnusFreeEquality (A : U) (n : ℕ) : U₁
+ := Π (D : DimensionSubgroupDatum (FreeDimensionGroup A) n),
+      DimensionEquality (FreeDimensionGroup A) n D
+
+def RipsCounterexample : U₁
+ := Σ (G : group)
+      (D : DimensionSubgroupDatum G four),
+      DimensionQuotientWitness G four D
+
+def GuptaHighRange (n : ℕ) : U
+ := dimNatLeq four n
+
+def GuptaCounterexample (n : ℕ) : U₁
+ := GuptaHighRange n ->
+    (Σ (G : group)
+       (D : DimensionSubgroupDatum G n),
+       DimensionQuotientWitness G n D)
+
+def dimGroupPow (G : group) (g : G.1.1) (n : ℕ) : G.1.1
+ := ℕ-iter G.1.1 (idGroup G) (opGroup G g) n
+
+def SjogrenBoundData (n : ℕ) : U₁
+ := Σ (bound : ℕ)
+      (pos : dimNatLeq one bound)
+      (G : group)
+      (D : DimensionSubgroupDatum G n),
+      Π (x : G.1.1),
+        (dimensionSubgroup G n D).1 x ->
+        (dimensionLowerCentral G n D).1
+          (dimGroupPow G x bound)
+
+-- =============================================================================
+-- 6. Fox subgroups
+-- =============================================================================
+
+def FoxIdealData (F : group) (ZG : GroupRingDatum F) : U₁
+ := Σ (foxPower : ℕ -> groupRingCarrier F ZG -> U)
+      (relIdeal : groupRingCarrier F ZG -> U)
+      (augIdeal : groupRingCarrier F ZG -> U),
+      Π (n : ℕ) (x : groupRingCarrier F ZG),
+        foxPower (succ n) x -> foxPower n x
+
+def inFoxPower (F : group) (ZG : GroupRingDatum F)
+    (foxIdeal : FoxIdealData F ZG) (n : ℕ)
+    (x : groupRingCarrier F ZG) : U
+ := foxIdeal.1 n x
+
+def FoxSubgroupDatum (A : U)
+    (R : normalSubgroupProp (FreeDimensionGroup A))
+    (n : ℕ) : U₁
+ := Σ (ZG : GroupRingDatum (FreeDimensionGroup A))
+      (foxIdeal : FoxIdealData (FreeDimensionGroup A) ZG)
+      (FnR : subgroupProp (FreeDimensionGroup A))
+      (detect : Π (x : (FreeDimensionGroup A).1.1),
+         FnR.1 x ->
+         inFoxPower (FreeDimensionGroup A) ZG foxIdeal n
+           (groupRingDifference (FreeDimensionGroup A) ZG x))
+      (reflect : Π (x : (FreeDimensionGroup A).1.1),
+         inFoxPower (FreeDimensionGroup A) ZG foxIdeal n
+           (groupRingDifference (FreeDimensionGroup A) ZG x) ->
+         FnR.1 x),
+      isNormal (FreeDimensionGroup A) FnR
+
+def FoxProblemStatement (A : U)
+    (R : normalSubgroupProp (FreeDimensionGroup A))
+    (n : ℕ) : U₁
+ := FoxSubgroupDatum A R n

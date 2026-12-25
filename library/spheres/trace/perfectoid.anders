@@ -1,9 +1,15 @@
-{- PERFECTOID SPACES:
+{- PERFECTOID RINGS:
    https://anders.groupoid.space/spheres/trace/perfectoid/
 
-   Perfectoid Rings · Tilting Equivalence · Fontaine A_inf
-   Scholze's perfectoid rings, tilting equivalence R ↦ R^♭, and Fontaine's period ring A_inf.
+   Perfectoid rings, p-adic completeness, tilting
+   R |-> R^flat, and Fontaine's period ring A_inf.
 
+   Public names PerfectoidRingDatum and
+   TiltingEquivalenceDatum are preserved.
+
+   Sources: Scholze 2012; Fontaine 1994.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module perfectoid where
@@ -17,14 +23,415 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
+import library/spheres/trace/syntomic
 
--- Perfectoid ring with pseudo-uniformizer varpi
+-- =============================================================================
+-- 1. p-adic towers and completeness
+-- =============================================================================
+
+-- Compatible tower of quotients R / p^n R, with
+-- p^n = 0 on the n-th stage.
+def PadicTowerData (p : ℕ) (R : abring) : U₁
+ := Σ (Q : ℕ -> abring)
+      (red : Π (n : ℕ),
+         ringhom (abring' R) (abring' (Q n)))
+      (step : Π (n : ℕ),
+         ringhom (abring' (Q (succ n)))
+           (abring' (Q n)))
+      (compat : Π (n : ℕ) (x : R.1.1),
+         Path (Q n).1.1
+           ((step n).1 ((red (succ n)).1 x))
+           ((red n).1 x))
+      (pPowZero : Π (n : ℕ),
+         Path (Q n).1.1
+           (synRingMulNat (abring' (Q n))
+             (synNatPow p n)
+             (ringOne (abring' (Q n))))
+           (ringZero (abring' (Q n)))),
+      Π (n : ℕ) (y : (Q n).1.1),
+        Σ (x : R.1.1),
+          Path (Q n).1.1 ((red n).1 x) y
+
+-- p-adic completeness: every compatible family in
+-- the tower comes from a unique element of R.
+def PadicCompleteRing (p : ℕ) (R : abring)
+    (T : PadicTowerData p R) : U
+ := Π (fam : Π (n : ℕ), (T.1 n).1.1)
+      (famCompat : Π (n : ℕ),
+         Path (T.1 n).1.1
+           ((T.2.2.1 n).1 (fam (succ n)))
+           (fam n)),
+      Σ (x : R.1.1)
+        (lifts : Π (n : ℕ),
+           Path (T.1 n).1.1 ((T.2.1 n).1 x) (fam n)),
+        Π (y : R.1.1)
+          (yLifts : Π (n : ℕ),
+             Path (T.1 n).1.1 ((T.2.1 n).1 y) (fam n)),
+          Path R.1.1 x y
+
+-- =============================================================================
+-- 2. Perfectoid rings
+-- =============================================================================
+
+-- Perfectoid ring: p-adically complete, with a
+-- pseudo-uniformizer varpi such that varpi^p
+-- divides p, and with Frobenius surjective
+-- modulo p.
 def PerfectoidRingDatum (p : ℕ) : U₁
- := Σ (R : abring) (varpi : R.1.1),
-      Π (x : R.1.1), Path R.1.1 x x
+ := Σ (R : abring)
+      (varpi : R.1.1)
+      (tower : PadicTowerData p R)
+      (complete : PadicCompleteRing p R tower)
+      (divides : Σ (u : R.1.1),
+         Path R.1.1
+           (synRingMulNat (abring' R) p
+             (ringOne (abring' R)))
+           (ringMul (abring' R) u
+             (synRingPow (abring' R) varpi p))),
+      Π (x : R.1.1),
+        Σ (y : R.1.1)
+          (z : R.1.1),
+          Path R.1.1 x
+            (ringAdd (abring' R)
+              (synRingPow (abring' R) y p)
+              (synRingMulNat (abring' R) p z))
 
--- Tilting R ↦ R^♭ of a perfectoid ring
+def perfectoidRing (p : ℕ)
+    (P : PerfectoidRingDatum p) : abring
+ := P.1
+
+def perfectoidVarpi (p : ℕ)
+    (P : PerfectoidRingDatum p)
+  : (perfectoidRing p P).1.1
+ := P.2.1
+
+def perfectoidTower (p : ℕ)
+    (P : PerfectoidRingDatum p)
+  : PadicTowerData p (perfectoidRing p P)
+ := P.2.2.1
+
+-- Perfect ring of characteristic p: Frobenius
+-- x |-> x^p is bijective, and p = 0.
+def PerfectRingCharP (p : ℕ) : U₁
+ := Σ (S : abring)
+      (charP : Π (x : S.1.1),
+         Path S.1.1
+           (synRingMulNat (abring' S) p x)
+           (ringZero (abring' S)))
+      (frob : ringhom (abring' S) (abring' S))
+      (frobIsPow : Π (x : S.1.1),
+         Path S.1.1 (frob.1 x)
+           (synRingPow (abring' S) x p))
+      (frobSurj : Π (y : S.1.1),
+         Σ (x : S.1.1), Path S.1.1 (frob.1 x) y),
+      Π (x y : S.1.1),
+        Path S.1.1 (frob.1 x) (frob.1 y)
+        -> Path S.1.1 x y
+
+def perfectCharPRing (p : ℕ)
+    (S : PerfectRingCharP p) : abring
+ := S.1
+
+-- =============================================================================
+-- 3. Tilting
+-- =============================================================================
+
+-- Tilt R^flat = lim_{x |-> x^p} R/p, with the
+-- projection to the first stage R/p.
 def TiltingEquivalenceDatum (p : ℕ)
-    (R : PerfectoidRingDatum p) : U₁
- := Σ (Rflat : abring),
-      Π (x : Rflat.1.1), Path Rflat.1.1 x x
+    (P : PerfectoidRingDatum p) : U₁
+ := Σ (Rflat : PerfectRingCharP p)
+      (toModP : ringhom
+         (abring' (perfectCharPRing p Rflat))
+         (abring' ((perfectoidTower p P).1 one)))
+      (fromLimit : Π (fam : ℕ ->
+           ((perfectoidTower p P).1 one).1.1)
+         (compat : Π (n : ℕ),
+            Path ((perfectoidTower p P).1 one).1.1
+              (synRingPow
+                (abring' ((perfectoidTower p P).1 one))
+                (fam (succ n)) p)
+              (fam n)),
+         (perfectCharPRing p Rflat).1.1)
+      (proj0 : Π (fam : ℕ ->
+           ((perfectoidTower p P).1 one).1.1)
+         (compat : Π (n : ℕ),
+            Path ((perfectoidTower p P).1 one).1.1
+              (synRingPow
+                (abring' ((perfectoidTower p P).1 one))
+                (fam (succ n)) p)
+              (fam n)),
+         Path ((perfectoidTower p P).1 one).1.1
+           (toModP.1 (fromLimit fam compat))
+           (fam zero)),
+      Π (a : (perfectCharPRing p Rflat).1.1),
+        Σ (fam : ℕ ->
+             ((perfectoidTower p P).1 one).1.1)
+          (compat : Π (n : ℕ),
+             Path ((perfectoidTower p P).1 one).1.1
+               (synRingPow
+                 (abring'
+                   ((perfectoidTower p P).1 one))
+                 (fam (succ n)) p)
+               (fam n)),
+          Path (perfectCharPRing p Rflat).1.1
+            (fromLimit fam compat) a
+
+def tiltRing (p : ℕ) (P : PerfectoidRingDatum p)
+    (T : TiltingEquivalenceDatum p P) : abring
+ := perfectCharPRing p T.1
+
+-- Scholze tilting: finite etale algebras over a
+-- perfectoid ring correspond to finite etale
+-- algebras over its tilt.
+def ScholzeTiltingEquivalence (p : ℕ)
+    (P : PerfectoidRingDatum p)
+    (T : TiltingEquivalenceDatum p P) : U₁
+ := Σ (fetR fetFlat : U)
+      (tiltFet : fetR -> fetFlat)
+      (untiltFet : fetFlat -> fetR)
+      (sec : Π (a : fetR),
+         Path fetR (untiltFet (tiltFet a)) a),
+      Π (b : fetFlat),
+        Path fetFlat (tiltFet (untiltFet b)) b
+
+-- =============================================================================
+-- 4. Fontaine's period ring A_inf
+-- =============================================================================
+
+-- Witness that x lies in the principal ideal
+-- generated by the distinguished element xi.
+def AinfKernelWitness (A : abring) (xi x : A.1.1) : U
+ := Σ (z : A.1.1),
+      Path A.1.1 x
+        (ringMul (abring' A) xi z)
+
+-- A_inf(R) = W(R^flat) as a delta-ring and a
+-- prism, with Fontaine's map theta onto R whose
+-- kernel is generated by a distinguished element.
+def FontainePeriodRingData (p : ℕ)
+    (P : PerfectoidRingDatum p)
+    (T : TiltingEquivalenceDatum p P) : U₁
+ := Σ (prism : PrismDatum p)
+      (theta : ringhom
+         (abring' (dRingAb p prism.1))
+         (abring' (perfectoidRing p P)))
+      (thetaSurj : Π (y : (perfectoidRing p P).1.1),
+         Σ (x : (dRingAb p prism.1).1.1),
+           Path (perfectoidRing p P).1.1
+             (theta.1 x) y)
+      (kerGen : Π (x : (dRingAb p prism.1).1.1),
+         Path (perfectoidRing p P).1.1
+           (theta.1 x)
+           (ringZero (abring' (perfectoidRing p P)))
+         -> AinfKernelWitness (dRingAb p prism.1)
+              (prism.2.2.1.1 prism.2.2.2.1) x)
+      (tiltModP : ringhom
+         (abring' ((perfectoidTower p P).1 one))
+         (abring' (tiltRing p P T))),
+      Π (x : (dRingAb p prism.1).1.1),
+        Path (tiltRing p P T).1.1
+          (tiltModP.1
+            (((perfectoidTower p P).2.1 one).1
+              (theta.1 x)))
+          (ringZero (abring' (tiltRing p P T)))
+        -> Path ((perfectoidTower p P).1 one).1.1
+             (((perfectoidTower p P).2.1 one).1
+               (theta.1 x))
+             (ringZero
+               (abring'
+                 ((perfectoidTower p P).1 one)))
+
+def aInfRing (p : ℕ) (P : PerfectoidRingDatum p)
+    (T : TiltingEquivalenceDatum p P)
+    (A : FontainePeriodRingData p P T) : abring
+ := dRingAb p A.1.1
+
+def aInfTheta (p : ℕ) (P : PerfectoidRingDatum p)
+    (T : TiltingEquivalenceDatum p P)
+    (A : FontainePeriodRingData p P T)
+  : ringhom (abring' (aInfRing p P T A))
+      (abring' (perfectoidRing p P))
+ := A.2.1
+
+-- Untilting recovers the mixed-characteristic
+-- ring from the tilt together with A_inf.
+def UntiltingData (p : ℕ)
+    (S : PerfectRingCharP p) : U₁
+ := Σ (P : PerfectoidRingDatum p)
+      (T : TiltingEquivalenceDatum p P)
+      (A : FontainePeriodRingData p P T)
+      (tiltEq : ringhom
+         (abring' (perfectCharPRing p S))
+         (abring' (tiltRing p P T)))
+      (tiltBack : ringhom
+         (abring' (tiltRing p P T))
+         (abring' (perfectCharPRing p S))),
+      Π (x : (perfectCharPRing p S).1.1),
+        Path (perfectCharPRing p S).1.1
+          (tiltBack.1 (tiltEq.1 x)) x
+
+-- =============================================================================
+-- 5. Zero model
+-- =============================================================================
+
+def pfUnitPath (a b : 𝟏) : Path 𝟏 a b
+ := lurieUnitIsProp a b
+
+def trivialMulNat (n : ℕ)
+  : Path 𝟏
+      (synRingMulNat (abring' trivialAbRing) n ★)
+      ★
+ := ℕ-ind
+      (λ (k : ℕ),
+         Path 𝟏
+           (synRingMulNat (abring' trivialAbRing)
+             k ★)
+           ★)
+      (pfUnitPath ★ ★)
+      (λ (k : ℕ)
+         (_ : Path 𝟏
+            (synRingMulNat (abring' trivialAbRing)
+              k ★)
+            ★),
+         pfUnitPath ★ ★)
+      n
+
+def trivialPow (n : ℕ)
+  : Path 𝟏
+      (synRingPow (abring' trivialAbRing) ★ n)
+      ★
+ := ℕ-ind
+      (λ (k : ℕ),
+         Path 𝟏
+           (synRingPow (abring' trivialAbRing) ★ k)
+           ★)
+      (pfUnitPath ★ ★)
+      (λ (k : ℕ)
+         (_ : Path 𝟏
+            (synRingPow (abring' trivialAbRing) ★ k)
+            ★),
+         pfUnitPath ★ ★)
+      n
+
+def trivialPadicTower (p : ℕ)
+  : PadicTowerData p trivialAbRing
+ := (λ (_ : ℕ), trivialAbRing,
+     (λ (_ : ℕ), ringhomId (abring' trivialAbRing),
+      (λ (_ : ℕ), ringhomId (abring' trivialAbRing),
+       (λ (_ : ℕ) (x : 𝟏), pfUnitPath x x,
+        (λ (n : ℕ), trivialMulNat (synNatPow p n),
+         λ (_ : ℕ) (y : 𝟏), (★, pfUnitPath ★ y))))))
+
+def trivialPadicComplete (p : ℕ)
+  : PadicCompleteRing p trivialAbRing
+      (trivialPadicTower p)
+ := λ (fam : Π (_ : ℕ), 𝟏)
+      (_ : Π (n : ℕ),
+         Path 𝟏
+           (((trivialPadicTower p).2.2.1 n).1
+             (fam (succ n)))
+           (fam n)),
+      (★,
+       (λ (n : ℕ), pfUnitPath ★ (fam n),
+        λ (y : 𝟏)
+          (_ : Π (n : ℕ),
+             Path 𝟏
+               (((trivialPadicTower p).2.1 n).1 y)
+               (fam n)),
+          pfUnitPath ★ y))
+
+def trivialPerfectoidRing (p : ℕ)
+  : PerfectoidRingDatum p
+ := (trivialAbRing,
+     (★,
+      (trivialPadicTower p,
+       (trivialPadicComplete p,
+        ((★,
+           pcomp 𝟏
+             (synRingMulNat (abring' trivialAbRing)
+               p ★)
+             ★ ★
+             (trivialMulNat p)
+             (pfUnitPath ★ ★)),
+          λ (x : 𝟏),
+            (★, (★, pfUnitPath x ★)))))))
+
+def trivialPerfectCharP (p : ℕ)
+  : PerfectRingCharP p
+ := (trivialAbRing,
+     (λ (x : 𝟏),
+        pcomp 𝟏
+          (synRingMulNat (abring' trivialAbRing)
+            p x)
+          (synRingMulNat (abring' trivialAbRing)
+            p ★)
+          ★
+          (cong 𝟏 𝟏
+            (synRingMulNat (abring' trivialAbRing) p)
+            x ★ (pfUnitPath x ★))
+          (trivialMulNat p),
+      (ringhomId (abring' trivialAbRing),
+       (λ (x : 𝟏),
+          pcomp 𝟏 x ★
+            (synRingPow (abring' trivialAbRing) x p)
+            (pfUnitPath x ★)
+            (sym 𝟏
+              (synRingPow (abring' trivialAbRing) x p)
+              ★
+              (pcomp 𝟏
+                (synRingPow (abring' trivialAbRing)
+                  x p)
+                (synRingPow (abring' trivialAbRing)
+                  ★ p)
+                ★
+                (cong 𝟏 𝟏
+                  (λ (u : 𝟏),
+                    synRingPow
+                      (abring' trivialAbRing) u p)
+                  x ★ (pfUnitPath x ★))
+                (trivialPow p))),
+        (λ (y : 𝟏), (★, pfUnitPath ★ y),
+         λ (x y : 𝟏) (_ : Path 𝟏 x y),
+           pfUnitPath x y)))))
+
+def trivialTilting (p : ℕ)
+  : TiltingEquivalenceDatum p
+      (trivialPerfectoidRing p)
+ := (trivialPerfectCharP p,
+     (ringhomId (abring' trivialAbRing),
+      (λ (fam : ℕ -> 𝟏)
+         (_ : Π (n : ℕ),
+            Path 𝟏
+              (synRingPow (abring' trivialAbRing)
+                (fam (succ n)) p)
+              (fam n)),
+         ★,
+       (λ (fam : ℕ -> 𝟏)
+          (_ : Π (n : ℕ),
+             Path 𝟏
+               (synRingPow (abring' trivialAbRing)
+                 (fam (succ n)) p)
+               (fam n)),
+          pfUnitPath ★ (fam zero),
+        λ (a : 𝟏),
+          ((λ (_ : ℕ), ★),
+           (λ (n : ℕ),
+              pcomp 𝟏
+                (synRingPow (abring' trivialAbRing)
+                  ★ p)
+                ★ ★
+                (trivialPow p)
+                (pfUnitPath ★ ★),
+            pfUnitPath ★ a))))))
+
+def trivialScholzeTilting (p : ℕ)
+  : ScholzeTiltingEquivalence p
+      (trivialPerfectoidRing p)
+      (trivialTilting p)
+ := (𝟏, (𝟏,
+     (λ (a : 𝟏), a,
+      (λ (b : 𝟏), b,
+       (λ (a : 𝟏), pfUnitPath a a,
+        λ (b : 𝟏), pfUnitPath b b)))))

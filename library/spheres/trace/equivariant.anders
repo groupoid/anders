@@ -1,9 +1,17 @@
 {- EQUIVARIANT TRACE METHODS:
    https://anders.groupoid.space/spheres/trace/equivariant/
 
-   Real THH · Real Cyclotomic Trace · Hermitian K-Theory
-   Real topological Hochschild homology THR, TCR, and the real cyclotomic trace.
+   Rings with involution, real topological
+   Hochschild homology THR, real TC, and the
+   real cyclotomic trace from Hermitian K-theory.
 
+   Public names RealTHHDatum and
+   RealCyclotomicTrace are preserved.
+
+   Sources: Hesselholt-Madsen, Real algebraic
+   K-theory; Dotto-Moi-Patchkoria-Reeh 2021.
+
+   Zero axioms.
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module equivariant where
@@ -17,13 +25,178 @@ import library/mathematics/algebra/int
 import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/cohomology/stable
+import library/spheres/higher/lurie
+import library/spheres/trace/THH
 
--- Real THH and TCR spectrum pair
+-- =============================================================================
+-- 1. Involutions and C2-spectra
+-- =============================================================================
+
+-- On a commutative ring an anti-involution is a
+-- ring involution: sigma(xy) = sigma(x) sigma(y)
+-- and sigma(sigma(x)) = x.
+def RingInvolution (R : abring) : U
+ := Σ (sigma : R.1.1 -> R.1.1)
+      (presAdd : Π (x y : R.1.1),
+         Path R.1.1 (sigma (ringAdd (abring' R) x y))
+           (ringAdd (abring' R) (sigma x) (sigma y)))
+      (presMul : Π (x y : R.1.1),
+         Path R.1.1 (sigma (ringMul (abring' R) x y))
+           (ringMul (abring' R) (sigma x) (sigma y)))
+      (presOne : Path R.1.1
+         (sigma (ringOne (abring' R)))
+         (ringOne (abring' R))),
+      Π (x : R.1.1),
+        Path R.1.1 (sigma (sigma x)) x
+
+def idRingInvolution (R : abring) : RingInvolution R
+ := (λ (x : R.1.1), x,
+     (λ (x y : R.1.1),
+        idp R.1.1 (ringAdd (abring' R) x y),
+      (λ (x y : R.1.1),
+         idp R.1.1 (ringMul (abring' R) x y),
+       (idp R.1.1 (ringOne (abring' R)),
+        λ (x : R.1.1), idp R.1.1 x))))
+
+-- Levelwise C2-action on a stable spectrum,
+-- fixing the basepoint and squaring to the
+-- identity.
+def C2SpectrumAction (E : StableSpectrum) : U
+ := Π (k : ℤ),
+      Σ (act : (E.1 k).1 -> (E.1 k).1)
+        (actPt : Path (E.1 k).1
+           (act (E.1 k).2) (E.1 k).2),
+        Π (x : (E.1 k).1),
+          Path (E.1 k).1 (act (act x)) x
+
+def trivialC2Action : C2SpectrumAction trivialStableSpectrum
+ := λ (_ : ℤ),
+      (λ (x : 𝟏), x,
+       (idp 𝟏 ★, λ (x : 𝟏), idp 𝟏 x))
+
+-- A spectrum map is C2-equivariant when it
+-- intertwines the two actions.
+def C2EquivariantMor (E F : StableSpectrum)
+    (aE : C2SpectrumAction E)
+    (aF : C2SpectrumAction F)
+    (f : SpectrumMor E F) : U
+ := Π (k : ℤ) (x : (E.1 k).1),
+      Path (F.1 k).1
+        ((f.1 k).1 ((aE k).1 x))
+        ((aF k).1 ((f.1 k).1 x))
+
+def idC2Equivariant (E : StableSpectrum)
+    (aE : C2SpectrumAction E)
+  : C2EquivariantMor E E aE aE
+      (lurieIdSpectrumMor E)
+ := λ (k : ℤ) (x : (E.1 k).1),
+      idp (E.1 k).1 ((aE k).1 x)
+
+-- =============================================================================
+-- 2. Real THH and real TC
+-- =============================================================================
+
+-- Real THH datum: involution on R, C2-spectra
+-- THR and TCR, and a C2-equivariant map
+-- TCR -> THR.
 def RealTHHDatum (R : abring) : U₁
- := Σ (THR TCR : StableSpectrum),
-      Π (k : ℤ), PtdMap (TCR.1 k) (THR.1 k)
+ := Σ (inv : RingInvolution R)
+      (THR TCR : StableSpectrum)
+      (actTHR : C2SpectrumAction THR)
+      (actTCR : C2SpectrumAction TCR)
+      (toTHR : SpectrumMor TCR THR),
+      C2EquivariantMor TCR THR actTCR actTHR toTHR
 
--- Real cyclotomic trace KR(R) → TCR(R)
+def realTHR (R : abring) (D : RealTHHDatum R)
+  : StableSpectrum
+ := D.2.1
+
+def realTCR (R : abring) (D : RealTHHDatum R)
+  : StableSpectrum
+ := D.2.2.1
+
+def realToTHR (R : abring) (D : RealTHHDatum R)
+  : SpectrumMor (realTCR R D) (realTHR R D)
+ := D.2.2.2.2.2.1
+
+-- Forgetting the C2-action recovers an ordinary
+-- cyclotomic THH datum at a chosen prime.
+def RealTHHForgetData (R : abring) (p : ℕ)
+    (D : RealTHHDatum R) : U₁
+ := Σ (THHR : THHSpectrumDatum (realTHR R D) p),
+      SpectrumMor (realTHR R D) THHR.1.1
+
+-- Dihedral bar construction: the real cyclic
+-- object whose geometric realization is THR(R).
+def DihedralBarData (R : abring)
+    (inv : RingInvolution R) : U₁
+ := Σ (THR : StableSpectrum)
+      (act : C2SpectrumAction THR)
+      (barLevel : ℕ -> StableSpectrum)
+      (realize : SpectrumMor (barLevel zero) THR),
+      Π (n : ℕ),
+        SpectrumMor (barLevel (succ n)) (barLevel n)
+
+-- =============================================================================
+-- 3. Real cyclotomic trace
+-- =============================================================================
+
+-- Real cyclotomic trace KR(R) -> TCR(R),
+-- equivariant for the C2-action coming from the
+-- involution. Hermitian K-theory remains a
+-- parameter spectrum.
 def RealCyclotomicTrace (R : abring)
     (KR : StableSpectrum) (D : RealTHHDatum R) : U
- := Π (k : ℤ), PtdMap (KR.1 k) (D.2.1.1 k)
+ := Σ (actKR : C2SpectrumAction KR)
+      (trc : SpectrumMor KR (realTCR R D)),
+      C2EquivariantMor KR (realTCR R D)
+        actKR D.2.2.2.2.1 trc
+
+-- The real trace followed by TCR -> THR is the
+-- real Dennis trace KR -> THR.
+def RealDennisTraceData (R : abring)
+    (KR : StableSpectrum) (D : RealTHHDatum R)
+    (T : RealCyclotomicTrace R KR D) : U
+ := Σ (dennis : SpectrumMor KR (realTHR R D)),
+      Π (k : ℤ) (x : (KR.1 k).1),
+        Path ((realTHR R D).1 k).1
+          ((dennis.1 k).1 x)
+          (((realToTHR R D).1 k).1
+            ((T.2.1.1 k).1 x))
+
+def RealTraceTheorem (R : abring)
+    (inv : RingInvolution R)
+    (KR : StableSpectrum) : U₁
+ := Σ (D : RealTHHDatum R)
+      (sameInv : Path (R.1.1 -> R.1.1) D.1.1 inv.1)
+      (T : RealCyclotomicTrace R KR D),
+      RealDennisTraceData R KR D T
+
+-- =============================================================================
+-- 4. Zero model
+-- =============================================================================
+
+def trivialRealTHH (R : abring) : RealTHHDatum R
+ := (idRingInvolution R,
+     (trivialStableSpectrum,
+      (trivialStableSpectrum,
+       (trivialC2Action,
+        (trivialC2Action,
+         (lurieIdSpectrumMor trivialStableSpectrum,
+          idC2Equivariant trivialStableSpectrum
+            trivialC2Action))))))
+
+def trivialRealTrace (R : abring)
+  : RealCyclotomicTrace R trivialStableSpectrum
+      (trivialRealTHH R)
+ := (trivialC2Action,
+     (lurieIdSpectrumMor trivialStableSpectrum,
+      idC2Equivariant trivialStableSpectrum
+        trivialC2Action))
+
+def trivialRealForget (R : abring) (p : ℕ)
+  : RealTHHForgetData R p (trivialRealTHH R)
+ := ((cycToDatum p (trivialCyclotomicSpectrum p),
+      λ (k : ℤ),
+        ptdMapId (trivialStableSpectrum.1 k)),
+     lurieIdSpectrumMor trivialStableSpectrum)

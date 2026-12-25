@@ -1,13 +1,17 @@
 {- Run-Time List Type: https://anders.groupoid.space/foundations/mltt/list/
    - List;
 
+   HoTT 5.1 Sigma-types
    HoTT 5.3 W-Types
+   Initial algebra of L_A(X) = 1 + A × X
+   Free monoid, functor, monad, catamorphism
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
 module list where
 import library/foundations/mltt/maybe
 import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
 
 -- def L-ctor (A : U)  : U := W (x : Maybe A), maybe-rec A U 𝟎 (λ (a : A), 𝟏) x
 -- def N-ctor              := W (x : 𝟐),       ind₂ (λ (f : 𝟐), U) 𝟎 𝟏 x
@@ -139,3 +143,3351 @@ def listIter-map (A B C : U) (f : A → B) (z : C) (sA : A → C → C) (sB : B 
           (sym C (List-iter A C z sA (cons A x l)) (sA x (List-iter A C z sA l))
             (listIter-cons A C z sA x l)))
       xs
+
+-- 5. Computation, eta, discrimination, observations
+
+def listInd-nil (A : U) (C : List A → U)
+    (z : C (nil A))
+    (s : Π (x : A) (xs : List A),
+      C xs → C (cons A x xs))
+  : Path (C (nil A))
+      (List-ind A C z s (nil A)) z
+ := <i> transp
+      (<j> C (sup (Maybe A) (List-ctor A)
+        (0₂, ★)
+        (λ (x : 𝟎),
+          ind₀
+            (PathP (<_> List A)
+              (ind₀ (List A) x)
+              (ind₀ (List A) x))
+            x @ j)))
+      i
+      z
+
+def listConsPath (A : U) (x : A) (xs : List A)
+  : Path (List A) (cons A x xs) (cons A x xs)
+ := <k> sup (Maybe A) (List-ctor A) (1₂, x)
+      (λ (y : 𝟏),
+        ind₁
+          (λ (_ : 𝟏), Path (List A) xs xs)
+          (<_> xs) y @ k)
+
+def listPathP (A : U) (C : List A → U)
+    (u v : List A) (p : Path (List A) u v)
+    (b0 : C u) (b1 : C v)
+    (q : PathP (<i> C (p @ i)) b0 b1)
+  : Path (C v) (subst (List A) C u v p b0) b1
+ := <i> transp (<j> C (p @ (i ∨ j))) i (q @ i)
+
+def listUnitη (y : 𝟏) : Path 𝟏 ★ y
+ := ind₁ (λ (z : 𝟏), Path 𝟏 ★ z) (<_> ★) y
+
+def listConsChild (A : U) (xs : List A) (y : 𝟏)
+  : Path (List A) xs xs
+ := ind₁
+      (λ (_ : 𝟏), Path (List A) xs xs)
+      (<_> xs) y
+
+def listConsLine (A : U) (x : A) (xs : List A)
+    (j : I) : List A
+ := sup (Maybe A) (List-ctor A) (1₂, x)
+      (λ (y : 𝟏), listConsChild A xs y @ j)
+
+def listConsChildTo (A : U) (xs : List A)
+    (y : 𝟏) (j : I)
+  : Path (List A) (listConsChild A xs y @ j) xs
+ := sym (List A) xs (listConsChild A xs y @ j)
+      (cong 𝟏 (List A)
+        (λ (z : 𝟏), listConsChild A xs z @ j)
+        ★ y (listUnitη y))
+
+def listConsLineTo (A : U) (x : A) (xs : List A)
+    (j : I)
+  : Path (List A)
+      (listConsLine A x xs j) (cons A x xs)
+ := <k> sup (Maybe A) (List-ctor A) (1₂, x)
+      (λ (y : 𝟏), listConsChildTo A xs y j @ k)
+
+def listInd-cons (A : U) (C : List A → U)
+    (z : C (nil A))
+    (s : Π (x : A) (xs : List A),
+      C xs → C (cons A x xs))
+    (x : A) (xs : List A)
+  : Path (C (cons A x xs))
+      (List-ind A C z s (cons A x xs))
+      (s x xs (List-ind A C z s xs))
+ := pcomp (C (cons A x xs))
+      (List-ind A C z s (cons A x xs))
+      (transp
+        (<_> C (cons A x xs)) 0
+        (s x xs (List-ind A C z s xs)))
+      (s x xs (List-ind A C z s xs))
+      (<k> transp
+        (<j> C (listConsLineTo A x xs j @ k))
+        0
+        (s x xs (List-ind A C z s xs)))
+      (<i> transp
+        (<_> C (cons A x xs)) i
+        (s x xs (List-ind A C z s xs)))
+
+def listRebuild (A : U) : List A → List A
+ := List-rec A (List A) (nil A)
+      (λ (x : A) (_ : List A) (ih : List A),
+        cons A x ih)
+
+def listEta (A : U) (xs : List A)
+  : Path (List A) xs (listRebuild A xs)
+ := List-ind A
+      (λ (l : List A),
+        Path (List A) l (listRebuild A l))
+      (<_> nil A)
+      (λ (x : A) (l : List A)
+         (ih : Path (List A) l (listRebuild A l)),
+        <i> cons A x (ih @ i))
+      xs
+
+def listAlg (A : U)
+  : + 𝟏 (A × List A) → List A
+ := +-rec 𝟏 (A × List A) (List A)
+      (λ (_ : 𝟏), nil A)
+      (λ (p : A × List A), cons A p.1 p.2)
+
+def listOut (A : U)
+  : List A → + 𝟏 (A × List A)
+ := List-rec A (+ 𝟏 (A × List A))
+      (inl 𝟏 (A × List A) ★)
+      (λ (x : A) (xs : List A)
+         (_ : + 𝟏 (A × List A)),
+        inr 𝟏 (A × List A) (x, xs))
+
+def listAlgOut (A : U) (xs : List A)
+  : Path (List A)
+      (listAlg A (listOut A xs)) xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listAlg A (listOut A l)) l)
+      (<_> nil A)
+      (λ (x : A) (l : List A)
+         (_ : Path (List A)
+           (listAlg A (listOut A l)) l),
+        <_> cons A x l)
+      xs
+
+def listOutAlg (A : U)
+    (u : + 𝟏 (A × List A))
+  : Path (+ 𝟏 (A × List A))
+      (listOut A (listAlg A u)) u
+ := +-ind 𝟏 (A × List A)
+      (λ (w : + 𝟏 (A × List A)),
+        Path (+ 𝟏 (A × List A))
+          (listOut A (listAlg A w)) w)
+      (λ (x : 𝟏),
+        <i> inl 𝟏 (A × List A)
+          (listUnitη x @ i))
+      (λ (p : A × List A),
+        <_> inr 𝟏 (A × List A) (p.1, p.2))
+      u
+
+def listTag (A : U) : List A → 𝟐
+ := List-case A 𝟐 0₂ (λ (_ : A), 1₂)
+
+def listNilCons (A : U) (x : A) (xs : List A)
+    (p : Path (List A) (nil A) (cons A x xs))
+  : 𝟎
+ := ffineqtt
+      (cong (List A) 𝟐 (listTag A)
+        (nil A) (cons A x xs) p)
+
+def listConsHead (A : U) (a b : A)
+    (as bs : List A)
+    (p : Path (List A)
+      (cons A a as) (cons A b bs))
+  : Path A a b
+ := cong (Maybe A) A
+      (maybe-rec A A a (λ (z : A), z))
+      (just A a) (just A b)
+      (cong (List A) (Maybe A) (head A)
+        (cons A a as) (cons A b bs) p)
+
+def listConsTail (A : U) (a b : A)
+    (as bs : List A)
+    (p : Path (List A)
+      (cons A a as) (cons A b bs))
+  : Path (List A) as bs
+ := cong (Maybe (List A)) (List A)
+      (maybe-rec (List A) (List A) as
+        (λ (z : List A), z))
+      (just (List A) as) (just (List A) bs)
+      (cong (List A) (Maybe (List A))
+        (tail A) (cons A a as)
+        (cons A b bs) p)
+
+def listLength (A : U) : List A → ℕ
+ := List-iter A ℕ zero
+      (λ (_ : A) (acc : ℕ), succ acc)
+
+def listLength-nil (A : U)
+  : Path ℕ (listLength A (nil A)) zero
+ := listIter-nil A ℕ zero
+      (λ (_ : A) (acc : ℕ), succ acc)
+
+def listLength-cons (A : U) (x : A)
+    (xs : List A)
+  : Path ℕ (listLength A (cons A x xs))
+      (succ (listLength A xs))
+ := listIter-cons A ℕ zero
+      (λ (_ : A) (acc : ℕ), succ acc) x xs
+
+def listHeadD (A : U) (d : A) : List A → A
+ := List-case A A d (λ (x : A), x)
+
+def listTailD (A : U) : List A → List A
+ := List-rec A (List A) (nil A)
+      (λ (_ : A) (xs : List A)
+         (_ : List A), xs)
+
+def listTail (A : U) : List A → List A
+ := List-ind A (λ (_ : List A), List A)
+      (nil A)
+      (λ (_ : A) (xs : List A)
+         (_ : List A), xs)
+
+def listIsEmpty (A : U) : List A → 𝟐
+ := List-case A 𝟐 1₂ (λ (_ : A), 0₂)
+
+def listNth (A : U) : ℕ → List A → Maybe A
+ := ℕ-ind (λ (_ : ℕ), List A → Maybe A)
+      (λ (xs : List A), head A xs)
+      (λ (_ : ℕ) (ih : List A → Maybe A)
+         (xs : List A),
+        maybe-rec (List A) (Maybe A)
+          (nothing A) ih (tail A xs))
+
+def listNth-nil (A : U) (n : ℕ)
+  : Path (Maybe A)
+      (listNth A n (nil A)) (nothing A)
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path (Maybe A)
+          (listNth A k (nil A))
+          (nothing A))
+      (<_> nothing A)
+      (λ (k : ℕ)
+         (_ : Path (Maybe A)
+           (listNth A k (nil A))
+           (nothing A)),
+        <_> nothing A)
+      n
+
+def listNth-zero (A : U) (xs : List A)
+  : Path (Maybe A)
+      (listNth A zero xs) (head A xs)
+ := <_> head A xs
+
+def listLast (A : U) : List A → Maybe A
+ := List-rec A (Maybe A) (nothing A)
+      (λ (x : A) (xs : List A)
+         (ih : Maybe A),
+        maybe-rec A (Maybe A) (just A x)
+          (λ (_ : A), ih) (head A xs))
+
+def listLast-nil (A : U)
+  : Path (Maybe A)
+      (listLast A (nil A)) (nothing A)
+ := <_> nothing A
+
+-- 6. Free monoid
+
+def listAppend (A : U) (xs ys : List A)
+  : List A
+ := List-rec A (List A) ys
+      (λ (z : A) (_ : List A) (acc : List A),
+        cons A z acc) xs
+
+def append-nil-r (A : U) (xs : List A)
+  : Path (List A) (append A xs (nil A)) xs
+ := <_> xs
+
+def append-cons (A : U) (xs : List A)
+    (z : A) (zs : List A)
+  : Path (List A)
+      (append A xs (cons A z zs))
+      (cons A z (append A xs zs))
+ := <_> cons A z (append A xs zs)
+
+def append-nil-l (A : U) (ys : List A)
+  : Path (List A) (append A (nil A) ys) ys
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (append A (nil A) l) l)
+      (<_> nil A)
+      (λ (z : A) (zs : List A)
+         (ih : Path (List A)
+           (append A (nil A) zs) zs),
+        <i> cons A z (ih @ i))
+      ys
+
+def append-assoc (A : U)
+    (xs ys zs : List A)
+  : Path (List A)
+      (append A (append A xs ys) zs)
+      (append A xs (append A ys zs))
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (append A (append A xs ys) l)
+          (append A xs (append A ys l)))
+      (<_> append A xs ys)
+      (λ (w : A) (ws : List A)
+         (ih : Path (List A)
+           (append A (append A xs ys) ws)
+           (append A xs (append A ys ws))),
+        <i> cons A w (ih @ i))
+      zs
+
+def listAppend-nil-l (A : U) (ys : List A)
+  : Path (List A)
+      (listAppend A (nil A) ys) ys
+ := <_> ys
+
+def listAppend-nil-r (A : U) (xs : List A)
+  : Path (List A)
+      (listAppend A xs (nil A)) xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listAppend A l (nil A)) l)
+      (<_> nil A)
+      (λ (z : A) (zs : List A)
+         (ih : Path (List A)
+           (listAppend A zs (nil A)) zs),
+        <i> cons A z (ih @ i))
+      xs
+
+def listAppend-cons (A : U) (z : A)
+    (zs ys : List A)
+  : Path (List A)
+      (listAppend A (cons A z zs) ys)
+      (cons A z (listAppend A zs ys))
+ := <_> cons A z (listAppend A zs ys)
+
+def listAppend-assoc (A : U)
+    (xs ys zs : List A)
+  : Path (List A)
+      (listAppend A (listAppend A xs ys) zs)
+      (listAppend A xs (listAppend A ys zs))
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listAppend A
+            (listAppend A l ys) zs)
+          (listAppend A l
+            (listAppend A ys zs)))
+      (<_> listAppend A ys zs)
+      (λ (w : A) (ws : List A)
+         (ih : Path (List A)
+           (listAppend A
+             (listAppend A ws ys) zs)
+           (listAppend A ws
+             (listAppend A ys zs))),
+        <i> cons A w (ih @ i))
+      xs
+
+def append-listAppend (A : U)
+    (xs ys : List A)
+  : Path (List A)
+      (append A xs ys) (listAppend A ys xs)
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (append A xs l)
+          (listAppend A l xs))
+      (sym (List A)
+        (listAppend A (nil A) xs) xs
+        (listAppend-nil-l A xs))
+      (λ (z : A) (zs : List A)
+         (ih : Path (List A)
+           (append A xs zs)
+           (listAppend A zs xs)),
+        <i> cons A z (ih @ i))
+      ys
+
+def listLength-append (A : U)
+    (xs ys : List A)
+  : Path ℕ
+      (listLength A (append A xs ys))
+      (plus (listLength A ys)
+        (listLength A xs))
+ := List-ind A
+      (λ (l : List A),
+        Path ℕ
+          (listLength A (append A xs l))
+          (plus (listLength A l)
+            (listLength A xs)))
+      (pcomp ℕ
+        (listLength A (append A xs (nil A)))
+        (listLength A xs)
+        (plus (listLength A (nil A))
+          (listLength A xs))
+        (cong (List A) ℕ (listLength A)
+          (append A xs (nil A)) xs
+          (append-nil-r A xs))
+        (sym ℕ
+          (plus (listLength A (nil A))
+            (listLength A xs))
+          (listLength A xs)
+          (pcomp ℕ
+            (plus (listLength A (nil A))
+              (listLength A xs))
+            (plus zero (listLength A xs))
+            (listLength A xs)
+            (cong ℕ ℕ
+              (λ (n : ℕ),
+                plus n (listLength A xs))
+              (listLength A (nil A)) zero
+              (listLength-nil A))
+            (<_> listLength A xs))))
+      (λ (z : A) (zs : List A)
+         (ih : Path ℕ
+           (listLength A (append A xs zs))
+           (plus (listLength A zs)
+             (listLength A xs))),
+        pcomp ℕ
+          (listLength A
+            (append A xs (cons A z zs)))
+          (succ (listLength A
+            (append A xs zs)))
+          (plus (listLength A (cons A z zs))
+            (listLength A xs))
+          (listLength-cons A z
+            (append A xs zs))
+          (pcomp ℕ
+            (succ (listLength A
+              (append A xs zs)))
+            (succ (plus (listLength A zs)
+              (listLength A xs)))
+            (plus (succ (listLength A zs))
+              (listLength A xs))
+            (cong ℕ ℕ succ
+              (listLength A (append A xs zs))
+              (plus (listLength A zs)
+                (listLength A xs))
+              ih)
+            (<_> succ
+              (plus (listLength A zs)
+                (listLength A xs)))))
+      ys
+
+def listLength-listAppend (A : U)
+    (xs ys : List A)
+  : Path ℕ
+      (listLength A (listAppend A xs ys))
+      (plus (listLength A xs)
+        (listLength A ys))
+ := List-ind A
+      (λ (l : List A),
+        Path ℕ
+          (listLength A
+            (listAppend A l ys))
+          (plus (listLength A l)
+            (listLength A ys)))
+      (pcomp ℕ
+        (listLength A
+          (listAppend A (nil A) ys))
+        (listLength A ys)
+        (plus (listLength A (nil A))
+          (listLength A ys))
+        (cong (List A) ℕ (listLength A)
+          (listAppend A (nil A) ys) ys
+          (listAppend-nil-l A ys))
+        (sym ℕ
+          (plus (listLength A (nil A))
+            (listLength A ys))
+          (listLength A ys)
+          (pcomp ℕ
+            (plus (listLength A (nil A))
+              (listLength A ys))
+            (plus zero (listLength A ys))
+            (listLength A ys)
+            (cong ℕ ℕ
+              (λ (n : ℕ),
+                plus n (listLength A ys))
+              (listLength A (nil A)) zero
+              (listLength-nil A))
+            (<_> listLength A ys))))
+      (λ (z : A) (zs : List A)
+         (ih : Path ℕ
+           (listLength A
+             (listAppend A zs ys))
+           (plus (listLength A zs)
+             (listLength A ys))),
+        pcomp ℕ
+          (listLength A
+            (listAppend A
+              (cons A z zs) ys))
+          (succ (listLength A
+            (listAppend A zs ys)))
+          (plus
+            (listLength A (cons A z zs))
+            (listLength A ys))
+          (listLength-cons A z
+            (listAppend A zs ys))
+          (pcomp ℕ
+            (succ (listLength A
+              (listAppend A zs ys)))
+            (succ (plus (listLength A zs)
+              (listLength A ys)))
+            (plus (succ (listLength A zs))
+              (listLength A ys))
+            (cong ℕ ℕ succ
+              (listLength A
+                (listAppend A zs ys))
+              (plus (listLength A zs)
+                (listLength A ys))
+              ih)
+            (<_> succ
+              (plus (listLength A zs)
+                (listLength A ys)))))
+      xs
+
+def listConsInj (A : U) (a b : A)
+    (as bs : List A)
+    (p : Path (List A)
+      (cons A a as) (cons A b bs))
+  : (Path A a b) × (Path (List A) as bs)
+ := (listConsHead A a b as bs p,
+     listConsTail A a b as bs p)
+
+def listConsMap (A : U) (x : A)
+    (xs ys : List A)
+    (p : Path (List A) xs ys)
+  : Path (List A) (cons A x xs) (cons A x ys)
+ := <i> cons A x (p @ i)
+
+-- 7. Functor
+
+def listMap-id (A : U) (xs : List A)
+  : Path (List A)
+      (listMap A A (id A) xs) xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listMap A A (id A) l) l)
+      (listMap-nil A A (id A))
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (listMap A A (id A) l) l),
+        pcomp (List A)
+          (listMap A A (id A) (cons A x l))
+          (cons A x (listMap A A (id A) l))
+          (cons A x l)
+          (listMap-cons A A (id A) x l)
+          (listConsMap A x
+            (listMap A A (id A) l) l ih))
+      xs
+
+def listMap-comp (A B C : U)
+    (f : A → B) (g : B → C) (xs : List A)
+  : Path (List C)
+      (listMap B C g (listMap A B f xs))
+      (listMap A C (∘ A B C g f) xs)
+ := List-ind A
+      (λ (l : List A),
+        Path (List C)
+          (listMap B C g (listMap A B f l))
+          (listMap A C (∘ A B C g f) l))
+      (pcomp (List C)
+        (listMap B C g (listMap A B f (nil A)))
+        (listMap B C g (nil B))
+        (nil C)
+        (cong (List B) (List C) (listMap B C g)
+          (listMap A B f (nil A)) (nil B)
+          (listMap-nil A B f))
+        (listMap-nil B C g))
+      (λ (x : A) (l : List A)
+         (ih : Path (List C)
+           (listMap B C g (listMap A B f l))
+           (listMap A C (∘ A B C g f) l)),
+        pcomp (List C)
+          (listMap B C g
+            (listMap A B f (cons A x l)))
+          (cons C (g (f x))
+            (listMap B C g (listMap A B f l)))
+          (listMap A C (∘ A B C g f)
+            (cons A x l))
+          (pcomp (List C)
+            (listMap B C g
+              (listMap A B f (cons A x l)))
+            (listMap B C g
+              (cons B (f x) (listMap A B f l)))
+            (cons C (g (f x))
+              (listMap B C g (listMap A B f l)))
+            (cong (List B) (List C)
+              (listMap B C g)
+              (listMap A B f (cons A x l))
+              (cons B (f x) (listMap A B f l))
+              (listMap-cons A B f x l))
+            (listMap-cons B C g (f x)
+              (listMap A B f l)))
+          (pcomp (List C)
+            (cons C (g (f x))
+              (listMap B C g (listMap A B f l)))
+            (cons C (g (f x))
+              (listMap A C (∘ A B C g f) l))
+            (cons C (g (f x))
+              (listMap A C (∘ A B C g f) l))
+            (listConsMap C (g (f x))
+              (listMap B C g (listMap A B f l))
+              (listMap A C (∘ A B C g f) l)
+              ih)
+            (sym (List C)
+              (listMap A C (∘ A B C g f)
+                (cons A x l))
+              (cons C (g (f x))
+                (listMap A C (∘ A B C g f) l))
+              (listMap-cons A C
+                (∘ A B C g f) x l))))
+      xs
+
+def listMap-listAppend (A B : U) (f : A → B)
+    (xs ys : List A)
+  : Path (List B)
+      (listMap A B f (listAppend A xs ys))
+      (listAppend B
+        (listMap A B f xs)
+        (listMap A B f ys))
+ := List-ind A
+      (λ (l : List A),
+        Path (List B)
+          (listMap A B f (listAppend A l ys))
+          (listAppend B
+            (listMap A B f l)
+            (listMap A B f ys)))
+      (pcomp (List B)
+        (listMap A B f
+          (listAppend A (nil A) ys))
+        (listMap A B f ys)
+        (listAppend B (nil B)
+          (listMap A B f ys))
+        (cong (List A) (List B) (listMap A B f)
+          (listAppend A (nil A) ys) ys
+          (listAppend-nil-l A ys))
+        (sym (List B)
+          (listAppend B (nil B)
+            (listMap A B f ys))
+          (listMap A B f ys)
+          (listAppend-nil-l B
+            (listMap A B f ys))))
+      (λ (x : A) (l : List A)
+         (ih : Path (List B)
+           (listMap A B f (listAppend A l ys))
+           (listAppend B
+             (listMap A B f l)
+             (listMap A B f ys))),
+        pcomp (List B)
+          (listMap A B f
+            (listAppend A (cons A x l) ys))
+          (cons B (f x)
+            (listMap A B f
+              (listAppend A l ys)))
+          (listAppend B
+            (listMap A B f (cons A x l))
+            (listMap A B f ys))
+          (pcomp (List B)
+            (listMap A B f
+              (listAppend A (cons A x l) ys))
+            (listMap A B f
+              (cons A x (listAppend A l ys)))
+            (cons B (f x)
+              (listMap A B f
+                (listAppend A l ys)))
+            (cong (List A) (List B)
+              (listMap A B f)
+              (listAppend A (cons A x l) ys)
+              (cons A x (listAppend A l ys))
+              (listAppend-cons A x l ys))
+            (listMap-cons A B f x
+              (listAppend A l ys)))
+          (pcomp (List B)
+            (cons B (f x)
+              (listMap A B f
+                (listAppend A l ys)))
+            (cons B (f x)
+              (listAppend B
+                (listMap A B f l)
+                (listMap A B f ys)))
+            (listAppend B
+              (cons B (f x) (listMap A B f l))
+              (listMap A B f ys))
+            (listConsMap B (f x)
+              (listMap A B f
+                (listAppend A l ys))
+              (listAppend B
+                (listMap A B f l)
+                (listMap A B f ys))
+              ih)
+            (sym (List B)
+              (listAppend B
+                (cons B (f x)
+                  (listMap A B f l))
+                (listMap A B f ys))
+              (cons B (f x)
+                (listAppend B
+                  (listMap A B f l)
+                  (listMap A B f ys)))
+              (listAppend-cons B (f x)
+                (listMap A B f l)
+                (listMap A B f ys)))))
+      xs
+
+def listLength-map (A B : U) (f : A → B)
+    (xs : List A)
+  : Path ℕ
+      (listLength B (listMap A B f xs))
+      (listLength A xs)
+ := List-ind A
+      (λ (l : List A),
+        Path ℕ
+          (listLength B (listMap A B f l))
+          (listLength A l))
+      (pcomp ℕ
+        (listLength B (listMap A B f (nil A)))
+        (listLength B (nil B))
+        (listLength A (nil A))
+        (cong (List B) ℕ (listLength B)
+          (listMap A B f (nil A)) (nil B)
+          (listMap-nil A B f))
+        (pcomp ℕ
+          (listLength B (nil B))
+          zero
+          (listLength A (nil A))
+          (listLength-nil B)
+          (sym ℕ (listLength A (nil A)) zero
+            (listLength-nil A))))
+      (λ (x : A) (l : List A)
+         (ih : Path ℕ
+           (listLength B (listMap A B f l))
+           (listLength A l)),
+        pcomp ℕ
+          (listLength B
+            (listMap A B f (cons A x l)))
+          (succ (listLength B
+            (listMap A B f l)))
+          (listLength A (cons A x l))
+          (pcomp ℕ
+            (listLength B
+              (listMap A B f (cons A x l)))
+            (listLength B
+              (cons B (f x) (listMap A B f l)))
+            (succ (listLength B
+              (listMap A B f l)))
+            (cong (List B) ℕ (listLength B)
+              (listMap A B f (cons A x l))
+              (cons B (f x) (listMap A B f l))
+              (listMap-cons A B f x l))
+            (listLength-cons B (f x)
+              (listMap A B f l)))
+          (pcomp ℕ
+            (succ (listLength B
+              (listMap A B f l)))
+            (succ (listLength A l))
+            (listLength A (cons A x l))
+            (cong ℕ ℕ succ
+              (listLength B (listMap A B f l))
+              (listLength A l) ih)
+            (sym ℕ
+              (listLength A (cons A x l))
+              (succ (listLength A l))
+              (listLength-cons A x l))))
+      xs
+
+-- 8. Fold as catamorphism
+
+def listFoldR (A C : U) (s : A → C → C)
+    (z : C) : List A → C
+ := List-iter A C z s
+
+def listFoldR-nil (A C : U)
+    (s : A → C → C) (z : C)
+  : Path C (listFoldR A C s z (nil A)) z
+ := listIter-nil A C z s
+
+def listFoldR-cons (A C : U)
+    (s : A → C → C) (z : C)
+    (x : A) (xs : List A)
+  : Path C
+      (listFoldR A C s z (cons A x xs))
+      (s x (listFoldR A C s z xs))
+ := listIter-cons A C z s x xs
+
+def listFoldL (A C : U) (s : C → A → C)
+    (z : C) (xs : List A) : C
+ := List-rec A (C → C) (id C)
+      (λ (x : A) (_ : List A)
+         (ih : C → C) (acc : C),
+        ih (s acc x))
+      xs z
+
+def listFoldL-nil (A C : U)
+    (s : C → A → C) (z : C)
+  : Path C (listFoldL A C s z (nil A)) z
+ := <_> z
+
+def listFoldL-cons (A C : U)
+    (s : C → A → C) (z : C)
+    (x : A) (xs : List A)
+  : Path C
+      (listFoldL A C s z (cons A x xs))
+      (listFoldL A C s (s z x) xs)
+ := <_> listFoldL A C s (s z x) xs
+
+def listFoldR-unique (A C : U)
+    (s : A → C → C) (z : C)
+    (h : List A → C)
+    (hn : Path C (h (nil A)) z)
+    (hc : Π (x : A) (xs : List A),
+      Path C (h (cons A x xs))
+        (s x (h xs)))
+    (xs : List A)
+  : Path C (h xs) (listFoldR A C s z xs)
+ := List-ind A
+      (λ (l : List A),
+        Path C (h l) (listFoldR A C s z l))
+      (pcomp C (h (nil A)) z
+        (listFoldR A C s z (nil A))
+        hn
+        (sym C
+          (listFoldR A C s z (nil A)) z
+          (listFoldR-nil A C s z)))
+      (λ (x : A) (l : List A)
+         (ih : Path C (h l)
+           (listFoldR A C s z l)),
+        pcomp C
+          (h (cons A x l))
+          (s x (h l))
+          (listFoldR A C s z (cons A x l))
+          (hc x l)
+          (pcomp C
+            (s x (h l))
+            (s x (listFoldR A C s z l))
+            (listFoldR A C s z (cons A x l))
+            (cong C C (s x) (h l)
+              (listFoldR A C s z l) ih)
+            (sym C
+              (listFoldR A C s z (cons A x l))
+              (s x (listFoldR A C s z l))
+              (listFoldR-cons A C s z x l))))
+      xs
+
+def listFoldR-listAppend (A C : U)
+    (s : A → C → C) (z : C)
+    (xs ys : List A)
+  : Path C
+      (listFoldR A C s z
+        (listAppend A xs ys))
+      (listFoldR A C s
+        (listFoldR A C s z ys) xs)
+ := List-ind A
+      (λ (l : List A),
+        Path C
+          (listFoldR A C s z
+            (listAppend A l ys))
+          (listFoldR A C s
+            (listFoldR A C s z ys) l))
+      (pcomp C
+        (listFoldR A C s z
+          (listAppend A (nil A) ys))
+        (listFoldR A C s z ys)
+        (listFoldR A C s
+          (listFoldR A C s z ys) (nil A))
+        (cong (List A) C
+          (listFoldR A C s z)
+          (listAppend A (nil A) ys) ys
+          (listAppend-nil-l A ys))
+        (sym C
+          (listFoldR A C s
+            (listFoldR A C s z ys) (nil A))
+          (listFoldR A C s z ys)
+          (listFoldR-nil A C s
+            (listFoldR A C s z ys))))
+      (λ (x : A) (l : List A)
+         (ih : Path C
+           (listFoldR A C s z
+             (listAppend A l ys))
+           (listFoldR A C s
+             (listFoldR A C s z ys) l)),
+        pcomp C
+          (listFoldR A C s z
+            (listAppend A (cons A x l) ys))
+          (s x (listFoldR A C s z
+            (listAppend A l ys)))
+          (listFoldR A C s
+            (listFoldR A C s z ys)
+            (cons A x l))
+          (pcomp C
+            (listFoldR A C s z
+              (listAppend A (cons A x l) ys))
+            (listFoldR A C s z
+              (cons A x (listAppend A l ys)))
+            (s x (listFoldR A C s z
+              (listAppend A l ys)))
+            (cong (List A) C
+              (listFoldR A C s z)
+              (listAppend A (cons A x l) ys)
+              (cons A x (listAppend A l ys))
+              (listAppend-cons A x l ys))
+            (listFoldR-cons A C s z x
+              (listAppend A l ys)))
+          (pcomp C
+            (s x (listFoldR A C s z
+              (listAppend A l ys)))
+            (s x (listFoldR A C s
+              (listFoldR A C s z ys) l))
+            (listFoldR A C s
+              (listFoldR A C s z ys)
+              (cons A x l))
+            (cong C C (s x)
+              (listFoldR A C s z
+                (listAppend A l ys))
+              (listFoldR A C s
+                (listFoldR A C s z ys) l)
+              ih)
+            (sym C
+              (listFoldR A C s
+                (listFoldR A C s z ys)
+                (cons A x l))
+              (s x (listFoldR A C s
+                (listFoldR A C s z ys) l))
+              (listFoldR-cons A C s
+                (listFoldR A C s z ys) x l))))
+      xs
+
+def listFoldR-monoid (A : U) (xs ys : List A)
+  : Path (List A)
+      (listFoldR A (List A)
+        (λ (x : A) (acc : List A),
+          cons A x acc)
+        ys xs)
+      (listAppend A xs ys)
+ := listFoldR-unique A (List A)
+      (λ (x : A) (acc : List A),
+        cons A x acc)
+      ys
+      (λ (l : List A), listAppend A l ys)
+      (listAppend-nil-l A ys)
+      (λ (x : A) (l : List A),
+        listAppend-cons A x l ys)
+      xs
+
+def listFoldR-append (A C : U)
+    (s : A → C → C) (z : C)
+    (xs ys : List A)
+  : Path C
+      (listFoldR A C s z (append A ys xs))
+      (listFoldR A C s
+        (listFoldR A C s z ys) xs)
+ := pcomp C
+      (listFoldR A C s z (append A ys xs))
+      (listFoldR A C s z
+        (listAppend A xs ys))
+      (listFoldR A C s
+        (listFoldR A C s z ys) xs)
+      (cong (List A) C (listFoldR A C s z)
+        (append A ys xs) (listAppend A xs ys)
+        (append-listAppend A ys xs))
+      (listFoldR-listAppend A C s z xs ys)
+
+def listFoldL-listAppend (A C : U)
+    (s : C → A → C) (z : C)
+    (xs ys : List A)
+  : Path C
+      (listFoldL A C s z
+        (listAppend A xs ys))
+      (listFoldL A C s
+        (listFoldL A C s z xs) ys)
+ := List-ind A
+      (λ (l : List A),
+        Π (acc : C),
+          Path C
+            (listFoldL A C s acc
+              (listAppend A l ys))
+            (listFoldL A C s
+              (listFoldL A C s acc l) ys))
+      (λ (acc : C),
+        pcomp C
+          (listFoldL A C s acc
+            (listAppend A (nil A) ys))
+          (listFoldL A C s acc ys)
+          (listFoldL A C s
+            (listFoldL A C s acc (nil A)) ys)
+          (cong (List A) C
+            (λ (t : List A),
+              listFoldL A C s acc t)
+            (listAppend A (nil A) ys) ys
+            (listAppend-nil-l A ys))
+          (sym C
+            (listFoldL A C s
+              (listFoldL A C s acc (nil A)) ys)
+            (listFoldL A C s acc ys)
+            (cong C C
+              (λ (b : C),
+                listFoldL A C s b ys)
+              (listFoldL A C s acc (nil A))
+              acc
+              (listFoldL-nil A C s acc))))
+      (λ (x : A) (l : List A)
+         (ih : Π (acc : C),
+           Path C
+             (listFoldL A C s acc
+               (listAppend A l ys))
+             (listFoldL A C s
+               (listFoldL A C s acc l) ys))
+         (acc : C),
+        pcomp C
+          (listFoldL A C s acc
+            (listAppend A (cons A x l) ys))
+          (listFoldL A C s (s acc x)
+            (listAppend A l ys))
+          (listFoldL A C s
+            (listFoldL A C s acc
+              (cons A x l)) ys)
+          (pcomp C
+            (listFoldL A C s acc
+              (listAppend A (cons A x l) ys))
+            (listFoldL A C s acc
+              (cons A x (listAppend A l ys)))
+            (listFoldL A C s (s acc x)
+              (listAppend A l ys))
+            (cong (List A) C
+              (λ (t : List A),
+                listFoldL A C s acc t)
+              (listAppend A (cons A x l) ys)
+              (cons A x (listAppend A l ys))
+              (listAppend-cons A x l ys))
+            (listFoldL-cons A C s acc x
+              (listAppend A l ys)))
+          (pcomp C
+            (listFoldL A C s (s acc x)
+              (listAppend A l ys))
+            (listFoldL A C s
+              (listFoldL A C s (s acc x) l)
+              ys)
+            (listFoldL A C s
+              (listFoldL A C s acc
+                (cons A x l)) ys)
+            (ih (s acc x))
+            (sym C
+              (listFoldL A C s
+                (listFoldL A C s acc
+                  (cons A x l)) ys)
+              (listFoldL A C s
+                (listFoldL A C s (s acc x) l)
+                ys)
+              (cong C C
+                (λ (b : C),
+                  listFoldL A C s b ys)
+                (listFoldL A C s acc
+                  (cons A x l))
+                (listFoldL A C s (s acc x) l)
+                (listFoldL-cons A C s acc
+                  x l)))))
+      xs z
+
+def listFoldL-append (A C : U)
+    (s : C → A → C) (z : C)
+    (xs ys : List A)
+  : Path C
+      (listFoldL A C s z (append A ys xs))
+      (listFoldL A C s
+        (listFoldL A C s z xs) ys)
+ := pcomp C
+      (listFoldL A C s z (append A ys xs))
+      (listFoldL A C s z
+        (listAppend A xs ys))
+      (listFoldL A C s
+        (listFoldL A C s z xs) ys)
+      (cong (List A) C
+        (λ (l : List A), listFoldL A C s z l)
+        (append A ys xs) (listAppend A xs ys)
+        (append-listAppend A ys xs))
+      (listFoldL-listAppend A C s z xs ys)
+
+-- 9. Monad
+
+def listPure (A : U) (x : A) : List A
+ := cons A x (nil A)
+
+def listConcat (A : U)
+    (xss : List (List A)) : List A
+ := listFoldR (List A) (List A)
+      (λ (xs : List A) (acc : List A),
+        listAppend A xs acc)
+      (nil A) xss
+
+def listJoin (A : U)
+    (xss : List (List A)) : List A
+ := listConcat A xss
+
+def listBind (A B : U) (xs : List A)
+    (f : A → List B) : List B
+ := listJoin B (listMap A (List B) f xs)
+
+def listFlatMap (A B : U)
+    (f : A → List B) (xs : List A)
+  : List B
+ := listBind A B xs f
+
+def listJoin-nil (A : U)
+  : Path (List A)
+      (listJoin A (nil (List A))) (nil A)
+ := listFoldR-nil (List A) (List A)
+      (λ (xs : List A) (acc : List A),
+        listAppend A xs acc)
+      (nil A)
+
+def listJoin-cons (A : U)
+    (xs : List A) (xss : List (List A))
+  : Path (List A)
+      (listJoin A (cons (List A) xs xss))
+      (listAppend A xs (listJoin A xss))
+ := listFoldR-cons (List A) (List A)
+      (λ (ys : List A) (acc : List A),
+        listAppend A ys acc)
+      (nil A) xs xss
+
+def listJoin-pure (A : U) (xs : List A)
+  : Path (List A)
+      (listJoin A (listPure (List A) xs)) xs
+ := pcomp (List A)
+      (listJoin A (cons (List A) xs
+        (nil (List A))))
+      (listAppend A xs
+        (listJoin A (nil (List A))))
+      xs
+      (listJoin-cons A xs (nil (List A)))
+      (pcomp (List A)
+        (listAppend A xs
+          (listJoin A (nil (List A))))
+        (listAppend A xs (nil A))
+        xs
+        (cong (List A) (List A)
+          (listAppend A xs)
+          (listJoin A (nil (List A)))
+          (nil A)
+          (listJoin-nil A))
+        (listAppend-nil-r A xs))
+
+def listJoin-map-pure (A : U) (xs : List A)
+  : Path (List A)
+      (listJoin A
+        (listMap A (List A) (listPure A) xs))
+      xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listJoin A
+            (listMap A (List A)
+              (listPure A) l))
+          l)
+      (pcomp (List A)
+        (listJoin A
+          (listMap A (List A)
+            (listPure A) (nil A)))
+        (listJoin A (nil (List A)))
+        (nil A)
+        (cong (List (List A)) (List A)
+          (listJoin A)
+          (listMap A (List A)
+            (listPure A) (nil A))
+          (nil (List A))
+          (listMap-nil A (List A)
+            (listPure A)))
+        (listJoin-nil A))
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (listJoin A
+             (listMap A (List A)
+               (listPure A) l))
+           l),
+        pcomp (List A)
+          (listJoin A
+            (listMap A (List A) (listPure A)
+              (cons A x l)))
+          (listAppend A (listPure A x)
+            (listJoin A
+              (listMap A (List A)
+                (listPure A) l)))
+          (cons A x l)
+          (pcomp (List A)
+            (listJoin A
+              (listMap A (List A)
+                (listPure A) (cons A x l)))
+            (listJoin A
+              (cons (List A) (listPure A x)
+                (listMap A (List A)
+                  (listPure A) l)))
+            (listAppend A (listPure A x)
+              (listJoin A
+                (listMap A (List A)
+                  (listPure A) l)))
+            (cong (List (List A)) (List A)
+              (listJoin A)
+              (listMap A (List A)
+                (listPure A) (cons A x l))
+              (cons (List A) (listPure A x)
+                (listMap A (List A)
+                  (listPure A) l))
+              (listMap-cons A (List A)
+                (listPure A) x l))
+            (listJoin-cons A (listPure A x)
+              (listMap A (List A)
+                (listPure A) l)))
+          (pcomp (List A)
+            (listAppend A (cons A x (nil A))
+              (listJoin A
+                (listMap A (List A)
+                  (listPure A) l)))
+            (cons A x
+              (listAppend A (nil A)
+                (listJoin A
+                  (listMap A (List A)
+                    (listPure A) l))))
+            (cons A x l)
+            (listAppend-cons A x (nil A)
+              (listJoin A
+                (listMap A (List A)
+                  (listPure A) l)))
+            (pcomp (List A)
+              (cons A x
+                (listAppend A (nil A)
+                  (listJoin A
+                    (listMap A (List A)
+                      (listPure A) l))))
+              (cons A x
+                (listJoin A
+                  (listMap A (List A)
+                    (listPure A) l)))
+              (cons A x l)
+              (listConsMap A x
+                (listAppend A (nil A)
+                  (listJoin A
+                    (listMap A (List A)
+                      (listPure A) l)))
+                (listJoin A
+                  (listMap A (List A)
+                    (listPure A) l))
+                (listAppend-nil-l A
+                  (listJoin A
+                    (listMap A (List A)
+                      (listPure A) l))))
+              (listConsMap A x
+                (listJoin A
+                  (listMap A (List A)
+                    (listPure A) l))
+                l ih))))
+      xs
+
+def listFoldR-append-acc (A : U)
+    (acc : List A) (xs : List (List A))
+  : Path (List A)
+      (listFoldR (List A) (List A)
+        (λ (ys : List A) (tl : List A),
+          listAppend A ys tl)
+        acc xs)
+      (listAppend A (listJoin A xs) acc)
+ := List-ind (List A)
+      (λ (l : List (List A)),
+        Path (List A)
+          (listFoldR (List A) (List A)
+            (λ (ys : List A) (tl : List A),
+              listAppend A ys tl)
+            acc l)
+          (listAppend A (listJoin A l) acc))
+      (pcomp (List A)
+        (listFoldR (List A) (List A)
+          (λ (ys : List A) (tl : List A),
+            listAppend A ys tl)
+          acc (nil (List A)))
+        acc
+        (listAppend A
+          (listJoin A (nil (List A))) acc)
+        (listFoldR-nil (List A) (List A)
+          (λ (ys : List A) (tl : List A),
+            listAppend A ys tl)
+          acc)
+        (sym (List A)
+          (listAppend A
+            (listJoin A (nil (List A))) acc)
+          acc
+          (pcomp (List A)
+            (listAppend A
+              (listJoin A (nil (List A))) acc)
+            (listAppend A (nil A) acc)
+            acc
+            (cong (List A) (List A)
+              (λ (t : List A),
+                listAppend A t acc)
+              (listJoin A (nil (List A)))
+              (nil A)
+              (listJoin-nil A))
+            (listAppend-nil-l A acc))))
+      (λ (ys : List A) (l : List (List A))
+         (ih : Path (List A)
+           (listFoldR (List A) (List A)
+             (λ (zs : List A) (tl : List A),
+               listAppend A zs tl)
+             acc l)
+           (listAppend A (listJoin A l) acc)),
+        pcomp (List A)
+          (listFoldR (List A) (List A)
+            (λ (zs : List A) (tl : List A),
+              listAppend A zs tl)
+            acc (cons (List A) ys l))
+          (listAppend A ys
+            (listFoldR (List A) (List A)
+              (λ (zs : List A) (tl : List A),
+                listAppend A zs tl)
+              acc l))
+          (listAppend A
+            (listJoin A
+              (cons (List A) ys l)) acc)
+          (listFoldR-cons (List A) (List A)
+            (λ (zs : List A) (tl : List A),
+              listAppend A zs tl)
+            acc ys l)
+          (pcomp (List A)
+            (listAppend A ys
+              (listFoldR (List A) (List A)
+                (λ (zs : List A)
+                   (tl : List A),
+                  listAppend A zs tl)
+                acc l))
+            (listAppend A ys
+              (listAppend A
+                (listJoin A l) acc))
+            (listAppend A
+              (listAppend A ys
+                (listJoin A l)) acc)
+            (cong (List A) (List A)
+              (listAppend A ys)
+              (listFoldR (List A) (List A)
+                (λ (zs : List A)
+                   (tl : List A),
+                  listAppend A zs tl)
+                acc l)
+              (listAppend A
+                (listJoin A l) acc)
+              ih)
+            (pcomp (List A)
+              (listAppend A ys
+                (listAppend A
+                  (listJoin A l) acc))
+              (listAppend A
+                (listAppend A ys
+                  (listJoin A l)) acc)
+              (listAppend A
+                (listJoin A
+                  (cons (List A) ys l)) acc)
+              (sym (List A)
+                (listAppend A
+                  (listAppend A ys
+                    (listJoin A l)) acc)
+                (listAppend A ys
+                  (listAppend A
+                    (listJoin A l) acc))
+                (listAppend-assoc A ys
+                  (listJoin A l) acc))
+              (cong (List A) (List A)
+                (λ (t : List A),
+                  listAppend A t acc)
+                (listAppend A ys
+                  (listJoin A l))
+                (listJoin A
+                  (cons (List A) ys l))
+                (sym (List A)
+                  (listJoin A
+                    (cons (List A) ys l))
+                  (listAppend A ys
+                    (listJoin A l))
+                  (listJoin-cons A ys l))))))
+      xs
+
+def listJoin-listAppend (A : U)
+    (xss yss : List (List A))
+  : Path (List A)
+      (listJoin A
+        (listAppend (List A) xss yss))
+      (listAppend A
+        (listJoin A xss) (listJoin A yss))
+ := pcomp (List A)
+      (listJoin A
+        (listAppend (List A) xss yss))
+      (listFoldR (List A) (List A)
+        (λ (zs : List A) (tl : List A),
+          listAppend A zs tl)
+        (listJoin A yss) xss)
+      (listAppend A
+        (listJoin A xss) (listJoin A yss))
+      (listFoldR-listAppend (List A)
+        (List A)
+        (λ (zs : List A) (tl : List A),
+          listAppend A zs tl)
+        (nil A) xss yss)
+      (listFoldR-append-acc A
+        (listJoin A yss) xss)
+
+def listJoin-map-join (A : U)
+    (xss : List (List (List A)))
+  : Path (List A)
+      (listJoin A
+        (listMap (List (List A)) (List A)
+          (listJoin A) xss))
+      (listJoin A (listJoin (List A) xss))
+ := List-ind (List (List A))
+      (λ (l : List (List (List A))),
+        Path (List A)
+          (listJoin A
+            (listMap (List (List A))
+              (List A) (listJoin A) l))
+          (listJoin A
+            (listJoin (List A) l)))
+      (pcomp (List A)
+        (listJoin A
+          (listMap (List (List A)) (List A)
+            (listJoin A)
+            (nil (List (List A)))))
+        (listJoin A (nil (List A)))
+        (listJoin A
+          (listJoin (List A)
+            (nil (List (List A)))))
+        (cong (List (List A)) (List A)
+          (listJoin A)
+          (listMap (List (List A)) (List A)
+            (listJoin A)
+            (nil (List (List A))))
+          (nil (List A))
+          (listMap-nil (List (List A))
+            (List A) (listJoin A)))
+        (pcomp (List A)
+          (listJoin A (nil (List A)))
+          (nil A)
+          (listJoin A
+            (listJoin (List A)
+              (nil (List (List A)))))
+          (listJoin-nil A)
+          (sym (List A)
+            (listJoin A
+              (listJoin (List A)
+                (nil (List (List A)))))
+            (nil A)
+            (pcomp (List A)
+              (listJoin A
+                (listJoin (List A)
+                  (nil (List (List A)))))
+              (listJoin A (nil (List A)))
+              (nil A)
+              (cong (List (List A)) (List A)
+                (listJoin A)
+                (listJoin (List A)
+                  (nil (List (List A))))
+                (nil (List A))
+                (listJoin-nil (List A)))
+              (listJoin-nil A)))))
+      (λ (xs : List (List A))
+         (l : List (List (List A)))
+         (ih : Path (List A)
+           (listJoin A
+             (listMap (List (List A))
+               (List A) (listJoin A) l))
+           (listJoin A
+             (listJoin (List A) l))),
+        pcomp (List A)
+          (listJoin A
+            (listMap (List (List A)) (List A)
+              (listJoin A)
+              (cons (List (List A)) xs l)))
+          (listAppend A (listJoin A xs)
+            (listJoin A
+              (listMap (List (List A))
+                (List A) (listJoin A) l)))
+          (listJoin A
+            (listJoin (List A)
+              (cons (List (List A)) xs l)))
+          (pcomp (List A)
+            (listJoin A
+              (listMap (List (List A))
+                (List A) (listJoin A)
+                (cons (List (List A)) xs l)))
+            (listJoin A
+              (cons (List A) (listJoin A xs)
+                (listMap (List (List A))
+                  (List A) (listJoin A) l)))
+            (listAppend A (listJoin A xs)
+              (listJoin A
+                (listMap (List (List A))
+                  (List A) (listJoin A) l)))
+            (cong (List (List A)) (List A)
+              (listJoin A)
+              (listMap (List (List A))
+                (List A) (listJoin A)
+                (cons (List (List A)) xs l))
+              (cons (List A) (listJoin A xs)
+                (listMap (List (List A))
+                  (List A) (listJoin A) l))
+              (listMap-cons (List (List A))
+                (List A) (listJoin A) xs l))
+            (listJoin-cons A (listJoin A xs)
+              (listMap (List (List A))
+                (List A) (listJoin A) l)))
+          (pcomp (List A)
+            (listAppend A (listJoin A xs)
+              (listJoin A
+                (listMap (List (List A))
+                  (List A) (listJoin A) l)))
+            (listAppend A (listJoin A xs)
+              (listJoin A
+                (listJoin (List A) l)))
+            (listJoin A
+              (listJoin (List A)
+                (cons (List (List A)) xs l)))
+            (cong (List A) (List A)
+              (listAppend A (listJoin A xs))
+              (listJoin A
+                (listMap (List (List A))
+                  (List A) (listJoin A) l))
+              (listJoin A
+                (listJoin (List A) l))
+              ih)
+            (sym (List A)
+              (listJoin A
+                (listJoin (List A)
+                  (cons (List (List A)) xs l)))
+              (listAppend A (listJoin A xs)
+                (listJoin A
+                  (listJoin (List A) l)))
+              (pcomp (List A)
+                (listJoin A
+                  (listJoin (List A)
+                    (cons (List (List A))
+                      xs l)))
+                (listJoin A
+                  (listAppend (List A) xs
+                    (listJoin (List A) l)))
+                (listAppend A (listJoin A xs)
+                  (listJoin A
+                    (listJoin (List A) l)))
+                (cong (List (List A)) (List A)
+                  (listJoin A)
+                  (listJoin (List A)
+                    (cons (List (List A))
+                      xs l))
+                  (listAppend (List A) xs
+                    (listJoin (List A) l))
+                  (listJoin-cons (List A) xs l))
+                (listJoin-listAppend A xs
+                  (listJoin (List A) l))))))
+      xss
+
+def listBind-pure (A : U) (xs : List A)
+  : Path (List A)
+      (listBind A A xs (listPure A)) xs
+ := listJoin-map-pure A xs
+
+def listBind-def (A B : U) (xs : List A)
+    (f : A → List B)
+  : Path (List B)
+      (listBind A B xs f)
+      (listJoin B
+        (listMap A (List B) f xs))
+ := <_> listJoin B
+      (listMap A (List B) f xs)
+
+-- 10. Reverse and slices
+
+def listRevAppend (A : U)
+    (xs acc : List A) : List A
+ := listFoldL A (List A)
+      (λ (tl : List A) (x : A),
+        cons A x tl)
+      acc xs
+
+def listRev (A : U) : List A → List A
+ := λ (xs : List A),
+      listRevAppend A xs (nil A)
+
+def listRevAppend-nil (A : U) (acc : List A)
+  : Path (List A)
+      (listRevAppend A (nil A) acc) acc
+ := listFoldL-nil A (List A)
+      (λ (tl : List A) (x : A),
+        cons A x tl) acc
+
+def listRevAppend-cons (A : U) (x : A)
+    (xs acc : List A)
+  : Path (List A)
+      (listRevAppend A (cons A x xs) acc)
+      (listRevAppend A xs (cons A x acc))
+ := listFoldL-cons A (List A)
+      (λ (tl : List A) (y : A),
+        cons A y tl)
+      acc x xs
+
+def listRev-nil (A : U)
+  : Path (List A)
+      (listRev A (nil A)) (nil A)
+ := listRevAppend-nil A (nil A)
+
+def listAppend-cons-nil (A : U) (x : A)
+    (acc : List A)
+  : Path (List A)
+      (listAppend A (cons A x (nil A)) acc)
+      (cons A x acc)
+ := pcomp (List A)
+      (listAppend A (cons A x (nil A)) acc)
+      (cons A x (listAppend A (nil A) acc))
+      (cons A x acc)
+      (listAppend-cons A x (nil A) acc)
+      (listConsMap A x
+        (listAppend A (nil A) acc) acc
+        (listAppend-nil-l A acc))
+
+def listRevAppend-acc (A : U) (xs : List A)
+  : Π (acc : List A),
+      Path (List A)
+        (listRevAppend A xs acc)
+        (listAppend A (listRev A xs) acc)
+ := List-ind A
+      (λ (l : List A),
+        Π (acc : List A),
+          Path (List A)
+            (listRevAppend A l acc)
+            (listAppend A (listRev A l) acc))
+      (λ (acc : List A),
+        pcomp (List A)
+          (listRevAppend A (nil A) acc)
+          acc
+          (listAppend A (listRev A (nil A)) acc)
+          (listRevAppend-nil A acc)
+          (sym (List A)
+            (listAppend A (listRev A (nil A)) acc)
+            acc
+            (pcomp (List A)
+              (listAppend A
+                (listRev A (nil A)) acc)
+              (listAppend A (nil A) acc)
+              acc
+              (cong (List A) (List A)
+                (λ (t : List A),
+                  listAppend A t acc)
+                (listRev A (nil A)) (nil A)
+                (listRev-nil A))
+              (listAppend-nil-l A acc))))
+      (λ (x : A) (l : List A)
+         (ih : Π (acc : List A),
+           Path (List A)
+             (listRevAppend A l acc)
+             (listAppend A (listRev A l) acc))
+         (acc : List A),
+        pcomp (List A)
+          (listRevAppend A (cons A x l) acc)
+          (listRevAppend A l (cons A x acc))
+          (listAppend A
+            (listRev A (cons A x l)) acc)
+          (listRevAppend-cons A x l acc)
+          (pcomp (List A)
+            (listRevAppend A l (cons A x acc))
+            (listAppend A (listRev A l)
+              (cons A x acc))
+            (listAppend A
+              (listRev A (cons A x l)) acc)
+            (ih (cons A x acc))
+            (pcomp (List A)
+              (listAppend A (listRev A l)
+                (cons A x acc))
+              (listAppend A
+                (listAppend A (listRev A l)
+                  (cons A x (nil A)))
+                acc)
+              (listAppend A
+                (listRev A (cons A x l)) acc)
+              (sym (List A)
+                (listAppend A
+                  (listAppend A (listRev A l)
+                    (cons A x (nil A)))
+                  acc)
+                (listAppend A (listRev A l)
+                  (cons A x acc))
+                (pcomp (List A)
+                  (listAppend A
+                    (listAppend A (listRev A l)
+                      (cons A x (nil A)))
+                    acc)
+                  (listAppend A (listRev A l)
+                    (listAppend A
+                      (cons A x (nil A)) acc))
+                  (listAppend A (listRev A l)
+                    (cons A x acc))
+                  (listAppend-assoc A
+                    (listRev A l)
+                    (cons A x (nil A)) acc)
+                  (cong (List A) (List A)
+                    (listAppend A (listRev A l))
+                    (listAppend A
+                      (cons A x (nil A)) acc)
+                    (cons A x acc)
+                    (listAppend-cons-nil A x
+                      acc))))
+              (cong (List A) (List A)
+                (λ (t : List A),
+                  listAppend A t acc)
+                (listAppend A (listRev A l)
+                  (cons A x (nil A)))
+                (listRev A (cons A x l))
+                (sym (List A)
+                  (listRev A (cons A x l))
+                  (listAppend A (listRev A l)
+                    (cons A x (nil A)))
+                  (pcomp (List A)
+                    (listRev A (cons A x l))
+                    (listRevAppend A l
+                      (cons A x (nil A)))
+                    (listAppend A (listRev A l)
+                      (cons A x (nil A)))
+                    (listRevAppend-cons A x l
+                      (nil A))
+                    (ih (cons A x (nil A)))))))))
+      xs
+
+def listRev-cons (A : U) (x : A) (xs : List A)
+  : Path (List A)
+      (listRev A (cons A x xs))
+      (listAppend A (listRev A xs)
+        (cons A x (nil A)))
+ := pcomp (List A)
+      (listRev A (cons A x xs))
+      (listRevAppend A xs
+        (cons A x (nil A)))
+      (listAppend A (listRev A xs)
+        (cons A x (nil A)))
+      (listRevAppend-cons A x xs (nil A))
+      (listRevAppend-acc A xs
+        (cons A x (nil A)))
+
+def listRev-listAppend (A : U)
+    (xs ys : List A)
+  : Path (List A)
+      (listRev A (listAppend A xs ys))
+      (listAppend A (listRev A ys)
+        (listRev A xs))
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listRev A (listAppend A l ys))
+          (listAppend A (listRev A ys)
+            (listRev A l)))
+      (pcomp (List A)
+        (listRev A
+          (listAppend A (nil A) ys))
+        (listRev A ys)
+        (listAppend A (listRev A ys)
+          (listRev A (nil A)))
+        (cong (List A) (List A) (listRev A)
+          (listAppend A (nil A) ys) ys
+          (listAppend-nil-l A ys))
+        (sym (List A)
+          (listAppend A (listRev A ys)
+            (listRev A (nil A)))
+          (listRev A ys)
+          (pcomp (List A)
+            (listAppend A (listRev A ys)
+              (listRev A (nil A)))
+            (listAppend A (listRev A ys)
+              (nil A))
+            (listRev A ys)
+            (cong (List A) (List A)
+              (listAppend A (listRev A ys))
+              (listRev A (nil A)) (nil A)
+              (listRev-nil A))
+            (listAppend-nil-r A
+              (listRev A ys)))))
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (listRev A (listAppend A l ys))
+           (listAppend A (listRev A ys)
+             (listRev A l))),
+        pcomp (List A)
+          (listRev A
+            (listAppend A (cons A x l) ys))
+          (listRev A
+            (cons A x (listAppend A l ys)))
+          (listAppend A (listRev A ys)
+            (listRev A (cons A x l)))
+          (cong (List A) (List A) (listRev A)
+            (listAppend A (cons A x l) ys)
+            (cons A x (listAppend A l ys))
+            (listAppend-cons A x l ys))
+          (pcomp (List A)
+            (listRev A
+              (cons A x
+                (listAppend A l ys)))
+            (listAppend A
+              (listRev A
+                (listAppend A l ys))
+              (cons A x (nil A)))
+            (listAppend A (listRev A ys)
+              (listRev A (cons A x l)))
+            (listRev-cons A x
+              (listAppend A l ys))
+            (pcomp (List A)
+              (listAppend A
+                (listRev A
+                  (listAppend A l ys))
+                (cons A x (nil A)))
+              (listAppend A
+                (listAppend A (listRev A ys)
+                  (listRev A l))
+                (cons A x (nil A)))
+              (listAppend A (listRev A ys)
+                (listRev A (cons A x l)))
+              (cong (List A) (List A)
+                (λ (t : List A),
+                  listAppend A t
+                    (cons A x (nil A)))
+                (listRev A
+                  (listAppend A l ys))
+                (listAppend A (listRev A ys)
+                  (listRev A l))
+                ih)
+              (pcomp (List A)
+                (listAppend A
+                  (listAppend A (listRev A ys)
+                    (listRev A l))
+                  (cons A x (nil A)))
+                (listAppend A (listRev A ys)
+                  (listAppend A (listRev A l)
+                    (cons A x (nil A))))
+                (listAppend A (listRev A ys)
+                  (listRev A (cons A x l)))
+                (listAppend-assoc A
+                  (listRev A ys) (listRev A l)
+                  (cons A x (nil A)))
+                (cong (List A) (List A)
+                  (listAppend A (listRev A ys))
+                  (listAppend A (listRev A l)
+                    (cons A x (nil A)))
+                  (listRev A (cons A x l))
+                  (sym (List A)
+                    (listRev A (cons A x l))
+                    (listAppend A
+                      (listRev A l)
+                      (cons A x (nil A)))
+                    (listRev-cons A x l)))))))
+      xs
+
+def listRev-singleton (A : U) (x : A)
+  : Path (List A)
+      (listRev A (cons A x (nil A)))
+      (cons A x (nil A))
+ := pcomp (List A)
+      (listRev A (cons A x (nil A)))
+      (listAppend A (listRev A (nil A))
+        (cons A x (nil A)))
+      (cons A x (nil A))
+      (listRev-cons A x (nil A))
+      (pcomp (List A)
+        (listAppend A (listRev A (nil A))
+          (cons A x (nil A)))
+        (listAppend A (nil A)
+          (cons A x (nil A)))
+        (cons A x (nil A))
+        (cong (List A) (List A)
+          (λ (t : List A),
+            listAppend A t
+              (cons A x (nil A)))
+          (listRev A (nil A)) (nil A)
+          (listRev-nil A))
+        (listAppend-nil-l A
+          (cons A x (nil A))))
+
+def listRev-invol (A : U) (xs : List A)
+  : Path (List A)
+      (listRev A (listRev A xs)) xs
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listRev A (listRev A l)) l)
+      (pcomp (List A)
+        (listRev A (listRev A (nil A)))
+        (listRev A (nil A))
+        (nil A)
+        (cong (List A) (List A) (listRev A)
+          (listRev A (nil A)) (nil A)
+          (listRev-nil A))
+        (listRev-nil A))
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (listRev A (listRev A l)) l),
+        pcomp (List A)
+          (listRev A
+            (listRev A (cons A x l)))
+          (listRev A
+            (listAppend A (listRev A l)
+              (cons A x (nil A))))
+          (cons A x l)
+          (cong (List A) (List A) (listRev A)
+            (listRev A (cons A x l))
+            (listAppend A (listRev A l)
+              (cons A x (nil A)))
+            (listRev-cons A x l))
+          (pcomp (List A)
+            (listRev A
+              (listAppend A (listRev A l)
+                (cons A x (nil A))))
+            (listAppend A
+              (listRev A (cons A x (nil A)))
+              (listRev A (listRev A l)))
+            (cons A x l)
+            (listRev-listAppend A
+              (listRev A l)
+              (cons A x (nil A)))
+            (pcomp (List A)
+              (listAppend A
+                (listRev A
+                  (cons A x (nil A)))
+                (listRev A (listRev A l)))
+              (listAppend A
+                (cons A x (nil A)) l)
+              (cons A x l)
+              (pcomp (List A)
+                (listAppend A
+                  (listRev A
+                    (cons A x (nil A)))
+                  (listRev A (listRev A l)))
+                (listAppend A
+                  (cons A x (nil A))
+                  (listRev A (listRev A l)))
+                (listAppend A
+                  (cons A x (nil A)) l)
+                (cong (List A) (List A)
+                  (λ (t : List A),
+                    listAppend A t
+                      (listRev A
+                        (listRev A l)))
+                  (listRev A
+                    (cons A x (nil A)))
+                  (cons A x (nil A))
+                  (listRev-singleton A x))
+                (cong (List A) (List A)
+                  (listAppend A
+                    (cons A x (nil A)))
+                  (listRev A (listRev A l)) l
+                  ih))
+              (listAppend-cons-nil A x l))))
+      xs
+
+def listLength-rev (A : U) (xs : List A)
+  : Path ℕ
+      (listLength A (listRev A xs))
+      (listLength A xs)
+ := List-ind A
+      (λ (l : List A),
+        Path ℕ
+          (listLength A (listRev A l))
+          (listLength A l))
+      (pcomp ℕ
+        (listLength A (listRev A (nil A)))
+        (listLength A (nil A))
+        (listLength A (nil A))
+        (cong (List A) ℕ (listLength A)
+          (listRev A (nil A)) (nil A)
+          (listRev-nil A))
+        (<_> listLength A (nil A)))
+      (λ (x : A) (l : List A)
+         (ih : Path ℕ
+           (listLength A (listRev A l))
+           (listLength A l)),
+        pcomp ℕ
+          (listLength A
+            (listRev A (cons A x l)))
+          (listLength A
+            (listAppend A (listRev A l)
+              (cons A x (nil A))))
+          (listLength A (cons A x l))
+          (cong (List A) ℕ (listLength A)
+            (listRev A (cons A x l))
+            (listAppend A (listRev A l)
+              (cons A x (nil A)))
+            (listRev-cons A x l))
+          (pcomp ℕ
+            (listLength A
+              (listAppend A (listRev A l)
+                (cons A x (nil A))))
+            (succ (listLength A l))
+            (listLength A (cons A x l))
+            (pcomp ℕ
+              (listLength A
+                (listAppend A (listRev A l)
+                  (cons A x (nil A))))
+              (plus
+                (listLength A (listRev A l))
+                (listLength A
+                  (cons A x (nil A))))
+              (succ (listLength A l))
+              (listLength-listAppend A
+                (listRev A l)
+                (cons A x (nil A)))
+              (pcomp ℕ
+                (plus
+                  (listLength A (listRev A l))
+                  (listLength A
+                    (cons A x (nil A))))
+                (plus
+                  (listLength A (listRev A l))
+                  (succ zero))
+                (succ (listLength A l))
+                (cong ℕ ℕ
+                  (λ (n : ℕ),
+                    plus
+                      (listLength A
+                        (listRev A l)) n)
+                  (listLength A
+                    (cons A x (nil A)))
+                  (succ zero)
+                  (pcomp ℕ
+                    (listLength A
+                      (cons A x (nil A)))
+                    (succ
+                      (listLength A (nil A)))
+                    (succ zero)
+                    (listLength-cons A x
+                      (nil A))
+                    (cong ℕ ℕ succ
+                      (listLength A (nil A))
+                      zero
+                      (listLength-nil A))))
+                (pcomp ℕ
+                  (plus
+                    (listLength A
+                      (listRev A l))
+                    (succ zero))
+                  (succ
+                    (plus
+                      (listLength A
+                        (listRev A l))
+                      zero))
+                  (succ (listLength A l))
+                  (plus-succ-r
+                    (listLength A
+                      (listRev A l))
+                    zero)
+                  (cong ℕ ℕ succ
+                    (plus
+                      (listLength A
+                        (listRev A l))
+                      zero)
+                    (listLength A l)
+                    (pcomp ℕ
+                      (plus
+                        (listLength A
+                          (listRev A l))
+                        zero)
+                      (listLength A
+                        (listRev A l))
+                      (listLength A l)
+                      (plus-zero-r
+                        (listLength A
+                          (listRev A l)))
+                      ih)))))
+            (sym ℕ
+              (listLength A (cons A x l))
+              (succ (listLength A l))
+              (listLength-cons A x l))))
+      xs
+
+def listTake (A : U) : ℕ → List A → List A
+ := ℕ-ind (λ (_ : ℕ), List A → List A)
+      (λ (_ : List A), nil A)
+      (λ (_ : ℕ) (ih : List A → List A)
+         (xs : List A),
+        List-rec A (List A) (nil A)
+          (λ (x : A) (ys : List A)
+             (_ : List A),
+            cons A x (ih ys))
+          xs)
+
+def listDrop (A : U) : ℕ → List A → List A
+ := ℕ-ind (λ (_ : ℕ), List A → List A)
+      (λ (xs : List A), xs)
+      (λ (_ : ℕ) (ih : List A → List A)
+         (xs : List A),
+        List-rec A (List A) (nil A)
+          (λ (_ : A) (ys : List A)
+             (_ : List A), ih ys)
+          xs)
+
+def listTake-zero (A : U) (xs : List A)
+  : Path (List A) (listTake A zero xs) (nil A)
+ := <_> nil A
+
+def listDrop-zero (A : U) (xs : List A)
+  : Path (List A) (listDrop A zero xs) xs
+ := <_> xs
+
+def listTake-nil (A : U) (n : ℕ)
+  : Path (List A)
+      (listTake A n (nil A)) (nil A)
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path (List A)
+          (listTake A k (nil A)) (nil A))
+      (<_> nil A)
+      (λ (k : ℕ)
+         (_ih : Path (List A)
+           (listTake A k (nil A)) (nil A)),
+        <_> nil A)
+      n
+
+def listDrop-nil (A : U) (n : ℕ)
+  : Path (List A)
+      (listDrop A n (nil A)) (nil A)
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path (List A)
+          (listDrop A k (nil A)) (nil A))
+      (<_> nil A)
+      (λ (k : ℕ)
+         (_ih : Path (List A)
+           (listDrop A k (nil A)) (nil A)),
+        <_> nil A)
+      n
+
+def listTake-succ-cons (A : U) (n : ℕ)
+    (x : A) (xs : List A)
+  : Path (List A)
+      (listTake A (succ n) (cons A x xs))
+      (cons A x (listTake A n xs))
+ := <_> cons A x (listTake A n xs)
+
+def listDrop-succ-cons (A : U) (n : ℕ)
+    (x : A) (xs : List A)
+  : Path (List A)
+      (listDrop A (succ n) (cons A x xs))
+      (listDrop A n xs)
+ := <_> listDrop A n xs
+
+def listTake-drop (A : U) (n : ℕ)
+    (xs : List A)
+  : Path (List A)
+      (listAppend A
+        (listTake A n xs)
+        (listDrop A n xs))
+      xs
+ := ℕ-ind
+      (λ (k : ℕ),
+        Π (l : List A),
+          Path (List A)
+            (listAppend A
+              (listTake A k l)
+              (listDrop A k l))
+            l)
+      (λ (l : List A),
+        listAppend-nil-l A l)
+      (λ (k : ℕ)
+         (ih : Π (l : List A),
+           Path (List A)
+             (listAppend A
+               (listTake A k l)
+               (listDrop A k l))
+             l)
+         (l : List A),
+        List-ind A
+          (λ (m : List A),
+            Path (List A)
+              (listAppend A
+                (listTake A (succ k) m)
+                (listDrop A (succ k) m))
+              m)
+          (pcomp (List A)
+            (listAppend A
+              (listTake A (succ k) (nil A))
+              (listDrop A (succ k) (nil A)))
+            (listAppend A (nil A) (nil A))
+            (nil A)
+            (pcomp (List A)
+              (listAppend A
+                (listTake A (succ k) (nil A))
+                (listDrop A (succ k) (nil A)))
+              (listAppend A (nil A)
+                (listDrop A (succ k) (nil A)))
+              (listAppend A (nil A) (nil A))
+              (cong (List A) (List A)
+                (λ (t : List A),
+                  listAppend A t
+                    (listDrop A (succ k)
+                      (nil A)))
+                (listTake A (succ k) (nil A))
+                (nil A)
+                (listTake-nil A (succ k)))
+              (cong (List A) (List A)
+                (listAppend A (nil A))
+                (listDrop A (succ k) (nil A))
+                (nil A)
+                (listDrop-nil A (succ k))))
+            (listAppend-nil-l A (nil A)))
+          (λ (x : A) (m : List A)
+             (_ : Path (List A)
+               (listAppend A
+                 (listTake A (succ k) m)
+                 (listDrop A (succ k) m))
+               m),
+            pcomp (List A)
+              (listAppend A
+                (listTake A (succ k)
+                  (cons A x m))
+                (listDrop A (succ k)
+                  (cons A x m)))
+              (listAppend A
+                (cons A x (listTake A k m))
+                (listDrop A k m))
+              (cons A x m)
+              (pcomp (List A)
+                (listAppend A
+                  (listTake A (succ k)
+                    (cons A x m))
+                  (listDrop A (succ k)
+                    (cons A x m)))
+                (listAppend A
+                  (cons A x
+                    (listTake A k m))
+                  (listDrop A (succ k)
+                    (cons A x m)))
+                (listAppend A
+                  (cons A x
+                    (listTake A k m))
+                  (listDrop A k m))
+                (cong (List A) (List A)
+                  (λ (t : List A),
+                    listAppend A t
+                      (listDrop A (succ k)
+                        (cons A x m)))
+                  (listTake A (succ k)
+                    (cons A x m))
+                  (cons A x
+                    (listTake A k m))
+                  (listTake-succ-cons A k
+                    x m))
+                (cong (List A) (List A)
+                  (listAppend A
+                    (cons A x
+                      (listTake A k m)))
+                  (listDrop A (succ k)
+                    (cons A x m))
+                  (listDrop A k m)
+                  (listDrop-succ-cons A k
+                    x m)))
+              (pcomp (List A)
+                (listAppend A
+                  (cons A x
+                    (listTake A k m))
+                  (listDrop A k m))
+                (cons A x
+                  (listAppend A
+                    (listTake A k m)
+                    (listDrop A k m)))
+                (cons A x m)
+                (listAppend-cons A x
+                  (listTake A k m)
+                  (listDrop A k m))
+                (listConsMap A x
+                  (listAppend A
+                    (listTake A k m)
+                    (listDrop A k m))
+                  m
+                  (ih m))))
+          l)
+      n xs
+
+-- 10. Functor and reverse on existing append
+
+def listMap-append (A B : U) (f : A → B)
+    (xs ys : List A)
+  : Path (List B)
+      (listMap A B f (append A xs ys))
+      (append B (listMap A B f xs)
+        (listMap A B f ys))
+ := pcomp (List B)
+      (listMap A B f (append A xs ys))
+      (listAppend B
+        (listMap A B f ys)
+        (listMap A B f xs))
+      (append B (listMap A B f xs)
+        (listMap A B f ys))
+      (pcomp (List B)
+        (listMap A B f (append A xs ys))
+        (listMap A B f
+          (listAppend A ys xs))
+        (listAppend B
+          (listMap A B f ys)
+          (listMap A B f xs))
+        (cong (List A) (List B)
+          (listMap A B f)
+          (append A xs ys)
+          (listAppend A ys xs)
+          (append-listAppend A xs ys))
+        (listMap-listAppend A B f ys xs))
+      (sym (List B)
+        (append B (listMap A B f xs)
+          (listMap A B f ys))
+        (listAppend B
+          (listMap A B f ys)
+          (listMap A B f xs))
+        (append-listAppend B
+          (listMap A B f xs)
+          (listMap A B f ys)))
+
+def listRev-append (A : U)
+    (xs ys : List A)
+  : Path (List A)
+      (listRev A (append A xs ys))
+      (append A (listRev A ys)
+        (listRev A xs))
+ := pcomp (List A)
+      (listRev A (append A xs ys))
+      (listAppend A (listRev A xs)
+        (listRev A ys))
+      (append A (listRev A ys)
+        (listRev A xs))
+      (pcomp (List A)
+        (listRev A (append A xs ys))
+        (listRev A (listAppend A ys xs))
+        (listAppend A (listRev A xs)
+          (listRev A ys))
+        (cong (List A) (List A) (listRev A)
+          (append A xs ys)
+          (listAppend A ys xs)
+          (append-listAppend A xs ys))
+        (listRev-listAppend A ys xs))
+      (sym (List A)
+        (append A (listRev A ys)
+          (listRev A xs))
+        (listAppend A (listRev A xs)
+          (listRev A ys))
+        (append-listAppend A
+          (listRev A ys)
+          (listRev A xs)))
+
+-- 11. Membership and predicates
+-- Large elimination: U lives in U₁, so List-ind cannot
+-- return a type. List-ind₁ eliminates into U₁.
+
+def maybe-ind₁ (A : U) (P : Maybe A → U₁)
+    (n : P (nothing A))
+    (j : Π (x : A), P (just A x))
+  : Π (a : Maybe A), P a
+ := λ (a : Maybe A),
+      ind₂
+        (λ (x : 𝟐),
+          Π (u : ind₂ (λ (_ : 𝟐), U) 𝟏 A x),
+            P (x, u))
+        (λ (u : 𝟏),
+          ind₁ (λ (z : 𝟏), P (0₂, z)) n u)
+        j
+        a.1 a.2
+
+def nil-List₁ (A : U) (C : List A → U₁)
+    (f : 𝟎 → List A)
+  : C (nil A)
+    → C (sup (Maybe A) (List-ctor A)
+        (0₂, ★) f)
+ := transp
+      (<i> C (sup (Maybe A) (List-ctor A)
+        (0₂, ★)
+        (λ (x : 𝟎),
+          ind₀
+            (PathP (<_> List A)
+              (ind₀ (List A) x) (f x))
+            x @ i)))
+      0
+
+def cons-List₁ (A : U) (C : List A → U₁)
+    (f : 𝟏 → List A) (x : A)
+  : C (cons A x (f ★))
+    → C (sup (Maybe A) (List-ctor A)
+        (1₂, x) f)
+ := transp
+      (<i> C (sup (Maybe A) (List-ctor A)
+        (1₂, x)
+        (λ (y : 𝟏),
+          ind₁
+            (λ (z : 𝟏),
+              PathP (<_> List A) (f ★) (f z))
+            (<_> f ★) y @ i)))
+      0
+
+def List-ind₁ (A : U) (C : List A → U₁)
+    (z : C (nil A))
+    (s : Π (x : A) (xs : List A),
+      C xs → C (cons A x xs))
+  : Π (n : List A), C n
+ := indᵂ (Maybe A) (List-ctor A) C
+      (maybe-ind₁ A
+        (λ (x : Maybe A),
+          Π (f : List-ctor A x → List A),
+            (Π (b : List-ctor A x),
+              C (f b))
+            → C (sup (Maybe A)
+                (List-ctor A) x f))
+        (λ (f : 𝟎 → List A)
+           (g : Π (x : 𝟎), C (f x)),
+          nil-List₁ A C f z)
+        (λ (x : A) (f : 𝟏 → List A)
+           (g : Π (y : 𝟏), C (f y)),
+          cons-List₁ A C f x
+            (s x (f ★) (g ★))))
+
+def List-rec₁ (A : U) (C : U₁) (z : C)
+    (s : A → List A → C → C)
+  : List A → C
+ := List-ind₁ A (λ (_ : List A), C) z s
+
+def listIn (A : U) (x : A) : List A → U
+ := List-rec₁ A U 𝟎
+      (λ (y : A) (_ : List A) (ih : U),
+        + (Path A x y) ih)
+
+def listIn-nil (A : U) (x : A)
+    (h : listIn A x (nil A)) : 𝟎
+ := h
+
+def listIn-cons (A : U) (x y : A)
+    (ys : List A)
+    (h : listIn A x (cons A y ys))
+  : + (Path A x y) (listIn A x ys)
+ := h
+
+def listIn-cons-inv (A : U) (x y : A)
+    (ys : List A)
+    (h : + (Path A x y) (listIn A x ys))
+  : listIn A x (cons A y ys)
+ := h
+
+def listIn-here (A : U) (x y : A)
+    (ys : List A) (p : Path A x y)
+  : listIn A x (cons A y ys)
+ := inl (Path A x y) (listIn A x ys) p
+
+def listIn-there (A : U) (x y : A)
+    (ys : List A)
+    (h : listIn A x ys)
+  : listIn A x (cons A y ys)
+ := inr (Path A x y) (listIn A x ys) h
+
+def listIn-append-from (A : U) (x : A)
+    (xs ys : List A)
+  : listIn A x (listAppend A xs ys)
+    → + (listIn A x xs) (listIn A x ys)
+ := List-ind A
+      (λ (l : List A),
+        listIn A x (listAppend A l ys)
+        → + (listIn A x l)
+            (listIn A x ys))
+      (λ (h : listIn A x
+            (listAppend A (nil A) ys)),
+        inr (listIn A x (nil A))
+          (listIn A x ys) h)
+      (λ (z : A) (l : List A)
+         (ih : listIn A x
+             (listAppend A l ys)
+           → + (listIn A x l)
+               (listIn A x ys))
+         (h : listIn A x
+           (listAppend A
+             (cons A z l) ys)),
+        +-ind (Path A x z)
+          (listIn A x
+            (listAppend A l ys))
+          (λ (_ : + (Path A x z)
+              (listIn A x
+                (listAppend A l ys))),
+            + (listIn A x (cons A z l))
+              (listIn A x ys))
+          (λ (p : Path A x z),
+            inl
+              (listIn A x (cons A z l))
+              (listIn A x ys)
+              (listIn-here A x z l p))
+          (λ (t : listIn A x
+              (listAppend A l ys)),
+            +-ind (listIn A x l)
+              (listIn A x ys)
+              (λ (_ : + (listIn A x l)
+                  (listIn A x ys)),
+                + (listIn A x
+                    (cons A z l))
+                  (listIn A x ys))
+              (λ (m : listIn A x l),
+                inl
+                  (listIn A x
+                    (cons A z l))
+                  (listIn A x ys)
+                  (listIn-there A x z l m))
+              (λ (m : listIn A x ys),
+                inr
+                  (listIn A x
+                    (cons A z l))
+                  (listIn A x ys) m)
+              (ih t))
+          h)
+      xs
+
+def listIn-append-to (A : U) (x : A)
+    (xs ys : List A)
+  : + (listIn A x xs) (listIn A x ys)
+    → listIn A x (listAppend A xs ys)
+ := List-ind A
+      (λ (l : List A),
+        + (listIn A x l) (listIn A x ys)
+        → listIn A x
+            (listAppend A l ys))
+      (λ (h : + (listIn A x (nil A))
+            (listIn A x ys)),
+        +-ind (listIn A x (nil A))
+          (listIn A x ys)
+          (λ (_ : + (listIn A x (nil A))
+              (listIn A x ys)),
+            listIn A x
+              (listAppend A (nil A) ys))
+          (λ (e : listIn A x (nil A)),
+            ind₀
+              (listIn A x
+                (listAppend A (nil A) ys))
+              e)
+          (λ (m : listIn A x ys), m)
+          h)
+      (λ (z : A) (l : List A)
+         (ih : + (listIn A x l)
+             (listIn A x ys)
+           → listIn A x
+               (listAppend A l ys))
+         (h : +
+           (listIn A x (cons A z l))
+           (listIn A x ys)),
+        +-ind
+          (listIn A x (cons A z l))
+          (listIn A x ys)
+          (λ (_ : +
+              (listIn A x (cons A z l))
+              (listIn A x ys)),
+            listIn A x
+              (listAppend A
+                (cons A z l) ys))
+          (λ (m : listIn A x
+              (cons A z l)),
+            +-ind (Path A x z)
+              (listIn A x l)
+              (λ (_ : + (Path A x z)
+                  (listIn A x l)),
+                listIn A x
+                  (listAppend A
+                    (cons A z l) ys))
+              (λ (p : Path A x z),
+                listIn-here A x z
+                  (listAppend A l ys) p)
+              (λ (t : listIn A x l),
+                listIn-there A x z
+                  (listAppend A l ys)
+                  (ih
+                    (inl (listIn A x l)
+                      (listIn A x ys) t)))
+              m)
+          (λ (m : listIn A x ys),
+            listIn-there A x z
+              (listAppend A l ys)
+              (ih
+                (inr (listIn A x l)
+                  (listIn A x ys) m)))
+          h)
+      xs
+
+def listIn-append (A : U) (x : A)
+    (xs ys : List A)
+  : (listIn A x (listAppend A xs ys)
+      → + (listIn A x xs)
+          (listIn A x ys))
+    × (+ (listIn A x xs)
+          (listIn A x ys)
+        → listIn A x
+            (listAppend A xs ys))
+ := (listIn-append-from A x xs ys,
+     listIn-append-to A x xs ys)
+
+def listKeep (A : U) (x : A)
+    (b : 𝟐) (xs : List A) : List A
+ := ind₂ (λ (_ : 𝟐), List A)
+      xs (cons A x xs) b
+
+def listFilter (A : U) (p : A → 𝟐)
+  : List A → List A
+ := List-rec A (List A) (nil A)
+      (λ (x : A) (_ : List A)
+         (ih : List A),
+        listKeep A x (p x) ih)
+
+def listFilter-nil (A : U) (p : A → 𝟐)
+  : Path (List A)
+      (listFilter A p (nil A)) (nil A)
+ := <_> nil A
+
+def listFilter-cons (A : U) (p : A → 𝟐)
+    (x : A) (xs : List A)
+  : Path (List A)
+      (listFilter A p (cons A x xs))
+      (listKeep A x (p x)
+        (listFilter A p xs))
+ := <_> listKeep A x (p x)
+      (listFilter A p xs)
+
+def listAppend-keep (A : U) (x : A)
+    (b : 𝟐) (xs ys : List A)
+  : Path (List A)
+      (listAppend A (listKeep A x b xs) ys)
+      (listKeep A x b
+        (listAppend A xs ys))
+ := ind₂
+      (λ (c : 𝟐),
+        Path (List A)
+          (listAppend A
+            (listKeep A x c xs) ys)
+          (listKeep A x c
+            (listAppend A xs ys)))
+      (<_> listAppend A xs ys)
+      (listAppend-cons A x xs ys)
+      b
+
+def listFilter-listAppend (A : U)
+    (p : A → 𝟐) (xs ys : List A)
+  : Path (List A)
+      (listFilter A p
+        (listAppend A xs ys))
+      (listAppend A
+        (listFilter A p xs)
+        (listFilter A p ys))
+ := List-ind A
+      (λ (l : List A),
+        Path (List A)
+          (listFilter A p
+            (listAppend A l ys))
+          (listAppend A
+            (listFilter A p l)
+            (listFilter A p ys)))
+      (pcomp (List A)
+        (listFilter A p
+          (listAppend A (nil A) ys))
+        (listFilter A p ys)
+        (listAppend A (nil A)
+          (listFilter A p ys))
+        (cong (List A) (List A)
+          (listFilter A p)
+          (listAppend A (nil A) ys) ys
+          (listAppend-nil-l A ys))
+        (sym (List A)
+          (listAppend A (nil A)
+            (listFilter A p ys))
+          (listFilter A p ys)
+          (listAppend-nil-l A
+            (listFilter A p ys))))
+      (λ (x : A) (l : List A)
+         (ih : Path (List A)
+           (listFilter A p
+             (listAppend A l ys))
+           (listAppend A
+             (listFilter A p l)
+             (listFilter A p ys))),
+        pcomp (List A)
+          (listFilter A p
+            (listAppend A
+              (cons A x l) ys))
+          (listKeep A x (p x)
+            (listAppend A
+              (listFilter A p l)
+              (listFilter A p ys)))
+          (listAppend A
+            (listFilter A p
+              (cons A x l))
+            (listFilter A p ys))
+          (pcomp (List A)
+            (listFilter A p
+              (listAppend A
+                (cons A x l) ys))
+            (listFilter A p
+              (cons A x
+                (listAppend A l ys)))
+            (listKeep A x (p x)
+              (listAppend A
+                (listFilter A p l)
+                (listFilter A p ys)))
+            (cong (List A) (List A)
+              (listFilter A p)
+              (listAppend A
+                (cons A x l) ys)
+              (cons A x
+                (listAppend A l ys))
+              (listAppend-cons A x l ys))
+            (pcomp (List A)
+              (listFilter A p
+                (cons A x
+                  (listAppend A l ys)))
+              (listKeep A x (p x)
+                (listFilter A p
+                  (listAppend A l ys)))
+              (listKeep A x (p x)
+                (listAppend A
+                  (listFilter A p l)
+                  (listFilter A p ys)))
+              (listFilter-cons A p x
+                (listAppend A l ys))
+              (cong (List A) (List A)
+                (listKeep A x (p x))
+                (listFilter A p
+                  (listAppend A l ys))
+                (listAppend A
+                  (listFilter A p l)
+                  (listFilter A p ys))
+                ih)))
+          (pcomp (List A)
+            (listKeep A x (p x)
+              (listAppend A
+                (listFilter A p l)
+                (listFilter A p ys)))
+            (listAppend A
+              (listKeep A x (p x)
+                (listFilter A p l))
+              (listFilter A p ys))
+            (listAppend A
+              (listFilter A p
+                (cons A x l))
+              (listFilter A p ys))
+            (sym (List A)
+              (listAppend A
+                (listKeep A x (p x)
+                  (listFilter A p l))
+                (listFilter A p ys))
+              (listKeep A x (p x)
+                (listAppend A
+                  (listFilter A p l)
+                  (listFilter A p ys)))
+              (listAppend-keep A x (p x)
+                (listFilter A p l)
+                (listFilter A p ys)))
+            (cong (List A) (List A)
+              (λ (t : List A),
+                listAppend A t
+                  (listFilter A p ys))
+              (listKeep A x (p x)
+                (listFilter A p l))
+              (listFilter A p
+                (cons A x l))
+              (sym (List A)
+                (listFilter A p
+                  (cons A x l))
+                (listKeep A x (p x)
+                  (listFilter A p l))
+                (listFilter-cons A p
+                  x l)))))
+      xs
+
+def listFind (A : U) (p : A → 𝟐)
+  : List A → Maybe A
+ := List-rec A (Maybe A) (nothing A)
+      (λ (x : A) (_ : List A)
+         (ih : Maybe A),
+        ind₂ (λ (_ : 𝟐), Maybe A)
+          ih (just A x) (p x))
+
+def listFind-nil (A : U) (p : A → 𝟐)
+  : Path (Maybe A)
+      (listFind A p (nil A)) (nothing A)
+ := <_> nothing A
+
+def listFind-cons (A : U) (p : A → 𝟐)
+    (x : A) (xs : List A)
+  : Path (Maybe A)
+      (listFind A p (cons A x xs))
+      (ind₂ (λ (_ : 𝟐), Maybe A)
+        (listFind A p xs) (just A x)
+        (p x))
+ := <_> ind₂ (λ (_ : 𝟐), Maybe A)
+      (listFind A p xs) (just A x) (p x)
+
+def listAny (A : U) (p : A → 𝟐)
+  : List A → 𝟐
+ := List-iter A 𝟐 0₂
+      (λ (x : A) (acc : 𝟐), or (p x) acc)
+
+def listAny-nil (A : U) (p : A → 𝟐)
+  : Path 𝟐 (listAny A p (nil A)) 0₂
+ := listIter-nil A 𝟐 0₂
+      (λ (x : A) (acc : 𝟐), or (p x) acc)
+
+def listAny-cons (A : U) (p : A → 𝟐)
+    (x : A) (xs : List A)
+  : Path 𝟐
+      (listAny A p (cons A x xs))
+      (or (p x) (listAny A p xs))
+ := listIter-cons A 𝟐 0₂
+      (λ (y : A) (acc : 𝟐), or (p y) acc)
+      x xs
+
+def listAll (A : U) (p : A → 𝟐)
+  : List A → 𝟐
+ := List-iter A 𝟐 1₂
+      (λ (x : A) (acc : 𝟐),
+        and (p x) acc)
+
+def listAll-nil (A : U) (p : A → 𝟐)
+  : Path 𝟐 (listAll A p (nil A)) 1₂
+ := listIter-nil A 𝟐 1₂
+      (λ (x : A) (acc : 𝟐),
+        and (p x) acc)
+
+def listAll-cons (A : U) (p : A → 𝟐)
+    (x : A) (xs : List A)
+  : Path 𝟐
+      (listAll A p (cons A x xs))
+      (and (p x) (listAll A p xs))
+ := listIter-cons A 𝟐 1₂
+      (λ (y : A) (acc : 𝟐),
+        and (p y) acc)
+      x xs
+
+def listPartition (A : U) (p : A → 𝟐)
+  : List A → List A × List A
+ := List-rec A (List A × List A)
+      (nil A, nil A)
+      (λ (x : A) (_ : List A)
+         (ih : List A × List A),
+        ind₂
+          (λ (_ : 𝟐), List A × List A)
+          (ih.1, cons A x ih.2)
+          (cons A x ih.1, ih.2)
+          (p x))
+
+def listPartition-nil (A : U) (p : A → 𝟐)
+  : Path (List A × List A)
+      (listPartition A p (nil A))
+      (nil A, nil A)
+ := <_> (nil A, nil A)
+
+def listPartition-cons (A : U)
+    (p : A → 𝟐) (x : A) (xs : List A)
+  : Path (List A × List A)
+      (listPartition A p (cons A x xs))
+      (ind₂
+        (λ (_ : 𝟐), List A × List A)
+        ((listPartition A p xs).1,
+          cons A x
+            (listPartition A p xs).2)
+        (cons A x
+            (listPartition A p xs).1,
+          (listPartition A p xs).2)
+        (p x))
+ := <_> ind₂
+      (λ (_ : 𝟐), List A × List A)
+      ((listPartition A p xs).1,
+        cons A x
+          (listPartition A p xs).2)
+      (cons A x
+          (listPartition A p xs).1,
+        (listPartition A p xs).2)
+      (p x)
+
+def listEqDec (A : U) : U
+ := Π (x y : A),
+      + (Path A x y) (¬ (Path A x y))
+
+def listRemove (A : U) (eq : listEqDec A)
+    (x : A) : List A → List A
+ := List-rec A (List A) (nil A)
+      (λ (y : A) (_ : List A)
+         (ih : List A),
+        +-rec (Path A x y)
+          (¬ (Path A x y)) (List A)
+          (λ (_ : Path A x y), ih)
+          (λ (_ : ¬ (Path A x y)),
+            cons A y ih)
+          (eq x y))
+
+def listRemove-nil (A : U)
+    (eq : listEqDec A) (x : A)
+  : Path (List A)
+      (listRemove A eq x (nil A)) (nil A)
+ := <_> nil A
+
+def listCount (A : U) (eq : listEqDec A)
+    (x : A) : List A → ℕ
+ := List-iter A ℕ zero
+      (λ (y : A) (acc : ℕ),
+        +-rec (Path A x y)
+          (¬ (Path A x y)) ℕ
+          (λ (_ : Path A x y), succ acc)
+          (λ (_ : ¬ (Path A x y)), acc)
+          (eq x y))
+
+def listCount-nil (A : U)
+    (eq : listEqDec A) (x : A)
+  : Path ℕ (listCount A eq x (nil A)) zero
+ := listIter-nil A ℕ zero
+      (λ (y : A) (acc : ℕ),
+        +-rec (Path A x y)
+          (¬ (Path A x y)) ℕ
+          (λ (_ : Path A x y), succ acc)
+          (λ (_ : ¬ (Path A x y)), acc)
+          (eq x y))
+
+def listMember (A : U) (eq : listEqDec A)
+    (x : A) : List A → 𝟐
+ := List-iter A 𝟐 0₂
+      (λ (y : A) (acc : 𝟐),
+        +-rec (Path A x y)
+          (¬ (Path A x y)) 𝟐
+          (λ (_ : Path A x y), 1₂)
+          (λ (_ : ¬ (Path A x y)), acc)
+          (eq x y))
+
+def listMember-nil (A : U)
+    (eq : listEqDec A) (x : A)
+  : Path 𝟐
+      (listMember A eq x (nil A)) 0₂
+ := listIter-nil A 𝟐 0₂
+      (λ (y : A) (acc : 𝟐),
+        +-rec (Path A x y)
+          (¬ (Path A x y)) 𝟐
+          (λ (_ : Path A x y), 1₂)
+          (λ (_ : ¬ (Path A x y)), acc)
+          (eq x y))
+
+def listNodup (A : U) (eq : listEqDec A)
+  : List A → List A
+ := List-rec A (List A) (nil A)
+      (λ (x : A) (_ : List A)
+         (ih : List A),
+        ind₂ (λ (_ : 𝟐), List A)
+          (cons A x ih) ih
+          (listMember A eq x ih))
+
+def listNodup-nil (A : U)
+    (eq : listEqDec A)
+  : Path (List A)
+      (listNodup A eq (nil A)) (nil A)
+ := <_> nil A
+
+def listNodup-cons (A : U)
+    (eq : listEqDec A) (x : A)
+    (xs : List A)
+  : Path (List A)
+      (listNodup A eq (cons A x xs))
+      (ind₂ (λ (_ : 𝟐), List A)
+        (cons A x (listNodup A eq xs))
+        (listNodup A eq xs)
+        (listMember A eq x
+          (listNodup A eq xs)))
+ := <_> ind₂ (λ (_ : 𝟐), List A)
+      (cons A x (listNodup A eq xs))
+      (listNodup A eq xs)
+      (listMember A eq x
+        (listNodup A eq xs))
+
+def listForall (A : U) (P : A → U)
+  : List A → U
+ := List-rec₁ A U 𝟏
+      (λ (x : A) (_ : List A) (ih : U),
+        P x × ih)
+
+def listForall-nil (A : U) (P : A → U)
+  : listForall A P (nil A)
+ := ★
+
+def listForall-cons (A : U) (P : A → U)
+    (x : A) (xs : List A)
+    (h : listForall A P (cons A x xs))
+  : P x × listForall A P xs
+ := h
+
+def listForall-cons-inv (A : U) (P : A → U)
+    (x : A) (xs : List A)
+    (h : P x × listForall A P xs)
+  : listForall A P (cons A x xs)
+ := h
+
+def listExists (A : U) (P : A → U)
+  : List A → U
+ := List-rec₁ A U 𝟎
+      (λ (x : A) (_ : List A) (ih : U),
+        + (P x) ih)
+
+def listExists-nil (A : U) (P : A → U)
+    (h : listExists A P (nil A)) : 𝟎
+ := h
+
+def listExists-cons (A : U) (P : A → U)
+    (x : A) (xs : List A)
+    (h : listExists A P (cons A x xs))
+  : + (P x) (listExists A P xs)
+ := h
+
+def listExists-cons-inv (A : U) (P : A → U)
+    (x : A) (xs : List A)
+    (h : + (P x) (listExists A P xs))
+  : listExists A P (cons A x xs)
+ := h
+
+def listNoDup (A : U) : List A → U
+ := List-ind₁ A (λ (_ : List A), U) 𝟏
+      (λ (x : A) (xs : List A) (ih : U),
+        (listIn A x xs → 𝟎) × ih)
+
+def listNoDup-nil (A : U)
+  : listNoDup A (nil A)
+ := ★
+
+def listNoDup-cons (A : U) (x : A)
+    (xs : List A)
+    (h : listNoDup A (cons A x xs))
+  : (listIn A x xs → 𝟎) × listNoDup A xs
+ := h
+
+def listNoDup-cons-inv (A : U) (x : A)
+    (xs : List A)
+    (h : (listIn A x xs → 𝟎)
+      × listNoDup A xs)
+  : listNoDup A (cons A x xs)
+ := h
+
+-- 12. Products and repetition
+
+def listZip (A B : U)
+  : List A → List B → List (A × B)
+ := List-rec A
+      (List B → List (A × B))
+      (λ (_ : List B), nil (A × B))
+      (λ (x : A) (_ : List A)
+         (ih : List B → List (A × B))
+         (ys : List B),
+        List-rec B (List (A × B))
+          (nil (A × B))
+          (λ (y : B) (zs : List B)
+             (_ : List (A × B)),
+            cons (A × B) (x, y) (ih zs))
+          ys)
+
+def listCombine (A B : U)
+  : List A → List B → List (A × B)
+ := listZip A B
+
+def listZip-nil-l (A B : U) (ys : List B)
+  : Path (List (A × B))
+      (listZip A B (nil A) ys)
+      (nil (A × B))
+ := <_> nil (A × B)
+
+def listZip-nil-r (A B : U) (xs : List A)
+  : Path (List (A × B))
+      (listZip A B xs (nil B))
+      (nil (A × B))
+ := List-ind A
+      (λ (l : List A),
+        Path (List (A × B))
+          (listZip A B l (nil B))
+          (nil (A × B)))
+      (<_> nil (A × B))
+      (λ (x : A) (l : List A)
+         (_ : Path (List (A × B))
+           (listZip A B l (nil B))
+           (nil (A × B))),
+        <_> nil (A × B))
+      xs
+
+def listZip-cons (A B : U)
+    (x : A) (xs : List A)
+    (y : B) (ys : List B)
+  : Path (List (A × B))
+      (listZip A B
+        (cons A x xs) (cons B y ys))
+      (cons (A × B) (x, y)
+        (listZip A B xs ys))
+ := <_> cons (A × B) (x, y)
+      (listZip A B xs ys)
+
+def listSplit (A B : U)
+  : List (A × B) → List A × List B
+ := List-rec (A × B)
+      (List A × List B)
+      (nil A, nil B)
+      (λ (p : A × B)
+         (_ : List (A × B))
+         (ih : List A × List B),
+        (cons A p.1 ih.1,
+          cons B p.2 ih.2))
+
+def listSplit-nil (A B : U)
+  : Path (List A × List B)
+      (listSplit A B (nil (A × B)))
+      (nil A, nil B)
+ := <_> (nil A, nil B)
+
+def listSplit-cons (A B : U)
+    (p : A × B) (ps : List (A × B))
+  : Path (List A × List B)
+      (listSplit A B
+        (cons (A × B) p ps))
+      (cons A p.1 (listSplit A B ps).1,
+        cons B p.2 (listSplit A B ps).2)
+ := <_> (cons A p.1
+        (listSplit A B ps).1,
+      cons B p.2
+        (listSplit A B ps).2)
+
+def listRepeat (A : U) (x : A)
+  : ℕ → List A
+ := ℕ-iter (List A) (nil A)
+      (λ (xs : List A), cons A x xs)
+
+def listRepeat-zero (A : U) (x : A)
+  : Path (List A)
+      (listRepeat A x zero) (nil A)
+ := <_> nil A
+
+def listRepeat-succ (A : U) (x : A)
+    (n : ℕ)
+  : Path (List A)
+      (listRepeat A x (succ n))
+      (cons A x (listRepeat A x n))
+ := <_> cons A x (listRepeat A x n)
+
+def listLength-repeat (A : U) (x : A)
+    (n : ℕ)
+  : Path ℕ
+      (listLength A (listRepeat A x n)) n
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path ℕ
+          (listLength A
+            (listRepeat A x k)) k)
+      (listLength-nil A)
+      (λ (k : ℕ)
+         (ih : Path ℕ
+           (listLength A
+             (listRepeat A x k)) k),
+        pcomp ℕ
+          (listLength A
+            (listRepeat A x (succ k)))
+          (succ
+            (listLength A
+              (listRepeat A x k)))
+          (succ k)
+          (pcomp ℕ
+            (listLength A
+              (listRepeat A x (succ k)))
+            (listLength A
+              (cons A x
+                (listRepeat A x k)))
+            (succ
+              (listLength A
+                (listRepeat A x k)))
+            (cong (List A) ℕ
+              (listLength A)
+              (listRepeat A x (succ k))
+              (cons A x
+                (listRepeat A x k))
+              (listRepeat-succ A x k))
+            (listLength-cons A x
+              (listRepeat A x k)))
+          (<i> succ (ih @ i)))
+      n
+
+def listRange : ℕ → List ℕ
+ := ℕ-rec (List ℕ) (nil ℕ)
+      (λ (n : ℕ) (ih : List ℕ),
+        listAppend ℕ ih
+          (cons ℕ n (nil ℕ)))
+
+def listRange-zero
+  : Path (List ℕ) (listRange zero)
+      (nil ℕ)
+ := <_> nil ℕ
+
+def listRange-succ (n : ℕ)
+  : Path (List ℕ)
+      (listRange (succ n))
+      (listAppend ℕ (listRange n)
+        (cons ℕ n (nil ℕ)))
+ := <_> listAppend ℕ (listRange n)
+      (cons ℕ n (nil ℕ))
+
+def listLength-singleton (A : U) (x : A)
+  : Path ℕ
+      (listLength A
+        (cons A x (nil A)))
+      (succ zero)
+ := pcomp ℕ
+      (listLength A (cons A x (nil A)))
+      (succ (listLength A (nil A)))
+      (succ zero)
+      (listLength-cons A x (nil A))
+      (<i> succ (listLength-nil A @ i))
+
+def listLength-range (n : ℕ)
+  : Path ℕ (listLength ℕ (listRange n)) n
+ := ℕ-ind
+      (λ (k : ℕ),
+        Path ℕ
+          (listLength ℕ (listRange k)) k)
+      (listLength-nil ℕ)
+      (λ (k : ℕ)
+         (ih : Path ℕ
+           (listLength ℕ (listRange k))
+           k),
+        pcomp ℕ
+          (listLength ℕ
+            (listRange (succ k)))
+          (succ k)
+          (succ k)
+          (pcomp ℕ
+            (listLength ℕ
+              (listRange (succ k)))
+            (plus
+              (listLength ℕ (listRange k))
+              (listLength ℕ
+                (cons ℕ k (nil ℕ))))
+            (succ k)
+            (pcomp ℕ
+              (listLength ℕ
+                (listRange (succ k)))
+              (listLength ℕ
+                (listAppend ℕ
+                  (listRange k)
+                  (cons ℕ k (nil ℕ))))
+              (plus
+                (listLength ℕ
+                  (listRange k))
+                (listLength ℕ
+                  (cons ℕ k (nil ℕ))))
+              (cong (List ℕ) ℕ
+                (listLength ℕ)
+                (listRange (succ k))
+                (listAppend ℕ
+                  (listRange k)
+                  (cons ℕ k (nil ℕ)))
+                (listRange-succ k))
+              (listLength-listAppend ℕ
+                (listRange k)
+                (cons ℕ k (nil ℕ))))
+            (pcomp ℕ
+              (plus
+                (listLength ℕ
+                  (listRange k))
+                (listLength ℕ
+                  (cons ℕ k (nil ℕ))))
+              (plus k (succ zero))
+              (succ k)
+              (pcomp ℕ
+                (plus
+                  (listLength ℕ
+                    (listRange k))
+                  (listLength ℕ
+                    (cons ℕ k (nil ℕ))))
+                (plus
+                  (listLength ℕ
+                    (listRange k))
+                  (succ zero))
+                (plus k (succ zero))
+                (cong ℕ ℕ
+                  (plus
+                    (listLength ℕ
+                      (listRange k)))
+                  (listLength ℕ
+                    (cons ℕ k (nil ℕ)))
+                  (succ zero)
+                  (listLength-singleton ℕ
+                    k))
+                (cong ℕ ℕ
+                  (λ (m : ℕ),
+                    plus m (succ zero))
+                  (listLength ℕ
+                    (listRange k))
+                  k ih))
+              (pcomp ℕ
+                (plus k (succ zero))
+                (succ (plus k zero))
+                (succ k)
+                (plus-succ-r k zero)
+                (<i> succ
+                  (plus-zero-r k @ i)))))
+          (<_> succ k))
+      n
+
+def listConcat-nil (A : U)
+  : Path (List A)
+      (listConcat A (nil (List A)))
+      (nil A)
+ := listJoin-nil A
+
+def listConcat-cons (A : U)
+    (xs : List A) (xss : List (List A))
+  : Path (List A)
+      (listConcat A
+        (cons (List A) xs xss))
+      (listAppend A xs
+        (listConcat A xss))
+ := listJoin-cons A xs xss
+
+def listLength-zip-nil (A B : U)
+    (ys : List B)
+  : Path ℕ
+      (listLength (A × B)
+        (listZip A B (nil A) ys))
+      zero
+ := pcomp ℕ
+      (listLength (A × B)
+        (listZip A B (nil A) ys))
+      (listLength (A × B)
+        (nil (A × B)))
+      zero
+      (cong (List (A × B)) ℕ
+        (listLength (A × B))
+        (listZip A B (nil A) ys)
+        (nil (A × B))
+        (listZip-nil-l A B ys))
+      (listLength-nil (A × B))
+
+def listLength-zip-cons (A B : U)
+    (x : A) (xs : List A)
+    (y : B) (ys : List B)
+  : Path ℕ
+      (listLength (A × B)
+        (listZip A B
+          (cons A x xs) (cons B y ys)))
+      (succ
+        (listLength (A × B)
+          (listZip A B xs ys)))
+ := pcomp ℕ
+      (listLength (A × B)
+        (listZip A B
+          (cons A x xs) (cons B y ys)))
+      (listLength (A × B)
+        (cons (A × B) (x, y)
+          (listZip A B xs ys)))
+      (succ
+        (listLength (A × B)
+          (listZip A B xs ys)))
+      (cong (List (A × B)) ℕ
+        (listLength (A × B))
+        (listZip A B
+          (cons A x xs) (cons B y ys))
+        (cons (A × B) (x, y)
+          (listZip A B xs ys))
+        (listZip-cons A B x xs y ys))
+      (listLength-cons (A × B) (x, y)
+        (listZip A B xs ys))

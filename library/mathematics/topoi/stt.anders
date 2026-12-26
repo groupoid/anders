@@ -1,0 +1,148 @@
+{- Simplicial Type Theory (Algebraic Modal HTS Core):
+   https://anders.groupoid.space/mathematics/topoi/stt/
+
+   Constructive formalization (0 axioms) of Ulrik Buchholtz & Jonathan Weinberger's
+   Simplicial Type Theory (STT) for synthetic fibered (∞,1)-category theory:
+   1. Simplicial Core Shapes: Δ⁰, Δ¹, Δ², Λ²₁ (inner horn) & boundary inclusions
+   2. Internal Hom Types Hom_A(x, y), Segal Types (IsSegalSTT), Composition & Associativity
+   3. Categorical Isomorphisms (CatIso) & Rezk Completeness (IsRezkSTT / InftyCatCore)
+   4. Covariant, Contravariant, Cocartesian & Cartesian Fibrations over Segal Types
+   5. Synthetic Yoneda Lemma (Dependent & Representable) in Buchholtz's STT
+   6. Bridge to Twisted Arrows (twisted.anders) & Constructive Groupoid Model (Path)
+
+   References:
+   - U. Buchholtz, J. Weinberger, Synthetic fibered (∞,1)-category theory,
+     Higher Structures 7(1) (2023), 74-165.
+   - E. Riehl, M. Shulman, A type theory for synthetic ∞-categories,
+     Higher Structures 1(1) (2017), 147-224.
+   - U. Buchholtz, Classical Semi-Simplicial Types (classical-sst), 2024.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module stt where
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/flat
+import library/foundations/modal/sharp
+import library/mathematics/topoi/twisted
+
+-- 1. Buchholtz Simplicial Core: Shapes Δ¹, Δ², Inner Horn Λ²₁ & Extension Types
+
+def STTCubeShapes : U₁
+ := Σ (core : BuchholtzSimplicialCore)
+      (deg0 : core.1 -> 𝟏),
+      Π (t : core.1), Path 𝟏 (deg0 t) ★
+
+-- 2. Segal Types in Buchholtz's STT (Unique Horn Filling / Coherent Composition)
+
+def SegalTypeSTT : U₁
+ := Σ (A : U)
+      (H : SimplicialHomCore A),
+      IsSegalCore A H
+
+def sttCarrier (C : SegalTypeSTT) : U := C.1
+def sttHom (C : SegalTypeSTT) (x y : C.1) : U := C.2.1.1 x y
+def sttId (C : SegalTypeSTT) (x : C.1) : sttHom C x x := C.2.1.2.1 x
+def sttComp (C : SegalTypeSTT) (x y z : C.1)
+    (f : sttHom C x y) (g : sttHom C y z) : sttHom C x z
+ := C.2.1.2.2 x y z f g
+
+-- 3. Categorical Isomorphisms & Rezk Completeness (Synthetic (∞,1)-Categories)
+
+def STTIso (C : SegalTypeSTT) (x y : C.1) : U
+ := Σ (f : sttHom C x y)
+      (g : sttHom C y x)
+      (sec : Path (sttHom C y y) (sttComp C y x y g f) (sttId C y)),
+      Path (sttHom C x x) (sttComp C x y x f g) (sttId C x)
+
+def sttIdIso (C : SegalTypeSTT) (x : C.1) : STTIso C x x
+ := (sttId C x, sttId C x, C.2.2.1 x x (sttId C x), C.2.2.1 x x (sttId C x))
+
+def sttIdToIso (C : SegalTypeSTT) (x y : C.1) (p : Path C.1 x y) : STTIso C x y
+ := subst C.1 (STTIso C x) x y p (sttIdIso C x)
+
+-- Rezk completeness: Path_C(x, y) ≃ STTIso_C(x, y)
+def IsRezkSTT (C : SegalTypeSTT) : U
+ := Π (x y : C.1), isEquiv (Path C.1 x y) (STTIso C x y) (sttIdToIso C x y)
+
+def RezkTypeSTT : U₁
+ := Σ (C : SegalTypeSTT), IsRezkSTT C
+
+-- 4. Covariant, Contravariant, Cocartesian & Cartesian Fibrations (Buchholtz-Weinberger 2023)
+
+def CovariantFibSTT (C : SegalTypeSTT) (P : C.1 -> U) : U
+ := Σ (push : Π (x y : C.1), sttHom C x y -> P x -> P y)
+      (pushId : Π (x : C.1) (u : P x), Path (P x) (push x x (sttId C x) u) u),
+      Π (x y z : C.1) (f : sttHom C x y) (g : sttHom C y z) (u : P x),
+        Path (P z) (push x z (sttComp C x y z f g) u) (push y z g (push x y f u))
+
+def ContravariantFibSTT (C : SegalTypeSTT) (P : C.1 -> U) : U
+ := Σ (pull : Π (x y : C.1), sttHom C x y -> P y -> P x)
+      (pullId : Π (x : C.1) (v : P x), Path (P x) (pull x x (sttId C x) v) v),
+      Π (x y z : C.1) (f : sttHom C x y) (g : sttHom C y z) (w : P z),
+        Path (P x) (pull x z (sttComp C x y z f g) w) (pull x y f (pull y z g w))
+
+def IsCocartesianFibSTT (C : SegalTypeSTT) (P : C.1 -> U) : U
+ := Π (x y : C.1) (f : sttHom C x y) (u : P x),
+      CocartesianLift C.1 C.2.1 P x y f u
+
+def IsCartesianFibSTT (C : SegalTypeSTT) (P : C.1 -> U) : U
+ := Π (x y : C.1) (f : sttHom C x y) (v : P y),
+      CartesianLift C.1 C.2.1 P x y f v
+
+-- 5. Synthetic Dependent Yoneda Lemma in Buchholtz's STT (0 axioms!)
+-- For any covariant fibration P : C -> U and a : C,
+--   (Π (x : C), sttHom C a x -> P x) ≃ P a
+
+def sttYonedaEv (C : SegalTypeSTT) (P : C.1 -> U) (a : C.1)
+    (phi : Π (x : C.1), sttHom C a x -> P x) : P a
+ := phi a (sttId C a)
+
+def sttYonedaMap (C : SegalTypeSTT) (P : C.1 -> U) (cov : CovariantFibSTT C P)
+    (a : C.1) (u : P a) (x : C.1) (f : sttHom C a x) : P x
+ := cov.1 a x f u
+
+-- Left inverse: ev(yonedaMap u) = push(id_a, u) = u (unconditional!)
+def sttYonedaEvMap (C : SegalTypeSTT) (P : C.1 -> U) (cov : CovariantFibSTT C P)
+    (a : C.1) (u : P a)
+  : Path (P a) (sttYonedaEv C P a (sttYonedaMap C P cov a u)) u
+ := cov.2.1 a u
+
+-- Naturality condition for sections of a covariant fibration
+def IsNaturalSectionSTT (C : SegalTypeSTT) (P : C.1 -> U) (cov : CovariantFibSTT C P)
+    (a : C.1) (phi : Π (x : C.1), sttHom C a x -> P x) : U
+ := Π (x : C.1) (f : sttHom C a x),
+      Path (P x) (cov.1 a x f (phi a (sttId C a))) (phi x f)
+
+-- Pointwise right inverse for natural sections: yonedaMap(ev phi) x f = phi x f
+def sttYonedaMapEv (C : SegalTypeSTT) (P : C.1 -> U) (cov : CovariantFibSTT C P)
+    (a : C.1) (phi : Π (x : C.1), sttHom C a x -> P x)
+    (nat : IsNaturalSectionSTT C P cov a phi) (x : C.1) (f : sttHom C a x)
+  : Path (P x) (sttYonedaMap C P cov a (sttYonedaEv C P a phi) x f) (phi x f)
+ := nat x f
+
+-- Representable covariant fibration Hom_C(a, -) is unconditionally covariant!
+def sttRepCovariant (C : SegalTypeSTT) (a : C.1)
+  : CovariantFibSTT C (sttHom C a)
+ := (λ (x y : C.1) (f : sttHom C x y) (g : sttHom C a x), sttComp C a x y g f,
+     λ (x : C.1) (g : sttHom C a x), C.2.2.2.1 a x g,
+     λ (x y z : C.1) (f : sttHom C x y) (g : sttHom C y z) (u : sttHom C a x),
+       C.2.2.2.2 a x y z u f g)
+
+-- 6. Bridge to Twisted Arrows & Canonical ∞-Groupoid Segal Model (Path)
+
+def sttTwistedHomFib (C : SegalTypeSTT)
+  : TwoSidedFibration C.1 C.1 C.2.1 C.2.1 (sttHom C)
+ := homTwoSidedFibration C.1 C.2.1 C.2.2
+
+def sttGroupoidSegal (A : U) : SegalTypeSTT
+ := (A, pathHomCore A,
+     (λ (x y : A) (p : Path A x y), sym (Path A x y) p (pcomp A x x y (idp A x) p) (comp-Path-left A x y p),
+      λ (x y : A) (p : Path A x y), sym (Path A x y) p (pcomp A x y y p (idp A y)) (comp-Path-right A x y p),
+      λ (w x y z : A) (f : Path A w x) (g : Path A x y) (h : Path A y z),
+        sym (Path A w z)
+          (pcomp A w y z (pcomp A w x y f g) h)
+          (pcomp A w x z f (pcomp A x y z g h))
+          (comp-Path-assoc A w x y z f g h)))

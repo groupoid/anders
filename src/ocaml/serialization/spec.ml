@@ -19,6 +19,8 @@ module Env = Map.Make(Ident)
 
 type dir = Zero | One
 
+type modality = MId | MFlat | MOp | MSharp
+
 module Dir =
 struct
   type t = dir
@@ -66,6 +68,12 @@ type exp =
   | ESpoke of exp * exp * exp * exp | EIndDisc of exp * exp * exp * exp * exp * exp
   | EIm of exp | EInf of exp | EIndIm of exp * exp | EJoin of exp      (* Infinitesimal Modality *)
   | EFla of exp | EFlaUnit of exp | EFlaCounit of exp | EIndFla of exp * exp    (* Flat Modality *)
+  | EModalPi of modality * exp * (ident * exp)                                  (* Modal Pi *)
+  | EModalLam of modality * exp * (ident * exp)                                 (* Modal Lambda *)
+  | EModalApp of modality * exp * exp                                           (* Modal App *)
+  | EOp of exp | EOpIntro of exp | EOpElim of exp                               (* Opposite Modality *)
+  | ED1 | EDDir of dir | EDAnd of exp * exp | EDOr of exp * exp                 (* Directed Interval Δ¹ *)
+  | EExt of exp | EDLam of exp | EDApp of exp * exp                             (* Extension / Hom *)
 
 type tele = ident * exp
 
@@ -73,6 +81,8 @@ let eLam p a b = ELam (a, (p, b))
 let ePi  p a b = EPi  (a, (p, b))
 let eSig p a b = ESig (a, (p, b))
 let eW   p a b = EW   (a, (p, b))
+let eModalLam mu p a b = EModalLam (mu, a, (p, b))
+let eModalPi  mu p a b = EModalPi  (mu, a, (p, b))
 
 let ezero = EDir Zero
 let eone  = EDir One
@@ -121,6 +131,10 @@ type error =
   | ExpectedFla       of exp
   | ExpectedFlaUnit   of exp
   | ExpectedFlaCounit of exp
+  | ExpectedModalPi   of exp
+  | ExpectedOp        of exp
+  | ExpectedExt       of exp
+  | ModalLockViolation of ident * modality * modality
   | ExpectedGlue      of exp
   | ExpectedSup       of exp
   | DNFSolverError    of exp * dir

@@ -1,0 +1,97 @@
+{- Synthetic Segal & Rezk Types, Automatic Functors & Natural Transformations:
+   https://anders.groupoid.space/mathematics/topoi/segal/
+
+   Layer 1 of the synthetic (∞,1)-category library (parity & improvement over
+   Riehl–Shulman rzk 03-segal, 04-rezk, 05-functors):
+   - Every function F : A → B is automatically a functor (apHom)
+   - Natural transformations are simply Hom (A → B) F G
+   - Functor categories Fun(A, B) := A → B inherit Segal composition pointwise
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module segal where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/modalpi
+import library/foundations/modal/tw
+import library/foundations/modal/infstt
+
+--- 1. Functors & Natural Transformations (Zero Boilerplate via Δ¹!)
+
+def InftyFunctor (A B : U) : U := A → B
+
+-- Action on morphisms is automatic via apHom
+def funcOnHom (A B : U) (F : InftyFunctor A B) (x y : A) (f : Hom A x y)
+  : Hom B (F x) (F y)
+ := apHom A B F x y f
+
+-- Functoriality preserves identities definitionally!
+def funcPresId (A B : U) (F : InftyFunctor A B) (x : A)
+  : Path (Hom B (F x) (F x)) (funcOnHom A B F x x (idHom A x)) (idHom B (F x))
+ := <_> idHom B (F x)
+
+-- Functoriality preserves Segal composition unconditionally!
+def funcPresComp (A B : U) (SA : IsSegal A) (SB : IsSegal B)
+    (F : InftyFunctor A B) (x y z : A) (f : Hom A x y) (g : Hom A y z)
+  : Path (Hom B (F x) (F z))
+         (segalComp B SB (F x) (F y) (F z)
+           (funcOnHom A B F x y f) (funcOnHom A B F y z g))
+         (funcOnHom A B F x z (segalComp A SA x y z f g))
+ := segalCompUnique B SB (F x) (F y) (F z)
+      (funcOnHom A B F x y f) (funcOnHom A B F y z g)
+      (funcOnHom A B F x z (segalComp A SA x y z f g))
+      (⟨ t ⟩ ⟨ s ⟩ F (((segalCompWitness A SA x y z f g) @@ t) @@ s))
+
+--- 2. Natural Transformations as Directed Morphisms in A → B
+
+def InftyNatTrans (A B : U) (F G : InftyFunctor A B) : U
+ := Hom (A → B) F G
+
+def natComponent (A B : U) (F G : InftyFunctor A B)
+    (alpha : InftyNatTrans A B F G) (x : A) : Hom B (F x) (G x)
+ := ⟨ t ⟩ (alpha @@ t) x
+
+def natFromComponents (A B : U) (F G : InftyFunctor A B)
+    (c : Π (x : A), Hom B (F x) (G x)) : InftyNatTrans A B F G
+ := ⟨ t ⟩ λ (x : A), c x @@ t
+
+-- Pointwise equivalence: Hom (A → B) F G ≃ Π (x : A), Hom B (F x) (G x)
+def natTransEquiv (A B : U) (F G : InftyFunctor A B)
+  : equiv (InftyNatTrans A B F G) (Π (x : A), Hom B (F x) (G x))
+ := (natComponent A B F G,
+     isoToEquiv (InftyNatTrans A B F G) (Π (x : A), Hom B (F x) (G x))
+       (natComponent A B F G) (natFromComponents A B F G)
+       (λ (c : Π (x : A), Hom B (F x) (G x)), <_> c)
+       (λ (alpha : InftyNatTrans A B F G), <_> alpha))
+
+-- Automatic naturality square for EVERY α : Hom (A → B) F G and f : Hom A x y!
+def natSquare (A B : U) (F G : InftyFunctor A B)
+    (alpha : InftyNatTrans A B F G) (x y : A) (f : Hom A x y)
+  : HomP (⟨ t ⟩ Hom B (F x) ((alpha @@ t) y))
+         (funcOnHom A B F x y f)
+         (⟨ t ⟩ (alpha @@ t) (f @@ t))
+ := ⟨ t ⟩ ⟨ s ⟩ (alpha @@ (t ∧d s)) (f @@ s)
+
+--- 3. Functor Category Fun(A, B) is Automatically a Segal Type
+
+def funSegal (A B : U) (SB : IsSegal B) : IsSegal (A → B)
+ := λ (F G H : A → B) (alpha : Hom (A → B) F G) (beta : Hom (A → B) G H),
+      ((⟨ s ⟩ λ (x : A), segalComp B SB (F x) (G x) (H x) (natComponent A B F G alpha x) (natComponent A B G H beta x) @@ s,
+        ⟨ t ⟩ ⟨ s ⟩ λ (x : A), ((segalCompWitness B SB (F x) (G x) (H x) (natComponent A B F G alpha x) (natComponent A B G H beta x)) @@ t) @@ s),
+       λ (w : Σ (gamma : Hom (A → B) F H), CompWitness (A → B) F G H alpha beta gamma),
+         <i> (⟨ s ⟩ λ (x : A),
+                (((SB (F x) (G x) (H x) (natComponent A B F G alpha x) (natComponent A B G H beta x)).2
+                   (natComponent A B F H w.1 x, ⟨ t ⟩ ⟨ u ⟩ ((w.2 @@ t) @@ u) x) @ i).1) @@ s,
+              ⟨ t ⟩ ⟨ s ⟩ λ (x : A),
+                ((((SB (F x) (G x) (H x) (natComponent A B F G alpha x) (natComponent A B G H beta x)).2
+                   (natComponent A B F H w.1 x, ⟨ u ⟩ ⟨ v ⟩ ((w.2 @@ u) @@ v) x) @ i).2) @@ t) @@ s))
+
+--- 4. Equivalences of (∞,1)-Categories
+
+def InftyCatEquiv (A B : U) (SA : IsSegal A) (SB : IsSegal B) : U
+ := Σ (F : A → B)
+      (G : B → A)
+      (eta : CatIso (A → A) (funSegal A A SA) (λ (x : A), G (F x)) (λ (x : A), x)),
+      CatIso (B → B) (funSegal B B SB) (λ (y : B), F (G y)) (λ (y : B), y)

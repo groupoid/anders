@@ -10,6 +10,9 @@ let showIdent : ident -> string = function
   | Ident (p, n) -> if !indices then p ^ "#" ^ Int64.to_string n else p
 
 let showDir : dir -> string = function | Zero -> "0" | One -> "1"
+let showDDir : dir -> string = function | Zero -> "0d" | One -> "1d"
+let showModality : modality -> string = function
+  | MId -> "id" | MFlat -> "♭" | MOp -> "op" | MSharp -> "♯"
 
 let showFace phi =
   if Env.is_empty phi then "(1 = 1)"
@@ -77,6 +80,19 @@ let rec ppExp paren e = let x = match e with
   | EFlaUnit e -> Printf.sprintf "♭-unit %s" (ppExp true e)
   | EFlaCounit e -> Printf.sprintf "♭-counit %s" (ppExp true e)
   | EIndFla (a, b) -> Printf.sprintf "ind-♭ %s %s" (ppExp true a) (ppExp true b)
+  | EModalPi (mu, a, (p, b)) -> Printf.sprintf "Π (%s :_%s %s), %s" (showIdent p) (showModality mu) (showExp a) (showExp b)
+  | EModalLam (mu, a, (p, b)) -> Printf.sprintf "λ (%s :_%s %s), %s" (showIdent p) (showModality mu) (showExp a) (showExp b)
+  | EModalApp (_, f, x) -> Printf.sprintf "%s %s" (showExp f) (ppExp true x)
+  | EOp e -> Printf.sprintf "op-mod %s" (ppExp true e)
+  | EOpIntro e -> Printf.sprintf "op-in %s" (ppExp true e)
+  | EOpElim e -> Printf.sprintf "op-elim %s" (ppExp true e)
+  | ED1 -> "Δ¹" | EDDir d -> showDDir d
+  | EDAnd (a, b) -> Printf.sprintf "%s ∧d %s" (ppExp true a) (ppExp true b)
+  | EDOr (a, b) -> Printf.sprintf "%s ∨d %s" (ppExp true a) (ppExp true b)
+  | EExt e -> "HomP " ^ ppExp true e
+  | EDLam (ELam (_, (i, e))) -> Printf.sprintf "⟨%s⟩ %s" (showIdent i) (showExp e)
+  | EDLam _ -> failwith "showExp: unreachable EDLam"
+  | EDApp (f, x) -> Printf.sprintf "%s @@ %s" (ppExp true f) (ppExp true x)
   | ECoequ (a, b, f, g) -> Printf.sprintf "coequ %s %s %s %s" (ppExp true a) (ppExp true b) (ppExp true f) (ppExp true g)
   | EIota2 (a, b, f, g, c) -> Printf.sprintf "ι₂ %s %s %s %s %s" (ppExp true a) (ppExp true b) (ppExp true f) (ppExp true g) (ppExp true c)
   | EResp (a, b, f, g, c) -> Printf.sprintf "resp %s %s %s %s %s" (ppExp true a) (ppExp true b) (ppExp true f) (ppExp true g) (ppExp true c)
@@ -89,7 +105,7 @@ let rec ppExp paren e = let x = match e with
 
   in match e with
   | EVar _ | EFst _ | ESnd _ | EI | EPre _ | ESystem _
-  | EKan _ | EHole | EDir _ | EPair _ | ENeg _
+  | EKan _ | EHole | EDir _ | ED1 | EDDir _ | EPair _ | ENeg _
   | EEmpty | EUnit | EBool | ENat | EStar | EFalse | ETrue | EZero -> x
   | _ -> parens paren x
 

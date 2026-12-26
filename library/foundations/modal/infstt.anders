@@ -1,0 +1,93 @@
+{- Synthetic (∞,1)-Category Theory Entry Point (infstt):
+   https://anders.groupoid.space/foundations/modal/infstt/
+
+   Unified entry point for Buchholtz–Gratzer–Weinberger Modal Simplicial
+   Type Theory built directly on the CCHM kernel primitives:
+   - directed.anders (Δ¹, HomP, Hom, automatic functoriality apHom)
+   - modalpi.anders  (ModalPi with MTT context locks :_♭, :_op, :_♯)
+   - tw.anders       (involutive op-mod, extensible Tw(A))
+
+   Leaves foundations/modal/stt.anders (pure Modal HTS) completely untouched.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module infstt where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/flat
+import library/foundations/modal/directed
+import library/foundations/modal/modalpi
+import library/foundations/modal/tw
+
+--- 1. Simplicial 2-Simplices & Inner Horn Fillers over Directed Types
+
+-- A 2-simplex witnessing h = g ∘ f in a directed type A:
+--   α : Π (t s : Δ¹), ... represented as a Hom in Hom-space (square with degenerate side)
+def CompWitness (A : U) (x y z : A) (f : Hom A x y) (g : Hom A y z) (h : Hom A x z) : U
+ := HomP (⟨ t ⟩ Hom A x (g @@ t)) f h
+
+-- Unique inner horn filling (Segal condition):
+-- For every composable pair (f : Hom A x y, g : Hom A y z),
+-- the space of composites (h, witness) is contractible.
+def IsSegal (A : U) : U
+ := Π (x y z : A) (f : Hom A x y) (g : Hom A y z),
+      isContr (Σ (h : Hom A x z), CompWitness A x y z f g h)
+
+def SegalType : U₁ := Σ (A : U), IsSegal A
+
+-- Canonical composition in a Segal type (0 axioms!)
+def segalComp (A : U) (S : IsSegal A) (x y z : A)
+    (f : Hom A x y) (g : Hom A y z) : Hom A x z
+ := (S x y z f g).1.1
+
+def segalCompWitness (A : U) (S : IsSegal A) (x y z : A)
+    (f : Hom A x y) (g : Hom A y z)
+  : CompWitness A x y z f g (segalComp A S x y z f g)
+ := (S x y z f g).1.2
+
+-- Uniqueness of composition up to Path
+def segalCompUnique (A : U) (S : IsSegal A) (x y z : A)
+    (f : Hom A x y) (g : Hom A y z) (h : Hom A x z)
+    (w : CompWitness A x y z f g h)
+  : Path (Hom A x z) (segalComp A S x y z f g) h
+ := <i> ((S x y z f g).2 (h, w) @ i).1
+
+-- Right unit law: f ∘ id_y = f (unconditional from ⟨ _ ⟩ f : CompWitness f id_y f!)
+def segalIdR (A : U) (S : IsSegal A) (x y : A) (f : Hom A x y)
+  : Path (Hom A x y) (segalComp A S x y y f (idHom A y)) f
+ := segalCompUnique A S x y y f (idHom A y) f (⟨ _ ⟩ f)
+
+-- Left unit law: id_x ∘ f = f (from initial segment ⟨ t ⟩ homInitSeg A x y f t!)
+def segalIdL (A : U) (S : IsSegal A) (x y : A) (f : Hom A x y)
+  : Path (Hom A x y) (segalComp A S x x y (idHom A x) f) f
+ := segalCompUnique A S x x y (idHom A x) f f (⟨ t ⟩ homInitSeg A x y f t)
+
+--- 2. Categorical Isomorphisms & Rezk Completeness (Synthetic (∞,1)-Categories)
+
+def CatIso (A : U) (S : IsSegal A) (x y : A) : U
+ := Σ (f : Hom A x y)
+      (g : Hom A y x)
+      (sec : Path (Hom A y y) (segalComp A S y x y g f) (idHom A y)),
+      Path (Hom A x x) (segalComp A S x y x f g) (idHom A x)
+
+def catIdIso (A : U) (S : IsSegal A) (x : A) : CatIso A S x x
+ := (idHom A x, idHom A x, segalIdL A S x x (idHom A x), segalIdL A S x x (idHom A x))
+
+def catIdToIso (A : U) (S : IsSegal A) (x y : A) (p : Path A x y) : CatIso A S x y
+ := subst A (CatIso A S x) x y p (catIdIso A S x)
+
+def IsRezk (A : U) (S : IsSegal A) : U
+ := Π (x y : A), isEquiv (Path A x y) (CatIso A S x y) (catIdToIso A S x y)
+
+def RezkType : U₁ := Σ (A : U) (S : IsSegal A), IsRezk A S
+
+--- 3. Discrete Types (∞-Groupoids inside Synthetic (∞,1)-Categories)
+
+def pathToHom (A : U) (x y : A) (p : Path A x y) : Hom A x y
+ := subst A (Hom A x) x y p (idHom A x)
+
+def IsDirDiscrete (A : U) : U
+ := Π (x y : A), isEquiv (Path A x y) (Hom A x y) (pathToHom A x y)
+
+def InftyGroupoid : U₁ := Σ (A : U), IsDirDiscrete A

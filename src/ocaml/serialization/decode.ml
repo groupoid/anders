@@ -32,6 +32,13 @@ struct
     | '\xFF' -> One
     | _      -> failwith "Dir?"
 
+  let modality () = match R.get () with
+    | '\x00' -> MId
+    | '\x01' -> MFlat
+    | '\x02' -> MOp
+    | '\x03' -> MSharp
+    | _      -> failwith "Modality?"
+
   let face () = let n = int () in let mu = ref Env.empty in
     for _ = 1 to n do
       let i = ident () in let d = dir () in
@@ -107,6 +114,20 @@ struct
     | '\x61' -> EFlaUnit (exp ())
     | '\x62' -> EFlaCounit (exp ())
     | '\x63' -> let (t, f) = exp2 () in EIndFla (t, f)
+    | '\x64' -> let mu = modality () in let (a, p, b) = clos () in EModalPi (mu, a, (p, b))
+    | '\x65' -> let mu = modality () in let (a, p, b) = clos () in EModalLam (mu, a, (p, b))
+    | '\x66' -> let mu = modality () in let (f, x) = exp2 () in EModalApp (mu, f, x)
+    | '\x67' -> EOp (exp ())
+    | '\x68' -> EOpIntro (exp ())
+    | '\x69' -> EOpElim (exp ())
+    | '\x70' -> ED1
+    | '\x71' -> EDDir Zero
+    | '\x72' -> EDDir One
+    | '\x73' -> let (i, j) = exp2 () in EDAnd (i, j)
+    | '\x74' -> let (i, j) = exp2 () in EDOr (i, j)
+    | '\x75' -> EExt (exp ())
+    | '\x76' -> EDLam (exp ())
+    | '\x77' -> let (f, x) = exp2 () in EDApp (f, x)
 
     | _      -> failwith "Term?"
 
@@ -170,6 +191,10 @@ struct
     | '\x16' -> ExpectedFla (exp ())
     | '\x17' -> ExpectedFlaUnit (exp ())
     | '\x18' -> ExpectedFlaCounit (exp ())
+    | '\x19' -> ExpectedModalPi (exp ())
+    | '\x1A' -> ExpectedOp (exp ())
+    | '\x1B' -> ExpectedExt (exp ())
+    | '\x1C' -> let x = ident () in let m1 = modality () in let m2 = modality () in ModalLockViolation (x, m1, m2)
     | _      -> failwith "Error?"
 
   let resp () = match R.get () with

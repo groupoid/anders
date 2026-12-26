@@ -39,6 +39,12 @@ let rec prettyPrintError : error -> string = function
   | ExpectedFla x          -> Printf.sprintf "“%s” expected to be a flat modality" (showExp x)
   | ExpectedFlaUnit x      -> Printf.sprintf "“%s” expected to be a flat modality unit" (showExp x)
   | ExpectedFlaCounit x    -> Printf.sprintf "“%s” expected to be a flat modality counit" (showExp x)
+  | ExpectedModalPi x      -> Printf.sprintf "  %s\nexpected to be ModalPi-type\n" (showExp x)
+  | ExpectedOp x           -> Printf.sprintf "“%s” expected to be an op modality" (showExp x)
+  | ExpectedExt x          -> Printf.sprintf "“%s” expected to be a HomP / extension type\n" (showExp x)
+  | ModalLockViolation (x, m1, m2) ->
+    Printf.sprintf "Modal lock violation: variable “%s” (mode %s) cannot be used under lock %s\n"
+      (showIdent x) (showModality m1) (showModality m2)
   | InvalidOpt x           -> Printf.sprintf "Unknown option “%s”\n" x
   | InvalidOptValue (p, x) -> Printf.sprintf "Unknown value “%s” of option “%s”\n" p x
 

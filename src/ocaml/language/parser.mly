@@ -10,6 +10,9 @@
         ("I",         EI);
         ("0",         EDir Zero);
         ("1",         EDir One);
+        ("Δ¹",        ED1);
+        ("0d",        EDDir Zero);
+        ("1d",        EDDir One);
         ("𝟎",         EEmpty);
         ("empty",     EEmpty);
         ("𝟏",         EUnit);
@@ -31,7 +34,13 @@
     | []           -> e
     | (p, a) :: xs -> ctor p a (telescope ctor e xs)
 
+  let rec mtelescope ctor mctor e : (modality option * ident * exp) list -> exp = function
+    | []                 -> e
+    | (None, p, a) :: xs -> ctor p a (mtelescope ctor mctor e xs)
+    | (Some mu, p, a) :: xs -> mctor mu p a (mtelescope ctor mctor e xs)
+
   let rec pLam e : ident list -> exp = function [] -> e | x :: xs -> EPLam (ELam (EI, (x, pLam e xs)))
+  let rec dLam e : ident list -> exp = function [] -> e | x :: xs -> EDLam (ELam (ED1, (x, dLam e xs)))
 
   type formula =
     | Falsehood
@@ -73,12 +82,15 @@
 %token W INDW SUP
 %token IM INF JOIN INDIM
 %token FLA FLAUNIT FLACOUNIT INDFLA
+%token COLON_FLAT COLON_OP COLON_SHARP COLON_ID
+%token OPMOD OPIN OPELIM
+%token DAND DOR HOMP DAPP DLT DGT
 %token COEQU IOTA2 RESP INDCOEQU DISC BASE HUB SPOKE INDDISC
 %token NAT ZERO SUCC INDNAT
 
-%left APPFORMULA
-%left OR
-%left AND
+%left APPFORMULA DAPP
+%left OR DOR
+%left AND DAND
 %right ARROW
 %right PROD
 
@@ -111,8 +123,15 @@ any_ident:
 ident : IRREF { Irrefutable } | any_ident { ident $1 }
 vars : ident+ { $1 }
 lense : LPARENS vars COLON exp2 RPARENS { List.map (fun x -> (x, $4)) $2 }
+mlense :
+  | LPARENS vars COLON exp2 RPARENS { List.map (fun x -> (None, x, $4)) $2 }
+  | LPARENS vars COLON_FLAT exp2 RPARENS { List.map (fun x -> (Some MFlat, x, $4)) $2 }
+  | LPARENS vars COLON_OP exp2 RPARENS { List.map (fun x -> (Some MOp, x, $4)) $2 }
+  | LPARENS vars COLON_SHARP exp2 RPARENS { List.map (fun x -> (Some MSharp, x, $4)) $2 }
+  | LPARENS vars COLON_ID exp2 RPARENS { List.map (fun x -> (Some MId, x, $4)) $2 }
 telescope : lense telescope { List.append $1 $2 } | lense { $1 }
-params : telescope { $1 } | { [] }
+mtelescope : mlense mtelescope { List.append $1 $2 } | mlense { $1 }
+params : mtelescope { $1 } | { [] }
 path : IDENT { getPath $1 }
 face : LPARENS IDENT IDENT IDENT RPARENS { face $2 $3 $4 }
 part : face+ ARROW exp2 { ($1, $3) }
@@ -122,19 +141,23 @@ repl : COLON IDENT exp2 EOF { Command ($2, $3) } | COLON IDENT EOF { Action $2 }
 exp1 : exp2 COMMA exp1 { EPair (ref None, $1, $3) } | exp2 { $1 }
 
 exp2:
-  | LAM telescope COMMA exp2 { telescope eLam $4 $2 }
-  | PI telescope COMMA exp2 { telescope ePi $4 $2 }
+  | LAM mtelescope COMMA exp2 { mtelescope eLam eModalLam $4 $2 }
+  | PI mtelescope COMMA exp2 { mtelescope ePi eModalPi $4 $2 }
   | SIGMA telescope COMMA exp2 { telescope eSig $4 $2 }
   | W telescope COMMA exp2 { telescope eW $4 $2 }
   | LT vars GT exp2 { pLam $4 $2 }
+  | DLT vars DGT exp2 { dLam $4 $2 }
   | exp3 { $1 }
 
 exp3:
   | exp3 APPFORMULA exp3 { EAppFormula ($1, $3) }
+  | exp3 DAPP exp3 { EDApp ($1, $3) }
   | exp3 ARROW exp3 { impl $1 $3 }
   | exp3 PROD exp3 { prod $1 $3 }
   | exp3 AND exp3 { EAnd ($1, $3) }
   | exp3 OR exp3 { EOr ($1, $3) }
+  | exp3 DAND exp3 { EDAnd ($1, $3) }
+  | exp3 DOR exp3 { EDOr ($1, $3) }
   | exp4 { $1 }
 
 exp4 :
@@ -166,6 +189,10 @@ exp4 :
   | FLAUNIT exp6 { EFlaUnit $2 }
   | FLACOUNIT exp6 { EFlaCounit $2 }
   | INDFLA exp6 exp6 { EIndFla ($2, $3) }
+  | OPMOD exp6 { EOp $2 }
+  | OPIN exp6 { EOpIntro $2 }
+  | OPELIM exp6 { EOpElim $2 }
+  | HOMP exp6 { EExt $2 }
   | COEQU exp6 exp6 exp6 exp6 { ECoequ ($2, $3, $4, $5) }
   | IOTA2 exp6 exp6 exp6 exp6 exp6 { EIota2 ($2, $3, $4, $5, $6) }
   | RESP exp6 exp6 exp6 exp6 exp6 { EResp ($2, $3, $4, $5, $6) }
@@ -195,12 +222,12 @@ exp6:
   | IDENT { getVar $1 }
 
 declarations:
-  | DEF any_ident params COLON exp2 DEFEQ exp2 { Def ($2, Some (telescope ePi $5 $3), telescope eLam $7 $3) }
-  | DEF any_ident params COLON exp2 DEFEQ EXT { Ext ($2, telescope ePi $5 $3, $7) }
-  | DEF any_ident params DEFEQ exp2 { Def ($2, None, telescope eLam $5 $3) }
-  | AXIOM any_ident params COLON exp2 { Axiom ($2, telescope ePi $5 $3) }
+  | DEF any_ident params COLON exp2 DEFEQ exp2 { Def ($2, Some (mtelescope ePi eModalPi $5 $3), mtelescope eLam eModalLam $7 $3) }
+  | DEF any_ident params COLON exp2 DEFEQ EXT { Ext ($2, mtelescope ePi eModalPi $5 $3, $7) }
+  | DEF any_ident params DEFEQ exp2 { Def ($2, None, mtelescope eLam eModalLam $5 $3) }
+  | AXIOM any_ident params COLON exp2 { Axiom ($2, mtelescope ePi eModalPi $5 $3) }
 
 decl:
-  | DEF any_ident params COLON exp2 DEFEQ exp2 { EDef ($2, $3, $5, $7) }
-  | DEF any_ident params DEFEQ exp2 { EDef ($2, $3, EHole, $5) }
-  | AXIOM any_ident params COLON exp2 { EDef ($2, $3, $5, EHole) }
+  | DEF any_ident params COLON exp2 DEFEQ exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, $5, $7) }
+  | DEF any_ident params DEFEQ exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, EHole, $5) }
+  | AXIOM any_ident params COLON exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, $5, EHole) }

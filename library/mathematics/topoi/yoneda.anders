@@ -1,0 +1,106 @@
+{- Synthetic Dependent & Representable Yoneda Lemma & Yoneda Embedding:
+   https://anders.groupoid.space/mathematics/topoi/yoneda/
+
+   Constructive formalization (0 axioms, NO naturality hypothesis!) of:
+   - Dependent Yoneda Lemma: (Π (x : C), Hom C a x → P x) ≃ P a
+   - Representable Yoneda Lemma: (Π (x : C), Hom C a x → Hom C b x) ≃ Hom C b a
+   - Presheaves PSh(C) and the Yoneda Embedding y : C → PSh(C)
+   - Full Faithfulness of the Yoneda Embedding (Buchholtz–Gratzer–Weinberger, LICS 2025)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module yoneda where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/modalpi
+import library/foundations/modal/tw
+import library/foundations/modal/infstt
+import library/mathematics/topoi/segal
+
+--- 1. Covariant Fibrations over Directed Types
+
+def CovLiftSpace (C : U) (P : C → U) (a x : C) (f : Hom C a x) (u : P a) : U
+ := Σ (v : P x), HomP (⟨ t ⟩ P (f @@ t)) u v
+
+def IsCovariant (C : U) (P : C → U) : U
+ := Π (a x : C) (f : Hom C a x) (u : P a), isContr (CovLiftSpace C P a x f u)
+
+def covPush (C : U) (P : C → U) (cov : IsCovariant C P)
+    (a x : C) (f : Hom C a x) (u : P a) : P x
+ := (cov a x f u).1.1
+
+def covLift (C : U) (P : C → U) (cov : IsCovariant C P)
+    (a x : C) (f : Hom C a x) (u : P a)
+  : HomP (⟨ t ⟩ P (f @@ t)) u (covPush C P cov a x f u)
+ := (cov a x f u).1.2
+
+--- 2. Unconditional Dependent Yoneda Lemma (0 axioms, NO nat hypothesis!)
+
+def yonedaEv (C : U) (P : C → U) (a : C)
+    (phi : Π (x : C), Hom C a x → P x) : P a
+ := phi a (idHom C a)
+
+def yonedaMap (C : U) (P : C → U) (cov : IsCovariant C P) (a : C)
+    (u : P a) (x : C) (f : Hom C a x) : P x
+ := covPush C P cov a x f u
+
+def yonedaEvMap (C : U) (P : C → U) (cov : IsCovariant C P) (a : C) (u : P a)
+  : Path (P a) (yonedaEv C P a (yonedaMap C P cov a u)) u
+ := <i> ((cov a a (idHom C a) u).2 (u, ⟨ _ ⟩ u) @ i).1
+
+-- Right inverse: completely unconditional via initial segment f @@ (t ∧d s)!
+def yonedaMapEv (C : U) (P : C → U) (cov : IsCovariant C P) (a : C)
+    (phi : Π (x : C), Hom C a x → P x) (x : C) (f : Hom C a x)
+  : Path (P x) (yonedaMap C P cov a (yonedaEv C P a phi) x f) (phi x f)
+ := <i> ((cov a x f (phi a (idHom C a))).2
+          (phi x f, ⟨ t ⟩ phi (f @@ t) (homInitSeg C a x f t)) @ i).1
+
+def depYonedaEquiv (C : U) (P : C → U) (cov : IsCovariant C P) (a : C)
+  : equiv (Π (x : C), Hom C a x → P x) (P a)
+ := (yonedaEv C P a,
+     isoToEquiv (Π (x : C), Hom C a x → P x) (P a)
+       (yonedaEv C P a) (yonedaMap C P cov a)
+       (yonedaEvMap C P cov a)
+       (λ (phi : Π (x : C), Hom C a x → P x),
+          <i> λ (x : C) (f : Hom C a x), yonedaMapEv C P cov a phi x f @ i))
+
+--- 3. Representable Families Hom_C(b, -) are Covariant for Every Segal Type C
+
+def repCovariant (C : U) (S : IsSegal C) (b : C) : IsCovariant C (Hom C b)
+ := λ (a x : C) (f : Hom C a x) (u : Hom C b a), S b a x u f
+
+--- 4. Representable Yoneda Lemma & Full Faithfulness of Yoneda Embedding
+
+def repYonedaEquiv (C : U) (S : IsSegal C) (a b : C)
+  : equiv (Π (x : C), Hom C a x → Hom C b x) (Hom C b a)
+ := depYonedaEquiv C (Hom C b) (repCovariant C S b) a
+
+-- Covariant presheaves (copresheaves) on C
+def CoPSh (C : U) : U₁ := Σ (P : C → U), IsCovariant C P
+
+-- Co-Yoneda embedding y : C → (C → U) sending b ↦ Hom C b
+def coYonedaEmb (C : U) (S : IsSegal C) (b : C) : CoPSh C
+ := (Hom C b, repCovariant C S b)
+
+-- Natural transformations between covariant presheaves
+def CoPShHom (C : U) (P Q : CoPSh C) : U
+ := Π (x : C), P.1 x → Q.1 x
+
+-- Yoneda action on morphisms: Hom C b a → CoPShHom C (y a) (y b)
+def yonedaOnHom (C : U) (S : IsSegal C) (a b : C) (g : Hom C b a)
+  : CoPShHom C (coYonedaEmb C S a) (coYonedaEmb C S b)
+ := yonedaMap C (Hom C b) (repCovariant C S b) a g
+
+-- Full Faithfulness of the Yoneda Embedding:
+--   Hom_C(b, a) ≃ CoPShHom_C(y a, y b) (0 axioms!)
+def yonedaFullyFaithful (C : U) (S : IsSegal C) (a b : C)
+  : equiv (Hom C b a) (CoPShHom C (coYonedaEmb C S a) (coYonedaEmb C S b))
+ := (yonedaOnHom C S a b,
+     isoToEquiv (Hom C b a) (CoPShHom C (coYonedaEmb C S a) (coYonedaEmb C S b))
+       (yonedaOnHom C S a b)
+       (yonedaEv C (Hom C b) a)
+       (λ (phi : CoPShHom C (coYonedaEmb C S a) (coYonedaEmb C S b)),
+          <i> λ (x : C) (f : Hom C a x), yonedaMapEv C (Hom C b) (repCovariant C S b) a phi x f @ i)
+       (yonedaEvMap C (Hom C b) (repCovariant C S b) a))

@@ -60,6 +60,13 @@ let flaunit    = fla "-unit" (* ♭-unit *)
 let flacounit  = fla "-counit" (* ♭-counit *)
 let indfla     = "ind-" fla (* ind-♭ *)
 
+let colon_flat  = ":_" fla (* :_♭ *)
+let colon_sharp = ":_\xE2\x99\xAF" (* :_♯ *)
+let colon_op    = ":_op"
+let colon_id    = ":_id"
+let dlt         = "<<" | "\xE2\x9F\xA8" (* ⟨ *)
+let dgt         = ">>" | "\xE2\x9F\xA9" (* ⟩ *)
+
 rule main = parse
 | nl            { nextLine lexbuf; main lexbuf }
 | inlineComment { nextLine lexbuf; main lexbuf }
@@ -67,6 +74,9 @@ rule main = parse
 | "begin"       { ext "" lexbuf }
 | ws+           { main lexbuf }
 | kan as s      { KAN (getLevel s) } | pre as s      { PRE (getLevel s) }
+| colon_flat    { COLON_FLAT }       | colon_sharp   { COLON_SHARP }
+| colon_op      { COLON_OP }         | colon_id      { COLON_ID }
+| dlt           { DLT }              | dgt           { DGT }
 | ":"           { COLON }            | ","           { COMMA }
 | "("           { LPARENS }          | ")"           { RPARENS }
 | "["           { LSQ }              | "]"           { RSQ }
@@ -81,6 +91,13 @@ rule main = parse
   match s with
   | "/\\"                    | "\xE2\x88\xA7"    -> AND       (* ∧ *)
   | "\\/"                    | "\xE2\x88\xA8"    -> OR        (* ∨ *)
+  | "/\\d"                   | "\xE2\x88\xA7d"   -> DAND      (* ∧d *)
+  | "\\/d"                   | "\xE2\x88\xA8d"   -> DOR       (* ∨d *)
+  | "@@"                                         -> DAPP
+  | "HomP"                                       -> HOMP
+  | "op-mod"                                     -> OPMOD
+  | "op-in"                                      -> OPIN
+  | "op-elim"                                    -> OPELIM
   | "forall"                 | "\xCE\xA0" | "П"  -> PI        (* Π *)
   | "summa"                  | "\xCE\xA3"        -> SIGMA     (* Σ *)
   | "\\"                     | "\xCE\xBB"        -> LAM       (* λ *)

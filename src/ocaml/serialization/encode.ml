@@ -31,6 +31,12 @@ struct
     | Zero -> W.put '\x00'
     | One  -> W.put '\xFF'
 
+  let modality = function
+    | MId    -> W.put '\x00'
+    | MFlat  -> W.put '\x01'
+    | MOp    -> W.put '\x02'
+    | MSharp -> W.put '\x03'
+
   let face mu = int (Env.cardinal mu);
     Env.iter (fun i d -> ident i; dir d) mu
 
@@ -103,6 +109,20 @@ struct
     | EFlaUnit e           -> W.put '\x61'; exp e
     | EFlaCounit e         -> W.put '\x62'; exp e
     | EIndFla (t, f)       -> W.put '\x63'; exp2 t f
+    | EModalPi (mu, a, (p, b))  -> W.put '\x64'; modality mu; exp a; ident p; exp b
+    | EModalLam (mu, a, (p, b)) -> W.put '\x65'; modality mu; exp a; ident p; exp b
+    | EModalApp (mu, f, x)      -> W.put '\x66'; modality mu; exp2 f x
+    | EOp e                -> W.put '\x67'; exp e
+    | EOpIntro e           -> W.put '\x68'; exp e
+    | EOpElim e            -> W.put '\x69'; exp e
+    | ED1                  -> W.put '\x70'
+    | EDDir Zero           -> W.put '\x71'
+    | EDDir One            -> W.put '\x72'
+    | EDAnd (i, j)         -> W.put '\x73'; exp2 i j
+    | EDOr (i, j)          -> W.put '\x74'; exp2 i j
+    | EExt e               -> W.put '\x75'; exp e
+    | EDLam e              -> W.put '\x76'; exp e
+    | EDApp (f, x)         -> W.put '\x77'; exp2 f x
 
   and exp2 a b = exp a; exp b
   and exp3 a b c = exp a; exp b; exp c
@@ -158,6 +178,10 @@ struct
     | ExpectedFla e          -> W.put '\x16'; exp e
     | ExpectedFlaUnit e      -> W.put '\x17'; exp e
     | ExpectedFlaCounit e    -> W.put '\x18'; exp e
+    | ExpectedModalPi e      -> W.put '\x19'; exp e
+    | ExpectedOp e           -> W.put '\x1A'; exp e
+    | ExpectedExt e          -> W.put '\x1B'; exp e
+    | ModalLockViolation (x, m1, m2) -> W.put '\x1C'; ident x; modality m1; modality m2
 
   let resp = function
     | Version (i, j, k) -> W.put '\x10'; int64 i; int64 j; int64 k

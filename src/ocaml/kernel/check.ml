@@ -136,12 +136,18 @@ let is_constant_motive = function
   | _ -> false
 
 let rec getRho ctx x = match ctx_find_opt x ctx with
+  | Some (sc, _, Value ty, Value v) ->
+    if sc = Local && ty = VD1 then
+      let d0 = Option.value ~default:0 (Env.find_opt x ctx.lock_depth) in
+      let applied = take_n (List.length ctx.locks - d0) ctx.locks in
+      if mode_comp_list applied = MOp then revDFormula v else v
+    else v
   | Some (_, _, _, Value v) -> v
   | Some (_, _, _, Lazy (g, e, r)) ->
     begin match !r with
     | Some v -> v
     | None ->
-      let v = eval { globals = g; locals = Env.empty } e in
+      let v = eval { empty_ctx with globals = g } e in
       mark_closed v;
       r := Some v;
       v
@@ -213,6 +219,23 @@ and eval ctx e0 = incr c_eval; if !Term.in_support > 0 then incr c_eval_sup; bur
   | EFlaUnit e           -> flaunit (eval ctx e)
   | EFlaCounit e         -> flacounit (eval ctx e)
   | EIndFla (a, b)       -> VIndFla (eval ctx a, eval ctx b)
+  | EModalPi (mu, a, (p, b))  -> let t = eval ctx a in VModalPi (mu, t, (fresh p, closByValMode ctx mu p t b))
+  | EModalLam (mu, a, (p, b)) -> let t = eval ctx a in VModalLam (mu, t, (fresh p, closByValMode ctx mu p t b))
+  | EModalApp (mu, f, x)      -> app (eval ctx f, eval (lock_ctx mu ctx) x)
+  | EOp e                -> op_type (eval ctx e)
+  | EOpIntro e           -> op_intro (eval (lock_ctx MOp ctx) e)
+  | EOpElim e            -> op_elim (eval (lock_ctx MOp ctx) e)
+  | ED1                  -> VD1
+  | EDDir d              -> if is_op_flipped ctx then revDFormula (VDDir d) else VDDir d
+  | EDAnd (e1, e2)       ->
+    let v1 = eval ctx e1 in let v2 = eval ctx e2 in
+    if is_op_flipped ctx then orDFormula (v1, v2) else andDFormula (v1, v2)
+  | EDOr (e1, e2)        ->
+    let v1 = eval ctx e1 in let v2 = eval ctx e2 in
+    if is_op_flipped ctx then andDFormula (v1, v2) else orDFormula (v1, v2)
+  | EExt e               -> VExt (eval ctx e)
+  | EDLam e              -> VDLam (eval ctx e)
+  | EDApp (f, x)         -> dapp (eval ctx f) (eval ctx x)
   | ECoequ (a, b, f, g)                -> VCoequ (eval ctx a, eval ctx b, eval ctx f, eval ctx g)
   | EIota2 (a, b, f, g, c)             -> VIota2 (eval ctx a, eval ctx b, eval ctx f, eval ctx g, eval ctx c)
   | EResp (a, b, f, g, c)              -> VResp (eval ctx a, eval ctx b, eval ctx f, eval ctx g, eval ctx c)
@@ -222,6 +245,33 @@ and eval ctx e0 = incr c_eval; if !Term.in_support > 0 then incr c_eval_sup; bur
   | EHub (s, a, f)                     -> VHub (eval ctx s, eval ctx a, eval ctx f)
   | ESpoke (s, a, f, x)                -> VSpoke (eval ctx s, eval ctx a, eval ctx f, eval ctx x)
   | EIndDisc (s, a, x, nc, nh, ns')    -> VIndDisc (eval ctx s, eval ctx a, eval ctx x, eval ctx nc, eval ctx nh, eval ctx ns')
+
+and dapp v x = match v with
+  | VDLam f -> app (f, x)
+  | VApp (VTransp (VPLam (VLam (VI, (_, g))), phi), u0) ->
+    let i' = freshName "ι" in
+    begin match g (Var (i', VI)) with
+    | VApp (VApp (VExt p, v0), w0) ->
+      if orEq phi vone then dapp u0 x else
+      if dOrEq x vzero_d then act0 i' vone v0 else
+      if dOrEq x vone_d then act0 i' vone w0 else
+      if conv (act0 i' vone v0) (transport i' (dapp p vzero_d) phi (act0 i' vzero v0)) &&
+         conv (act0 i' vone w0) (transport i' (dapp p vone_d) phi (act0 i' vzero w0))
+      then transport i' (dapp p x) phi (dapp u0 x)
+      else VDApp (v, x)
+    | _ -> VDApp (v, x)
+    end
+  | VHComp (VApp (VApp (VExt p, v0), w0), r, u, u0) ->
+    if dOrEq x vzero_d then v0 else
+    if dOrEq x vone_d then w0 else
+    let i = freshName "ι" in
+    homcom (dapp p x) r i (VSystem (walk (fun f -> dapp f x) r (app (u, dim i)))) (dapp u0 x)
+  | _ ->
+    begin try
+      let (_, u0, u1) = extExt (inferV v) in
+      if dOrEq x vzero_d then u0 else if dOrEq x vone_d then u1 else VDApp (v, x)
+    with Failure _ as e -> raise e | _ -> VDApp (v, x)
+    end
 
 and appFormula v x = match v with
   | VPLam f -> app (f, x)
@@ -589,6 +639,23 @@ and transport_internal i p phi u0 = match p, phi, u0 with
 
   | VFla t, _, VFlaUnit a -> VFlaUnit (transport i t phi a)
 
+  (* transpⁱ (op-mod A) φ (op-in a) = op-in (transpⁱ A φ a) *)
+
+  | VOp t, _, VOpIntro a -> op_intro (transport i t phi a)
+
+  (* transpⁱ (Π (x :_μ A), B) φ u₀ *)
+
+  | VModalPi (mu, t, (x, b)), phi, u0 ->
+    if not (mem i t) then
+      VModalLam (mu, t, (x, fun x -> transport i (b x) phi (app (u0, x))))
+    else
+      let x_id = fresh x in
+      let j = freshName "ι" in let k = freshName "κ" in
+      VModalLam (mu, act0 i vone t, (x_id, fun x ->
+        let v = transFill j (act0 i (VNeg (dim j)) t) phi x in
+        transport k (swap i k (b (v (VNeg (dim k)))))
+          phi (app (u0, v vone))))
+
   (* transpⁱ (Π (x : A), B) φ u₀ v = transpⁱ B(x/w) φ (u₀ w(i/0)), w = transp-Fill⁻ⁱ A φ v, v : A(i/1) *)
 
   | VPi (t, (x, b)), phi, u0 ->
@@ -941,6 +1008,29 @@ and homcom t r i u u0 =
 
   | VFla t, _, VSystem u, VFlaUnit u0 when System.for_all (fun _ f -> isFlaUnit (force_face f)) u -> VFlaUnit (homcom t r i (VSystem (map_face extFlaUnit u)) u0)
 
+  (* hcompⁱ (op-mod A) [φ ↦ op-in u] (op-in u₀) = op-in (hcompⁱ A [φ ↦ u] u₀) *)
+
+  | VOp t, _, VSystem u, VOpIntro u0 when System.for_all (fun _ f -> isOpIntro (force_face f)) u ->
+    op_intro (homcom t r i (VSystem (map_face extOpIntro u)) u0)
+
+  (* hcompⁱ (Π (x :_μ A), B) φ u u₀ *)
+
+  | VModalPi (mu, t', (x, b)), _, _, _ ->
+    let x_id = fresh x in
+    let walked = walk (fun v -> v) r u in
+    VModalLam (mu, t', (x_id, fun v ->
+      homcom (b v) r i (VSystem (map_face (fun f -> app (f, v)) walked)) (app (u0, v))))
+
+  (* hcompⁱ (HomP P v w) φ u u₀ *)
+
+  | VApp (VApp (VExt p, v0), w0), _, _, _ ->
+    let j = freshName "τ" in
+    let walked = walk (fun v -> v) r u in
+    VDLam (VLam (VD1, (j, fun x ->
+      if dOrEq x vzero_d then v0 else
+      if dOrEq x vone_d then w0 else
+      homcom (dapp p x) r i (VSystem (map_face (fun f -> dapp f x) walked)) (dapp u0 x))))
+
   (* hcompⁱ (ℑ A) [φ ↦ ℑ-unit u] (ℑ-unit u₀) = ℑ-unit (hcompⁱ A [φ ↦ u] u₀) *)
 
   | VIm t, _, VSystem u, VInf u0 when System.for_all (fun _ f -> isInf (force_face f)) u -> VInf (homcom t r i (VSystem (map_face extInf u)) u0)
@@ -1091,7 +1181,7 @@ and equiv t1 t2 = VSig (implv t1 t2, (freshName "f", isEquiv t1 t2))
 and equivSingl t0 = VSig (inferV t0, (freshName "T", fun t -> equiv t t0))
 and equivPtSingl t0 = VSig (inferV t0, (freshName "T", fun t -> prodv (equiv t t0) t))
 
-and closByVal ctx p t e =
+and closByValMode ctx mu p t e =
   let captured = !ivar_depth in
   fun v -> traceClos e p v;
   let ctx' = match v with
@@ -1101,7 +1191,9 @@ and closByVal ctx p t e =
     | VI, Var (_, VI) -> max !ivar_depth (captured + 1)
     | VI, VDir _ -> captured
     | _ -> max !ivar_depth captured in
-  at_depth d (fun () -> eval (upLocal ctx' p t v) e)
+  at_depth d (fun () -> eval (upLocalMode ctx' mu p t v) e)
+
+and closByVal ctx p t e = closByValMode ctx MId p t e
 
 and app (v, x) =
 
@@ -1133,6 +1225,7 @@ and app (v, x) =
   | VTransp (p, i), u0 -> transp p i u0
   | VSystem ts, x -> reduceSystem ts x
   | VLam (_, (_, f)), v -> f v
+  | VModalLam (_, _, (_, f)), v -> f v
   | VInc (t, r), v -> inc t r v
 
   (* ind₁ C x ★ ~> x *)
@@ -1259,7 +1352,7 @@ and inferV v = traceInferV v; match v with
   | VApp (f, x)              ->
   begin match inferV f with
     | VPartialP (t, _) -> app (t, x)
-    | VPi (_, (_, g)) -> g x
+    | VPi (_, (_, g)) | VModalPi (_, _, (_, g)) -> g x
     | v -> raise (Internal (ExpectedPi (rbV v)))
   end
   | VAppFormula (f, x)       ->
@@ -1314,6 +1407,24 @@ and inferV v = traceInferV v; match v with
   | VFlaUnit v -> VFla (inferV v)
   | VFlaCounit v -> extFla (inferV v)
   | VIndFla (a, b) -> inferIndFla a b
+  | VModalPi (_, t, (x, f)) -> inferVTele (if !Options.impredicativity then impred else imax) t x f
+  | VModalLam (mu, t, (x, f)) -> VModalPi (mu, t, (x, fun v -> inferV (f v)))
+  | VOp t -> inferV t
+  | VOpIntro v -> op_type (inferV v)
+  | VOpElim v -> extOp (inferV v)
+  | VD1 -> VPre Z.zero
+  | VDDir _ | VDAnd _ | VDOr _ -> VD1
+  | VExt p ->
+    let v = Var (freshName "τ", VD1) in
+    let t = inferV (dapp p v) in
+    let v0 = dapp p vzero_d in let v1 = dapp p vone_d in implv v0 (implv v1 t)
+  | VDApp (f, x) ->
+    let (p, _, _) = extExt (inferV f) in
+    dapp p x
+  | VDLam (VLam (VD1, (_, g))) ->
+    let t = VLam (VD1, (freshName "τ", g >> inferV)) in
+    VApp (VApp (VExt (VDLam t), g vzero_d), g vone_d)
+  | VDLam _ -> raise (Internal (InferError (rbV v)))
   | VCoequ (a, b, _, _) -> VKan (max (extSet (inferV a)) (extSet (inferV b)))
   | VIota2 (a, b, f, g, _) -> VCoequ (a, b, f, g)
   | VResp (a, b, f, g, c) ->
@@ -1603,6 +1714,41 @@ and act_internal rho v = match v with
   | VIndFla (a, b) as v  ->
     let a' = act rho a in let b' = act rho b in
     if a == a' && b == b' then v else VIndFla (a', b')
+  | VModalPi (mu, t, ((x, b) as c)) as v' ->
+    let t' = act rho t in
+    let s_b = IdentSet.remove x (get_support v') in
+    let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
+             then mk_acted_clos t x rho b
+             else c in
+    if t == t' && c == c' then v' else VModalPi (mu, t', c')
+  | VModalLam (mu, t, ((x, b) as c)) as v' ->
+    let t' = act rho t in
+    let s_b = IdentSet.remove x (get_support v') in
+    let c' = if IdentSet.exists (fun i -> Env.mem i rho) s_b
+             then mk_acted_clos t x rho b
+             else c in
+    if t == t' && c == c' then v' else VModalLam (mu, t', c')
+  | VOp t as v ->
+    let t' = act rho t in if t == t' then v else op_type t'
+  | VOpIntro v as v' ->
+    let v'' = act rho v in if v == v'' then v' else op_intro v''
+  | VOpElim v as v' ->
+    let v'' = act rho v in if v == v'' then v' else op_elim v''
+  | VD1 -> VD1
+  | VDDir _ as v -> v
+  | VDAnd (a, b) as v ->
+    let a' = act rho a in let b' = act rho b in
+    if a == a' && b == b' then v else andDFormula (a', b')
+  | VDOr (a, b) as v ->
+    let a' = act rho a in let b' = act rho b in
+    if a == a' && b == b' then v else orDFormula (a', b')
+  | VExt t as v ->
+    let t' = act rho t in if t == t' then v else VExt t'
+  | VDLam t as v ->
+    let t' = act rho t in if t == t' then v else VDLam t'
+  | VDApp (f, x) as v ->
+    let f' = act rho f in let x' = act rho x in
+    if f == f' && x == x' then v else dapp f' x'
 
 and act_system rho ts =
   let ts' = bimap (actVar rho) (fun mu -> upd mu >> act rho) ts in
@@ -1657,6 +1803,21 @@ and conv_internal v1 v2 =
        let run () = conv (app (b, x)) (f x) in
        let r = match a with VI -> at_depth (!ivar_depth + 1) run | _ -> run () in
        decr conv_depth; r)
+    | VModalPi (m1, a, (_, f)), VModalPi (m2, b, (_, g)) ->
+      m1 = m2 && conv a b && (f == g || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+        let r = conv (f x) (g x) in decr conv_depth; r))
+    | VModalLam (m1, a, (_, f)), VModalLam (m2, b, (_, g)) ->
+      m1 = m2 && conv a b && (f == g || conv a VEmpty || (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+        let r = conv (f x) (g x) in decr conv_depth; r))
+    | VModalLam (_, a, (_, f)), b | b, VModalLam (_, a, (_, f)) ->
+      (incr conv_depth; let x = Var (Ident ("__conv__", Int64.of_int !conv_depth), a) in
+       let r = conv (app (b, x)) (f x) in decr conv_depth; r)
+    | VDLam f, VDLam g ->
+      (incr conv_depth; let t = Var (Ident ("__conv_ddim__", Int64.of_int !conv_depth), VD1) in
+       let r = conv (app (f, t)) (app (g, t)) in decr conv_depth; r)
+    | VDLam f, v | v, VDLam f ->
+      (incr conv_depth; let t = Var (Ident ("__conv_ddim__", Int64.of_int !conv_depth), VD1) in
+       let r = conv (dapp v t) (app (f, t)) in decr conv_depth; r)
     | VPre u, VPre v -> ieq u v
     | VPLam f, VPLam g -> (incr conv_depth; let i = Var (Ident ("__conv_dim__", Int64.of_int !conv_depth), VI) in
        let r = at_depth (!ivar_depth + 1) (fun () -> conv (app (f, i)) (app (g, i))) in decr conv_depth; r)
@@ -1718,6 +1879,15 @@ and conv_internal v1 v2 =
     | VFlaUnit u, VFlaUnit v -> u == v || conv u v
     | VFlaCounit u, VFlaCounit v -> u == v || conv u v
     | VIndFla (a1, b1), VIndFla (a2, b2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2)
+    | VOp u, VOp v -> u == v || conv u v
+    | VOpIntro u, VOpIntro v -> u == v || conv u v
+    | VOpElim u, VOpElim v -> u == v || conv u v
+    | VD1, VD1 -> true
+    | VDOr _, _ | _, VDOr _
+    | VDAnd _, _ | _, VDAnd _
+    | VDDir _, _ | _, VDDir _ -> dOrEq v1 v2
+    | VExt u, VExt v -> u == v || conv u v
+    | VDApp (f, x), VDApp (g, y) -> (f == g || conv f g) && (x == y || conv x y)
     | VCoequ (a1, b1, f1, g1), VCoequ (a2, b2, f2, g2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2) && (f1 == f2 || conv f1 f2) && (g1 == g2 || conv g1 g2)
     | VIota2 (a1, b1, f1, g1, c1), VIota2 (a2, b2, f2, g2, c2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2) && (f1 == f2 || conv f1 f2) && (g1 == g2 || conv g1 g2) && (c1 == c2 || conv c1 c2)
     | VResp (a1, b1, f1, g1, c1), VResp (a2, b2, f2, g2, c2) -> (a1 == a2 || conv a1 a2) && (b1 == b2 || conv b1 b2) && (f1 == f2 || conv f1 f2) && (g1 == g2 || conv g1 g2) && (c1 == c2 || conv c1 c2)
@@ -1771,12 +1941,27 @@ and eqNf v1 v2 : unit = traceEqNF v1 v2;
 (* Type checker itself *)
 
 and lookup ctx x = match ctx_find_opt x ctx with
-  | Some (_, _, Value v, _) -> v
+  | Some (sc, _, Value v, _) ->
+    if sc = Local && ctx.locks <> [] && v <> VI then begin
+      let d0 = Option.value ~default:0 (Env.find_opt x ctx.lock_depth) in
+      let applied = take_n (List.length ctx.locks - d0) ctx.locks in
+      let mu_lock = mode_comp_list applied in
+      if v = VD1 then begin
+        if mu_lock = MFlat then raise (Internal (ModalLockViolation (x, MId, MFlat)))
+      end else begin
+        let nu = Option.value ~default:MId (Env.find_opt x ctx.modes) in
+        if not (mode_leq nu mu_lock) then raise (Internal (ModalLockViolation (x, nu, mu_lock)))
+      end
+    end else if sc = Local && ctx.locks = [] && v <> VI && v <> VD1 then begin
+      let nu = Option.value ~default:MId (Env.find_opt x ctx.modes) in
+      if not (mode_leq nu MId) then raise (Internal (ModalLockViolation (x, nu, MId)))
+    end;
+    v
   | Some (_, _, Lazy (g, e, r), _) ->
     begin match !r with
     | Some v -> v
     | None ->
-      let v = eval { globals = g; locals = Env.empty } e in
+      let v = eval { empty_ctx with globals = g } e in
       mark_closed v;
       r := Some v;
       v
@@ -1791,6 +1976,17 @@ and check ctx (e0 : exp) (t0 : value) = traceCheck e0 t0;
     let x = Var (p, t) in let ctx' = upLocal ctx p t x in
     let run () = check ctx' b (g x) in
     begin match t with VI -> at_depth (!ivar_depth + 1) run | _ -> run () end
+  | EModalLam (mu, a, (p, b)), VModalPi (mu', t, (_, g)) ->
+    if mu <> mu' then raise (Internal (Ineq (rbV (VModalPi (mu, eval ctx a, (p, fun _ -> VHole))), rbV t0)));
+    ignore (extSet (infer ctx a)); eqNf (eval ctx a) t;
+    let x = Var (p, t) in let ctx' = upLocalMode ctx mu p t x in
+    check ctx' b (g x)
+  | EDLam (ELam (ED1, (i, e))), VApp (VApp (VExt p, u0), u1) ->
+    let v = Var (i, VD1) in let ctx' = upLocal ctx i VD1 v in
+    let v0 = eval (upLocal ctx i VD1 vzero_d) e in
+    let v1 = eval (upLocal ctx i VD1 vone_d) e in
+    check ctx' e (dapp p v);
+    eqNf v0 u0; eqNf v1 u1
   | EPair (r, e1, e2), VSig (t, (p, g)) ->
     ignore (extSet (inferV t)); check ctx e1 t;
     check ctx e2 (g (eval ctx e1));
@@ -1857,8 +2053,36 @@ and infer ctx e : value = traceInfer e; match e with
   | EApp (f, x) -> begin match infer ctx f with
     | VPartialP (t, i) -> check ctx x (isOne i); app (t, eval ctx x)
     | VPi (t, (_, g)) -> check ctx x t; g (eval ctx x)
+    | VModalPi (mu, t, (_, g)) ->
+      let ctx_l = lock_ctx mu ctx in
+      check ctx_l x t; g (eval ctx_l x)
     | v -> raise (Internal (ExpectedPi (rbV v)))
   end
+  | EModalPi (mu, a, (p, b)) ->
+    inferModalTele ctx mu (if !Options.impredicativity then impred else imax) p a b
+  | EModalLam (mu, a, (p, b)) -> inferModalLam ctx mu p a b
+  | EModalApp (mu, f, x) -> begin match infer ctx f with
+    | VModalPi (mu', t, (_, g)) when mu = mu' ->
+      let ctx_l = lock_ctx mu ctx in
+      check ctx_l x t; g (eval ctx_l x)
+    | v -> raise (Internal (ExpectedModalPi (rbV v)))
+  end
+  | EOp e -> let t = infer ctx e in ignore (extSet t); t
+  | EOpIntro e -> op_type (infer (lock_ctx MOp ctx) e)
+  | EOpElim e -> extOp (infer (lock_ctx MOp ctx) e)
+  | ED1 -> VPre Z.zero | EDDir _ -> VD1
+  | EDOr (e1, e2) | EDAnd (e1, e2) -> check ctx e1 VD1; check ctx e2 VD1; VD1
+  | EExt p -> inferExt ctx p
+  | EDLam (ELam (ED1, (i, e))) ->
+    let ctx' = upLocal ctx i VD1 (Var (i, VD1)) in
+    ignore (infer ctx' e);
+    let g j = eval (upLocal ctx i VD1 j) e in
+    let t = VLam (VD1, (freshName "τ", fun x -> inferV (g x))) in
+    VApp (VApp (VExt (VDLam t), g vzero_d), g vone_d)
+  | EDLam _ -> raise (Internal (InferError e))
+  | EDApp (f, x) -> check ctx x VD1;
+    let (p, _, _) = extExt (infer ctx f) in
+    dapp p (eval ctx x)
   | EFst e -> fst (extSigG (infer ctx e))
   | ESnd e -> let (_, (_, g)) = extSigG (infer ctx e) in g (vfst (eval ctx e))
   | EField (e, p) -> inferField ctx p e
@@ -2052,6 +2276,23 @@ and inferLam ctx p a e =
   VPi (t, (p, fun x ->
     let d = match t, x with VI, Var (_, VI) -> captured + 1 | _ -> captured in
     at_depth d (fun () -> inferV (eval (upLocal ctx p t x) e))))
+
+and inferModalTele ctx mu g p a b =
+  let ta = infer ctx a in
+  ignore (extSet ta);
+  let t = eval ctx a in let x = Var (p, t) in
+  let ctx' = upLocalMode ctx mu p t x in
+  let v = infer ctx' b in
+  g ta v
+
+and inferModalLam ctx mu p a e =
+  ignore (extSet (infer ctx a)); let t = eval ctx a in
+  ignore (infer (upLocalMode ctx mu p t (Var (p, t))) e);
+  VModalPi (mu, t, (p, fun x -> inferV (eval (upLocalMode ctx mu p t x) e)))
+
+and inferExt ctx p =
+  let (_, t0, t1) = extExt (infer ctx p) in
+  let u = inferV t0 in ignore (extSet u); implv t0 (implv t1 u)
 
 and inferPath ctx p =
   let (_, t0, t1) = extPathP (infer ctx p) in

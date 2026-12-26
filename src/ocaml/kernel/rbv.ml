@@ -69,5 +69,17 @@ let rec rbV v = (*traceRbV v;*) match v with
   | VFlaUnit v           -> EFlaUnit (rbV v)
   | VFlaCounit v         -> EFlaCounit (rbV v)
   | VIndFla (a, b)       -> EIndFla (rbV a, rbV b)
+  | VModalPi (mu, t, g)  -> rbVTele (eModalPi mu) t g
+  | VModalLam (mu, t, g) -> rbVTele (eModalLam mu) t g
+  | VOp t                -> EOp (rbV t)
+  | VOpIntro v           -> EOpIntro (rbV v)
+  | VOpElim v            -> EOpElim (rbV v)
+  | VD1                  -> ED1
+  | VDDir d              -> EDDir d
+  | VDAnd (u, v)         -> EDAnd (rbV u, rbV v)
+  | VDOr (u, v)          -> EDOr (rbV u, rbV v)
+  | VExt v               -> EExt (rbV v)
+  | VDLam v              -> EDLam (rbV v)
+  | VDApp (f, x)         -> EDApp (rbV f, rbV x)
 
 and rbVTele ctor t (p, g) = let x = Var (p, t) in ctor p (rbV t) (rbV (g x))

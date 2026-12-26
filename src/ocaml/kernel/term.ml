@@ -26,6 +26,10 @@ type value =
   | VDisc of value * value | VBase of value * value * value | VHub of value * value * value | VSpoke of value * value * value * value | VIndDisc of value * value * value * value * value * value
   | VIm of value | VInf of value | VIndIm of value * value | VJoin of value
   | VFla of value | VFlaUnit of value | VFlaCounit of value | VIndFla of value * value
+  | VModalPi of modality * value * clos | VModalLam of modality * value * clos
+  | VOp of value | VOpIntro of value | VOpElim of value
+  | VD1 | VDDir of dir | VDAnd of value * value | VDOr of value * value
+  | VExt of value | VDLam of value | VDApp of value * value
 and face = int * IdentSet.t * value Lazy.t
 and clos = ident * (value -> value)
 
@@ -33,9 +37,45 @@ type term = Exp of exp | Value of value | Lazy of record Env.t * exp * value opt
 
 and record = scope * term * term * term
 
-and ctx = { globals : record Env.t; locals : record Env.t }
+and ctx = {
+  globals : record Env.t;
+  locals : record Env.t;
+  modes : modality Env.t;
+  locks : modality list;
+  lock_depth : int Env.t;
+}
 
-let empty_ctx : ctx = { globals = Env.empty; locals = Env.empty }
+let empty_ctx : ctx = {
+  globals = Env.empty;
+  locals = Env.empty;
+  modes = Env.empty;
+  locks = [];
+  lock_depth = Env.empty;
+}
+
+let mode_comp m1 m2 = match m1, m2 with
+  | MId, m | m, MId -> m
+  | MOp, MOp -> MId
+  | MFlat, _ | _, MFlat -> MFlat
+  | MSharp, MOp | MOp, MSharp -> MSharp
+  | MSharp, MSharp -> MSharp
+
+let mode_comp_list ls = List.fold_left mode_comp MId ls
+
+let mode_leq nu mu = match nu, mu with
+  | MFlat, _ -> true
+  | MId, (MId | MSharp) -> true
+  | MOp, MOp -> true
+  | MSharp, MSharp -> true
+  | _ -> false
+
+let rec take_n n xs =
+  if n <= 0 then []
+  else match xs with [] -> [] | y :: ys -> y :: take_n (n - 1) ys
+
+let lock_ctx mu ctx = { ctx with locks = mu :: ctx.locks }
+
+let is_op_flipped ctx = mode_comp_list ctx.locks = MOp
 
 let ctx_find_opt x ctx =
   match Env.find_opt x ctx.locals with
@@ -48,12 +88,20 @@ let dir d = VDir d
 let dim i = Var (i, VI)
 let vzero = VDir Zero
 let vone  = VDir One
+let vzero_d = VDDir Zero
+let vone_d  = VDDir One
 
 let isOne i = VApp (VApp (VId VI, VDir One), i)
 let extFace x e = e (List.map (fun (p, v) -> Var (p, isOne v)) x)
 
 let upVar p x m = match p with Irrefutable -> m | _ -> Env.add p x m
-let upLocal ctx p t v = { ctx with locals = upVar p (Local, Exp EHole, Value t, Value v) ctx.locals }
+let upLocalMode ctx mu p t v =
+  let d = List.length ctx.locks in
+  { ctx with
+    locals = upVar p (Local, Exp EHole, Value t, Value v) ctx.locals;
+    modes = (match p with Irrefutable -> ctx.modes | _ -> Env.add p mu ctx.modes);
+    lock_depth = (match p with Irrefutable -> ctx.lock_depth | _ -> Env.add p d ctx.lock_depth) }
+let upLocal ctx p t v = upLocalMode ctx MId p t v
 let upGlobal ctx p t v = { ctx with globals = upVar p (Global, Exp EHole, Value t, Value v) ctx.globals }
 
 let isGlobal : record -> bool = function Global, _, _, _ -> false | Local, _, _, _ -> true
@@ -174,6 +222,17 @@ let rec val_hash_d depth = function
   | VFlaCounit v -> if depth <= 0 then 67 else (val_hash_d (depth - 1) v) * 31 + 67
   | VIndFla (f, x) ->
     if depth <= 0 then 68 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 68
+  | VModalPi (_, _, (id, _)) -> 69 + ident_hash id
+  | VModalLam (_, _, (id, _)) -> 70 + ident_hash id
+  | VOp v -> if depth <= 0 then 71 else (val_hash_d (depth - 1) v) * 31 + 71
+  | VOpIntro v -> if depth <= 0 then 72 else (val_hash_d (depth - 1) v) * 31 + 72
+  | VOpElim v -> if depth <= 0 then 73 else (val_hash_d (depth - 1) v) * 31 + 73
+  | VD1 -> 74 | VDDir Zero -> 75 | VDDir One -> 76
+  | VDAnd (a, b) -> if depth <= 0 then 77 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 77
+  | VDOr (a, b) -> if depth <= 0 then 78 else ((val_hash_d (depth - 1) a) * 31) lxor (val_hash_d (depth - 1) b) lxor 78
+  | VExt v -> if depth <= 0 then 79 else (val_hash_d (depth - 1) v) * 31 + 79
+  | VDLam v -> if depth <= 0 then 80 else (val_hash_d (depth - 1) v) * 31 + 80
+  | VDApp (f, x) -> if depth <= 0 then 81 else ((val_hash_d (depth - 1) f) * 31) lxor (val_hash_d (depth - 1) x) lxor 81
 
 let val_hash v = val_hash_d 3 v
 
@@ -210,7 +269,7 @@ let rec mark_closed v =
 
 let rec get_support v =
   match v with
-  | VKan _ | VPre _ | VHole | VI | VDir _
+  | VKan _ | VPre _ | VHole | VI | VDir _ | VD1 | VDDir _
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | _ ->
   let h0 = (val_hash v) land (support_cache_size - 8) in
@@ -238,20 +297,22 @@ let rec get_support v =
   s
 
 and support = function
-  | VKan _ | VPre _ | VHole | VI | VDir _
+  | VKan _ | VPre _ | VHole | VI | VDir _ | VD1 | VDDir _
   | VEmpty | VUnit | VStar | VBool | VFalse | VTrue | VNat | VZero -> IdentSet.empty
   | Var (x, t) -> IdentSet.add x (get_support t)
-  | VPi (t, (x, g)) | VLam (t, (x, g)) | VSig (t, (x, g)) | W (t, (x, g)) ->
+  | VPi (t, (x, g)) | VLam (t, (x, g)) | VSig (t, (x, g)) | W (t, (x, g))
+  | VModalPi (_, t, (x, g)) | VModalLam (_, t, (x, g)) ->
     incr c_sup_lam;
     incr in_support;
     let body = Fun.protect ~finally:(fun () -> decr in_support) (fun () -> g (Var (x, t))) in
     IdentSet.union (get_support t) (IdentSet.remove x (get_support body))
   | VApp (f, x) | VPair (_, f, x) | VPartialP (f, x) | VAppFormula (f, x)
   | VTransp (f, x) | VAnd (f, x) | VOr (f, x) | VInc (f, x) | VSup (f, x)
-  | VIndIm (f, x) | VIndFla (f, x) -> IdentSet.union (get_support f) (get_support x)
+  | VIndIm (f, x) | VIndFla (f, x) | VDAnd (f, x) | VDOr (f, x) | VDApp (f, x) -> IdentSet.union (get_support f) (get_support x)
   | VFst v | VSnd v | VId v | VRef v | VJ v | VPathP v | VPLam v
   | VIndEmpty v | VIndUnit v | VIndBool v | VSucc v | VPred v | VIm v | VInf v
-  | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v -> get_support v
+  | VJoin v | VFla v | VFlaUnit v | VFlaCounit v | VOuc v | VGlue v
+  | VOp v | VOpIntro v | VOpElim v | VExt v | VDLam v -> get_support v
   | VLazySnd (_, _, a, _, s2) -> IdentSet.union (get_support a) (Lazy.force s2)
   | VSystem ts -> System.fold (fun mu (_, supp, _) acc ->
     let acc = Env.fold (fun x _ s -> IdentSet.add x s) mu acc in

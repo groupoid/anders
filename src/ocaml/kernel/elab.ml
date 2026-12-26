@@ -119,6 +119,34 @@ let flaunit = function
   | VFlaCounit v -> v
   | v            -> VFlaUnit v
 
+let op_type = function
+  | VOp t -> t
+  | t     -> VOp t
+
+let op_intro = function
+  | VOpIntro v -> v
+  | VOpElim v  -> v
+  | v          -> VOpIntro v
+
+let op_elim = function
+  | VOpIntro v -> v
+  | v          -> VOpElim v
+
+let isOpIntro : value -> bool = function
+  | VOpIntro _ -> true | _ -> false
+
+let extOp : value -> value = function
+  | VOp v -> v
+  | v     -> raise (Internal (ExpectedOp (rbV v)))
+
+let extOpIntro : value -> value = function
+  | VOpIntro v -> v
+  | v          -> raise (Internal (ExpectedOp (rbV v)))
+
+let extExt = function
+  | VApp (VApp (VExt p, u0), u1) -> (p, u0, u1)
+  | v -> raise (Internal (ExpectedExt (rbV v)))
+
 let flacounit = function
   | VFlaUnit v -> v
   | v          -> VFlaCounit v
@@ -294,6 +322,19 @@ let rec salt (ns : ident Env.t) : exp -> exp = function
   | EFlaUnit e           -> EFlaUnit (salt ns e)
   | EFlaCounit e         -> EFlaCounit (salt ns e)
   | EIndFla (a, b)       -> EIndFla (salt ns a, salt ns b)
+  | EModalPi (mu, a, (p, b))  -> saltTele (eModalPi mu) ns p a b
+  | EModalLam (mu, a, (p, b)) -> saltTele (eModalLam mu) ns p a b
+  | EModalApp (mu, f, x)      -> EModalApp (mu, salt ns f, salt ns x)
+  | EOp e                -> EOp (salt ns e)
+  | EOpIntro e           -> EOpIntro (salt ns e)
+  | EOpElim e            -> EOpElim (salt ns e)
+  | ED1                  -> ED1
+  | EDDir d              -> EDDir d
+  | EDAnd (a, b)         -> EDAnd (salt ns a, salt ns b)
+  | EDOr (a, b)          -> EDOr (salt ns a, salt ns b)
+  | EExt e               -> EExt (salt ns e)
+  | EDLam e              -> EDLam (salt ns e)
+  | EDApp (f, x)         -> EDApp (salt ns f, salt ns x)
 
 
 and saltTele ctor ns p a b =
@@ -381,6 +422,18 @@ let rec swap i j v =
   | VSpoke (s, a, f, x) -> VSpoke (swap i j s, swap i j a, swap i j f, swap i j x)
   | VIndDisc (s, a, x, nc, nh, ns') -> VIndDisc (swap i j s, swap i j a, swap i j x, swap i j nc, swap i j nh, swap i j ns')
   | VJoin v              -> VJoin (swap i j v)
+  | VModalPi (mu, t, (x, g))  -> VModalPi (mu, swap i j t, (x, g >> swap i j))
+  | VModalLam (mu, t, (x, g)) -> VModalLam (mu, swap i j t, (x, g >> swap i j))
+  | VOp v                -> VOp (swap i j v)
+  | VOpIntro v           -> VOpIntro (swap i j v)
+  | VOpElim v            -> VOpElim (swap i j v)
+  | VD1                  -> VD1
+  | VDDir d              -> VDDir d
+  | VDAnd (u, v)         -> VDAnd (swap i j u, swap i j v)
+  | VDOr (u, v)          -> VDOr (swap i j u, swap i j v)
+  | VExt v               -> VExt (swap i j v)
+  | VDLam v              -> VDLam (swap i j v)
+  | VDApp (f, x)         -> VDApp (swap i j f, swap i j x)
 
 and swapVar i j k = if i = k then j else k
 

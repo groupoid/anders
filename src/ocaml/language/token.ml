@@ -41,4 +41,11 @@ let tokenToString : token -> string = function
   | SUCC       -> "SUCC"        | INDNAT     -> "INDNAT"
   | FLA        -> "FLA"         | FLAUNIT    -> "FLAUNIT"
   | FLACOUNIT  -> "FLACOUNIT"   | INDFLA     -> "INDFLA"
+  | COLON_FLAT -> "COLON_FLAT"  | COLON_OP   -> "COLON_OP"
+  | COLON_SHARP -> "COLON_SHARP" | COLON_ID  -> "COLON_ID"
+  | OPMOD      -> "OPMOD"       | OPIN       -> "OPIN"
+  | OPELIM     -> "OPELIM"
+  | DAND       -> "DAND"        | DOR        -> "DOR"
+  | HOMP       -> "HOMP"        | DAPP       -> "DAPP"
+  | DLT        -> "DLT"         | DGT        -> "DGT"
 

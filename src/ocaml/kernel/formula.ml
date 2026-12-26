@@ -175,3 +175,84 @@ let intersectionWith f =
     match x, y with
     | Some a, Some b -> Some (f a b)
     | _,      _      -> None)
+
+(* Monotone distributive lattice for the directed interval Δ¹ (no negation!) *)
+
+module DDisj = Set.Make(IdentSet)
+
+let rec rawDAnd (f, g) =
+  match f, g with
+  | VDDir Zero, _ | _, VDDir Zero -> VDDir Zero
+  | VDDir One, f  | f, VDDir One  -> f
+  | VDAnd (f, g), h               -> VDAnd (f, rawDAnd (g, h))
+  | f, g                          -> VDAnd (f, g)
+
+let rec rawDOr (f, g) =
+  match f, g with
+  | VDDir One, _  | _, VDDir One  -> VDDir One
+  | VDDir Zero, f | f, VDDir Zero -> f
+  | VDOr (f, g), h                -> VDOr (f, rawDOr (g, h))
+  | f, g                          -> VDOr (f, g)
+
+let contrDAnd (s : IdentSet.t) : value =
+  IdentSet.fold (fun x acc -> rawDAnd (Var (x, VD1), acc)) s (VDDir One)
+
+let contrDOr (d : DDisj.t) : value =
+  DDisj.fold (fun s acc -> rawDOr (contrDAnd s, acc)) d (VDDir Zero)
+
+let uniqD (d : DDisj.t) : DDisj.t =
+  DDisj.filter (fun x ->
+    not (DDisj.exists (fun y -> not (IdentSet.equal x y) && IdentSet.subset y x) d)) d
+
+let rec extDAnd : value -> IdentSet.t = function
+  | Var (x, _)  -> IdentSet.singleton x
+  | VDAnd (x, y) -> IdentSet.union (extDAnd x) (extDAnd y)
+  | VDDir One   -> IdentSet.empty
+  | VDDir Zero  -> raise IncompatibleFaces
+  | v           -> raise (Internal (ExpectedConj (rbV v)))
+
+and extDOr : value -> DDisj.t = function
+  | VDOr (x, y) -> DDisj.union (extDOr x) (extDOr y)
+  | VDDir Zero  -> DDisj.empty
+  | VDDir One   -> DDisj.singleton IdentSet.empty
+  | k           -> (try DDisj.singleton (extDAnd k) with IncompatibleFaces -> DDisj.empty)
+
+and andDFormula (f, g) =
+  let v = match f, g with
+    | VDDir Zero, _ | _, VDDir Zero -> VDDir Zero
+    | VDDir One, f  | f, VDDir One  -> f
+    | VDAnd (f, g), h -> andDFormula (f, andDFormula (g, h))
+    | VDOr (f, g), h | h, VDOr (f, g) ->
+      orDFormula (andDFormula (f, h), andDFormula (g, h))
+    | f, g -> VDAnd (f, g)
+  in
+  match v with
+  | VDAnd _ | VDOr _ -> (try contrDOr (uniqD (extDOr v)) with Internal _ -> v)
+  | _                -> v
+
+and orDFormula (f, g) =
+  let v = match f, g with
+    | VDDir One, _  | _, VDDir One  -> VDDir One
+    | VDDir Zero, f | f, VDDir Zero -> f
+    | VDOr (f, g), h -> orDFormula (f, orDFormula (g, h))
+    | f, g -> VDOr (f, g)
+  in
+  match v with
+  | VDOr _ -> (try contrDOr (uniqD (extDOr v)) with Internal _ -> v)
+  | _      -> v
+
+let dOrEq f g =
+  if f == g then true else
+  match f, g with
+  | VDDir d1, VDDir d2 -> d1 = d2
+  | Var _, VDDir _ | VDDir _, Var _ -> false
+  | _ ->
+    try DDisj.equal (uniqD (extDOr f)) (uniqD (extDOr g))
+    with Internal _ -> false
+
+let rec revDFormula = function
+  | VDDir Zero   -> VDDir One
+  | VDDir One    -> VDDir Zero
+  | VDAnd (a, b) -> orDFormula (revDFormula a, revDFormula b)
+  | VDOr (a, b)  -> andDFormula (revDFormula a, revDFormula b)
+  | v            -> v

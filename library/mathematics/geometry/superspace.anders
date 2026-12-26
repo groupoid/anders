@@ -263,7 +263,8 @@ def ssOddFun (R : abring) (p q : ℕ) : U
 
 -- Finite-support normal form, recorded as a list.
 -- Multiplication of two monomials adds even exponents,
--- merges odd subsets, and is zero on overlap.
+-- merges odd subsets, applies the Koszul sign (-1)^{inv},
+-- and is zero on overlap.
 def ssMonoScale (R : abring) (p q : ℕ)
     (m n : ssMono p q) (a b : R.1.1)
   : ssTerm R p q
@@ -271,7 +272,7 @@ def ssMonoScale (R : abring) (p q : ℕ)
      ind₂ (λ (_ : 𝟐), R.1.1)
        (ind₂ (λ (_ : 𝟐), R.1.1)
           (ringMul (abring' R) a b)
-          (ringMul (abring' R) a b)
+          (ringNeg (abring' R) (ringMul (abring' R) a b))
           (koszulOdd q m.2 n.2))
        (ringZero (abring' R))
        (monoMulZero p q m n))
@@ -935,29 +936,44 @@ def oddTransEvenZero (R : abring) (Odd : U)
       (ringZero (abring' R))
       (ringZero (abring' R))) i
 
-def isJacobiTrans (R : abring) (d : ℕ) (Odd : U)
-    (T : superTrans R d Odd) : U
- := Π (ψ φ χ : Odd) (i : Fin d),
-      Path R.1.1 (T.1 ψ φ i) (T.1 ψ φ i)
+-- Cyclic symmetry (Fierz/Jacobi) condition on a supertranslation pairing with
+-- respect to a spinor trilinear form tr : Odd → transEven R d → Odd:
+-- tr(ψ, [φ, χ]) + tr(φ, [χ, ψ]) + tr(χ, [ψ, φ]) = 0.
+def isJacobiTrans (R : abring) (d : ℕ) (Odd : lmodule (abring' R))
+    (T : superTrans R d Odd.1.1.1)
+    (act : Odd.1.1.1 → transEven R d → Odd.1.1.1) : U
+ := Π (ψ φ χ : Odd.1.1.1),
+      Path Odd.1.1.1
+        (modAdd (abring' R) Odd
+          (modAdd (abring' R) Odd (act ψ (T.1 φ χ)) (act φ (T.1 χ ψ)))
+          (act χ (T.1 ψ φ)))
+        (modZero (abring' R) Odd)
 
 def lieTransStatement (R : abring) (V0 : superModule R)
   : U
  := isLieSuperAlg R V0
 
-def lorentzAct (R : abring) (d : ℕ) (Odd Lor : U) : U
- := Σ (onEven : Lor → transEven R d → transEven R d),
-      Lor → Odd → Odd
+-- Group-structured Lorentz action on even translations and odd spinor module
+def lorentzAct (R : abring) (d : ℕ) (Odd : lmodule (abring' R)) (Lor : group) : U
+ := Σ (onEven : Lor.1.1 → transEven R d → transEven R d)
+      (onOdd : Lor.1.1 → Odd.1.1.1 → Odd.1.1.1)
+      (evenId : Π (v : transEven R d) (i : Fin d), Path R.1.1 (onEven (idGroup Lor) v i) (v i))
+      (oddId : Π (ψ : Odd.1.1.1), Path Odd.1.1.1 (onOdd (idGroup Lor) ψ) ψ)
+      (evenMul : Π (g h : Lor.1.1) (v : transEven R d) (i : Fin d),
+        Path R.1.1 (onEven (opGroup Lor g h) v i) (onEven g (onEven h v) i)),
+      Π (g h : Lor.1.1) (ψ : Odd.1.1.1),
+        Path Odd.1.1.1 (onOdd (opGroup Lor g h) ψ) (onOdd g (onOdd h ψ))
 
-def bracketInv (R : abring) (d : ℕ) (Odd Lor : U)
-    (T : superTrans R d Odd)
+def bracketInv (R : abring) (d : ℕ) (Odd : lmodule (abring' R)) (Lor : group)
+    (T : superTrans R d Odd.1.1.1)
     (L : lorentzAct R d Odd Lor) : U
- := Π (g : Lor) (ψ φ : Odd) (i : Fin d),
+ := Π (g : Lor.1.1) (ψ φ : Odd.1.1.1) (i : Fin d),
       Path R.1.1
-        (T.1 (L.2 g ψ) (L.2 g φ) i)
+        (T.1 (L.2.1 g ψ) (L.2.1 g φ) i)
         (L.1 g (T.1 ψ φ) i)
 
-def superMink (R : abring) (d : ℕ) (Odd Lor : U) : U
- := Σ (T : superTrans R d Odd),
+def superMink (R : abring) (d : ℕ) (Odd : lmodule (abring' R)) (Lor : group) : U
+ := Σ (T : superTrans R d Odd.1.1.1),
     Σ (L : lorentzAct R d Odd Lor),
       bracketInv R d Odd Lor T L
 
@@ -1040,8 +1056,9 @@ def oddSqEq (R : abring)
 
 def bodyNeighbour (M : U) (x y : M) : U := ~~ M x y
 
-def oddToDiscTransport (R : abring) (M : U) : U₁
- := R.1.1 → M → M → U
+-- Infinitesimal displacement along a formal disc parameterized by an odd scalar
+def oddToDiscTransport (R : abring) (M : U) : U
+ := Π (x : M), R.1.1 → unitDisc M (ι M x) → unitDisc M (ι M x)
 
 def oddDiscMap (M : U) (x : M) : 𝔻 M x
  := starDisc M x
@@ -1204,14 +1221,18 @@ def superComm01 (R : abring)
   : isSuperComm R (ssAlg01 R)
  := ssAlg01Comm R
 
--- A maximal extension has a symmetric cocycle, two
--- inclusions, and one cocycle value equal to the unit.
-def maxInvStatement (Odd Even Ext : U) (oneEven : Even) : U
- := Σ (cocycle : Odd → Odd → Even),
-    Σ (symm : Π (ψ φ : Odd),
-         Path Even (cocycle ψ φ) (cocycle φ ψ)),
-    Σ (inclOdd : Odd → Ext),
-    Σ (inclEven : Even → Ext),
-    Σ (ψ : Odd),
-    Σ (φ : Odd),
-      Path Even (cocycle ψ φ) oneEven
+-- A maximal central extension of a spinor module by an even module has a
+-- symmetric bilinear 2-cocycle and linear inclusions into the extended module.
+def maxInvStatement (R : abring) (Odd Even Ext : lmodule (abring' R))
+    (oneEven : Even.1.1.1) : U
+ := Σ (cocycle : Odd.1.1.1 → Odd.1.1.1 → Even.1.1.1)
+      (symm : Π (ψ φ : Odd.1.1.1),
+         Path Even.1.1.1 (cocycle ψ φ) (cocycle φ ψ))
+      (inclOdd : Odd.1.1.1 → Ext.1.1.1)
+      (inclEven : Even.1.1.1 → Ext.1.1.1)
+      (presAddEven : Π (a b : Even.1.1.1),
+         Path Ext.1.1.1 (inclEven (modAdd (abring' R) Even a b))
+                        (modAdd (abring' R) Ext (inclEven a) (inclEven b)))
+      (ψ : Odd.1.1.1)
+      (φ : Odd.1.1.1),
+      Path Even.1.1.1 (cocycle ψ φ) oneEven

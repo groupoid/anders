@@ -15,8 +15,10 @@ import library/foundations/univalent/path
 import library/foundations/mltt/bool
 import library/foundations/mltt/either
 import library/foundations/mltt/nat
+import library/mathematics/algebra/group
 import library/mathematics/algebra/ring
 import library/mathematics/algebra/super
+import library/mathematics/cohomology/dgca
 import library/mathematics/geometry/superspace
 
 def eleven : ℕ := succ ten
@@ -50,9 +52,9 @@ def starStringIs : Path 𝟐 starString 1₂ := <_> 1₂
 def starNS5is : Path 𝟐 starNS5 1₂ := <_> 1₂
 def starM5is : Path 𝟐 starM5 0₂ := <_> 0₂
 
--- The superpoint: an odd carrier. The bracket is zero.
--- Bosonic shadow of R^{0|N}.
-def oddPoint (N : U) : U := N
+-- Purely odd supermodule R^{0|N} over R: even part 0, odd part N.
+def oddPoint (R : abring) (N : lmodule (abring' R)) : superModule R
+ := (ssZeroMod R, N)
 
 -- Algebraic root of R^{0|1}: the function superalgebra.
 def oddAlgRoot (R : abring) : superAlg R := ssAlg01 R
@@ -81,6 +83,20 @@ def evenBasis : U := + 𝟏 (+ 𝟏 𝟏)
 def basis0 : evenBasis := inl 𝟏 (+ 𝟏 𝟏) ★
 def basis1 : evenBasis := inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)
 def basis2 : evenBasis := inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★)
+
+-- Eliminators (non-dependent and dependent) for evenBasis
+def evenBasisRec (T : U) (v0 v1 v2 : T) (b : evenBasis) : T
+ := +-rec 𝟏 (+ 𝟏 𝟏) T (λ (_ : 𝟏), v0)
+     (+-rec 𝟏 𝟏 T (λ (_ : 𝟏), v1) (λ (_ : 𝟏), v2)) b
+
+def evenBasisInd (P : evenBasis -> U)
+    (v0 : P basis0) (v1 : P basis1) (v2 : P basis2) (b : evenBasis) : P b
+ := +-ind 𝟏 (+ 𝟏 𝟏) P
+      (ind₁ (λ (u : 𝟏), P (inl 𝟏 (+ 𝟏 𝟏) u)) v0)
+      (+-ind 𝟏 𝟏 (λ (r : + 𝟏 𝟏), P (inr 𝟏 (+ 𝟏 𝟏) r))
+        (ind₁ (λ (u : 𝟏), P (inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 u))) v1)
+        (ind₁ (λ (u : 𝟏), P (inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 u))) v2))
+      b
 
 -- The maximal even cocycle on two odd generators.
 -- The bit table is the checked shadow. The algebraic
@@ -132,49 +148,59 @@ def cocycleAlg01
 def sumLeft (N : U) : N → + N N := inl N N
 def sumRight (N : U) : N → + N N := inr N N
 
--- An even cocycle, an extension, and an invariance map.
--- The source is a supertranslation carrier.
+-- Maximal invariant central extension of a spinor module by an even module:
+-- carries a supertranslation bracket, a symmetric 2-cocycle, and linear inclusions.
 def maxInvExt (R : abring) (d : ℕ)
-    (Odd Even Ext : U) : U
- := Σ (tr : superTrans R d Odd),
-    Σ (cocycle : Odd → Odd → Even),
-    Σ (inclOdd : Odd → Ext),
-    Even → Ext
+    (Odd Even Ext : lmodule (abring' R)) : U
+ := Σ (tr : superTrans R d Odd.1.1.1)
+      (cocycle : Odd.1.1.1 → Odd.1.1.1 → Even.1.1.1)
+      (symm : Π (ψ φ : Odd.1.1.1), Path Even.1.1.1 (cocycle ψ φ) (cocycle φ ψ))
+      (inclOdd : Odd.1.1.1 → Ext.1.1.1)
+      (inclEven : Even.1.1.1 → Ext.1.1.1),
+      Π (a b : Even.1.1.1),
+        Path Ext.1.1.1 (inclEven (modAdd (abring' R) Even a b))
+                       (modAdd (abring' R) Ext (inclEven a) (inclEven b))
 
--- The spinor-to-vector bracket is the supertranslation
--- bracket, not an arbitrary function of bare types.
-def spinorPair (R : abring) (d : ℕ) (Odd : U) : U
- := superTrans R d Odd
+-- The spinor-to-vector bracket is the supertranslation bracket on a spinor module.
+def spinorPair (R : abring) (d : ℕ) (Odd : lmodule (abring' R)) : U
+ := superTrans R d Odd.1.1.1
 
--- Simple external automorphisms act on the carrier.
-def extAutSplit (G Lorentz Scale : U) : U
- := Σ (lorentz : Lorentz → G → G),
-    Scale → G → G
+-- External automorphism split: commuting group actions of Lorentz and scaling on G.
+def extAutSplit (G : U) (Lorentz Scale : group) : U
+ := Σ (lorentz : Lorentz.1.1 → G → G)
+      (lorId : Π (x : G), Path G (lorentz (idGroup Lorentz) x) x)
+      (lorMul : Π (g h : Lorentz.1.1) (x : G),
+        Path G (lorentz (opGroup Lorentz g h) x) (lorentz g (lorentz h x)))
+      (scale : Scale.1.1 → G → G)
+      (scaleId : Π (x : G), Path G (scale (idGroup Scale) x) x),
+      Π (s t : Scale.1.1) (x : G),
+        Path G (scale (opGroup Scale s t) x) (scale s (scale t x))
 
--- One rung: algebraic supertranslations and the
--- synthetic root of the same carrier.
-def towerRung (R : abring) (d : ℕ) (Odd : U) : U₁
- := Σ (alg : superTrans R d Odd),
-      synTransRoot R d Odd
+-- One rung: algebraic supertranslations and the synthetic root of the same carrier.
+def towerRung (R : abring) (d : ℕ) (Odd : lmodule (abring' R)) : U₁
+ := Σ (alg : superTrans R d Odd.1.1.1),
+      synTransRoot R d Odd.1.1.1
 
--- The tower of maximal invariant extensions.
--- Each dimension carries its supertranslation root.
+-- The tower of maximal invariant extensions across division-algebra dimensions 3, 4, 6, 10, 11.
 def superTower (R : abring)
-    (O3 O4 O6 O10 O11 : U) : U
- := Σ (t3 : spinorPairNonzero R three O3),
-    Σ (t4 : spinorPairNonzero R four O4),
-    Σ (t6 : spinorPairNonzero R six O6),
-    Σ (t10 : spinorPairNonzero R ten O10),
-    Σ (t11 : spinorPairNonzero R (succ ten) O11),
-    Σ (to4 : transEven R three → transEven R four),
-    Σ (to6 : transEven R four → transEven R six),
-    Σ (to10 : transEven R six → transEven R ten),
-    transEven R ten → transEven R (succ ten)
+    (O3 O4 O6 O10 O11 : lmodule (abring' R)) : U
+ := Σ (t3 : spinorPairNonzero R three O3.1.1.1)
+      (t4 : spinorPairNonzero R four O4.1.1.1)
+      (t6 : spinorPairNonzero R six O6.1.1.1)
+      (t10 : spinorPairNonzero R ten O10.1.1.1)
+      (t11 : spinorPairNonzero R (succ ten) O11.1.1.1)
+      (to4 : transEven R three → transEven R four)
+      (to6 : transEven R four → transEven R six)
+      (to10 : transEven R six → transEven R ten)
+      (to11 : transEven R ten → transEven R (succ ten)),
+      Path (transEven R (succ ten))
+        (to11 (to10 (to6 (to4 (transZero R three)))))
+        (transZero R (succ ten))
 
--- Higher extensions of the bouquet, and the D0 edge.
-def braneBouquet (M2 M5 IIA IIB Dbrane : U) : U
- := Σ (m5cocycle : M2 → M5),
-    Σ (dCocycle : IIA → Dbrane),
-    IIB → Dbrane
+-- Higher CDGA extensions of the brane bouquet, and the D0/M11 edge.
+def braneBouquet (M2 M5 IIA IIB Dbrane : dgca) : U
+ := Σ (m5cocycle : CdgaMor M2 M5)
+      (dCocycle : CdgaMor IIA Dbrane),
+      CdgaMor IIB Dbrane
 
-def d0Extend (IIA M11 : U) : U := IIA → M11
+def d0Extend (IIA M11 : dgca) : U := CdgaMor IIA M11

@@ -76,11 +76,12 @@ type exp =
 | EDisc of exp | EBase of exp | EHub of exp | ESpoke of exp | EIndDisc of exp    (* Disc *)
 | EIm of exp | EInf of exp | EIndIm of exp * exp | EJoin of exp        (* Infinitesimals *)
 | EFla of exp | EFlaUnit of exp | EFlaCounit of exp | EIndFla of exp * exp       (* Flat *)
-| EModalPi of modality * exp * (name * exp) | EModalLam of modality * exp * (name * exp)
-| EModalApp of modality * exp * exp                                          (* Modal Π *)
+| EMPi of modality  * exp * (name * exp)
+| EMLam of modality * exp * (name * exp)
+| EMApp of modality * exp * exp                                               (* Modal Π *)
 | EOp of exp | EOpIntro of exp | EOpElim of exp                   (* Opposite Involution *)
 | ED1 | EDDir of dir | EDAnd of exp * exp | EDOr of exp * exp    (* Directed Interval Δ¹ *)
-| EExt of exp | EDLam of exp | EDApp of exp * exp                 (* Extension / HomP *)
+| EExt of exp | EDLam of exp | EDApp of exp * exp                    (* Extension / HomP *)
 ```
 
 Anders is a HoTT proof assistant based on:

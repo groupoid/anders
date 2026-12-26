@@ -76,13 +76,19 @@ type exp =
 | EDisc of exp | EBase of exp | EHub of exp | ESpoke of exp | EIndDisc of exp    (* Disc *)
 | EIm of exp | EInf of exp | EIndIm of exp * exp | EJoin of exp        (* Infinitesimals *)
 | EFla of exp | EFlaUnit of exp | EFlaCounit of exp | EIndFla of exp * exp       (* Flat *)
+| EModalPi of modality * exp * (name * exp) | EModalLam of modality * exp * (name * exp)
+| EModalApp of modality * exp * exp                                          (* Modal Π *)
+| EOp of exp | EOpIntro of exp | EOpElim of exp                   (* Opposite Involution *)
+| ED1 | EDDir of dir | EDAnd of exp * exp | EDOr of exp * exp    (* Directed Interval Δ¹ *)
+| EExt of exp | EDLam of exp | EDApp of exp * exp                 (* Extension / HomP *)
 ```
 
 Anders is a HoTT proof assistant based on:
   classical MLTT-80 with N, 0, 1, 2, W types;
   CCHM in CHM flavour as cubical type system with hcomp/trans Kan operations;
-  HTS sctrict equality on pretypes;
-  de Rham stack and Flat modalities;
+  HTS strict equality on pretypes;
+  de Rham stack, Flat, and Opposite modalities;
+  MTT context locks with Modal Pi and Directed Interval Δ¹ (HomP) for synthetic (∞,1)-categories;
   Disc and Coequalizer primitives.
 We tend not to touch general recursive higher inductive schemes yet,
 instead we will try to express as much HIT as possible through W, Coequlizer and Hub Spokes Disc
@@ -106,7 +112,11 @@ Features
 * Nat in Kernel for spectral goodness under higher homotopies
 * Infinitesimal Shape Modality (de Rham Stack)
 * Flat Modality (Sharp is derived)
-* Parser in 180 LOC
+* Directed Interval Δ¹ (monotone distributive lattice without negation) and Extension Types (HomP)
+* Modal Dependent Product Π (x :_μ A), B with MTT context locks (♭, op, ♯, id)
+* Involutive Opposite Modality (op-mod, op-in, op-elim) and Extensible Twisted Arrows (Tw)
+* Dependent Yoneda Lemma and Yoneda Embedding
+* Parser in 230 LOC
 * Lexer in 120 LOC
 * Small Kernel in 2000 LOC
 * UTF-8 support including universe levels
@@ -136,6 +146,9 @@ transpⁱ (Disc S A) φ (hub f) = hub (transpⁱ (S → Disc S A) φ f)
 transpⁱ (Disc S A) φ (spoke f y j) = spoke (transpⁱ (S → Disc S A) φ f) (transpⁱ S φ y) j
 transpⁱ (ℑ A) φ (ℑ-unit a) = ℑ-unit (transpⁱ A φ a)
 transpⁱ (♭ A) φ (♭-unit a) = ♭-unit (transpⁱ A φ a)
+transpⁱ (op-mod A) φ (op-in a) = op-in (transpⁱ A φ a)
+transpⁱ (Π (x :_μ A), B) φ u₀ v = transpⁱ B(x/w) φ (u₀ w(i/0)), w = transp-Fill⁻ⁱ A φ v, v : A(i/1)
+transpⁱ (HomP P v w) φ u₀ @@ t = transpⁱ (P @@ t) φ (u₀ @@ t)   (v, w transported along P)
 transp⁻ⁱ A φ u = (transpⁱ A(i/1−i) φ u)(i/1−i) : A(i/0)
 transp-Fillⁱ A φ u₀ = transpʲ A(i/i∧j) (φ∨(i=0)) u₀ : A
 ```
@@ -156,14 +169,18 @@ hcompⁱ (Disc S A) [φ ↦ hub f] (hub f₀) = hub (hcompⁱ (S → Disc S A) [
 hcompⁱ (Disc S A) [φ ↦ spoke f y j] (spoke f₀ y₀ j) = spoke (hcompⁱ (S → Disc S A) [φ ↦ f] f₀) (hcompⁱ S [φ ↦ y] y₀) j
 hcompⁱ (ℑ A) [φ ↦ ℑ-unit u] (ℑ-unit u₀) = ℑ-unit (hcompⁱ A [φ ↦ u] u₀)
 hcompⁱ (♭ A) [φ ↦ ♭-unit u] (♭-unit u₀) = ♭-unit (hcompⁱ A [φ ↦ u] u₀)
+hcompⁱ (op-mod A) [φ ↦ op-in u] (op-in u₀) = op-in (hcompⁱ A [φ ↦ u] u₀)
+hcompⁱ (Π (x :_μ A), B) [φ ↦ u] u₀ v = hcompⁱ B(x/v) [φ ↦ u v] (u₀ v)
+hcompⁱ (HomP P v w) [φ ↦ u] u₀ = ⟨t⟩ hcompⁱ (P @@ t) [φ ↦ (u @@ t)] (u₀ @@ t)
 hсomp-Fillⁱ A [φ ↦ u] u₀ = hcompʲ A [φ ↦ u(i/i∧j), (i=0) ↦ u₀] u₀ : A
 ```
 
 Next Versions for Ulrik
 -----------------------
 
-* Simplicial Type Theory (Modal Pi and Twisted primitives)
-* Simplicial version of Yoneda Embedding
+* ✓ Simplicial Type Theory primitives: Δ¹ / HomP, Modal Pi with MTT locks, Opposite involution (`op-mod`) & `Tw`
+* ✓ Unconditional Dependent Yoneda Lemma & Full Faithfulness of the Yoneda Embedding (`library/mathematics/topoi/yoneda.anders`)
+* Constructive `DirectedGlue` primitive (Stage 4B) for internal directed univalence of 𝒮 and Cat_∞
 
 MLTT
 ----
@@ -209,6 +226,18 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 * <a href="https://hott-uf.github.io/2017/abstracts/cohesivett.pdf">Differential Cohesive Type Theory</a> [Gross, Licata, New, Paykin, Riley, Shulman, Cherubini]
 * <a href="https://arxiv.org/pdf/1509.07584">Brouwer's fixed-point theorem in real-cohesive homotopy type theory</a> [Shulman]
 * <a href="https://5ht.co/three.pdf">Three-HIT theorem</a> [Bauer, van der Weide]
+
+Simplicial Type Theory
+----------------------
+
+Directed interval Δ¹, extension types (`HomP`), MTT context locks (`ModalPi`), and opposite involution (`op-mod`) enable synthetic (∞,1)-category theory directly in the CCHM kernel.
+
+* <a href="https://arxiv.org/pdf/1705.07442">A type theory for synthetic ∞-categories</a> [Riehl, Shulman]
+* <a href="https://arxiv.org/pdf/2003.00561">Multimodal Dependent Type Theory</a> [Gratzer, Kavvos, Nuyts, Birkedal]
+* <a href="https://arxiv.org/pdf/2105.01724">Synthetic fibered (∞,1)-category theory</a> [Buchholtz, Weinberger]
+* <a href="https://arxiv.org/pdf/2407.09146">Directed univalence in simplicial homotopy type theory</a> [Buchholtz, Gratzer, Weinberger]
+* <a href="https://arxiv.org/pdf/2501.13229">The Yoneda embedding in simplicial type theory</a> [Buchholtz, Gratzer, Weinberger]
+* <a href="https://arxiv.org/pdf/2602.02218">The ∞-category of ∞-categories in simplicial type theory</a> [Buchholtz, Gratzer, Weinberger]
 
 Benchmarks
 ----------

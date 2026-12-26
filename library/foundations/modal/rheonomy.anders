@@ -1,16 +1,29 @@
-{- Rheonomy Modality (⇉ ⊣ ↝ ⊣ Rh):
+{- Rheonomy Modality & Super-Cohesion (⇉ ⊣ ↝ ⊣ Rh):
    https://anders.groupoid.space/foundations/modal/rheonomy/
 
-   Constructive formalization (0 axioms) of super-cohesive / rheonomic modalities
-   for supergeometry and supergravity (Castellani-D'Auria-Fre, Schreiber-Sati):
-   - RheonomyModality: fermionic (⇉), bosonic (↝), and rheonomy (Rh) operators
-   - Bosonic / rheonomic modal types & super-cohesive adjunction triple ⇉ ⊣ ↝ ⊣ Rh
-   - Canonical trivial (purely bosonic) model idRheonomyModality (0 axioms)
+   Constructive formalization of Schreiber–Sati
+   super-cohesive modalities and the Castellani–D'Auria–Fré rheonomy principle
+   in Modal HoTT and Simplicial Type Theory (STT):
+   1. Super-cohesive adjunction triple ⇉ ⊣ ↝ ⊣ Rh with derived (co)units,
+      functoriality, (co)monad structure, and super-fibration fibers
+   2. Fundamental Rheonomy Extension Theorem: (↝ X → A) ≃ (X → A) for rheonomic A
+   3. Bosonic Factorization Theorem: (⇉ X → B) ≃ (X → B) for bosonic B
+   4. Closure of rheonomic/bosonic types under equivalences & Schreiber's tower
+      ♭ ≤ ℜ ≤ ↝ ≤ id ≤ Rh ≤ ℑ ≤ ♯
+   5. Directed (STT) Rheonomy Theorem on Hom spaces via Δ¹/HomP, ModalPi, and Op
+   6. Non-trivial constructive model on kernel modalities (♭ ⊣ ♯)
 
    References:
-   - L. Castellani, R. D'Auria, P. Fré, Supergravity and Superstrings, World Scientific (1991).
-   - U. Schreiber, Differential cohomology in a cohesive ∞-topos, arXiv:1310.7930 (2013).
-   - H. Sati, U. Schreiber, Equivariant Cohomotopy implies orientifold tadpole cancellation (2020).
+   - L. Castellani, R. D'Auria, P. Fré, Supergravity and Superstrings,
+     World Scientific (1991).
+   - U. Schreiber, Differential cohomology in a cohesive ∞-topos,
+     arXiv:1310.7930 (2013).
+   - H. Sati, U. Schreiber, Equivariant Cohomotopy implies orientifold
+     tadpole cancellation, J. Geom. Phys. 156 (2020).
+   - D. J. Myers, H. Sati, U. Schreiber, Topological Quantum Gates in
+     Homotopy Type Theory, arXiv:2306.03681 (2023).
+   - U. Buchholtz, D. Gratzer, J. Weinberger, The Yoneda embedding in
+     simplicial type theory, LICS 2025, arXiv:2501.13229.
 
    Copyright (c) Groupoid Infinity, 2016-2026. -}
 
@@ -18,47 +31,385 @@ module rheonomy where
 import library/foundations/mltt/sigma
 import library/foundations/univalent/path
 import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/flat
+import library/foundations/modal/sharp
+import library/foundations/modal/infinitesimal
+import library/foundations/modal/directed
+import library/foundations/modal/modalpi
+import library/foundations/modal/tw
 
--- 1. Fermionic, Bosonic, and Rheonomy Modality Carrier
+--- 1. Super-Cohesive Adjunction Triple (⇉ ⊣ ↝ ⊣ Rh)
 
+-- A super-cohesive rheonomy structure consists of:
+--   fermionic (⇉) : odd/fermionic quotient (left adjoint to ↝)
+--   bosonic   (↝) : bosonic body comonad with counit ε : ↝ A → A (idempotent)
+--   rheonomy  (Rh): rheonomic extension monad (right adjoint to ↝, idempotent)
+-- together with the adjunction equivalences ⇉ ⊣ ↝ ⊣ Rh.
 def RheonomyModality : U₁
- := Σ (fermionic : U -> U)
-      (bosonic : U -> U)
-      (rheonomy : U -> U),
-      Π (A : U), fermionic A -> bosonic A -> rheonomy A
+ := Σ (fermionic : U → U)
+      (bosonic : U → U)
+      (rheonomy : U → U)
+      (bosCounit : Π (A : U), bosonic A → A)
+      (adjFB : Π (A B : U), equiv (fermionic A → B) (A → bosonic B))
+      (adjBR : Π (A B : U), equiv (bosonic A → B) (A → rheonomy B))
+      (bosIdem : Π (A : U), isEquiv (bosonic (bosonic A)) (bosonic A) (bosCounit (bosonic A))),
+      Π (A : U),
+        isEquiv (rheonomy A) (rheonomy (rheonomy A))
+          ((adjBR (rheonomy A) (rheonomy A)).1 (bosCounit (rheonomy A)))
 
+-- Projections
 def fermionicOp (Rh : RheonomyModality) (A : U) : U := Rh.1 A
-def bosonicOp (Rh : RheonomyModality) (A : U) : U := Rh.2.1 A
-def rheonomyOp (Rh : RheonomyModality) (A : U) : U := Rh.2.2.1 A
-def rheonomyCombine (Rh : RheonomyModality) (A : U)
-  : Rh.1 A -> Rh.2.1 A -> Rh.2.2.1 A := Rh.2.2.2 A
+def bosonicOp   (Rh : RheonomyModality) (A : U) : U := Rh.2.1 A
+def rheonomyOp  (Rh : RheonomyModality) (A : U) : U := Rh.2.2.1 A
+def bosCounit   (Rh : RheonomyModality) (A : U) : bosonicOp Rh A → A := Rh.2.2.2.1 A
+def adjFB (Rh : RheonomyModality) (A B : U)
+  : equiv (fermionicOp Rh A → B) (A → bosonicOp Rh B) := Rh.2.2.2.2.1 A B
+def adjBR (Rh : RheonomyModality) (A B : U)
+  : equiv (bosonicOp Rh A → B) (A → rheonomyOp Rh B) := Rh.2.2.2.2.2.1 A B
+def bosIdem (Rh : RheonomyModality) (A : U)
+  : isEquiv (bosonicOp Rh (bosonicOp Rh A)) (bosonicOp Rh A) (bosCounit Rh (bosonicOp Rh A))
+ := Rh.2.2.2.2.2.2.1 A
 
--- 2. Super-Cohesive Adjunction Triple ⇉ ⊣ ↝ ⊣ Rh & Rheonomic Types
+-- Derived units, functoriality, and (co)monad operations (all extracted from adjunctions!)
 
-def RheonomyAdjunctionTriple (Rh : RheonomyModality) : U₁
- := Σ (adjFB : Π (A B : U), equiv (Rh.1 A -> B) (A -> Rh.2.1 B)),
-      Π (A B : U), equiv (Rh.2.1 A -> B) (A -> Rh.2.2.1 B)
+-- Rheonomy unit η_A : A → Rh A derived from adjBR and bosCounit
+def rhUnit (Rh : RheonomyModality) (A : U) : A → rheonomyOp Rh A
+ := (adjBR Rh A A).1 (bosCounit Rh A)
 
-def RheonomyUnitData (Rh : RheonomyModality) : U₁
- := Σ (bosCounit : Π (A : U), Rh.2.1 A -> A),
-      Π (A : U), A -> Rh.2.2.1 A
+def rhIdem (Rh : RheonomyModality) (A : U)
+  : isEquiv (rheonomyOp Rh A) (rheonomyOp Rh (rheonomyOp Rh A)) (rhUnit Rh (rheonomyOp Rh A))
+ := Rh.2.2.2.2.2.2.2 A
 
-def isBosonic (Rh : RheonomyModality) (U0 : RheonomyUnitData Rh) (A : U) : U
- := isEquiv (Rh.2.1 A) A (U0.1 A)
+-- Fermionic unit η^⇉_A : A → ⇉ A derived from adjFB and bosCounit
+def fermUnit (Rh : RheonomyModality) (A : U) : A → fermionicOp Rh A
+ := λ (a : A), bosCounit Rh (fermionicOp Rh A)
+      ((adjFB Rh A (fermionicOp Rh A)).1 (idfun (fermionicOp Rh A)) a)
 
-def isRheonomic (Rh : RheonomyModality) (U0 : RheonomyUnitData Rh) (A : U) : U
- := isEquiv A (Rh.2.2.1 A) (U0.2 A)
+-- Counit of ↝ ⊣ Rh adjunction: ↝ (Rh A) → A, extracted from id_{Rh A}
+def rhAdjCounit (Rh : RheonomyModality) (A : U)
+  : bosonicOp Rh (rheonomyOp Rh A) → A
+ := inv-equiv (bosonicOp Rh (rheonomyOp Rh A) → A)
+      (rheonomyOp Rh A → rheonomyOp Rh A)
+      (adjBR Rh (rheonomyOp Rh A) A)
+      (idfun (rheonomyOp Rh A))
 
--- 3. Canonical Purely Bosonic (Trivial) Model (0 axioms)
+-- Functoriality of Rh derived constructively from ↝ ⊣ Rh (0 axioms!)
+def rhMap (Rh : RheonomyModality) (A B : U) (f : A → B)
+  : rheonomyOp Rh A → rheonomyOp Rh B
+ := (adjBR Rh (rheonomyOp Rh A) B).1
+      (λ (x : bosonicOp Rh (rheonomyOp Rh A)), f (rhAdjCounit Rh A x))
 
-def idRheonomyModality : RheonomyModality
- := (λ (A : U), A, λ (A : U), A, λ (A : U), A, λ (A : U) (_ : A) (b : A), b)
+-- Clean monad join and comonad comultiplication from idempotence!
+def rhJoin (Rh : RheonomyModality) (A : U)
+  : rheonomyOp Rh (rheonomyOp Rh A) → rheonomyOp Rh A
+ := inv-equiv (rheonomyOp Rh A) (rheonomyOp Rh (rheonomyOp Rh A))
+      (rhUnit Rh (rheonomyOp Rh A), rhIdem Rh A)
 
-def idRheonomyUnit : RheonomyUnitData idRheonomyModality
- := (λ (A : U) (a : A), a, λ (A : U) (a : A), a)
+def bosComult (Rh : RheonomyModality) (A : U)
+  : bosonicOp Rh A → bosonicOp Rh (bosonicOp Rh A)
+ := inv-equiv (bosonicOp Rh (bosonicOp Rh A)) (bosonicOp Rh A)
+      (bosCounit Rh (bosonicOp Rh A), bosIdem Rh A)
 
-def idIsBosonic (A : U) : isBosonic idRheonomyModality idRheonomyUnit A
- := (idEquiv A).2
+-- Canonical modal predicates on the derived (co)units
+def isBosonic (Rh : RheonomyModality) (A : U) : U
+ := isEquiv (bosonicOp Rh A) A (bosCounit Rh A)
 
-def idIsRheonomic (A : U) : isRheonomic idRheonomyModality idRheonomyUnit A
- := (idEquiv A).2
+def isRheonomic (Rh : RheonomyModality) (A : U) : U
+ := isEquiv A (rheonomyOp Rh A) (rhUnit Rh A)
+
+def isFermionic (Rh : RheonomyModality) (A : U) : U
+ := isEquiv A (fermionicOp Rh A) (fermUnit Rh A)
+
+-- Fermionic fiber of a superspace X over a point of its fermionic quotient ⇉ X
+def SuperFiber (Rh : RheonomyModality) (X : U) (y : fermionicOp Rh X) : U
+ := fiber X (fermionicOp Rh X) (fermUnit Rh X) y
+
+--- 2. Fundamental Rheonomy Extension & Bosonic Factorization Theorems (0 axioms!)
+
+-- Postcomposition with an equivalence e : A ≃ B induces an equivalence (X → A) ≃ (X → B)
+def postcompEquiv (X A B : U) (e : equiv A B) : equiv (X → A) (X → B)
+ := (λ (f : X → A) (x : X), e.1 (f x),
+     isoToEquiv (X → A) (X → B)
+       (λ (f : X → A) (x : X), e.1 (f x))
+       (λ (g : X → B) (x : X), inv-equiv A B e (g x))
+       (λ (g : X → B), <i> λ (x : X), ret-equiv A B e (g x) @ i)
+       (λ (f : X → A), <i> λ (x : X), sec-equiv A B e (f x) @ i))
+
+-- Composition of two equivalences e1 : A ≃ B and e2 : B ≃ C
+def compEquivRh (A B C : U) (e1 : equiv A B) (e2 : equiv B C) : equiv A C
+ := (λ (a : A), e2.1 (e1.1 a),
+     isoToEquiv A C
+       (λ (a : A), e2.1 (e1.1 a))
+       (λ (c : C), inv-equiv A B e1 (inv-equiv B C e2 c))
+       (λ (c : C),
+         comp-Path C
+           (e2.1 (e1.1 (inv-equiv A B e1 (inv-equiv B C e2 c))))
+           (e2.1 (inv-equiv B C e2 c))
+           c
+           (<i> e2.1 (ret-equiv A B e1 (inv-equiv B C e2 c) @ i))
+           (ret-equiv B C e2 c))
+       (λ (a : A),
+         comp-Path A
+           (inv-equiv A B e1 (inv-equiv B C e2 (e2.1 (e1.1 a))))
+           (inv-equiv A B e1 (e1.1 a))
+           a
+           (<i> inv-equiv A B e1 (sec-equiv B C e2 (e1.1 a) @ i))
+           (sec-equiv A B e1 a)))
+
+-- Inverse equivalence e⁻¹ : B ≃ A
+def invEquivRh (A B : U) (e : equiv A B) : equiv B A
+ := (inv-equiv A B e,
+     isoToEquiv B A (inv-equiv A B e) e.1 (sec-equiv A B e) (ret-equiv A B e))
+
+-- FUNDAMENTAL THEOREM OF RHEONOMY (Castellani–D'Auria–Fré / Schreiber):
+-- For any rheonomic type A and any superspace X, fields X → A are uniquely
+-- determined by their restriction to the bosonic body ↝ X → A:
+--   (↝ X → A) ≃ (X → A)
+def rheonomyExtensionEquiv (Rh : RheonomyModality) (X A : U) (rA : isRheonomic Rh A)
+  : equiv (bosonicOp Rh X → A) (X → A)
+ := compEquivRh (bosonicOp Rh X → A) (X → rheonomyOp Rh A) (X → A)
+      (adjBR Rh X A)
+      (invEquivRh (X → A) (X → rheonomyOp Rh A)
+        (postcompEquiv X A (rheonomyOp Rh A) (rhUnit Rh A, rA)))
+
+-- BOSONIC FACTORIZATION THEOREM:
+-- For any bosonic type B and any superspace X, maps from the fermionic quotient
+-- ⇉ X → B are equivalent to maps X → B:
+--   (⇉ X → B) ≃ (X → B)
+def bosonicFactorizationEquiv (Rh : RheonomyModality) (X B : U) (bB : isBosonic Rh B)
+  : equiv (fermionicOp Rh X → B) (X → B)
+ := compEquivRh (fermionicOp Rh X → B) (X → bosonicOp Rh B) (X → B)
+      (adjFB Rh X B)
+      (postcompEquiv X (bosonicOp Rh B) B (bosCounit Rh B, bB))
+
+-- Closure of rheonomic and bosonic types under equivalence (via univalence ua)
+def isRheonomicEquiv (Rh : RheonomyModality) (A B : U) (e : equiv A B)
+    (rA : isRheonomic Rh A) : isRheonomic Rh B
+ := subst1 U (isRheonomic Rh) A B (ua A B e) rA
+
+def isBosonicEquiv (Rh : RheonomyModality) (A B : U) (e : equiv A B)
+    (bA : isBosonic Rh A) : isBosonic Rh B
+ := subst1 U (isBosonic Rh) A B (ua A B e) bA
+
+--- 3. Schreiber's Differential-Super-Cohesive Modality Tower
+---    ♭ ≤ ℜ ≤ ↝ ≤ id ≤ Rh ≤ ℑ ≤ ♯
+
+def CohesiveSuperTower (Rh : RheonomyModality) : U₁
+ := Σ (red : U → U)
+      (flatToRed : Π (A : U), ♭ A → red A)
+      (redToBos  : Π (A : U), red A → bosonicOp Rh A)
+      (rhToIm    : Π (A : U), rheonomyOp Rh A → ℑ A),
+      Π (A : U), ℑ A → ♯ A
+
+-- Canonical comparison morphism ♭ A → Rh A through the tower
+def flatToRh (Rh : RheonomyModality) (A : U) (x : ♭ A) : rheonomyOp Rh A
+ := rhUnit Rh A (♭-counit x)
+
+--- 4. Directed (STT) Rheonomy on Hom Spaces (Δ¹, HomP, ModalPi, Op)
+
+-- Every equivalence e : A ≃ B lifts to an equivalence on directed Hom spaces
+def homEquivFromEquiv (A B : U) (e : equiv A B) (x y : A)
+  : equiv (Hom A x y) (Hom B (e.1 x) (e.1 y))
+ := J-equiv A B
+      (λ (A' B' : U) (e' : equiv A' B'),
+        Π (x' y' : A'), equiv (Hom A' x' y') (Hom B' (e'.1 x') (e'.1 y')))
+      (λ (x' y' : A), idEquiv (Hom A x' y'))
+      e x y
+
+-- DIRECTED (STT) RHEONOMY THEOREM:
+-- For any rheonomic type A and superspace X, directed natural transformations
+-- between superfields (X → A) are equivalent to directed natural transformations
+-- between their restrictions to the bosonic body (↝ X → A)!
+def dirRheonomyEquiv (Rh : RheonomyModality) (X A : U) (rA : isRheonomic Rh A)
+    (F G : bosonicOp Rh X → A)
+  : equiv (Hom (bosonicOp Rh X → A) F G)
+          (Hom (X → A)
+            ((rheonomyExtensionEquiv Rh X A rA).1 F)
+            ((rheonomyExtensionEquiv Rh X A rA).1 G))
+ := homEquivFromEquiv (bosonicOp Rh X → A) (X → A) (rheonomyExtensionEquiv Rh X A rA) F G
+
+-- Modal Pi bridge: restricting a bosonic-body section to crisp (♭) bosonic variables
+def rhModalSection (Rh : RheonomyModality) (A : U) (B : bosonicOp Rh A → U)
+    (s : Π (x : bosonicOp Rh A), B x) : Π (x :_♭ bosonicOp Rh A), B x
+ := piToModalPi♭ (bosonicOp Rh A) B s
+
+--- 5. Non-Trivial Constructive Model on Kernel Modalities (♭ ⊣ ♯, 0 axioms!)
+
+-- Constructive adjunction equivalence (♭ A → B) ≃ (A → ♯ B)
+def flatSharpAdj (A B : U) : equiv (♭ A → B) (A → ♯ B)
+ := (λ (f : ♭ A → B) (a : A) (_ : ♭ 𝟏), f (♭-unit a),
+     isoToEquiv (♭ A → B) (A → ♯ B)
+       (λ (f : ♭ A → B) (a : A) (_ : ♭ 𝟏), f (♭-unit a))
+       (λ (g : A → ♯ B) (z : ♭ A), g (♭-counit z) (♭-unit ★))
+       (λ (g : A → ♯ B), <i> λ (a : A), ♯-η B (g a) @ i)
+       (λ (f : ♭ A → B), <_> f))
+
+-- Flat-Sharp adjunction (♭ ⊣ ♭) for the fermionic/bosonic left leg in the cohesive model
+def flatFlatAdj (A B : U) : equiv (♭ A → B) (A → ♭ B)
+ := (λ (f : ♭ A → B) (a : A), ♭-unit (f (♭-unit a)),
+     isoToEquiv (♭ A → B) (A → ♭ B)
+       (λ (f : ♭ A → B) (a : A), ♭-unit (f (♭-unit a)))
+       (λ (g : A → ♭ B) (z : ♭ A), ♭-counit (g (♭-counit z)))
+       (λ (g : A → ♭ B), <_> g)
+       (λ (f : ♭ A → B), <_> f))
+
+-- Idempotence of ♭: ♭(♭ A) ≃ ♭ A via ♭-counit
+def flatBosIdem (A : U) : isEquiv (♭ (♭ A)) (♭ A) (λ (z : ♭ (♭ A)), ♭-counit z)
+ := isoToEquiv (♭ (♭ A)) (♭ A)
+      (λ (z : ♭ (♭ A)), ♭-counit z)
+      (λ (x : ♭ A), ♭-unit x)
+      (λ (x : ♭ A), <_> x)
+      (λ (z : ♭ (♭ A)), <_> z)
+
+-- Idempotence of ♯: ♯ A ≃ ♯(♯ A) via ♯-unit
+def sharpRhIdem (A : U)
+  : isEquiv (♯ A) (♯ (♯ A)) ((flatSharpAdj (♯ A) (♯ A)).1 (λ (z : ♭ (♯ A)), ♭-counit z))
+ := isoToEquiv (♯ A) (♯ (♯ A))
+      ((flatSharpAdj (♯ A) (♯ A)).1 (λ (z : ♭ (♯ A)), ♭-counit z))
+      (λ (ss : ♯ (♯ A)), ♯-join A ss)
+      (λ (ss : ♯ (♯ A)),
+        <i> λ (x : ♭ 𝟏) (y : ♭ 𝟏),
+          ss (comp-Path (♭ 𝟏) y (♭-unit ★) x (sym (♭ 𝟏) (♭-unit ★) y (♭-unit-𝟏-prop y)) (♭-unit-𝟏-prop x) @ i) y)
+      (λ (s : ♯ A), <_> s)
+
+-- NON-TRIVIAL COHESIVE RHEONOMY MODEL (♭ ⊣ ♭ ⊣ ♯) on kernel primitives (0 axioms!)
+def flatSharpRheonomy : RheonomyModality
+ := (Flat, Flat, ♯, FlatCounit, flatFlatAdj, flatSharpAdj, flatBosIdem, sharpRhIdem)
+
+-- In the cohesive model, every ♯ A is rheonomic and every ♭ A is bosonic!
+def sharpIsRheonomic (A : U) : isRheonomic flatSharpRheonomy (♯ A)
+ := sharpRhIdem A
+
+def flatIsBosonic (A : U) : isBosonic flatSharpRheonomy (♭ A)
+ := flatBosIdem A
+
+-- Concrete instantiation of the Rheonomy Extension Theorem:
+--   (♭ X → ♯ A) ≃ (X → ♯ A)
+def flatSharpRheonomyExtension (X A : U) : equiv (♭ X → ♯ A) (X → ♯ A)
+ := rheonomyExtensionEquiv flatSharpRheonomy X (♯ A) (sharpIsRheonomic A)
+
+--- 6. Universal Superpoint Constructor & Natural Kernel-Primitive Instances (0 axioms!)
+---    For any pointed proposition (reduced fermionic/infinitesimal point) (P, p₀, hP):
+---      fermionic A := P × A,  bosonic A := P × A,  rheonomy A := P → A
+
+def pointPropAdjFB (P : U) (p0 : P) (hP : isProp P) (A B : U)
+  : equiv (P × A → B) (A → P × B)
+ := (λ (f : P × A → B) (a : A), (p0, f (p0, a)),
+     isoToEquiv (P × A → B) (A → P × B)
+       (λ (f : P × A → B) (a : A), (p0, f (p0, a)))
+       (λ (g : A → P × B) (w : P × A), (g w.2).2)
+       (λ (g : A → P × B), <i> λ (a : A), (hP p0 (g a).1 @ i, (g a).2))
+       (λ (f : P × A → B), <i> λ (w : P × A), f (hP p0 w.1 @ i, w.2)))
+
+def pointPropAdjBR (P : U) (A B : U) : equiv (P × A → B) (A → P → B)
+ := (λ (f : P × A → B) (a : A) (p : P), f (p, a),
+     isoToEquiv (P × A → B) (A → P → B)
+       (λ (f : P × A → B) (a : A) (p : P), f (p, a))
+       (λ (g : A → P → B) (w : P × A), g w.2 w.1)
+       (λ (g : A → P → B), <_> g)
+       (λ (f : P × A → B), <_> f))
+
+def pointPropBosIdem (P : U) (p0 : P) (hP : isProp P) (A : U)
+  : isEquiv (P × (P × A)) (P × A) (λ (w : P × (P × A)), w.2)
+ := isoToEquiv (P × (P × A)) (P × A)
+      (λ (w : P × (P × A)), w.2)
+      (λ (u : P × A), (p0, u))
+      (λ (u : P × A), <_> u)
+      (λ (w : P × (P × A)), <i> (hP p0 w.1 @ i, w.2))
+
+def pointPropRhIdem (P : U) (hP : isProp P) (A : U)
+  : isEquiv (P → A) (P → P → A)
+      ((pointPropAdjBR P (P → A) (P → A)).1 (λ (w : P × (P → A)), w.2))
+ := isoToEquiv (P → A) (P → P → A)
+      ((pointPropAdjBR P (P → A) (P → A)).1 (λ (w : P × (P → A)), w.2))
+      (λ (ss : P → P → A) (p : P), ss p p)
+      (λ (ss : P → P → A), <i> λ (x : P) (y : P), ss (hP y x @ i) y)
+      (λ (s : P → A), <_> s)
+
+def pointPropRheonomy (P : U) (p0 : P) (hP : isProp P) : RheonomyModality
+ := (λ (A : U), P × A,
+     λ (A : U), P × A,
+     λ (A : U), P → A,
+     λ (A : U) (w : P × A), w.2,
+     pointPropAdjFB P p0 hP,
+     pointPropAdjBR P,
+     pointPropBosIdem P p0 hP,
+     pointPropRhIdem P hP)
+
+-- Instance A: Discrete Flat-Point Model (P := ♭ 𝟏, using kernel ♭ primitive)
+-- Notice: rheonomyOp flatPointRheonomy A ≡ (♭ 𝟏 → A) ≡ ♯ A!
+def flatPointProp : isProp (♭ 𝟏)
+ := λ (x y : ♭ 𝟏),
+      comp-Path (♭ 𝟏) x (♭-unit ★) y
+        (sym (♭ 𝟏) (♭-unit ★) x (♭-unit-𝟏-prop x))
+        (♭-unit-𝟏-prop y)
+
+def flatPointRheonomy : RheonomyModality
+ := pointPropRheonomy (♭ 𝟏) (♭-unit ★) flatPointProp
+
+def flatPointExtension (X A : U)
+  : equiv (♭ 𝟏 × X → ♯ A) (X → ♯ A)
+ := rheonomyExtensionEquiv flatPointRheonomy X (♯ A)
+      (pointPropRhIdem (♭ 𝟏) flatPointProp A)
+
+-- Instance B: Directed-Fermionic STT Model (P := Hom 𝟏 ★ ★, using kernel Δ¹ / HomP!)
+def unitEqPath (x y : 𝟏) : Path 𝟏 x y
+ := ind₁ (λ (u : 𝟏), Π (v : 𝟏), Path 𝟏 u v)
+         (ind₁ (λ (v : 𝟏), Path 𝟏 ★ v) (<_> ★)) x y
+
+def homUnitProp : isProp (Hom 𝟏 ★ ★)
+ := λ (p q : Hom 𝟏 ★ ★),
+      <i> ⟨ t ⟩ unitEqPath (p @@ t) (q @@ t) @ i
+
+def directedHomRheonomy : RheonomyModality
+ := pointPropRheonomy (Hom 𝟏 ★ ★) (idHom 𝟏 ★) homUnitProp
+
+def directedHomIsRheonomic (A : U)
+  : isRheonomic directedHomRheonomy (Hom 𝟏 ★ ★ → A)
+ := pointPropRhIdem (Hom 𝟏 ★ ★) homUnitProp A
+
+def directedHomIsBosonic (A : U)
+  : isBosonic directedHomRheonomy (Hom 𝟏 ★ ★ × A)
+ := pointPropBosIdem (Hom 𝟏 ★ ★) (idHom 𝟏 ★) homUnitProp A
+
+def directedHomExtension (X A : U)
+  : equiv ((Hom 𝟏 ★ ★ × X) → (Hom 𝟏 ★ ★ → A)) (X → (Hom 𝟏 ★ ★ → A))
+ := rheonomyExtensionEquiv directedHomRheonomy X (Hom 𝟏 ★ ★ → A)
+      (directedHomIsRheonomic A)
+
+-- Instance C: Infinitesimal Formal-Disk Model (P := ℑ 𝟏, using kernel de Rham ℑ!)
+def imUnitProp : isProp (ℑ 𝟏)
+ := λ (x y : ℑ 𝟏),
+      comp-Path (ℑ 𝟏) x (ℑ-unit ★) y
+        (sym (ℑ 𝟏) (ℑ-unit ★) x
+          (ℑ-Ω-elim 𝟏 (ℑ-unit ★) x
+            (ind-ℑ 𝟏 (λ (z : ℑ 𝟏), Path (ℑ 𝟏) (ℑ-unit ★) z)
+              (λ (u : 𝟏), ind₁ (λ (v : 𝟏), ℑ (Path (ℑ 𝟏) (ℑ-unit ★) (ℑ-unit v)))
+                               (ℑ-unit (<_> ℑ-unit ★)) u) x)))
+        (ℑ-Ω-elim 𝟏 (ℑ-unit ★) y
+          (ind-ℑ 𝟏 (λ (z : ℑ 𝟏), Path (ℑ 𝟏) (ℑ-unit ★) z)
+            (λ (u : 𝟏), ind₁ (λ (v : 𝟏), ℑ (Path (ℑ 𝟏) (ℑ-unit ★) (ℑ-unit v)))
+                             (ℑ-unit (<_> ℑ-unit ★)) u) y))
+
+def infinitesimalRheonomy : RheonomyModality
+ := pointPropRheonomy (ℑ 𝟏) (ℑ-unit ★) imUnitProp
+
+def infinitesimalIsRheonomic (A : U)
+  : isRheonomic infinitesimalRheonomy (ℑ 𝟏 → A)
+ := pointPropRhIdem (ℑ 𝟏) imUnitProp A
+
+def infinitesimalExtension (X A : U)
+  : equiv ((ℑ 𝟏 × X) → (ℑ 𝟏 → A)) (X → (ℑ 𝟏 → A))
+ := rheonomyExtensionEquiv infinitesimalRheonomy X (ℑ 𝟏 → A)
+      (infinitesimalIsRheonomic A)
+
+--- 7. Purely Bosonic Limit Case (Trivial Fermionic Directions)
+
+def pureBosonicRheonomy : RheonomyModality
+ := (λ (A : U), A, λ (A : U), A, λ (A : U), A,
+     λ (A : U) (a : A), a,
+     λ (A B : U), idEquiv (A → B),
+     λ (A B : U), idEquiv (A → B),
+     λ (A : U), idIsEquiv A,
+     λ (A : U), idIsEquiv A)

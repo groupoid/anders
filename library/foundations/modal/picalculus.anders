@@ -1,0 +1,571 @@
+{- Early π-Calculus: Intrinsically-Scoped Syntax, Substitutions & Early LTS:
+   https://anders.groupoid.space/foundations/modal/picalculus/
+
+   Constructive formalization (0 axioms) of the early π-calculus syntax,
+   de Bruijn name management, early labeled transition system (LTS), and
+   step-indexed early bisimilarity following Veltri & Vezzosi (CPP 2020, §2–3):
+   1. Intrinsically-scoped de Bruijn names (PiName n := Fin n), weakening,
+      fresh names, decidable equality (piNameEqb, piNameEqbRefl), and substitutions
+   2. Intrinsically-scoped process syntax PiTerm n (0, τ.P, x(y).P, x̄y.P,
+      (νx)P, P + Q, P | Q, [x=y]P, !P) with structural eliminator and renaming
+   3. Early labels (EarlyFreeAct n, EarlyBoundAct n) and early LTS transitions
+   4. Step-indexed & global early bisimilarity (EarlyBisim) with constructive
+      reflexivity, symmetry, and transitivity
+
+   References:
+   - N. Veltri, A. Vezzosi, Formalizing π-calculus in Guarded Cubical Agda,
+     CPP 2020, §2–§3.
+   - R. Milner, J. Parrow, D. Walker, A calculus of mobile processes, I & II,
+     Information and Computation 100(1), 1992.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module picalculus where
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+
+--- 1. Intrinsically-Scoped Names (de Bruijn Indices) & Substitutions
+
+def PiName (n : ℕ) : U := Fin n
+
+def piFresh (n : ℕ) : PiName (succ n) := fzero n
+
+def piWk (n : ℕ) (x : PiName n) : PiName (succ n) := fsucc n x
+
+-- Decidable equality on Fin n
+def piNameEqb : Π (n : ℕ), PiName n → PiName n → 𝟐
+ := ℕ-ind (λ (k : ℕ), PiName k → PiName k → 𝟐)
+      (λ (x : 𝟎) (_ : 𝟎), ind₀ 𝟐 x)
+      (λ (k : ℕ) (ih : PiName k → PiName k → 𝟐) (x y : Fin (succ k)),
+        +-rec 𝟏 (Fin k) 𝟐
+          (λ (_ : 𝟏), +-rec 𝟏 (Fin k) 𝟐 (λ (_ : 𝟏), 1₂) (λ (_ : Fin k), 0₂) y)
+          (λ (x' : Fin k), +-rec 𝟏 (Fin k) 𝟐 (λ (_ : 𝟏), 0₂) (λ (y' : Fin k), ih x' y') y)
+          x)
+
+def piNameEqbRefl : Π (n : ℕ) (x : PiName n), Path 𝟐 (piNameEqb n x x) 1₂
+ := ℕ-ind (λ (k : ℕ), Π (x : PiName k), Path 𝟐 (piNameEqb k x x) 1₂)
+      (λ (x : 𝟎), ind₀ (Path 𝟐 (piNameEqb zero x x) 1₂) x)
+      (λ (k : ℕ) (ih : Π (x : PiName k), Path 𝟐 (piNameEqb k x x) 1₂),
+        +-ind 𝟏 (Fin k) (λ (x : Fin (succ k)), Path 𝟐 (piNameEqb (succ k) x x) 1₂)
+          (ind₁ (λ (u : 𝟏), Path 𝟐 (piNameEqb (succ k) (0₂, u) (0₂, u)) 1₂) (<_> 1₂))
+          (λ (x' : Fin k), ih x'))
+
+-- Strengthening: tests whether a name in succ n is the bound fresh name (nothing)
+-- or a free name from n (just x')
+def piStrengthen (n : ℕ) (x : PiName (succ n)) : Maybe (PiName n)
+ := +-rec 𝟏 (Fin n) (Maybe (PiName n))
+      (λ (_ : 𝟏), nothing (PiName n))
+      (just (PiName n))
+      x
+
+-- Name substitutions σ : Fin n → Fin m
+def PiSubst (n m : ℕ) : U := PiName n → PiName m
+
+def piIdSubst (n : ℕ) : PiSubst n n := λ (x : PiName n), x
+
+def piCompSubst (n m k : ℕ) (s1 : PiSubst n m) (s2 : PiSubst m k) : PiSubst n k
+ := λ (x : PiName n), s2 (s1 x)
+
+-- Lift substitution under a binder (ν or input): fresh ↦ fresh, wk x ↦ wk (σ x)
+def piLiftSubst (n m : ℕ) (s : PiSubst n m) : PiSubst (succ n) (succ m)
+ := +-rec 𝟏 (Fin n) (PiName (succ m))
+      (λ (_ : 𝟏), piFresh m)
+      (λ (x : PiName n), piWk m (s x))
+
+-- Substitute the bound fresh name by y : PiName n
+def piSubst0 (n : ℕ) (y : PiName n) : PiSubst (succ n) n
+ := +-rec 𝟏 (Fin n) (PiName n)
+      (λ (_ : 𝟏), y)
+      (λ (x : PiName n), x)
+
+--- 2. Intrinsically-Scoped Process Syntax (Veltri–Vezzosi §2)
+
+-- One-layer syntax functor for height-indexed well-scoped π-calculus ASTs:
+--   0 | τ.P | x(y).P | x̄y.P | (νx)P | P + Q | P | Q | [x=y]P | !P
+def PiAstLayer (F : ℕ → U) (n : ℕ) : U
+ := + 𝟏                                            -- 0 (end)
+    (+ (F n)                                       -- τ.P
+    (+ (prod (PiName n) (F (succ n)))              -- x(y).P (early input)
+    (+ (prod (PiName n) (prod (PiName n) (F n)))   -- x̄y.P   (free output)
+    (+ (F (succ n))                                -- (νx)P  (restriction)
+    (+ (prod (F n) (F n))                          -- P + Q  (choice)
+    (+ (prod (F n) (F n))                          -- P | Q  (parallel)
+    (+ (prod (PiName n) (prod (PiName n) (F n)))   -- [x=y]P (match)
+       (F n))))))))                                -- !P     (replication)
+
+def PiAst (h : ℕ) : ℕ → U
+ := __ind_nat (λ (_ : ℕ), ℕ → U)
+      (λ (_ : ℕ), 𝟏)
+      (λ (_ : ℕ) (prev : ℕ → U), PiAstLayer prev)
+      h
+
+-- Well-scoped π-calculus terms in context n (with finite syntax height h)
+def PiTerm (n : ℕ) : U := Σ (h : ℕ), PiAst h n
+
+-- Smart constructors preserving context scoping (0 axioms)
+def pEnd (n : ℕ) : PiTerm n := (zero, ★)
+
+-- Non-dependent structural eliminator on PiAstLayer
+def piLayerRec (F : ℕ → U) (n : ℕ) (C : U)
+    (cEnd : C)
+    (cTau : F n → C)
+    (cInp : PiName n → F (succ n) → C)
+    (cOut : PiName n → PiName n → F n → C)
+    (cNu : F (succ n) → C)
+    (cSum : F n → F n → C)
+    (cPar : F n → F n → C)
+    (cMatch : PiName n → PiName n → F n → C)
+    (cBang : F n → C)
+    (t : PiAstLayer F n) : C
+ := +-rec 𝟏
+      (+ (F n)
+      (+ (prod (PiName n) (F (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+      (+ (F (succ n))
+      (+ (prod (F n) (F n))
+      (+ (prod (F n) (F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (F n)))))))) C (λ (_ : 𝟏), cEnd)
+     (+-rec (F n)
+       (+ (prod (PiName n) (F (succ n)))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+       (+ (F (succ n))
+       (+ (prod (F n) (F n))
+       (+ (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n))))))) C cTau
+     (+-rec (prod (PiName n) (F (succ n)))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+       (+ (F (succ n))
+       (+ (prod (F n) (F n))
+       (+ (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n)))))) C (λ (p : prod (PiName n) (F (succ n))), cInp p.1 p.2)
+     (+-rec (prod (PiName n) (prod (PiName n) (F n)))
+       (+ (F (succ n))
+       (+ (prod (F n) (F n))
+       (+ (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n))))) C (λ (p : prod (PiName n) (prod (PiName n) (F n))), cOut p.1 p.2.1 p.2.2)
+     (+-rec (F (succ n))
+       (+ (prod (F n) (F n))
+       (+ (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n)))) C cNu
+     (+-rec (prod (F n) (F n))
+       (+ (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n))) C (λ (p : prod (F n) (F n)), cSum p.1 p.2)
+     (+-rec (prod (F n) (F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (F n)) C (λ (p : prod (F n) (F n)), cPar p.1 p.2)
+     (+-rec (prod (PiName n) (prod (PiName n) (F n)))
+       (F n) C (λ (p : prod (PiName n) (prod (PiName n) (F n))), cMatch p.1 p.2.1 p.2.2)
+       cBang))))))) t
+
+-- Exact constructors on PiAst (succ h) n (no underscores!)
+def astEnd (h n : ℕ) : PiAst (succ h) n
+ := inl 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n)))))))) ★
+
+def astTau (h n : ℕ) (P : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inl (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n))))))) P)
+
+def astInp (h n : ℕ) (x : PiName n) (P : PiAst h (succ n)) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inl (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n)))))) (x, P)))
+
+def astOut (h n : ℕ) (x y : PiName n) (P : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inl (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n))))) (x, (y, P)))))
+
+def astNu (h n : ℕ) (P : PiAst h (succ n)) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n)))))
+            (inl (PiAst h (succ n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                 (PiAst h n)))) P))))
+
+def astSum (h n : ℕ) (P Q : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n)))))
+            (inr (PiAst h (succ n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                 (PiAst h n))))
+              (inl (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                   (PiAst h n))) (P, Q))))))
+
+def astPar (h n : ℕ) (P Q : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n)))))
+            (inr (PiAst h (succ n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                 (PiAst h n))))
+              (inr (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                   (PiAst h n)))
+                (inl (prod (PiAst h n) (PiAst h n))
+                  (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                     (PiAst h n)) (P, Q)))))))
+
+def astMatch (h n : ℕ) (x y : PiName n) (P : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n)))))
+            (inr (PiAst h (succ n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                 (PiAst h n))))
+              (inr (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                   (PiAst h n)))
+                (inr (prod (PiAst h n) (PiAst h n))
+                  (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                     (PiAst h n))
+                  (inl (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                    (PiAst h n) (x, (y, P)))))))))
+
+def astBang (h n : ℕ) (P : PiAst h n) : PiAst (succ h) n
+ := inr 𝟏
+      (+ (PiAst h n)
+      (+ (prod (PiName n) (PiAst h (succ n)))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+      (+ (PiAst h (succ n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiAst h n) (PiAst h n))
+      (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+         (PiAst h n))))))))
+      (inr (PiAst h n)
+        (+ (prod (PiName n) (PiAst h (succ n)))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+        (+ (PiAst h (succ n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiAst h n) (PiAst h n))
+        (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+           (PiAst h n)))))))
+        (inr (prod (PiName n) (PiAst h (succ n)))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+          (+ (PiAst h (succ n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiAst h n) (PiAst h n))
+          (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+             (PiAst h n))))))
+          (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+            (+ (PiAst h (succ n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiAst h n) (PiAst h n))
+            (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+               (PiAst h n)))))
+            (inr (PiAst h (succ n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiAst h n) (PiAst h n))
+              (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                 (PiAst h n))))
+              (inr (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiAst h n) (PiAst h n))
+                (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                   (PiAst h n)))
+                (inr (prod (PiAst h n) (PiAst h n))
+                  (+ (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                     (PiAst h n))
+                  (inr (prod (PiName n) (prod (PiName n) (PiAst h n)))
+                    (PiAst h n) P)))))))
+
+-- Context-preserving renaming of ASTs along σ : Fin n → Fin m
+def renAst : Π (h n m : ℕ), PiSubst n m → PiAst h n → PiAst h m
+ := ℕ-ind (λ (h : ℕ), Π (n m : ℕ), PiSubst n m → PiAst h n → PiAst h m)
+      (λ (n m : ℕ) (_ : PiSubst n m) (_ : 𝟏), ★)
+      (λ (h : ℕ) (ih : Π (n m : ℕ), PiSubst n m → PiAst h n → PiAst h m)
+         (n m : ℕ) (s : PiSubst n m),
+        piLayerRec (PiAst h) n (PiAst (succ h) m)
+          (astEnd h m)
+          (λ (P : PiAst h n), astTau h m (ih n m s P))
+          (λ (x : PiName n) (P : PiAst h (succ n)), astInp h m (s x) (ih (succ n) (succ m) (piLiftSubst n m s) P))
+          (λ (x y : PiName n) (P : PiAst h n), astOut h m (s x) (s y) (ih n m s P))
+          (λ (P : PiAst h (succ n)), astNu h m (ih (succ n) (succ m) (piLiftSubst n m s) P))
+          (λ (P Q : PiAst h n), astSum h m (ih n m s P) (ih n m s Q))
+          (λ (P Q : PiAst h n), astPar h m (ih n m s P) (ih n m s Q))
+          (λ (x y : PiName n) (P : PiAst h n), astMatch h m (s x) (s y) (ih n m s P))
+          (λ (P : PiAst h n), astBang h m (ih n m s P)))
+
+def renTerm (n m : ℕ) (s : PiSubst n m) (P : PiTerm n) : PiTerm m
+ := (P.1, renAst P.1 n m s P.2)
+
+--- 3. Early Labels & Step-Indexed Early Bisimilarity (Veltri–Vezzosi §2–§3)
+
+-- Free early actions: τ, early input x(y), free output x̄y
+def EarlyFreeAct (n : ℕ) : U
+ := + 𝟏 (+ (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n)))
+
+def actTau (n : ℕ) : EarlyFreeAct n
+ := inl 𝟏 (+ (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n))) ★
+
+def actIn (n : ℕ) (x y : PiName n) : EarlyFreeAct n
+ := inr 𝟏 (+ (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n)))
+      (inl (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n)) (x, y))
+
+def actFreeOut (n : ℕ) (x y : PiName n) : EarlyFreeAct n
+ := inr 𝟏 (+ (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n)))
+      (inr (prod (PiName n) (PiName n)) (prod (PiName n) (PiName n)) (x, y))
+
+-- Bound output action x̄(z) opens scope from n to succ n
+def EarlyBoundAct (n : ℕ) : U := PiName n
+
+-- Abstract Early Labelled Transition System (Early LTS) interface on a family of states St : ℕ → U
+def EarlyLTS (St : ℕ → U) : U₁
+ := Σ (stepFree : Π (n : ℕ), St n → EarlyFreeAct n → St n → U),
+      Π (n : ℕ), St n → EarlyBoundAct n → St (succ n) → U
+
+-- Step-indexed early bisimilarity for any EarlyLTS (0 axioms):
+-- k = 0: trivially bisimilar (𝟏)
+-- k + 1: mutual simulation for both free transitions (in context n) and bound outputs (in context succ n)
+def EarlyBisimK (St : ℕ → U) (L : EarlyLTS St) (k : ℕ) : Π (n : ℕ), St n → St n → U
+ := __ind_nat (λ (_ : ℕ), Π (n : ℕ), St n → St n → U)
+      (λ (n : ℕ) (_ _ : St n), 𝟏)
+      (λ (_ : ℕ) (prev : Π (n : ℕ), St n → St n → U) (n : ℕ) (P Q : St n),
+        prod
+          (prod
+            (Π (a : EarlyFreeAct n) (P' : St n), L.1 n P a P' → (Σ (Q' : St n), prod (L.1 n Q a Q') (prev n P' Q')))
+            (Π (a : EarlyFreeAct n) (Q' : St n), L.1 n Q a Q' → (Σ (P' : St n), prod (L.1 n P a P') (prev n P' Q'))))
+          (prod
+            (Π (x : EarlyBoundAct n) (P' : St (succ n)), L.2 n P x P' → (Σ (Q' : St (succ n)), prod (L.2 n Q x Q') (prev (succ n) P' Q')))
+            (Π (x : EarlyBoundAct n) (Q' : St (succ n)), L.2 n Q x Q' → (Σ (P' : St (succ n)), prod (L.2 n P x P') (prev (succ n) P' Q')))))
+      k
+
+def EarlyBisim (St : ℕ → U) (L : EarlyLTS St) (n : ℕ) (P Q : St n) : U
+ := Π (k : ℕ), EarlyBisimK St L k n P Q
+
+-- Constructive equivalence relation theorems for EarlyBisim (0 axioms!)
+def earlyBisimReflK (St : ℕ → U) (L : EarlyLTS St)
+  : Π (k n : ℕ) (P : St n), EarlyBisimK St L k n P P
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P : St n), EarlyBisimK St L k n P P)
+      (λ (n : ℕ) (_ : St n), ★)
+      (λ (k : ℕ) (ih : Π (n : ℕ) (P : St n), EarlyBisimK St L k n P P) (n : ℕ) (P : St n),
+        ((λ (a : EarlyFreeAct n) (P' : St n) (st : L.1 n P a P'), (P', (st, ih n P')),
+          λ (a : EarlyFreeAct n) (P' : St n) (st : L.1 n P a P'), (P', (st, ih n P'))),
+         (λ (x : EarlyBoundAct n) (P' : St (succ n)) (st : L.2 n P x P'), (P', (st, ih (succ n) P')),
+          λ (x : EarlyBoundAct n) (P' : St (succ n)) (st : L.2 n P x P'), (P', (st, ih (succ n) P')))))
+
+def earlyBisimRefl (St : ℕ → U) (L : EarlyLTS St) (n : ℕ) (P : St n)
+  : EarlyBisim St L n P P
+ := λ (k : ℕ), earlyBisimReflK St L k n P
+
+def earlyBisimSymK (St : ℕ → U) (L : EarlyLTS St)
+  : Π (k n : ℕ) (P Q : St n), EarlyBisimK St L k n P Q → EarlyBisimK St L k n Q P
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P Q : St n), EarlyBisimK St L k n P Q → EarlyBisimK St L k n Q P)
+      (λ (n : ℕ) (_ _ : St n) (_ : 𝟏), ★)
+      (λ (k : ℕ) (ih : Π (n : ℕ) (P Q : St n), EarlyBisimK St L k n P Q → EarlyBisimK St L k n Q P)
+         (n : ℕ) (P Q : St n) (b : EarlyBisimK St L (succ k) n P Q),
+        ((λ (a : EarlyFreeAct n) (Q' : St n) (st : L.1 n Q a Q'),
+            ((b.1.2 a Q' st).1, ((b.1.2 a Q' st).2.1, ih n (b.1.2 a Q' st).1 Q' (b.1.2 a Q' st).2.2)),
+          λ (a : EarlyFreeAct n) (P' : St n) (st : L.1 n P a P'),
+            ((b.1.1 a P' st).1, ((b.1.1 a P' st).2.1, ih n P' (b.1.1 a P' st).1 (b.1.1 a P' st).2.2))),
+         (λ (x : EarlyBoundAct n) (Q' : St (succ n)) (st : L.2 n Q x Q'),
+            ((b.2.2 x Q' st).1, ((b.2.2 x Q' st).2.1, ih (succ n) (b.2.2 x Q' st).1 Q' (b.2.2 x Q' st).2.2)),
+          λ (x : EarlyBoundAct n) (P' : St (succ n)) (st : L.2 n P x P'),
+            ((b.2.1 x P' st).1, ((b.2.1 x P' st).2.1, ih (succ n) P' (b.2.1 x P' st).1 (b.2.1 x P' st).2.2)))))
+
+def earlyBisimSym (St : ℕ → U) (L : EarlyLTS St) (n : ℕ) (P Q : St n)
+    (b : EarlyBisim St L n P Q) : EarlyBisim St L n Q P
+ := λ (k : ℕ), earlyBisimSymK St L k n P Q (b k)

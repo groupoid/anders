@@ -1,0 +1,373 @@
+{- Kuratowski Finite Powerset (FinSet / P_f) via Constructive Set Quotients:
+   https://anders.groupoid.space/foundations/mltt/finset/
+
+   Constructive formalization (0 axioms) of the finite powerset HIT P_f(A)
+   from Veltri–Vezzosi (CPP 2020, §3) using Anders' axiom-free set quotients
+   (setquot.anders):
+   1. List membership (listMem), subset relation (listSub), and extensional
+      equivalence of lists (SameElems)
+   2. FinSet A := setQuot (List A) (SameElems A), automatically an h-set (fsIsSet)
+   3. Free commutative idempotent monoid operations (fsEmpty, fsSingle, fsUnion)
+      with constructive Path proofs of unit, commutativity, associativity,
+      and idempotence (S ∪ S = S)
+   4. Functoriality (fsMap) and Kleisli bind (fsBind) for nondeterministic
+      branching in the π-calculus semantic domain
+
+   References:
+   - N. Veltri, A. Vezzosi, Formalizing π-calculus in Guarded Cubical Agda,
+     CPP 2020, §3.
+   - D. Frumin, H. Geuvers, L. Gondelman, N. van der Weide, Finite sets in
+     homotopy type theory, CPP 2018.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module finset where
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/mltt/list
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/funext
+import library/mathematics/homotopy/setquot
+
+--- 1. List Membership, Append, Map & Set-Extensional Equivalence
+
+def listMem (A : U) (x : A) (xs : List A) : U
+ := indᵂ (Maybe A) (List-ctor A) (λ (_ : List A), U)
+      (λ (m : Maybe A),
+        ind₂ (λ (b : 𝟐), Π (u : ind₂ (λ (_ : 𝟐), U) 𝟏 A b),
+                Π (_ : List-ctor A (b, u) → List A), (List-ctor A (b, u) → U) → U)
+          (ind₁ (λ (u : 𝟏), Π (_ : List-ctor A (0₂, u) → List A), (List-ctor A (0₂, u) → U) → U)
+            (λ (_ : 𝟎 → List A) (_ : 𝟎 → U), 𝟎))
+          (λ (y : A) (_ : 𝟏 → List A) (g : 𝟏 → U), + (Path A x y) (g ★))
+          m.1 m.2)
+      xs
+
+def fsAppend (A : U) (xs ys : List A) : List A
+ := List-iter A (List A) ys (cons A) xs
+
+def listMapFS (A B : U) (f : A → B) (xs : List A) : List B
+ := List-iter A (List B) (nil B) (λ (a : A), cons B (f a)) xs
+
+def listSub (A : U) (xs ys : List A) : U
+ := Π (x : A), listMem A x xs → listMem A x ys
+
+def SameElems (A : U) (xs ys : List A) : U
+ := prod (listSub A xs ys) (listSub A ys xs)
+
+def sameElemsRefl (A : U) (xs : List A) : SameElems A xs xs
+ := (λ (x : A) (h : listMem A x xs), h,
+     λ (x : A) (h : listMem A x xs), h)
+
+-- Membership characterization for fsAppend:
+-- x ∈ xs ++ ys  <=>  (x ∈ xs) + (x ∈ ys)
+def listMemAppendL (A : U) (x : A) (xs ys : List A)
+  : listMem A x xs → listMem A x (fsAppend A xs ys)
+ := List-ind A (λ (l : List A), listMem A x l → listMem A x (fsAppend A l ys))
+      (λ (h : 𝟎), ind₀ (listMem A x ys) h)
+      (λ (a : A) (l : List A) (ih : listMem A x l → listMem A x (fsAppend A l ys)),
+        +-rec (Path A x a) (listMem A x l) (+ (Path A x a) (listMem A x (fsAppend A l ys)))
+          (inl (Path A x a) (listMem A x (fsAppend A l ys)))
+          (λ (m : listMem A x l), inr (Path A x a) (listMem A x (fsAppend A l ys)) (ih m)))
+      xs
+
+def listMemAppendR (A : U) (x : A) (xs ys : List A)
+  : listMem A x ys → listMem A x (fsAppend A xs ys)
+ := List-ind A (λ (l : List A), listMem A x ys → listMem A x (fsAppend A l ys))
+      (λ (h : listMem A x ys), h)
+      (λ (a : A) (l : List A) (ih : listMem A x ys → listMem A x (fsAppend A l ys))
+         (h : listMem A x ys),
+        inr (Path A x a) (listMem A x (fsAppend A l ys)) (ih h))
+      xs
+
+def listMemAppendSplit (A : U) (x : A) (xs ys : List A)
+  : listMem A x (fsAppend A xs ys) → + (listMem A x xs) (listMem A x ys)
+ := List-ind A (λ (l : List A), listMem A x (fsAppend A l ys) → + (listMem A x l) (listMem A x ys))
+      (inr 𝟎 (listMem A x ys))
+      (λ (a : A) (l : List A)
+         (ih : listMem A x (fsAppend A l ys) → + (listMem A x l) (listMem A x ys)),
+        +-rec (Path A x a) (listMem A x (fsAppend A l ys))
+          (+ (+ (Path A x a) (listMem A x l)) (listMem A x ys))
+          (λ (p : Path A x a),
+            inl (+ (Path A x a) (listMem A x l)) (listMem A x ys)
+              (inl (Path A x a) (listMem A x l) p))
+          (λ (m : listMem A x (fsAppend A l ys)),
+            +-rec (listMem A x l) (listMem A x ys)
+              (+ (+ (Path A x a) (listMem A x l)) (listMem A x ys))
+              (λ (ml : listMem A x l),
+                inl (+ (Path A x a) (listMem A x l)) (listMem A x ys)
+                  (inr (Path A x a) (listMem A x l) ml))
+              (inr (+ (Path A x a) (listMem A x l)) (listMem A x ys))
+              (ih m)))
+      xs
+
+-- fsAppend preserves SameElems
+def fsAppendCompat (A : U) (xs1 xs2 ys1 ys2 : List A)
+    (rx : SameElems A xs1 xs2) (ry : SameElems A ys1 ys2)
+  : SameElems A (fsAppend A xs1 ys1) (fsAppend A xs2 ys2)
+ := (λ (x : A) (h : listMem A x (fsAppend A xs1 ys1)),
+       +-rec (listMem A x xs1) (listMem A x ys1) (listMem A x (fsAppend A xs2 ys2))
+         (λ (m : listMem A x xs1), listMemAppendL A x xs2 ys2 (rx.1 x m))
+         (λ (m : listMem A x ys1), listMemAppendR A x xs2 ys2 (ry.1 x m))
+         (listMemAppendSplit A x xs1 ys1 h),
+     λ (x : A) (h : listMem A x (fsAppend A xs2 ys2)),
+       +-rec (listMem A x xs2) (listMem A x ys2) (listMem A x (fsAppend A xs1 ys1))
+         (λ (m : listMem A x xs2), listMemAppendL A x xs1 ys1 (rx.2 x m))
+         (λ (m : listMem A x ys2), listMemAppendR A x xs1 ys1 (ry.2 x m))
+         (listMemAppendSplit A x xs2 ys2 h))
+
+-- Membership characterization for listMapFS
+def listMemMapIntro (A B : U) (f : A → B) (a : A) (xs : List A)
+  : listMem A a xs → listMem B (f a) (listMapFS A B f xs)
+ := List-ind A (λ (l : List A), listMem A a l → listMem B (f a) (listMapFS A B f l))
+      (λ (h : 𝟎), ind₀ 𝟎 h)
+      (λ (y : A) (l : List A) (ih : listMem A a l → listMem B (f a) (listMapFS A B f l)),
+        +-rec (Path A a y) (listMem A a l) (+ (Path B (f a) (f y)) (listMem B (f a) (listMapFS A B f l)))
+          (λ (p : Path A a y), inl (Path B (f a) (f y)) (listMem B (f a) (listMapFS A B f l)) (cong A B f a y p))
+          (λ (m : listMem A a l), inr (Path B (f a) (f y)) (listMem B (f a) (listMapFS A B f l)) (ih m)))
+      xs
+
+def listMemMapElim (A B : U) (f : A → B) (b : B) (xs : List A)
+  : listMem B b (listMapFS A B f xs) → (Σ (a : A), prod (Path B b (f a)) (listMem A a xs))
+ := List-ind A (λ (l : List A), listMem B b (listMapFS A B f l) → (Σ (a : A), prod (Path B b (f a)) (listMem A a l)))
+      (λ (h : 𝟎), ind₀ (Σ (a : A), prod (Path B b (f a)) 𝟎) h)
+      (λ (y : A) (l : List A)
+         (ih : listMem B b (listMapFS A B f l) → (Σ (a : A), prod (Path B b (f a)) (listMem A a l))),
+        +-rec (Path B b (f y)) (listMem B b (listMapFS A B f l))
+          (Σ (a : A), prod (Path B b (f a)) (+ (Path A a y) (listMem A a l)))
+          (λ (p : Path B b (f y)),
+            (y, (p, inl (Path A y y) (listMem A y l) (<_> y))))
+          (λ (m : listMem B b (listMapFS A B f l)),
+            ((ih m).1, ((ih m).2.1, inr (Path A (ih m).1 y) (listMem A (ih m).1 l) (ih m).2.2))))
+      xs
+
+def listMapCompat (A B : U) (f : A → B) (xs ys : List A) (r : SameElems A xs ys)
+  : SameElems B (listMapFS A B f xs) (listMapFS A B f ys)
+ := (λ (b : B) (h : listMem B b (listMapFS A B f xs)),
+       subst B (λ (z : B), listMem B z (listMapFS A B f ys))
+         (f (listMemMapElim A B f b xs h).1) b
+         (sym B b (f (listMemMapElim A B f b xs h).1) (listMemMapElim A B f b xs h).2.1)
+         (listMemMapIntro A B f (listMemMapElim A B f b xs h).1 ys
+           (r.1 (listMemMapElim A B f b xs h).1 (listMemMapElim A B f b xs h).2.2)),
+     λ (b : B) (h : listMem B b (listMapFS A B f ys)),
+       subst B (λ (z : B), listMem B z (listMapFS A B f xs))
+         (f (listMemMapElim A B f b ys h).1) b
+         (sym B b (f (listMemMapElim A B f b ys h).1) (listMemMapElim A B f b ys h).2.1)
+         (listMemMapIntro A B f (listMemMapElim A B f b ys h).1 xs
+           (r.2 (listMemMapElim A B f b ys h).1 (listMemMapElim A B f b ys h).2.2)))
+
+--- 2. Kuratowski Finite Powerset FinSet A (Free Commutative Idempotent Monoid)
+
+def FinSet (A : U) : U := setQuot (List A) (SameElems A)
+
+def fsIsSet (A : U) : isSet (FinSet A) := setQuotIsSet (List A) (SameElems A)
+
+def fsFromList (A : U) (xs : List A) : FinSet A := quotient (List A) (SameElems A) xs
+
+def fsEmpty (A : U) : FinSet A := fsFromList A (nil A)
+
+def fsSingle (A : U) (a : A) : FinSet A := fsFromList A (cons A a (nil A))
+
+def fsUnion (A : U) : FinSet A → FinSet A → FinSet A
+ := setQuotLift2' (List A) (List A) (FinSet A) (SameElems A) (SameElems A) (fsIsSet A)
+      (λ (xs ys : List A), fsFromList A (fsAppend A xs ys))
+      (λ (xs1 xs2 ys1 ys2 : List A) (rx : SameElems A xs1 xs2) (ry : SameElems A ys1 ys2),
+        setQuotId (List A) (SameElems A) (fsAppend A xs1 ys1) (fsAppend A xs2 ys2)
+          (fsAppendCompat A xs1 xs2 ys1 ys2 rx ry))
+      (sameElemsRefl A) (sameElemsRefl A)
+
+-- Commutative Idempotent Monoid Laws (0 axioms!)
+
+def fsUnionIdL (A : U) : Π (S : FinSet A), Path (FinSet A) (fsUnion A (fsEmpty A) S) S
+ := setQuotIndProp (List A) (SameElems A)
+      (λ (S : FinSet A), Path (FinSet A) (fsUnion A (fsEmpty A) S) S)
+      (λ (xs : List A), <_> fsFromList A xs)
+      (λ (S : FinSet A), fsIsSet A (fsUnion A (fsEmpty A) S) S)
+
+def fsUnionIdR (A : U) : Π (S : FinSet A), Path (FinSet A) (fsUnion A S (fsEmpty A)) S
+ := setQuotIndProp (List A) (SameElems A)
+      (λ (S : FinSet A), Path (FinSet A) (fsUnion A S (fsEmpty A)) S)
+      (λ (xs : List A),
+        setQuotId (List A) (SameElems A) (fsAppend A xs (nil A)) xs
+          (λ (x : A) (h : listMem A x (fsAppend A xs (nil A))),
+             +-rec (listMem A x xs) 𝟎 (listMem A x xs) (λ (m : listMem A x xs), m) (ind₀ (listMem A x xs))
+               (listMemAppendSplit A x xs (nil A) h),
+           λ (x : A) (h : listMem A x xs), listMemAppendL A x xs (nil A) h))
+      (λ (S : FinSet A), fsIsSet A (fsUnion A S (fsEmpty A)) S)
+
+def fsUnionComm (A : U) : Π (S T : FinSet A), Path (FinSet A) (fsUnion A S T) (fsUnion A T S)
+ := setQuotIndProp (List A) (SameElems A)
+      (λ (S : FinSet A), Π (T : FinSet A), Path (FinSet A) (fsUnion A S T) (fsUnion A T S))
+      (λ (xs : List A),
+        setQuotIndProp (List A) (SameElems A)
+          (λ (T : FinSet A), Path (FinSet A) (fsUnion A (fsFromList A xs) T) (fsUnion A T (fsFromList A xs)))
+          (λ (ys : List A),
+            setQuotId (List A) (SameElems A) (fsAppend A xs ys) (fsAppend A ys xs)
+              (λ (x : A) (h : listMem A x (fsAppend A xs ys)),
+                 +-rec (listMem A x xs) (listMem A x ys) (listMem A x (fsAppend A ys xs))
+                   (listMemAppendR A x ys xs) (listMemAppendL A x ys xs)
+                   (listMemAppendSplit A x xs ys h),
+               λ (x : A) (h : listMem A x (fsAppend A ys xs)),
+                 +-rec (listMem A x ys) (listMem A x xs) (listMem A x (fsAppend A xs ys))
+                   (listMemAppendR A x xs ys) (listMemAppendL A x xs ys)
+                   (listMemAppendSplit A x ys xs h)))
+          (λ (T : FinSet A), fsIsSet A (fsUnion A (fsFromList A xs) T) (fsUnion A T (fsFromList A xs))))
+      (λ (S : FinSet A),
+        propPi' (FinSet A) (λ (T : FinSet A), Path (FinSet A) (fsUnion A S T) (fsUnion A T S))
+          (λ (T : FinSet A), fsIsSet A (fsUnion A S T) (fsUnion A T S)))
+
+def fsUnionIdem (A : U) : Π (S : FinSet A), Path (FinSet A) (fsUnion A S S) S
+ := setQuotIndProp (List A) (SameElems A)
+      (λ (S : FinSet A), Path (FinSet A) (fsUnion A S S) S)
+      (λ (xs : List A),
+        setQuotId (List A) (SameElems A) (fsAppend A xs xs) xs
+          (λ (x : A) (h : listMem A x (fsAppend A xs xs)),
+             +-rec (listMem A x xs) (listMem A x xs) (listMem A x xs)
+               (λ (m : listMem A x xs), m) (λ (m : listMem A x xs), m)
+               (listMemAppendSplit A x xs xs h),
+           λ (x : A) (h : listMem A x xs), listMemAppendL A x xs xs h))
+      (λ (S : FinSet A), fsIsSet A (fsUnion A S S) S)
+
+def fsUnionAssoc (A : U)
+  : Π (S T U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A S T) U0) (fsUnion A S (fsUnion A T U0))
+ := setQuotIndProp (List A) (SameElems A)
+      (λ (S : FinSet A), Π (T U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A S T) U0) (fsUnion A S (fsUnion A T U0)))
+      (λ (xs : List A),
+        setQuotIndProp (List A) (SameElems A)
+          (λ (T : FinSet A), Π (U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A (fsFromList A xs) T) U0) (fsUnion A (fsFromList A xs) (fsUnion A T U0)))
+          (λ (ys : List A),
+            setQuotIndProp (List A) (SameElems A)
+              (λ (U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A (fsFromList A xs) (fsFromList A ys)) U0) (fsUnion A (fsFromList A xs) (fsUnion A (fsFromList A ys) U0)))
+              (λ (zs : List A),
+                setQuotId (List A) (SameElems A) (fsAppend A (fsAppend A xs ys) zs) (fsAppend A xs (fsAppend A ys zs))
+                  (λ (x : A) (h : listMem A x (fsAppend A (fsAppend A xs ys) zs)),
+                     +-rec (listMem A x (fsAppend A xs ys)) (listMem A x zs) (listMem A x (fsAppend A xs (fsAppend A ys zs)))
+                       (λ (mxy : listMem A x (fsAppend A xs ys)),
+                         +-rec (listMem A x xs) (listMem A x ys) (listMem A x (fsAppend A xs (fsAppend A ys zs)))
+                           (listMemAppendL A x xs (fsAppend A ys zs))
+                           (λ (my : listMem A x ys), listMemAppendR A x xs (fsAppend A ys zs) (listMemAppendL A x ys zs my))
+                           (listMemAppendSplit A x xs ys mxy))
+                       (λ (mz : listMem A x zs), listMemAppendR A x xs (fsAppend A ys zs) (listMemAppendR A x ys zs mz))
+                       (listMemAppendSplit A x (fsAppend A xs ys) zs h),
+                   λ (x : A) (h : listMem A x (fsAppend A xs (fsAppend A ys zs))),
+                     +-rec (listMem A x xs) (listMem A x (fsAppend A ys zs)) (listMem A x (fsAppend A (fsAppend A xs ys) zs))
+                       (λ (mx : listMem A x xs), listMemAppendL A x (fsAppend A xs ys) zs (listMemAppendL A x xs ys mx))
+                       (λ (myz : listMem A x (fsAppend A ys zs)),
+                         +-rec (listMem A x ys) (listMem A x zs) (listMem A x (fsAppend A (fsAppend A xs ys) zs))
+                           (λ (my : listMem A x ys), listMemAppendL A x (fsAppend A xs ys) zs (listMemAppendR A x xs ys my))
+                           (listMemAppendR A x (fsAppend A xs ys) zs)
+                           (listMemAppendSplit A x ys zs myz))
+                       (listMemAppendSplit A x xs (fsAppend A ys zs) h)))
+              (λ (U0 : FinSet A), fsIsSet A (fsUnion A (fsUnion A (fsFromList A xs) (fsFromList A ys)) U0) (fsUnion A (fsFromList A xs) (fsUnion A (fsFromList A ys) U0))))
+          (λ (T : FinSet A),
+            propPi' (FinSet A) (λ (U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A (fsFromList A xs) T) U0) (fsUnion A (fsFromList A xs) (fsUnion A T U0)))
+              (λ (U0 : FinSet A), fsIsSet A (fsUnion A (fsUnion A (fsFromList A xs) T) U0) (fsUnion A (fsFromList A xs) (fsUnion A T U0)))))
+      (λ (S : FinSet A),
+        propPi' (FinSet A) (λ (T : FinSet A), Π (U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A S T) U0) (fsUnion A S (fsUnion A T U0)))
+          (λ (T : FinSet A),
+            propPi' (FinSet A) (λ (U0 : FinSet A), Path (FinSet A) (fsUnion A (fsUnion A S T) U0) (fsUnion A S (fsUnion A T U0)))
+              (λ (U0 : FinSet A), fsIsSet A (fsUnion A (fsUnion A S T) U0) (fsUnion A S (fsUnion A T U0)))))
+
+--- 3. Functoriality (fsMap) & Kleisli Extension (fsBind)
+
+def fsMap (A B : U) (f : A → B) : FinSet A → FinSet B
+ := setQuotLift (List A) (FinSet B) (SameElems A) (fsIsSet B)
+      (λ (xs : List A), fsFromList B (listMapFS A B f xs))
+      (λ (xs ys : List A) (r : SameElems A xs ys),
+        setQuotId (List B) (SameElems B) (listMapFS A B f xs) (listMapFS A B f ys)
+          (listMapCompat A B f xs ys r))
+
+-- Auxiliary fold of a function f : A → FinSet B over a list
+def listBindFS (A B : U) (f : A → FinSet B) (xs : List A) : FinSet B
+ := List-iter A (FinSet B) (fsEmpty B) (λ (a : A) (acc : FinSet B), fsUnion B (f a) acc) xs
+
+-- Absorption: if a ∈ xs, then f a ∪ listBindFS f xs = listBindFS f xs
+def listBindAbsorb (A B : U) (f : A → FinSet B) (a : A) (xs : List A)
+  : listMem A a xs → Path (FinSet B) (fsUnion B (f a) (listBindFS A B f xs)) (listBindFS A B f xs)
+ := List-ind A
+      (λ (l : List A), listMem A a l → Path (FinSet B) (fsUnion B (f a) (listBindFS A B f l)) (listBindFS A B f l))
+      (λ (h : 𝟎), ind₀ (Path (FinSet B) (fsUnion B (f a) (fsEmpty B)) (fsEmpty B)) h)
+      (λ (y : A) (l : List A)
+         (ih : listMem A a l → Path (FinSet B) (fsUnion B (f a) (listBindFS A B f l)) (listBindFS A B f l)),
+        +-rec (Path A a y) (listMem A a l)
+          (Path (FinSet B) (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+                           (fsUnion B (f y) (listBindFS A B f l)))
+          (λ (p : Path A a y),
+            pcomp (FinSet B)
+              (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+              (fsUnion B (fsUnion B (f y) (f y)) (listBindFS A B f l))
+              (fsUnion B (f y) (listBindFS A B f l))
+              (pcomp (FinSet B)
+                (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+                (fsUnion B (f y) (fsUnion B (f y) (listBindFS A B f l)))
+                (fsUnion B (fsUnion B (f y) (f y)) (listBindFS A B f l))
+                (<i> fsUnion B (f (p @ i)) (fsUnion B (f y) (listBindFS A B f l)))
+                (sym (FinSet B)
+                  (fsUnion B (fsUnion B (f y) (f y)) (listBindFS A B f l))
+                  (fsUnion B (f y) (fsUnion B (f y) (listBindFS A B f l)))
+                  (fsUnionAssoc B (f y) (f y) (listBindFS A B f l))))
+              (<i> fsUnion B (fsUnionIdem B (f y) @ i) (listBindFS A B f l)))
+          (λ (m : listMem A a l),
+            pcomp (FinSet B)
+              (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+              (fsUnion B (f y) (fsUnion B (f a) (listBindFS A B f l)))
+              (fsUnion B (f y) (listBindFS A B f l))
+              (pcomp (FinSet B)
+                (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+                (fsUnion B (fsUnion B (f a) (f y)) (listBindFS A B f l))
+                (fsUnion B (f y) (fsUnion B (f a) (listBindFS A B f l)))
+                (sym (FinSet B)
+                  (fsUnion B (fsUnion B (f a) (f y)) (listBindFS A B f l))
+                  (fsUnion B (f a) (fsUnion B (f y) (listBindFS A B f l)))
+                  (fsUnionAssoc B (f a) (f y) (listBindFS A B f l)))
+                (pcomp (FinSet B)
+                  (fsUnion B (fsUnion B (f a) (f y)) (listBindFS A B f l))
+                  (fsUnion B (fsUnion B (f y) (f a)) (listBindFS A B f l))
+                  (fsUnion B (f y) (fsUnion B (f a) (listBindFS A B f l)))
+                  (<i> fsUnion B (fsUnionComm B (f a) (f y) @ i) (listBindFS A B f l))
+                  (fsUnionAssoc B (f y) (f a) (listBindFS A B f l))))
+              (<i> fsUnion B (f y) (ih m @ i))))
+      xs
+
+-- Monotonicity: if xs ⊆ ys, then listBindFS f xs ∪ listBindFS f ys = listBindFS f ys
+def listBindSub (A B : U) (f : A → FinSet B) (xs ys : List A)
+  : listSub A xs ys → Path (FinSet B) (fsUnion B (listBindFS A B f xs) (listBindFS A B f ys)) (listBindFS A B f ys)
+ := List-ind A
+      (λ (l : List A), listSub A l ys → Path (FinSet B) (fsUnion B (listBindFS A B f l) (listBindFS A B f ys)) (listBindFS A B f ys))
+      (λ (_ : listSub A (nil A) ys), fsUnionIdL B (listBindFS A B f ys))
+      (λ (a : A) (l : List A)
+         (ih : listSub A l ys → Path (FinSet B) (fsUnion B (listBindFS A B f l) (listBindFS A B f ys)) (listBindFS A B f ys))
+         (sub : listSub A (cons A a l) ys),
+        pcomp (FinSet B)
+          (fsUnion B (fsUnion B (f a) (listBindFS A B f l)) (listBindFS A B f ys))
+          (fsUnion B (f a) (listBindFS A B f ys))
+          (listBindFS A B f ys)
+          (pcomp (FinSet B)
+            (fsUnion B (fsUnion B (f a) (listBindFS A B f l)) (listBindFS A B f ys))
+            (fsUnion B (f a) (fsUnion B (listBindFS A B f l) (listBindFS A B f ys)))
+            (fsUnion B (f a) (listBindFS A B f ys))
+            (fsUnionAssoc B (f a) (listBindFS A B f l) (listBindFS A B f ys))
+            (<i> fsUnion B (f a)
+                   (ih (λ (x : A) (m : listMem A x l), sub x (inr (Path A x a) (listMem A x l) m)) @ i)))
+          (listBindAbsorb A B f a ys (sub a (inl (Path A a a) (listMem A a l) (<_> a)))))
+      xs
+
+-- Kleisli bind for FinSet: S >>= f (well-defined on setQuot by mutual absorption!)
+def fsBind (A B : U) (f : A → FinSet B) : FinSet A → FinSet B
+ := setQuotLift (List A) (FinSet B) (SameElems A) (fsIsSet B)
+      (listBindFS A B f)
+      (λ (xs ys : List A) (r : SameElems A xs ys),
+        pcomp (FinSet B)
+          (listBindFS A B f xs)
+          (fsUnion B (listBindFS A B f xs) (listBindFS A B f ys))
+          (listBindFS A B f ys)
+          (sym (FinSet B)
+            (fsUnion B (listBindFS A B f xs) (listBindFS A B f ys))
+            (listBindFS A B f xs)
+            (pcomp (FinSet B)
+              (fsUnion B (listBindFS A B f xs) (listBindFS A B f ys))
+              (fsUnion B (listBindFS A B f ys) (listBindFS A B f xs))
+              (listBindFS A B f xs)
+              (fsUnionComm B (listBindFS A B f xs) (listBindFS A B f ys))
+              (listBindSub A B f ys xs r.2)))
+          (listBindSub A B f xs ys r.1))

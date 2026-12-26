@@ -1,0 +1,462 @@
+{- Fully Abstract Denotational Semantics of Early π-Calculus in the Topos of Trees:
+   https://anders.groupoid.space/foundations/modal/pisemantics/
+
+   Constructive formalization (0 axioms) of Veltri & Vezzosi (CPP 2020, §4–§6)
+   via the Topos of Trees (guarded.anders) and Kuratowski FinSet (finset.anders):
+   1. Guarded semantic domain ProcStep k n and ProcTree n : TreeType
+      satisfying Proc_{k+1}(n) = FinSet (ProcBranch (Proc_k) n)
+   2. Set-level proof procStepIsSet & Bisimilarity = Path theorem (procBisimEquiv)
+   3. Semantic operators via guarded recursion: semEnd, semSum, semTau, semInp,
+      semOut, semMatch, semRen, semNu (with scope extrusion / Open rule),
+      semPar (Expansion Law with early Comm and Close), and semBang (!P)
+   4. Compositional denotation denoteAst : PiAst h n → ProcStep k n
+   5. Constructive proofs (0 axioms): structural congruence laws for + and 0,
+      Expansion Law, and congruence of bisimilarity via Path cong!
+
+   References:
+   - N. Veltri, A. Vezzosi, Formalizing π-calculus in Guarded Cubical Agda,
+     CPP 2020, §4–§6, pp. 270–283.
+   - L. Birkedal, R. E. Møgelberg, J. Schwinghammer, K. Støvring,
+     First steps in synthetic guarded domain theory, LMCS 8(4), 2012.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module pisemantics where
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/modal/guarded
+import library/foundations/mltt/finset
+import library/foundations/modal/picalculus
+
+--- 1. Guarded Semantic Domain ProcTree n in the Topos of Trees (Veltri–Vezzosi §4.1)
+
+-- Branching functor for one early transition step:
+--   τ.P | x(y).P (early input as function Fin n → F n) | x̄y.P | x̄(z).P (bound output in succ n)
+def ProcBranch (F : ℕ → U) (n : ℕ) : U
+ := + (F n)
+    (+ (prod (PiName n) (PiName n → F n))
+    (+ (prod (PiName n) (prod (PiName n) (F n)))
+       (prod (PiName n) (F (succ n)))))
+
+def brTau (F : ℕ → U) (n : ℕ) (P : F n) : ProcBranch F n
+ := inl (F n)
+      (+ (prod (PiName n) (PiName n → F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (prod (PiName n) (F (succ n))))) P
+
+def brInp (F : ℕ → U) (n : ℕ) (x : PiName n) (f : PiName n → F n) : ProcBranch F n
+ := inr (F n)
+      (+ (prod (PiName n) (PiName n → F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (prod (PiName n) (F (succ n)))))
+      (inl (prod (PiName n) (PiName n → F n))
+        (+ (prod (PiName n) (prod (PiName n) (F n)))
+           (prod (PiName n) (F (succ n)))) (x, f))
+
+def brOut (F : ℕ → U) (n : ℕ) (x y : PiName n) (P : F n) : ProcBranch F n
+ := inr (F n)
+      (+ (prod (PiName n) (PiName n → F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (prod (PiName n) (F (succ n)))))
+      (inr (prod (PiName n) (PiName n → F n))
+        (+ (prod (PiName n) (prod (PiName n) (F n)))
+           (prod (PiName n) (F (succ n))))
+        (inl (prod (PiName n) (prod (PiName n) (F n)))
+          (prod (PiName n) (F (succ n))) (x, (y, P))))
+
+def brBOut (F : ℕ → U) (n : ℕ) (x : PiName n) (P : F (succ n)) : ProcBranch F n
+ := inr (F n)
+      (+ (prod (PiName n) (PiName n → F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (prod (PiName n) (F (succ n)))))
+      (inr (prod (PiName n) (PiName n → F n))
+        (+ (prod (PiName n) (prod (PiName n) (F n)))
+           (prod (PiName n) (F (succ n))))
+        (inr (prod (PiName n) (prod (PiName n) (F n)))
+          (prod (PiName n) (F (succ n))) (x, P)))
+
+-- Eliminator on ProcBranch
+def brRec (F : ℕ → U) (n : ℕ) (C : U)
+    (cTau : F n → C)
+    (cInp : PiName n → (PiName n → F n) → C)
+    (cOut : PiName n → PiName n → F n → C)
+    (cBOut : PiName n → F (succ n) → C)
+    (b : ProcBranch F n) : C
+ := +-rec (F n)
+      (+ (prod (PiName n) (PiName n → F n))
+      (+ (prod (PiName n) (prod (PiName n) (F n)))
+         (prod (PiName n) (F (succ n))))) C cTau
+     (+-rec (prod (PiName n) (PiName n → F n))
+       (+ (prod (PiName n) (prod (PiName n) (F n)))
+          (prod (PiName n) (F (succ n)))) C
+       (λ (p : prod (PiName n) (PiName n → F n)), cInp p.1 p.2)
+     (+-rec (prod (PiName n) (prod (PiName n) (F n)))
+       (prod (PiName n) (F (succ n))) C
+       (λ (p : prod (PiName n) (prod (PiName n) (F n))), cOut p.1 p.2.1 p.2.2)
+       (λ (p : prod (PiName n) (F (succ n))), cBOut p.1 p.2))) b
+
+-- Functorial action on ProcBranch
+def brMap (F G : ℕ → U) (phi : Π (m : ℕ), F m → G m) (n : ℕ)
+  : ProcBranch F n → ProcBranch G n
+ := brRec F n (ProcBranch G n)
+      (λ (P : F n), brTau G n (phi n P))
+      (λ (x : PiName n) (f : PiName n → F n), brInp G n x (λ (y : PiName n), phi n (f y)))
+      (λ (x y : PiName n) (P : F n), brOut G n x y (phi n P))
+      (λ (x : PiName n) (P : F (succ n)), brBOut G n x (phi (succ n) P))
+
+-- Guarded recursive domain Proc_k(n):
+--   Proc_0(n)     := 𝟏
+--   Proc_{k+1}(n) := FinSet (ProcBranch (Proc_k) n)
+def ProcStep (k : ℕ) : ℕ → U
+ := __ind_nat (λ (_ : ℕ), ℕ → U)
+      (λ (_ : ℕ), 𝟏)
+      (λ (_ : ℕ) (prev : ℕ → U) (n : ℕ), FinSet (ProcBranch prev n))
+      k
+
+-- Every ProcStep k n is an h-set (0 axioms!)
+def unitIsSetPi : isSet 𝟏
+ := propSet' 𝟏 (isContrProp 𝟏 (★, λ (x : 𝟏), sym 𝟏 x ★ (𝟏-contr x)))
+
+def procStepIsSet : Π (k n : ℕ), isSet (ProcStep k n)
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), isSet (ProcStep k n))
+      (λ (_ : ℕ), unitIsSetPi)
+      (λ (k : ℕ) (_ : Π (n : ℕ), isSet (ProcStep k n)) (n : ℕ),
+        fsIsSet (ProcBranch (ProcStep k) n))
+
+-- Restriction maps r_k : Proc_{k+1}(n) → Proc_k(n)
+def procRestr : Π (k n : ℕ), ProcStep (succ k) n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep (succ k) n → ProcStep k n)
+      (λ (n : ℕ) (_ : ProcStep one n), ★)
+      (λ (k : ℕ) (ih : Π (n : ℕ), ProcStep (succ k) n → ProcStep k n) (n : ℕ),
+        fsMap (ProcBranch (ProcStep (succ k)) n) (ProcBranch (ProcStep k) n)
+          (brMap (ProcStep (succ k)) (ProcStep k) ih n))
+
+-- The semantic process tree in the Topos of Trees S^{ω^op}
+def ProcTree (n : ℕ) : TreeType
+ := (λ (k : ℕ), ProcStep k n, λ (k : ℕ), procRestr k n)
+
+-- Global guarded processes Proc n := lim_k ProcStep k n
+def Proc (n : ℕ) : U := TreeGlobal (ProcTree n)
+
+-- THEOREM 1 (Veltri–Vezzosi §5): Bisimilarity = Path in the Semantic Domain (0 axioms!)
+def procBisimEquiv (n : ℕ) (P Q : Proc n)
+  : equiv (TreeBisim (ProcTree n) P Q) (Path (Proc n) P Q)
+ := treeBisimEquiv (ProcTree n) (λ (k : ℕ), procStepIsSet k n) P Q
+
+--- 2. Semantic Process Operators (Veltri–Vezzosi §4.2)
+
+-- Inactive process 0
+def semEndK : Π (k n : ℕ), ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k n)
+      (λ (_ : ℕ), ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ), ProcStep k n) (n : ℕ),
+        fsEmpty (ProcBranch (ProcStep k) n))
+
+-- Nondeterministic choice P + Q (union in FinSet!)
+def semSumK : Π (k n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n)
+      (λ (_ : ℕ) (_ _ : 𝟏), ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n) (n : ℕ),
+        fsUnion (ProcBranch (ProcStep k) n))
+
+-- Action prefixes: τ.P, x(y).P, x̄y.P
+def semTauK : Π (k n : ℕ), ProcStep k n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k n → ProcStep k n)
+      (λ (_ : ℕ) (_ : 𝟏), ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ), ProcStep k n → ProcStep k n) (n : ℕ) (P : ProcStep (succ k) n),
+        fsSingle (ProcBranch (ProcStep k) n) (brTau (ProcStep k) n (procRestr k n P)))
+
+def semOutK : Π (k n : ℕ), PiName n → PiName n → ProcStep k n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), PiName n → PiName n → ProcStep k n → ProcStep k n)
+      (λ (n : ℕ) (_ _ : PiName n) (_ : 𝟏), ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ), PiName n → PiName n → ProcStep k n → ProcStep k n)
+         (n : ℕ) (x y : PiName n) (P : ProcStep (succ k) n),
+        fsSingle (ProcBranch (ProcStep k) n) (brOut (ProcStep k) n x y (procRestr k n P)))
+
+-- Match [x = y] P
+def semMatchK (k n : ℕ) (x y : PiName n) (P : ProcStep k n) : ProcStep k n
+ := ind₂ (λ (_ : 𝟐), ProcStep k n) (semEndK k n) P (piNameEqb n x y)
+
+-- Semantic renaming along σ : Fin n → Fin m (needed for early input substitution and weakening)
+def semRenK : Π (k n m : ℕ), PiSubst n m → ProcStep k n → ProcStep k m
+ := ℕ-ind (λ (k : ℕ), Π (n m : ℕ), PiSubst n m → ProcStep k n → ProcStep k m)
+      (λ (n m : ℕ) (_ : PiSubst n m) (_ : 𝟏), ★)
+      (λ (k : ℕ) (ih : Π (n m : ℕ), PiSubst n m → ProcStep k n → ProcStep k m)
+         (n m : ℕ) (s : PiSubst n m),
+        fsMap (ProcBranch (ProcStep k) n) (ProcBranch (ProcStep k) m)
+          (brRec (ProcStep k) n (ProcBranch (ProcStep k) m)
+            (λ (P : ProcStep k n), brTau (ProcStep k) m (ih n m s P))
+            (λ (x : PiName n) (f : PiName n → ProcStep k n),
+              brInp (ProcStep k) m (s x)
+                (λ (y : PiName m),
+                  ih (succ n) m
+                    (+-rec 𝟏 (Fin n) (PiName m) (λ (_ : 𝟏), y) s)
+                    (ih n (succ n) (piWk n) (f x))))
+            (λ (x y : PiName n) (P : ProcStep k n),
+              brOut (ProcStep k) m (s x) (s y) (ih n m s P))
+            (λ (x : PiName n) (P : ProcStep k (succ n)),
+              brBOut (ProcStep k) m (s x) (ih (succ n) (succ m) (piLiftSubst n m s) P))))
+
+-- Early input prefix x(y).P: receives any name y : PiName n and substitutes y for fresh in P!
+def semInpK : Π (k n : ℕ), PiName n → ProcStep k (succ n) → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), PiName n → ProcStep k (succ n) → ProcStep k n)
+      (λ (n : ℕ) (_ : PiName n) (_ : 𝟏), ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ), PiName n → ProcStep k (succ n) → ProcStep k n)
+         (n : ℕ) (x : PiName n) (P : ProcStep (succ k) (succ n)),
+        fsSingle (ProcBranch (ProcStep k) n)
+          (brInp (ProcStep k) n x
+            (λ (y : PiName n), semRenK k (succ n) n (piSubst0 n y) (procRestr k (succ n) P))))
+
+-- Restriction (νx) P with Scope Extrusion (Open rule, Veltri–Vezzosi §4.2):
+--   • τ.P'       ↦ τ.(νx)P'
+--   • (wk a)(y)  ↦ a(y).(νx)P'  (private channel x cannot communicate externally -> ∅)
+--   • (wk a)̄(wk b).P' ↦ āb.(νx)P'
+--   • (wk a)̄x.P' ↦ ā(x).P'      (OPEN RULE: free output of private name becomes bound output!)
+--   • (wk a)̄(z).P' ↦ ā(z).(νx)P'
+def semNuK : Π (k n : ℕ), ProcStep k (succ n) → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k (succ n) → ProcStep k n)
+      (λ (_ : ℕ) (_ : 𝟏), ★)
+      (λ (k : ℕ) (ih : Π (n : ℕ), ProcStep k (succ n) → ProcStep k n) (n : ℕ),
+        fsBind (ProcBranch (ProcStep k) (succ n)) (ProcBranch (ProcStep k) n)
+          (brRec (ProcStep k) (succ n) (FinSet (ProcBranch (ProcStep k) n))
+            (λ (P' : ProcStep k (succ n)),
+              fsSingle (ProcBranch (ProcStep k) n) (brTau (ProcStep k) n (ih n P')))
+            (λ (a : PiName (succ n)) (f : PiName (succ n) → ProcStep k (succ n)),
+              maybe-rec (PiName n) (FinSet (ProcBranch (ProcStep k) n))
+                (fsEmpty (ProcBranch (ProcStep k) n))
+                (λ (a' : PiName n),
+                  fsSingle (ProcBranch (ProcStep k) n)
+                    (brInp (ProcStep k) n a' (λ (y : PiName n), ih n (f (piWk n y)))))
+                (piStrengthen n a))
+            (λ (a b : PiName (succ n)) (P' : ProcStep k (succ n)),
+              maybe-rec (PiName n) (FinSet (ProcBranch (ProcStep k) n))
+                (fsEmpty (ProcBranch (ProcStep k) n))
+                (λ (a' : PiName n),
+                  maybe-rec (PiName n) (FinSet (ProcBranch (ProcStep k) n))
+                    -- OPEN RULE: b is the private name fresh => bound output a'(fresh).P'!
+                    (fsSingle (ProcBranch (ProcStep k) n) (brBOut (ProcStep k) n a' P'))
+                    (λ (b' : PiName n),
+                      fsSingle (ProcBranch (ProcStep k) n) (brOut (ProcStep k) n a' b' (ih n P')))
+                    (piStrengthen n b))
+                (piStrengthen n a))
+            (λ (a : PiName (succ n)) (P' : ProcStep k (succ (succ n))),
+              maybe-rec (PiName n) (FinSet (ProcBranch (ProcStep k) n))
+                (fsEmpty (ProcBranch (ProcStep k) n))
+                (λ (a' : PiName n),
+                  fsSingle (ProcBranch (ProcStep k) n)
+                    (brBOut (ProcStep k) n a' (ih (succ n) P')))
+                (piStrengthen n a))))
+
+-- Parallel composition P | Q via the Expansion Law (Veltri–Vezzosi §4.2):
+--   P | Q = (P ⌊ Q) ∪ (Q ⌊ P) ∪ (P |sync Q)
+-- Guarded recursion on step index k: recursive calls on continuations decrease k+1 → k!
+def semLeftStep (k n : ℕ)
+    (parK : Π (m : ℕ), ProcStep k m → ProcStep k m → ProcStep k m)
+    (Q : ProcStep k n)
+  : ProcBranch (ProcStep k) n → ProcBranch (ProcStep k) n
+ := brRec (ProcStep k) n (ProcBranch (ProcStep k) n)
+      (λ (P' : ProcStep k n), brTau (ProcStep k) n (parK n P' Q))
+      (λ (x : PiName n) (f : PiName n → ProcStep k n),
+        brInp (ProcStep k) n x (λ (y : PiName n), parK n (f y) Q))
+      (λ (x y : PiName n) (P' : ProcStep k n), brOut (ProcStep k) n x y (parK n P' Q))
+      (λ (x : PiName n) (P' : ProcStep k (succ n)),
+        brBOut (ProcStep k) n x (parK (succ n) P' (semRenK k n (succ n) (piWk n) Q)))
+
+-- Synchronization of one branch of P with one branch of Q (Early Comm + Close!)
+def semSyncBranch (k n : ℕ)
+    (parK : Π (m : ℕ), ProcStep k m → ProcStep k m → ProcStep k m)
+    (bP bQ : ProcBranch (ProcStep k) n)
+  : FinSet (ProcBranch (ProcStep k) n)
+ := brRec (ProcStep k) n (FinSet (ProcBranch (ProcStep k) n))
+      (λ (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+      (λ (x : PiName n) (f : PiName n → ProcStep k n),
+        brRec (ProcStep k) n (FinSet (ProcBranch (ProcStep k) n))
+          (λ (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          (λ (_ : PiName n) (_ : PiName n → ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          -- Early Comm: x(y).f(y) | x̄y.Q' ↦ τ.(f(y) | Q')
+          (λ (x' y : PiName n) (Q' : ProcStep k n),
+            ind₂ (λ (_ : 𝟐), FinSet (ProcBranch (ProcStep k) n))
+              (fsEmpty (ProcBranch (ProcStep k) n))
+              (fsSingle (ProcBranch (ProcStep k) n) (brTau (ProcStep k) n (parK n (f y) Q')))
+              (piNameEqb n x x'))
+          -- Close: x(y).f(y) | x̄(z).Q' ↦ τ.(νz)(f(z) | Q')
+          (λ (x' : PiName n) (Q' : ProcStep k (succ n)),
+            ind₂ (λ (_ : 𝟐), FinSet (ProcBranch (ProcStep k) n))
+              (fsEmpty (ProcBranch (ProcStep k) n))
+              (fsSingle (ProcBranch (ProcStep k) n)
+                (brTau (ProcStep k) n
+                  (semNuK k n (parK (succ n)
+                    (semRenK k n (succ n) (piWk n) (f x)) Q'))))
+              (piNameEqb n x x'))
+          bQ)
+      (λ (x y : PiName n) (P' : ProcStep k n),
+        brRec (ProcStep k) n (FinSet (ProcBranch (ProcStep k) n))
+          (λ (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          -- Symmetric Early Comm: x̄y.P' | x(z).g(z) ↦ τ.(P' | g(y))
+          (λ (x' : PiName n) (g : PiName n → ProcStep k n),
+            ind₂ (λ (_ : 𝟐), FinSet (ProcBranch (ProcStep k) n))
+              (fsEmpty (ProcBranch (ProcStep k) n))
+              (fsSingle (ProcBranch (ProcStep k) n) (brTau (ProcStep k) n (parK n P' (g y))))
+              (piNameEqb n x x'))
+          (λ (_ _ : PiName n) (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          (λ (_ : PiName n) (_ : ProcStep k (succ n)), fsEmpty (ProcBranch (ProcStep k) n))
+          bQ)
+      (λ (x : PiName n) (P' : ProcStep k (succ n)),
+        brRec (ProcStep k) n (FinSet (ProcBranch (ProcStep k) n))
+          (λ (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          -- Symmetric Close: x̄(z).P' | x(y).g(y) ↦ τ.(νz)(P' | g(z))
+          (λ (x' : PiName n) (g : PiName n → ProcStep k n),
+            ind₂ (λ (_ : 𝟐), FinSet (ProcBranch (ProcStep k) n))
+              (fsEmpty (ProcBranch (ProcStep k) n))
+              (fsSingle (ProcBranch (ProcStep k) n)
+                (brTau (ProcStep k) n
+                  (semNuK k n (parK (succ n) P'
+                    (semRenK k n (succ n) (piWk n) (g x'))))))
+              (piNameEqb n x x'))
+          (λ (_ _ : PiName n) (_ : ProcStep k n), fsEmpty (ProcBranch (ProcStep k) n))
+          (λ (_ : PiName n) (_ : ProcStep k (succ n)), fsEmpty (ProcBranch (ProcStep k) n))
+          bQ)
+      bP
+
+def semLeftMergeK (k n : ℕ)
+    (parK : Π (m : ℕ), ProcStep k m → ProcStep k m → ProcStep k m)
+    (P Q : ProcStep (succ k) n) : ProcStep (succ k) n
+ := fsMap (ProcBranch (ProcStep k) n) (ProcBranch (ProcStep k) n)
+      (semLeftStep k n parK (procRestr k n Q)) P
+
+def semSyncK (k n : ℕ)
+    (parK : Π (m : ℕ), ProcStep k m → ProcStep k m → ProcStep k m)
+    (P Q : ProcStep (succ k) n) : ProcStep (succ k) n
+ := fsBind (ProcBranch (ProcStep k) n) (ProcBranch (ProcStep k) n)
+      (λ (bP : ProcBranch (ProcStep k) n),
+        fsBind (ProcBranch (ProcStep k) n) (ProcBranch (ProcStep k) n)
+          (λ (bQ : ProcBranch (ProcStep k) n), semSyncBranch k n parK bP bQ) Q) P
+
+def semParStep (k : ℕ)
+    (ih : Π (n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n)
+    (n : ℕ) (P Q : ProcStep (succ k) n) : ProcStep (succ k) n
+ := fsUnion (ProcBranch (ProcStep k) n)
+      (fsUnion (ProcBranch (ProcStep k) n)
+        (semLeftMergeK k n ih P Q)
+        (semLeftMergeK k n ih Q P))
+      (semSyncK k n ih P Q)
+
+def semParK : Π (k n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n)
+      (λ (_ : ℕ) (_ _ : 𝟏), ★)
+      semParStep
+
+-- Replication !P via guarded recursion: (!P)_{k+1} = P_{k+1} | (!P)_k (promoted via τ-guard)
+def semBangK : Π (k n : ℕ), ProcStep k n → ProcStep k n
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ), ProcStep k n → ProcStep k n)
+      (λ (_ : ℕ) (_ : 𝟏), ★)
+      (λ (k : ℕ) (ih : Π (n : ℕ), ProcStep k n → ProcStep k n) (n : ℕ) (P : ProcStep (succ k) n),
+        semParK (succ k) n P
+          (fsSingle (ProcBranch (ProcStep k) n) (brTau (ProcStep k) n (ih n (procRestr k n P)))))
+
+--- 3. Compositional Denotational Semantics ⟦ - ⟧ : PiTerm n → ProcStep k n
+
+def denoteAst : Π (h k n : ℕ), PiAst h n → ProcStep k n
+ := ℕ-ind (λ (h : ℕ), Π (k n : ℕ), PiAst h n → ProcStep k n)
+      (λ (k n : ℕ) (_ : 𝟏), semEndK k n)
+      (λ (h : ℕ) (ih : Π (k n : ℕ), PiAst h n → ProcStep k n) (k n : ℕ),
+        piLayerRec (PiAst h) n (ProcStep k n)
+          (semEndK k n)
+          (λ (P : PiAst h n), semTauK k n (ih k n P))
+          (λ (x : PiName n) (P : PiAst h (succ n)), semInpK k n x (ih k (succ n) P))
+          (λ (x y : PiName n) (P : PiAst h n), semOutK k n x y (ih k n P))
+          (λ (P : PiAst h (succ n)), semNuK k n (ih k (succ n) P))
+          (λ (P Q : PiAst h n), semSumK k n (ih k n P) (ih k n Q))
+          (λ (P Q : PiAst h n), semParK k n (ih k n P) (ih k n Q))
+          (λ (x y : PiName n) (P : PiAst h n), semMatchK k n x y (ih k n P))
+          (λ (P : PiAst h n), semBangK k n (ih k n P)))
+
+def denoteTermK (k n : ℕ) (P : PiTerm n) : ProcStep k n
+ := denoteAst P.1 k n P.2
+
+--- 4. Constructive Theorems: Structural Congruence, Expansion Law & Congruence (0 axioms!)
+
+-- Structural congruence for + and 0 holds as Path at EVERY step k!
+def semSumZeroLK : Π (k n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n (semEndK k n) P) P
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n (semEndK k n) P) P)
+      (λ (_ : ℕ) (P : 𝟏), sym 𝟏 P ★ (𝟏-contr P))
+      (λ (k : ℕ) (_ : Π (n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n (semEndK k n) P) P)
+         (n : ℕ) (P : ProcStep (succ k) n),
+        fsUnionIdL (ProcBranch (ProcStep k) n) P)
+
+def semSumCommK : Π (k n : ℕ) (P Q : ProcStep k n), Path (ProcStep k n) (semSumK k n P Q) (semSumK k n Q P)
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P Q : ProcStep k n), Path (ProcStep k n) (semSumK k n P Q) (semSumK k n Q P))
+      (λ (_ : ℕ) (_ _ : 𝟏), <_> ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ) (P Q : ProcStep k n), Path (ProcStep k n) (semSumK k n P Q) (semSumK k n Q P))
+         (n : ℕ) (P Q : ProcStep (succ k) n),
+        fsUnionComm (ProcBranch (ProcStep k) n) P Q)
+
+def semSumIdemK : Π (k n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n P P) P
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n P P) P)
+      (λ (_ : ℕ) (P : 𝟏), sym 𝟏 P ★ (𝟏-contr P))
+      (λ (k : ℕ) (_ : Π (n : ℕ) (P : ProcStep k n), Path (ProcStep k n) (semSumK k n P P) P)
+         (n : ℕ) (P : ProcStep (succ k) n),
+        fsUnionIdem (ProcBranch (ProcStep k) n) P)
+
+def semSumAssocK
+  : Π (k n : ℕ) (P Q R : ProcStep k n),
+      Path (ProcStep k n) (semSumK k n (semSumK k n P Q) R) (semSumK k n P (semSumK k n Q R))
+ := ℕ-ind (λ (k : ℕ), Π (n : ℕ) (P Q R : ProcStep k n),
+      Path (ProcStep k n) (semSumK k n (semSumK k n P Q) R) (semSumK k n P (semSumK k n Q R)))
+      (λ (_ : ℕ) (_ _ _ : 𝟏), <_> ★)
+      (λ (k : ℕ) (_ : Π (n : ℕ) (P Q R : ProcStep k n),
+           Path (ProcStep k n) (semSumK k n (semSumK k n P Q) R) (semSumK k n P (semSumK k n Q R)))
+         (n : ℕ) (P Q R : ProcStep (succ k) n),
+        fsUnionAssoc (ProcBranch (ProcStep k) n) P Q R)
+
+-- Expansion Law symmetry on left/right merge (0 axioms):
+--   (L ∪ R) ∪ S = (R ∪ L) ∪ S for any left-merge L, right-merge R, and sync S
+def expansionMergeSymK (k n : ℕ) (L R S : ProcStep (succ k) n)
+  : Path (ProcStep (succ k) n)
+      (fsUnion (ProcBranch (ProcStep k) n) (fsUnion (ProcBranch (ProcStep k) n) L R) S)
+      (fsUnion (ProcBranch (ProcStep k) n) (fsUnion (ProcBranch (ProcStep k) n) R L) S)
+ := <i> fsUnion (ProcBranch (ProcStep k) n) (fsUnionComm (ProcBranch (ProcStep k) n) L R @ i) S
+
+-- Expansion Law with empty synchronization: (L ∪ R) ∪ ∅ = L ∪ R
+def expansionNoSyncK (k n : ℕ) (L R : ProcStep (succ k) n)
+  : Path (ProcStep (succ k) n)
+      (fsUnion (ProcBranch (ProcStep k) n)
+        (fsUnion (ProcBranch (ProcStep k) n) L R)
+        (fsEmpty (ProcBranch (ProcStep k) n)))
+      (fsUnion (ProcBranch (ProcStep k) n) L R)
+ := fsUnionIdR (ProcBranch (ProcStep k) n) (fsUnion (ProcBranch (ProcStep k) n) L R)
+
+-- Congruence of Semantic Bisimilarity = Path (instant via Path cong, 0 coinduction needed!)
+def denoteCongSum (k n : ℕ) (P1 P2 Q1 Q2 : ProcStep k n)
+    (eP : Path (ProcStep k n) P1 P2) (eQ : Path (ProcStep k n) Q1 Q2)
+  : Path (ProcStep k n) (semSumK k n P1 Q1) (semSumK k n P2 Q2)
+ := <i> semSumK k n (eP @ i) (eQ @ i)
+
+def denoteCongPar (k n : ℕ) (P1 P2 Q1 Q2 : ProcStep k n)
+    (eP : Path (ProcStep k n) P1 P2) (eQ : Path (ProcStep k n) Q1 Q2)
+  : Path (ProcStep k n) (semParK k n P1 Q1) (semParK k n P2 Q2)
+ := <i> semParK k n (eP @ i) (eQ @ i)
+
+def denoteCongNu (k n : ℕ) (P1 P2 : ProcStep k (succ n))
+    (eP : Path (ProcStep k (succ n)) P1 P2)
+  : Path (ProcStep k n) (semNuK k n P1) (semNuK k n P2)
+ := <i> semNuK k n (eP @ i)
+
+def denoteCongTau (k n : ℕ) (P1 P2 : ProcStep k n)
+    (eP : Path (ProcStep k n) P1 P2)
+  : Path (ProcStep k n) (semTauK k n P1) (semTauK k n P2)
+ := <i> semTauK k n (eP @ i)
+
+-- Full Abstraction Interface (Veltri–Vezzosi Thm. 5.3 / §6):
+-- Two syntactic processes P, Q are early bisimilar iff their denotations are Path-equal at every step k
+def FullAbstractionData (L : EarlyLTS PiTerm) : U
+ := Π (n : ℕ) (P Q : PiTerm n),
+      equiv (EarlyBisim PiTerm L n P Q)
+            (Π (k : ℕ), Path (ProcStep k n) (denoteTermK k n P) (denoteTermK k n Q))

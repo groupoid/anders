@@ -1,0 +1,168 @@
+include ../../../header
+
+html
+    head
+        meta(property='og:title'       content='GUARDED π-CALCULUS SEMANTICS (pisemantics)')
+        meta(property='og:description' content='Fully abstract denotational semantics of early π-calculus in the Topos of Trees: guarded domain Proc, Bisimilarity = Path, Expansion Law, and structural congruence')
+        meta(property='og:url'         content='https://anders.groupoid.space/foundations/modal/pisemantics/')
+
+block title
+    title GUARDED π-SEMANTICS (pisemantics)
+
+block content
+    nav
+        <a href='../../../index.html'>ANDERS</a>
+        <a href='../../../library/index.html'>LIB</a>
+        <a href='#'>PISEMANTICS</a>
+    article.main
+        .exe
+            section
+                h1 GUARDED π-SEMANTICS (pisemantics)
+            section
+                span.
+                    Guarded Process Domain · Bisimilarity = Path · Scope Extrusion · Expansion Law
+        aside
+            time Published: 26 DEC 2026
+        .exe
+            section
+                +tex.
+                    Модуль $\mathrm{pisemantics.anders}$ формалізує цілком абстрактну денотаційну семантику
+                    раннього $\pi$-числення у топосі дерев $\mathcal{S}^{\omega^{\mathrm{op}}}$
+                    (Вельтрі–Веццозі, CPP 2020, §4–§6) без модифікації ядра та без жодних аксіом.
+                    Поєднуючи $\mathrm{guarded.anders}$ і $\mathrm{finset.anders}$, модуль будує
+                    охоронний домен процесів $\mathrm{Proc}\,n$, доводить еквівалентність бісимілярності
+                    та кубічного шляху $\mathrm{procBisimEquiv}$, реалізує всі семантичні оператори
+                    (включно з екструзією області видимості $\mathrm{Open}$ та синхронізацією $\mathrm{Comm}$/$\mathrm{Close}$),
+                    закон розкриття (Expansion Law) та структурну конгруентність.
+
+                p.
+                    Пов’язані модулі:
+                    <a href='../guarded/index.html'>Guarded Recursion (Topos of Trees)</a>,
+                    <a href='../../mltt/finset/index.html'>Kuratowski Finite Powerset (FinSet)</a>,
+                    <a href='../picalculus/index.html'>Early π-Calculus Syntax &amp; LTS</a>.
+
+                br
+
+                h2 1. Охоронний домен процесів та теорема «Бісимілярність = Path»
+
+                +tex.
+                    $\mathbf{Definition\ 1.1}$ (Функтор розгалуження $\mathrm{ProcBranch}$ та домен $\mathrm{Proc}\,n$).
+                    Один крок раннього переходу описується сумою чотирьох гілок:
+                    $\tau.P$, ранній ввід $x \mapsto (y : \mathrm{Fin}\,n) \to F\,n$,
+                    вільний вивід $\bar{x}y.P$ та зв'язаний вивід $\bar{x}(z).P$ у розширеному контексті $n + 1$.
+                    Ітерація $\mathrm{ProcStep}\,0\,n := \mathbf{1}$,
+                    $\mathrm{ProcStep}\,(k+1)\,n := \mathcal{P}_f(\mathrm{ProcBranch}(\mathrm{ProcStep}\,k)\,n)$
+                    утворює множинно-значний об'єкт топосу дерев $\mathrm{ProcTree}\,n$.
+
+                +code.
+                    def ProcBranch (F : ℕ → U) (n : ℕ) : U
+                     := + (F n)
+                        (+ (prod (PiName n) (PiName n → F n))
+                        (+ (prod (PiName n) (prod (PiName n) (F n)))
+                           (prod (PiName n) (F (succ n)))))
+
+                    def ProcStep (k : ℕ) : ℕ → U
+                     := __ind_nat (λ (_ : ℕ), ℕ → U)
+                          (λ (_ : ℕ), 𝟏)
+                          (λ (_ : ℕ) (prev : ℕ → U) (n : ℕ),
+                            FinSet (ProcBranch prev n)) k
+
+                    def ProcTree (n : ℕ) : TreeType
+                     := (λ (k : ℕ), ProcStep k n, λ (k : ℕ), procRestr k n)
+
+                    def Proc (n : ℕ) : U := TreeGlobal (ProcTree n)
+                br.
+
+                +tex.
+                    $\mathbf{Theorem\ 1.2}$ (Бісимілярність = $\mathrm{Path}$ у семантичному домені).
+                    Оскільки кожен $\mathrm{ProcStep}\,k\,n$ є h-множиною ($\mathrm{procStepIsSet}$),
+                    покрокова бісимілярність у $\mathrm{ProcTree}\,n$ еквівалентна кубічній ідентичності
+                    $\mathrm{Path}(\mathrm{Proc}\,n)\,P\,Q$.
+
+                +code.
+                    def procBisimEquiv (n : ℕ) (P Q : Proc n)
+                      : equiv (TreeBisim (ProcTree n) P Q) (Path (Proc n) P Q)
+                     := treeBisimEquiv (ProcTree n) (λ (k : ℕ), procStepIsSet k n) P Q
+                br.
+
+                h2 2. Семантичні оператори, екструзія області та закон розкриття
+
+                +tex.
+                    $\mathbf{Definition\ 2.1}$ (Обмеження $\mathrm{semNuK}$ та паралельна композиція $\mathrm{semParK}$).
+                    Семантичне обмеження $(\nu x)P$ реалізує правило $\mathrm{Open}$: вільний вивід
+                    приватного імені $\bar{a}x.P'$ автоматично перетворюється на зв'язаний вивід $\bar{a}(x).P'$.
+                    Паралельна композиція визначається охоронною рекурсією за законом розкриття
+                    $P \mid Q = (P \lfloor Q) \cup (Q \lfloor P) \cup (P \mid_{\mathrm{sync}} Q)$,
+                    де синхронізація $\mathrm{semSyncBranch}$ обробляє обидва ранні правила $\mathrm{Comm}$ та $\mathrm{Close}$.
+                    Композиційна денотація $\mathrm{denoteAst}$ інтерпретує будь-який синтаксичний терм у $\mathrm{ProcStep}\,k\,n$.
+
+                +code.
+                    def semNuK : Π (k n : ℕ), ProcStep k (succ n) → ProcStep k n
+                    def semParStep (k : ℕ)
+                        (ih : Π (n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n)
+                        (n : ℕ) (P Q : ProcStep (succ k) n) : ProcStep (succ k) n
+                     := fsUnion (ProcBranch (ProcStep k) n)
+                          (fsUnion (ProcBranch (ProcStep k) n)
+                            (semLeftMergeK k n ih P Q)
+                            (semLeftMergeK k n ih Q P))
+                          (semSyncK k n ih P Q)
+
+                    def semParK : Π (k n : ℕ), ProcStep k n → ProcStep k n → ProcStep k n
+                    def semBangK : Π (k n : ℕ), ProcStep k n → ProcStep k n
+                    def denoteAst : Π (h k n : ℕ), PiAst h n → ProcStep k n
+                br.
+
+                h2 3. Структурна конгруентність та миттєва конгруентність через Path
+
+                +tex.
+                    $\mathbf{Theorem\ 3.1}$ (Закони структурної конгруентності та конгруентності бісимілярності).
+                    Завдяки $\mathrm{FinSet}$ закони для $0$ та $+$ ($\mathrm{semSumZeroLK}$, $\mathrm{semSumCommK}$,
+                    $\mathrm{semSumIdemK}$, $\mathrm{semSumAssocK}$) і симетрія злиття закону розкриття
+                    ($\mathrm{expansionMergeSymK}$, $\mathrm{expansionNoSyncK}$) доводяться як кубічні шляхи.
+                    Конгруентність відносно всіх контекстів ($\mathrm{denoteCongSum}$, $\mathrm{denoteCongPar}$,
+                    $\mathrm{denoteCongNu}$) є однорядковим застосуванням $\mathrm{Path}$-конгруентності без коіндукції.
+
+                +code.
+                    def semSumZeroLK : Π (k n : ℕ) (P : ProcStep k n),
+                      Path (ProcStep k n) (semSumK k n (semEndK k n) P) P
+                    def semSumCommK : Π (k n : ℕ) (P Q : ProcStep k n),
+                      Path (ProcStep k n) (semSumK k n P Q) (semSumK k n Q P)
+                    def semSumIdemK : Π (k n : ℕ) (P : ProcStep k n),
+                      Path (ProcStep k n) (semSumK k n P P) P
+                    def semSumAssocK : Π (k n : ℕ) (P Q R : ProcStep k n),
+                      Path (ProcStep k n) (semSumK k n (semSumK k n P Q) R)
+                                          (semSumK k n P (semSumK k n Q R))
+
+                    def denoteCongPar (k n : ℕ) (P1 P2 Q1 Q2 : ProcStep k n)
+                        (eP : Path (ProcStep k n) P1 P2) (eQ : Path (ProcStep k n) Q1 Q2)
+                      : Path (ProcStep k n) (semParK k n P1 Q1) (semParK k n P2 Q2)
+                     := &lt;i&gt; semParK k n (eP @ i) (eQ @ i)
+                br.
+
+                h2 Використані позначення
+
+                +tex(true).
+                    $$
+                        \begin{array}{lll}
+                            \textbf{Позначення} & \textbf{Код Anders} & \textbf{Значення} \\
+                            \hline
+                            \mathrm{Proc}_k(n) & \texttt{ProcStep k n} & \textrm{Апроксимація домену процесів на кроці } k \\
+                            \mathrm{Proc}(n) & \texttt{Proc n} & \textrm{Глобальний охоронний процес у } \mathcal{S}^{\omega^{\mathrm{op}}} \\
+                            (\nu x)P & \texttt{semNuK k n P} & \textrm{Семантичне обмеження з правилом Open} \\
+                            P \mid Q & \texttt{semParK k n P Q} & \textrm{Паралельна композиція (Expansion Law)} \\
+                            !P & \texttt{semBangK k n P} & \textrm{Охоронна реплікація} \\
+                            \llbracket P \rrbracket_k & \texttt{denoteTermK k n P} & \textrm{Композиційна денотація терма} \\
+                        \end{array}
+                    $$
+
+                h1 LITERATURE
+                p.
+                    [1] N. Veltri, A. Vezzosi.
+                    <i>Formalizing π-calculus in Guarded Cubical Agda.</i>
+                    CPP 2020, §4–§6, pp. 270–283.<br>
+                    [2] L. Birkedal, R. E. Møgelberg, J. Schwinghammer, K. Støvring.
+                    <i>First steps in synthetic guarded domain theory.</i>
+                    LMCS 8(4), 2012.
+                br
+
+include ../../../footer

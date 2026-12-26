@@ -1,0 +1,285 @@
+{- Guarded Recursion & The Topos of Trees (S^{ω^op}, ▹, Löb Induction):
+   https://anders.groupoid.space/foundations/modal/guarded/
+
+   Constructive formalization (0 axioms) of Synthetic Guarded Domain Theory
+   via the Topos of Trees (Birkedal–Møgelberg–Schwinghammer–Støvring, LICS 2011),
+   serving as the canonical denotational model of Guarded Cubical Type Theory:
+   1. Objects (TreeType) & morphisms (TreeMor) of the Topos of Trees S^{ω^op}
+   2. Constant trees (constTree), products (prodTree), and global sections (TreeGlobal)
+   3. The Later modality ▹ (Later), unit (laterNext), functoriality (laterMap),
+      and strong applicative structure (laterAp)
+   4. Constructive Löb induction (loebFix) via ℕ-ind with unfolding equation
+      (loebUnfold) and uniqueness of guarded fixed points (loebUnique)
+   5. Bisimilarity = Path characterization for global sections (treeGlobalExt,
+      treeBisimEquiv) — the engine behind Veltri–Vezzosi (CPP 2020)
+
+   References:
+   - L. Birkedal, R. E. Møgelberg, J. Schwinghammer, K. Støvring,
+     First steps in synthetic guarded domain theory, LICS 2011 / LMCS 8(4), 2012.
+   - N. Veltri, A. Vezzosi, Formalizing π-calculus in Guarded Cubical Agda,
+     CPP 2020, pp. 270–283.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module guarded where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/funext
+
+--- 1. Objects, Morphisms & Global Sections of the Topos of Trees S^{ω^op}
+
+-- A presheaf X : ω^op → U consists of a sequence of types X_0 ← X_1 ← X_2 ← ...
+def TreeType : U₁
+ := Σ (At : ℕ → U),
+      Π (k : ℕ), At (succ k) → At k
+
+def treeAt (X : TreeType) (k : ℕ) : U := X.1 k
+
+def treeRestr (X : TreeType) (k : ℕ) : treeAt X (succ k) → treeAt X k
+ := X.2 k
+
+-- Natural transformation f : X → Y in S^{ω^op}
+def TreeMor (X Y : TreeType) : U
+ := Σ (fn : Π (k : ℕ), treeAt X k → treeAt Y k),
+      Π (k : ℕ) (x : treeAt X (succ k)),
+        Path (treeAt Y k)
+          (treeRestr Y k (fn (succ k) x))
+          (fn k (treeRestr X k x))
+
+def idTreeMor (X : TreeType) : TreeMor X X
+ := (λ (k : ℕ) (x : treeAt X k), x,
+     λ (k : ℕ) (x : treeAt X (succ k)), <_> treeRestr X k x)
+
+def compTreeMor (X Y Z : TreeType) (f : TreeMor X Y) (g : TreeMor Y Z) : TreeMor X Z
+ := (λ (k : ℕ) (x : treeAt X k), g.1 k (f.1 k x),
+     λ (k : ℕ) (x : treeAt X (succ k)),
+       pcomp (treeAt Z k)
+         (treeRestr Z k (g.1 (succ k) (f.1 (succ k) x)))
+         (g.1 k (treeRestr Y k (f.1 (succ k) x)))
+         (g.1 k (f.1 k (treeRestr X k x)))
+         (g.2 k (f.1 (succ k) x))
+         (cong (treeAt Y k) (treeAt Z k) (g.1 k)
+           (treeRestr Y k (f.1 (succ k) x))
+           (f.1 k (treeRestr X k x))
+           (f.2 k x)))
+
+-- Constant tree Δ(A) : A ← A ← A ← ...
+def constTree (A : U) : TreeType
+ := (λ (_ : ℕ), A, λ (_ : ℕ) (a : A), a)
+
+-- Binary product in S^{ω^op}
+def prodTree (X Y : TreeType) : TreeType
+ := (λ (k : ℕ), prod (treeAt X k) (treeAt Y k),
+     λ (k : ℕ) (p : prod (treeAt X (succ k)) (treeAt Y (succ k))),
+       (treeRestr X k p.1, treeRestr Y k p.2))
+
+-- Global section of X (cone over ω^op, i.e., lim_{k} X_k):
+-- a coherent family x_k : X_k with r_k (x_{k+1}) = x_k
+def TreeGlobal (X : TreeType) : U
+ := Σ (val : Π (k : ℕ), treeAt X k),
+      Π (k : ℕ), Path (treeAt X k) (treeRestr X k (val (succ k))) (val k)
+
+def applyTreeMor (X Y : TreeType) (f : TreeMor X Y) (a : TreeGlobal X) : TreeGlobal Y
+ := (λ (k : ℕ), f.1 k (a.1 k),
+     λ (k : ℕ),
+       pcomp (treeAt Y k)
+         (treeRestr Y k (f.1 (succ k) (a.1 (succ k))))
+         (f.1 k (treeRestr X k (a.1 (succ k))))
+         (f.1 k (a.1 k))
+         (f.2 k (a.1 (succ k)))
+         (cong (treeAt X k) (treeAt Y k) (f.1 k)
+           (treeRestr X k (a.1 (succ k))) (a.1 k) (a.2 k)))
+
+--- 2. The Later Modality ▹ (Nakano's Later in S^{ω^op})
+
+-- (▹ X)_0 := 𝟏,  (▹ X)_{k+1} := X_k
+def laterAt (X : TreeType) (k : ℕ) : U
+ := __ind_nat (λ (_ : ℕ), U) 𝟏 (λ (n : ℕ) (_ : U), treeAt X n) k
+
+def laterRestr (X : TreeType) (k : ℕ) : laterAt X (succ k) → laterAt X k
+ := ℕ-ind (λ (n : ℕ), laterAt X (succ n) → laterAt X n)
+      (λ (_ : treeAt X zero), ★)
+      (λ (n : ℕ) (_ : laterAt X (succ n) → laterAt X n), treeRestr X n)
+      k
+
+def Later (X : TreeType) : TreeType
+ := (laterAt X, laterRestr X)
+
+-- Canonical unit next : X → ▹ X
+def laterNextFn (X : TreeType) (k : ℕ) : treeAt X k → laterAt X k
+ := ℕ-ind (λ (n : ℕ), treeAt X n → laterAt X n)
+      (λ (_ : treeAt X zero), ★)
+      (λ (n : ℕ) (_ : treeAt X n → laterAt X n), treeRestr X n)
+      k
+
+def laterNext (X : TreeType) : TreeMor X (Later X)
+ := (laterNextFn X,
+     λ (k : ℕ),
+       ℕ-ind (λ (n : ℕ), Π (x : treeAt X (succ n)),
+                Path (laterAt X n)
+                  (laterRestr X n (laterNextFn X (succ n) x))
+                  (laterNextFn X n (treeRestr X n x)))
+         (λ (_ : treeAt X (succ zero)), <_> ★)
+         (λ (n : ℕ) (_ : Π (x : treeAt X (succ n)),
+                           Path (laterAt X n)
+                             (laterRestr X n (laterNextFn X (succ n) x))
+                             (laterNextFn X n (treeRestr X n x)))
+            (x : treeAt X (succ (succ n))),
+           <_> treeRestr X n (treeRestr X (succ n) x))
+         k)
+
+-- Functoriality of ▹: (X → Y) → (▹ X → ▹ Y)
+def laterMapFn (X Y : TreeType) (f : TreeMor X Y) (k : ℕ)
+  : laterAt X k → laterAt Y k
+ := ℕ-ind (λ (n : ℕ), laterAt X n → laterAt Y n)
+      (λ (_ : 𝟏), ★)
+      (λ (n : ℕ) (_ : laterAt X n → laterAt Y n), f.1 n)
+      k
+
+def laterMap (X Y : TreeType) (f : TreeMor X Y) : TreeMor (Later X) (Later Y)
+ := (laterMapFn X Y f,
+     λ (k : ℕ),
+       ℕ-ind (λ (n : ℕ), Π (x : laterAt X (succ n)),
+                Path (laterAt Y n)
+                  (laterRestr Y n (laterMapFn X Y f (succ n) x))
+                  (laterMapFn X Y f n (laterRestr X n x)))
+         (λ (_ : treeAt X zero), <_> ★)
+         (λ (n : ℕ) (_ : Π (x : laterAt X (succ n)),
+                           Path (laterAt Y n)
+                             (laterRestr Y n (laterMapFn X Y f (succ n) x))
+                             (laterMapFn X Y f n (laterRestr X n x)))
+            (x : treeAt X (succ n)),
+           f.2 n x)
+         k)
+
+-- Strong applicative / monoidal pairing: ▹ X × ▹ Y → ▹ (X × Y)
+def laterZipFn (X Y : TreeType) (k : ℕ)
+  : prod (laterAt X k) (laterAt Y k) → laterAt (prodTree X Y) k
+ := ℕ-ind (λ (n : ℕ), prod (laterAt X n) (laterAt Y n) → laterAt (prodTree X Y) n)
+      (λ (_ : prod 𝟏 𝟏), ★)
+      (λ (n : ℕ) (_ : prod (laterAt X n) (laterAt Y n) → laterAt (prodTree X Y) n)
+         (p : prod (treeAt X n) (treeAt Y n)), p)
+      k
+
+--- 3. Constructive Löb Induction (Guarded Fixed Point Combinator, 0 axioms!)
+
+-- Raw value sequence of loebFix f :
+--   (fix f)_0     := f_0 ★
+--   (fix f)_{k+1} := f_{k+1} ((fix f)_k)
+def loebVal (X : TreeType) (f : TreeMor (Later X) X) (k : ℕ) : treeAt X k
+ := ℕ-ind (λ (n : ℕ), treeAt X n)
+      (f.1 zero ★)
+      (λ (n : ℕ) (prev : treeAt X n), f.1 (succ n) prev)
+      k
+
+-- Coherence proof: r_k ((fix f)_{k+1}) = (fix f)_k by naturality of f!
+def loebCoh (X : TreeType) (f : TreeMor (Later X) X) (k : ℕ)
+  : Path (treeAt X k) (treeRestr X k (loebVal X f (succ k))) (loebVal X f k)
+ := ℕ-ind (λ (n : ℕ), Path (treeAt X n) (treeRestr X n (loebVal X f (succ n))) (loebVal X f n))
+      (f.2 zero (f.1 zero ★))
+      (λ (n : ℕ) (ih : Path (treeAt X n) (treeRestr X n (loebVal X f (succ n))) (loebVal X f n)),
+        pcomp (treeAt X (succ n))
+          (treeRestr X (succ n) (f.1 (succ (succ n)) (loebVal X f (succ n))))
+          (f.1 (succ n) (treeRestr X n (loebVal X f (succ n))))
+          (f.1 (succ n) (loebVal X f n))
+          (f.2 (succ n) (loebVal X f (succ n)))
+          (cong (treeAt X n) (treeAt X (succ n)) (f.1 (succ n))
+            (treeRestr X n (loebVal X f (succ n))) (loebVal X f n) ih))
+      k
+
+-- Global guarded fixed point: loebFix : TreeMor (Later X) X → TreeGlobal X
+def loebFix (X : TreeType) (f : TreeMor (Later X) X) : TreeGlobal X
+ := (loebVal X f, loebCoh X f)
+
+-- Pointwise unfolding equation: (loebFix f)_k = (f (next (loebFix f)))_k
+def loebUnfoldAt (X : TreeType) (f : TreeMor (Later X) X) (k : ℕ)
+  : Path (treeAt X k)
+      (loebVal X f k)
+      ((applyTreeMor (Later X) X f (applyTreeMor X (Later X) (laterNext X) (loebFix X f))).1 k)
+ := ℕ-ind (λ (n : ℕ),
+      Path (treeAt X n)
+        (loebVal X f n)
+        (f.1 n (laterNextFn X n (loebVal X f n))))
+      (<_> f.1 zero ★)
+      (λ (n : ℕ) (_ : Path (treeAt X n) (loebVal X f n) (f.1 n (laterNextFn X n (loebVal X f n)))),
+        cong (treeAt X n) (treeAt X (succ n)) (f.1 (succ n))
+          (loebVal X f n) (treeRestr X n (loebVal X f (succ n)))
+          (sym (treeAt X n) (treeRestr X n (loebVal X f (succ n))) (loebVal X f n) (loebCoh X f n)))
+      k
+
+-- Uniqueness of guarded fixed points (Banach / Löb uniqueness, 0 axioms!):
+-- Any global section g satisfying g_k = f_k (next_k g_k) equals loebFix f at every step k!
+def loebUniqueAt (X : TreeType) (f : TreeMor (Later X) X) (g : TreeGlobal X)
+    (isFix : Π (k : ℕ), Path (treeAt X k) (g.1 k) (f.1 k (laterNextFn X k (g.1 k))))
+    (k : ℕ)
+  : Path (treeAt X k) (g.1 k) (loebVal X f k)
+ := ℕ-ind (λ (n : ℕ), Path (treeAt X n) (g.1 n) (loebVal X f n))
+      (isFix zero)
+      (λ (n : ℕ) (ih : Path (treeAt X n) (g.1 n) (loebVal X f n)),
+        pcomp (treeAt X (succ n))
+          (g.1 (succ n))
+          (f.1 (succ n) (treeRestr X n (g.1 (succ n))))
+          (f.1 (succ n) (loebVal X f n))
+          (isFix (succ n))
+          (cong (treeAt X n) (treeAt X (succ n)) (f.1 (succ n))
+            (treeRestr X n (g.1 (succ n))) (loebVal X f n)
+            (pcomp (treeAt X n) (treeRestr X n (g.1 (succ n))) (g.1 n) (loebVal X f n)
+              (g.2 n) ih)))
+      k
+
+--- 4. Bisimilarity = Path for Set-Valued Presheaves in S^{ω^op}
+
+-- Step-indexed bisimilarity of two global sections: pointwise equality at every step k
+def TreeBisim (X : TreeType) (a b : TreeGlobal X) : U
+ := Π (k : ℕ), Path (treeAt X k) (a.1 k) (b.1 k)
+
+-- For any set-valued TreeType (e.g., FinSet-valued process trees in π-calculus!),
+-- TreeBisim X a b is EQUIVALENT to Path (TreeGlobal X) a b (0 axioms!)
+def treeBisimToPath (X : TreeType) (isSetX : Π (k : ℕ), isSet (treeAt X k))
+    (a b : TreeGlobal X) (bis : TreeBisim X a b)
+  : Path (TreeGlobal X) a b
+ := lemSig' (Π (k : ℕ), treeAt X k)
+      (λ (v : Π (k : ℕ), treeAt X k),
+        Π (k : ℕ), Path (treeAt X k) (treeRestr X k (v (succ k))) (v k))
+      (λ (v : Π (k : ℕ), treeAt X k),
+        propPi' ℕ (λ (k : ℕ), Path (treeAt X k) (treeRestr X k (v (succ k))) (v k))
+          (λ (k : ℕ), isSetX k (treeRestr X k (v (succ k))) (v k)))
+      a b
+      (<i> λ (k : ℕ), bis k @ i)
+
+def pathToTreeBisim (X : TreeType) (a b : TreeGlobal X)
+    (p : Path (TreeGlobal X) a b) : TreeBisim X a b
+ := λ (k : ℕ), <i> (p @ i).1 k
+
+def treeBisimRet (X : TreeType) (isSetX : Π (k : ℕ), isSet (treeAt X k))
+    (a b : TreeGlobal X) (p : Path (TreeGlobal X) a b)
+  : Path (Path (TreeGlobal X) a b)
+      (treeBisimToPath X isSetX a b (pathToTreeBisim X a b p)) p
+ := <j i> ((p @ i).1,
+           (corSigProp (Π (k : ℕ), treeAt X k)
+             (λ (v : Π (k : ℕ), treeAt X k),
+               Π (k : ℕ), Path (treeAt X k) (treeRestr X k (v (succ k))) (v k))
+             (λ (v : Π (k : ℕ), treeAt X k),
+               propPi' ℕ (λ (k : ℕ), Path (treeAt X k) (treeRestr X k (v (succ k))) (v k))
+                 (λ (k : ℕ), isSetX k (treeRestr X k (v (succ k))) (v k)))
+             a b (<i> (p @ i).1)
+             (<i> (treeBisimToPath X isSetX a b (pathToTreeBisim X a b p) @ i).2)
+             (<i> (p @ i).2) @ j) @ i)
+
+def treeBisimEquiv (X : TreeType) (isSetX : Π (k : ℕ), isSet (treeAt X k))
+    (a b : TreeGlobal X)
+  : equiv (TreeBisim X a b) (Path (TreeGlobal X) a b)
+ := (treeBisimToPath X isSetX a b,
+     isoToEquiv (TreeBisim X a b) (Path (TreeGlobal X) a b)
+       (treeBisimToPath X isSetX a b)
+       (pathToTreeBisim X a b)
+       (treeBisimRet X isSetX a b)
+       (λ (bis : TreeBisim X a b),
+         <i> λ (k : ℕ),
+           isSetX k (a.1 k) (b.1 k)
+             (pathToTreeBisim X a b (treeBisimToPath X isSetX a b bis) k)
+             (bis k) @ i))

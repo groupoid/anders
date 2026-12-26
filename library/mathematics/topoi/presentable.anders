@@ -1,0 +1,102 @@
+{- Higher Topos Theory Ch. 5b: Presentable ∞-Categories, Presheaves & Adjoint Functor Theorem:
+   https://anders.groupoid.space/mathematics/topoi/presentable/
+
+   Constructive formalization (0 axioms) in synthetic Modal STT of Lurie HTT §5.1, §5.5:
+   1. Universal property of presheaf categories CoPSh(C) (free cocompletion via Yoneda)
+   2. S-local objects & reflective localizations (IsSLocal, LocalSubcat)
+   3. Presentable (∞,1)-categories as accessible localizations of presheaves
+   4. Adjoint Functor Theorem interface (Lurie HTT Cor. 5.5.2.9)
+
+   References:
+   - J. Lurie, Higher Topos Theory, Princeton University Press (2009), §5.1 & §5.5.
+   - U. Buchholtz, D. Gratzer, J. Weinberger, The Yoneda embedding in STT (LICS 2025).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module presentable where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/infstt
+import library/mathematics/topoi/segal
+import library/mathematics/topoi/yoneda
+import library/mathematics/topoi/adjunction
+import library/mathematics/topoi/cofinality
+import library/mathematics/topoi/accessible
+
+--- 1. Cocompleteness & Universal Property of Presheaves (HTT §5.1.5)
+
+def HasSmallColimits (C : U) : U₁
+ := Π (J : U) (F : J → C), InftyColimit J C F
+
+def HasSmallLimits (C : U) : U₁
+ := Π (J : U) (F : J → C), InftyLimit J C F
+
+def PreservesAllColimits (C D : U) (F : C → D) : U₁
+ := Π (J : U), PreservesColimitOfShape J C D F
+
+def PreservesAllLimits (C D : U) (F : C → D) : U₁
+ := Π (J : U), PreservesLimitOfShape J C D F
+
+-- Every left adjoint preserves all small colimits (0 axioms!)
+def leftAdjPresAllSmallColims (C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) : PreservesAllColimits C D L
+ := λ (J : U), leftAdjointPresAllColimits J C D L R adj
+
+-- Every right adjoint preserves all small limits (0 axioms!)
+def rightAdjPresAllSmallLims (C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) : PreservesAllLimits D C R
+ := λ (J : U), rightAdjointPresAllLimits J C D L R adj
+
+-- Universal property of free cocompletion PSh(C) (HTT Thm. 5.1.5.6):
+-- Colimit-preserving functors PSh(C) → D are equivalent to arbitrary functors C → D
+def FreeCocompletionData (C : U) (SC : IsSegal C) : U₁
+ := Σ (PShC : U)
+      (SPSh : IsSegal PShC)
+      (yoneda : C → PShC)
+      (ff : IsFullyFaithful C PShC yoneda),
+      Π (D : U) (_ : HasSmallColimits D) (F : C → D),
+        Σ (ext : PShC → D)
+          (pres : PreservesAllColimits PShC D ext),
+          Π (c : C), Path D (ext (yoneda c)) (F c)
+
+--- 2. S-Local Objects & Reflective Localizations (HTT §5.5.4)
+
+-- A family of morphisms S in C indexed by I
+def MorphismFamily (C : U) : U₁
+ := Σ (Idx : U) (src tgt : Idx → C), Π (i : Idx), Hom C (src i) (tgt i)
+
+-- An object z : C is S-local if precomposition with every s_i : src i → tgt i
+-- induces an equivalence Hom C (tgt i) z ≃ Hom C (src i) z
+def IsSLocal (C : U) (S : IsSegal C) (M : MorphismFamily C) (z : C) : U
+ := Π (i : M.1),
+      isEquiv (Hom C (M.2.2.1 i) z) (Hom C (M.2.1 i) z)
+        (λ (g : Hom C (M.2.2.1 i) z),
+          segalComp C S (M.2.1 i) (M.2.2.1 i) z (M.2.2.2 i) g)
+
+def SLocalSubcat (C : U) (S : IsSegal C) (M : MorphismFamily C) : U
+ := Σ (z : C), IsSLocal C S M z
+
+-- Every reflective subcategory (L ⊣ R with R fully faithful) has L preserving all colimits!
+def reflectiveLocalizationPresColims (C D : U) (Ref : ReflectiveSubcat C D)
+  : PreservesAllColimits C D Ref.1
+ := leftAdjPresAllSmallColims C D Ref.1 Ref.2.1 Ref.2.2.1
+
+--- 3. Presentable (∞,1)-Categories & Adjoint Functor Theorem (HTT §5.5.1–5.5.2)
+
+-- A presentable (∞,1)-category is accessible and has all small colimits (HTT Thm. 5.5.1.1)
+def PresentableInftyCat : U₁
+ := Σ (Acc : AccessibleInftyCat),
+      HasSmallColimits Acc.1
+
+-- Adjoint Functor Theorem (HTT Cor. 5.5.2.9):
+-- Between presentable ∞-categories C and D, a functor F : C → D has a right adjoint
+-- iff it preserves all small colimits; and has a left adjoint iff it is accessible
+-- and preserves all small limits.
+def AdjointFunctorTheoremData (C D : PresentableInftyCat) : U₁
+ := Σ (leftToRight : Π (F : C.1.1 → D.1.1) (_ : PreservesAllColimits C.1.1 D.1.1 F),
+        Σ (R : D.1.1 → C.1.1), IsAdjunction C.1.1 D.1.1 F R),
+      Π (G : D.1.1 → C.1.1) (_ : IsAccessibleFunctor D.1.1 C.1.1 G)
+        (_ : PreservesAllLimits D.1.1 C.1.1 G),
+        Σ (L : C.1.1 → D.1.1), IsAdjunction C.1.1 D.1.1 L G

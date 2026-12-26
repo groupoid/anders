@@ -1,0 +1,144 @@
+{- Higher Topos Theory Ch. 5a: Filtered Diagrams, Compact Objects & Accessible ∞-Categories:
+   https://anders.groupoid.space/mathematics/topoi/accessible/
+
+   Constructive formalization (0 axioms) in synthetic Modal STT of Lurie HTT §5.3–5.4:
+   1. Filtered (∞,1)-categories (IsFilteredInfty): non-empty, upper bounds, coequalizing cones
+   2. Preservation of colimits & compact objects (IsCompactInftyObj)
+   3. Ind-completion Ind(C) and its universal property (IndCompletionData)
+   4. Accessible (∞,1)-categories (AccessibleInftyCat) & accessible functors
+
+   References:
+   - J. Lurie, Higher Topos Theory, Princeton University Press (2009), §5.3–5.4.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module accessible where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/infstt
+import library/mathematics/topoi/segal
+import library/mathematics/topoi/yoneda
+import library/mathematics/topoi/adjunction
+import library/mathematics/topoi/cofinality
+
+--- 1. Filtered (∞,1)-Categories (HTT §5.3.1)
+
+-- A Segal category (J, S) is filtered if every finite diagram (0, 2 objects, parallel pair)
+-- admits a cocone in J with coequalized parallel arrows.
+def IsFilteredInfty (J : U) (S : IsSegal J) : U
+ := Σ (nonempty : J)
+      (upperBound : Π (x y : J), Σ (z : J), Hom J x z × Hom J y z),
+      Π (x y : J) (f g : Hom J x y),
+        Σ (z : J) (h : Hom J y z),
+          Path (Hom J x z) (segalComp J S x y z f h) (segalComp J S x y z g h)
+
+-- The terminal (∞,1)-category 𝟏 is unconditionally Segal and filtered!
+def unitConstHom : Hom 𝟏 ★ ★ := ⟨ _ ⟩ ★
+
+def unitHomPath (f : Hom 𝟏 ★ ★) : Path (Hom 𝟏 ★ ★) unitConstHom f
+ := <i> ⟨ s ⟩ unitEqPath ★ (f @@ s) @ i
+
+def unitSegalAtConst
+  : isContr (Σ (h : Hom 𝟏 ★ ★), CompWitness 𝟏 ★ ★ ★ unitConstHom unitConstHom h)
+ := ((unitConstHom, ⟨ _ ⟩ unitConstHom),
+     λ (w : Σ (h : Hom 𝟏 ★ ★), CompWitness 𝟏 ★ ★ ★ unitConstHom unitConstHom h),
+       <i> (⟨ s ⟩ unitEqPath ★ (w.1 @@ s) @ i,
+            ⟨ t ⟩ ⟨ s ⟩ unitEqPath ★ ((w.2 @@ t) @@ s) @ i))
+
+def unitSegalAtStars (f g : Hom 𝟏 ★ ★)
+  : isContr (Σ (h : Hom 𝟏 ★ ★), CompWitness 𝟏 ★ ★ ★ f g h)
+ := subst (Hom 𝟏 ★ ★)
+      (λ (f' : Hom 𝟏 ★ ★), isContr (Σ (h : Hom 𝟏 ★ ★), CompWitness 𝟏 ★ ★ ★ f' g h))
+      unitConstHom f (unitHomPath f)
+      (subst (Hom 𝟏 ★ ★)
+        (λ (g' : Hom 𝟏 ★ ★), isContr (Σ (h : Hom 𝟏 ★ ★), CompWitness 𝟏 ★ ★ ★ unitConstHom g' h))
+        unitConstHom g (unitHomPath g)
+        unitSegalAtConst)
+
+def unitIsSegal : IsSegal 𝟏
+ := ind₁ (λ (x : 𝟏), Π (y z : 𝟏) (f : Hom 𝟏 x y) (g : Hom 𝟏 y z),
+            isContr (Σ (h : Hom 𝟏 x z), CompWitness 𝟏 x y z f g h))
+      (ind₁ (λ (y : 𝟏), Π (z : 𝟏) (f : Hom 𝟏 ★ y) (g : Hom 𝟏 y z),
+              isContr (Σ (h : Hom 𝟏 ★ z), CompWitness 𝟏 ★ y z f g h))
+        (ind₁ (λ (z : 𝟏), Π (f : Hom 𝟏 ★ ★) (g : Hom 𝟏 ★ z),
+                isContr (Σ (h : Hom 𝟏 ★ z), CompWitness 𝟏 ★ ★ z f g h))
+          unitSegalAtStars))
+
+def unitIsFiltered : IsFilteredInfty 𝟏 unitIsSegal
+ := (★,
+     ind₁ (λ (x : 𝟏), Π (y : 𝟏), Σ (z : 𝟏), Hom 𝟏 x z × Hom 𝟏 y z)
+       (ind₁ (λ (y : 𝟏), Σ (z : 𝟏), Hom 𝟏 ★ z × Hom 𝟏 y z)
+         (★, (⟨ _ ⟩ ★, ⟨ _ ⟩ ★))),
+     ind₁ (λ (x : 𝟏), Π (y : 𝟏) (f g : Hom 𝟏 x y),
+            Σ (z : 𝟏) (h : Hom 𝟏 y z),
+              Path (Hom 𝟏 x z) (segalComp 𝟏 unitIsSegal x y z f h) (segalComp 𝟏 unitIsSegal x y z g h))
+       (ind₁ (λ (y : 𝟏), Π (f g : Hom 𝟏 ★ y),
+               Σ (z : 𝟏) (h : Hom 𝟏 y z),
+                 Path (Hom 𝟏 ★ z) (segalComp 𝟏 unitIsSegal ★ y z f h) (segalComp 𝟏 unitIsSegal ★ y z g h))
+         (λ (f g : Hom 𝟏 ★ ★),
+           (★, ⟨ _ ⟩ ★,
+            <i> ⟨ s ⟩ unitEqPath ((segalComp 𝟏 unitIsSegal ★ ★ ★ f (⟨ _ ⟩ ★)) @@ s)
+                                 ((segalComp 𝟏 unitIsSegal ★ ★ ★ g (⟨ _ ⟩ ★)) @@ s) @ i))))
+
+--- 2. Preservation of Colimits & Compact Objects (HTT §5.3.4)
+
+-- A functor F : C → D preserves colimits of shape J
+def PreservesColimitOfShape (J C D : U) (F : C → D) : U
+ := Π (G : J → C) (colimObj : C),
+      IsInftyColimit J C G colimObj →
+      IsInftyColimit J D (λ (j : J), F (G j)) (F colimObj)
+
+-- A functor F : C → D preserves limits of shape J
+def PreservesLimitOfShape (J C D : U) (F : C → D) : U
+ := Π (G : J → C) (limObj : C),
+      IsInftyLimit J C G limObj →
+      IsInftyLimit J D (λ (j : J), F (G j)) (F limObj)
+
+-- Left adjoints preserve colimits of EVERY shape J (direct corollary of Ch. 4!)
+def leftAdjointPresAllColimits (J C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) : PreservesColimitOfShape J C D L
+ := λ (G : J → C) (colimObj : C) (h : IsInftyColimit J C G colimObj),
+      leftAdjointPresColimits J C D L R adj G colimObj h
+
+-- Right adjoints preserve limits of EVERY shape J
+def rightAdjointPresAllLimits (J C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) : PreservesLimitOfShape J D C R
+ := λ (G : J → D) (limObj : D) (h : IsInftyLimit J D G limObj),
+      rightAdjointPresLimits J C D L R adj G limObj h
+
+-- Compact object in C (HTT Def. 5.3.4.5):
+-- Hom_C(x, -) preserves filtered colimits (for every filtered (J, SJ) and diagram G : J → C)
+def IsCompactObject (C : U) (x : C) : U₁
+ := Π (J : U) (SJ : IsSegal J) (_ : IsFilteredInfty J SJ)
+      (G : J → C) (colimObj : C) (c : U),
+      IsInftyColimit J C G colimObj →
+      equiv (Hom C x colimObj → c)
+            (Π (j : J), Hom C x (G j) → c)
+
+-- A functor F : C → D is accessible if it preserves filtered colimits
+def IsAccessibleFunctor (C D : U) (F : C → D) : U₁
+ := Π (J : U) (SJ : IsSegal J) (_ : IsFilteredInfty J SJ),
+      PreservesColimitOfShape J C D F
+
+--- 3. Ind-Completion Ind(C) & Accessible (∞,1)-Categories (HTT §5.3.5, §5.4.2)
+
+-- Ind-completion of a small Segal category C:
+-- free cocompletion under filtered colimits, with fully faithful embedding j : C ↪ Ind(C)
+def IndCompletionData (C : U) (SC : IsSegal C) : U₁
+ := Σ (IndC : U)
+      (SInd : IsSegal IndC)
+      (emb : C → IndC)
+      (ff : IsFullyFaithful C IndC emb),
+      Π (J : U) (SJ : IsSegal J) (_ : IsFilteredInfty J SJ)
+        (G : J → IndC), InftyColimit J IndC G
+
+-- Accessible (∞,1)-category: equivalent to Ind(C₀) for a small generating subcategory C₀
+def AccessibleInftyCat : U₁
+ := Σ (C : U)
+      (SC : IsSegal C)
+      (C0 : U)
+      (SC0 : IsSegal C0)
+      (indData : IndCompletionData C0 SC0),
+      InftyCatEquiv C indData.1 SC indData.2.1

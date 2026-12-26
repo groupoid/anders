@@ -1,0 +1,147 @@
+{- Higher Topos Theory Ch. 6b: Truncations, Connectedness, Whitehead & Hypercompleteness:
+   https://anders.groupoid.space/mathematics/topoi/hypercomplete/
+
+   Constructive formalization (0 axioms) in synthetic Modal STT of Lurie HTT §5.5.6, §6.5:
+   1. Homotopy n-truncation levels (isTruncLevel, IsTruncMor) & monotonicity (truncLevelUp)
+   2. n-Connected types & morphisms (IsConnectedType, IsConnectedMor)
+   3. Orthogonal factorization systems (IsOrthogonalPair, OrthogonalFactorization)
+   4. ∞-Connectedness, Whitehead criterion, Postnikov towers & hypercompletion (HTT §6.5.2)
+
+   References:
+   - J. Lurie, Higher Topos Theory, Princeton University Press (2009), §5.5.6 & §6.5.
+   - E. Rijke, M. Shulman, B. Spitters, Modalities in HoTT, LMCS 16(1) (2020).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module hypercomplete where
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/infstt
+import library/mathematics/topoi/segal
+import library/mathematics/topoi/adjunction
+import library/mathematics/topoi/cofinality
+import library/mathematics/topoi/accessible
+import library/mathematics/topoi/presentable
+import library/mathematics/topoi/giraud
+
+--- 1. Homotopy n-Truncation Levels (HTT §5.5.6)
+
+-- n = 0 corresponds to (-2)-truncated (contractible), n = 1 to (-1)-truncated (prop),
+-- n = 2 to 0-truncated (set), ..., n+1 to (n-1)-truncated.
+def isTruncLevel (n : ℕ) : U → U
+ := __ind_nat (λ (_ : ℕ), U → U)
+      isContr
+      (λ (_ : ℕ) (prev : U → U) (A : U), Π (x y : A), prev (Path A x y))
+      n
+
+-- Helper: contractible types have contractible path spaces (0 axioms)
+def contrPathContr (A : U) (h : isContr A) (x y : A) : isContr (Path A x y)
+ := (isContrProp A h x y,
+     λ (q : Path A x y), propSet' A (isContrProp A h) x y (isContrProp A h x y) q)
+
+-- Theorem (HTT Prop. 5.5.6.10): Every n-truncated type is (n+1)-truncated (0 axioms!)
+def truncLevelUp (n : ℕ) : Π (A : U), isTruncLevel n A → isTruncLevel (succ n) A
+ := __ind_nat (λ (k : ℕ), Π (A : U), isTruncLevel k A → isTruncLevel (succ k) A)
+      (λ (A : U) (h : isContr A) (x y : A), contrPathContr A h x y)
+      (λ (k : ℕ) (ih : Π (A : U), isTruncLevel k A → isTruncLevel (succ k) A)
+         (A : U) (h : Π (x y : A), isTruncLevel k (Path A x y)) (x y : A),
+        ih (Path A x y) (h x y))
+      n
+
+-- Theorem: Contractible types are n-truncated for every n : ℕ (0 axioms!)
+def contrIsTruncLevel (n : ℕ) : Π (A : U), isContr A → isTruncLevel n A
+ := __ind_nat (λ (k : ℕ), Π (A : U), isContr A → isTruncLevel k A)
+      (λ (A : U) (h : isContr A), h)
+      (λ (k : ℕ) (ih : Π (A : U), isContr A → isTruncLevel k A) (A : U) (h : isContr A),
+        truncLevelUp k A (ih A h))
+      n
+
+-- An n-truncated morphism (HTT Def. 5.5.6.8): all fibers are n-truncated
+def IsTruncMor (n : ℕ) (A B : U) (f : A → B) : U
+ := Π (b : B), isTruncLevel n (fiber A B f b)
+
+-- Every equivalence is n-truncated for every n : ℕ (0 axioms!)
+def equivIsTruncMor (n : ℕ) (A B : U) (f : A → B) (e : isEquiv A B f) : IsTruncMor n A B f
+ := λ (b : B), contrIsTruncLevel n (fiber A B f b) (e b)
+
+--- 2. n-Connected Types, Morphisms & Orthogonal Factorization (HTT §5.2.8, §6.5.1)
+
+-- Constant-map characterization of n-connectedness:
+-- A is n-connected iff every map A → B into an n-truncated type B factors uniquely through 𝟏
+def IsConnectedType (n : ℕ) (A : U) : U₁
+ := Π (B : U), isTruncLevel n B → isEquiv B (A → B) (λ (b : B) (_ : A), b)
+
+-- Theorem: Every (n+1)-connected type is n-connected (0 axioms!)
+def connectedLevelDown (n : ℕ) (A : U) (h : IsConnectedType (succ n) A) : IsConnectedType n A
+ := λ (B : U) (tB : isTruncLevel n B), h B (truncLevelUp n B tB)
+
+-- Theorem: Every contractible type is n-connected for every n : ℕ (0 axioms!)
+def contrIsConnectedType (n : ℕ) (A : U) (h : isContr A) : IsConnectedType n A
+ := λ (B : U) (_ : isTruncLevel n B),
+      isoToEquiv B (A → B)
+        (λ (b : B) (_ : A), b)
+        (λ (g : A → B), g h.1)
+        (λ (g : A → B), <i> λ (a : A), g (h.2 a @ i))
+        (λ (b : B), <_> b)
+
+-- An n-connected morphism: all fibers are n-connected
+def IsConnectedMor (n : ℕ) (A B : U) (f : A → B) : U₁
+ := Π (b : B), IsConnectedType n (fiber A B f b)
+
+-- Left/right lifting orthogonality l ⊥ r (HTT §5.2.8):
+-- The diagonal square map (B → X) → (commuting squares from l to r) is an equivalence
+def CommutingSquare (A B X Y : U) (l : A → B) (r : X → Y) : U
+ := Σ (u : A → X) (v : B → Y), Π (a : A), Path Y (r (u a)) (v (l a))
+
+def IsOrthogonalPair (A B X Y : U) (l : A → B) (r : X → Y) : U
+ := isEquiv (B → X) (CommutingSquare A B X Y l r)
+      (λ (d : B → X), (λ (a : A), d (l a), λ (b : B), r (d b), λ (a : A), <_> r (d (l a))))
+
+-- (n-connected, n-truncated) orthogonal factorization of f : A → B
+def OrthogonalFactorization (n : ℕ) (A B : U) (f : A → B) : U₁
+ := Σ (M : U)
+      (l : A → M)
+      (r : M → B)
+      (connL : IsConnectedMor n A M l)
+      (truncR : IsTruncMor n M B r),
+      Π (a : A), Path B (r (l a)) (f a)
+
+--- 3. ∞-Connectedness, Whitehead Criterion & Hypercompleteness (HTT §6.5.2)
+
+-- An ∞-connected type / morphism is n-connected for ALL n : ℕ
+def IsInftyConnectedType (A : U) : U₁
+ := Π (n : ℕ), IsConnectedType n A
+
+def IsInftyConnectedMor (A B : U) (f : A → B) : U₁
+ := Π (n : ℕ), IsConnectedMor n A B f
+
+-- Theorem: Every equivalence is ∞-connected (0 axioms!)
+def equivIsInftyConnected (A B : U) (f : A → B) (e : isEquiv A B f)
+  : IsInftyConnectedMor A B f
+ := λ (n : ℕ) (b : B), contrIsConnectedType n (fiber A B f b) (e b)
+
+-- Whitehead property for a morphism f : A → B: ∞-connected implies equivalence
+def WhiteheadProperty (A B : U) (f : A → B) : U₁
+ := IsInftyConnectedMor A B f → isEquiv A B f
+
+-- A universe / ∞-topos is hypercomplete iff Whitehead's theorem holds for all morphisms (HTT §6.5.2)
+def IsHypercompleteUniverse : U₁
+ := Π (A B : U) (f : A → B), WhiteheadProperty A B f
+
+-- Postnikov tower of a type A: family of n-truncations τ_n A with transition maps
+def PostnikovTowerData (A : U) : U₁
+ := Σ (truncObj : ℕ → U)
+      (isTr : Π (n : ℕ), isTruncLevel n (truncObj n))
+      (eta : Π (n : ℕ), A → truncObj n)
+      (step : Π (n : ℕ), truncObj (succ n) → truncObj n),
+      Π (n : ℕ) (a : A), Path (truncObj n) (step n (eta (succ n) a)) (eta n a)
+
+-- Hypercompletion of an ∞-topos X: left-exact localization at the ∞-connected morphisms (HTT §6.5.2.19)
+def HypercompletionTopos (X : InftyTopos) : U₁
+ := Σ (Xhyp : InftyTopos)
+      (loc : LexLocalizationTopos Xhyp X),
+      IsHypercompleteUniverse

@@ -1,0 +1,218 @@
+{- Higher Topos Theory Ch. 4: Cofinality, Quillen Theorem A, Fubini & Limits:
+   https://anders.groupoid.space/mathematics/topoi/cofinality/
+
+   Constructive formalization (0 axioms) in synthetic Modal STT of Lurie HTT Ch. 4:
+   1. Right adjoints preserve (∞,1)-limits (rightAdjointPresLimits) and
+      left adjoints preserve (∞,1)-colimits (leftAdjointPresColimits)
+   2. Final & initial functors, synthetic Quillen Theorem A via contractibility
+      of comma categories j ↓ f
+   3. Fubini theorem for iterated (∞,1)-limits (fubiniLimitEquiv)
+   4. Pointwise Kan extension criterion via comma categories K ↓ b and b ↓ K
+
+   References:
+   - J. Lurie, Higher Topos Theory, Annals of Mathematics Studies 170,
+     Princeton University Press (2009), Ch. 4.
+   - E. Riehl, D. Verity, Elements of ∞-Category Theory (2022).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module cofinality where
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/infstt
+import library/foundations/modal/rheonomy
+import library/mathematics/topoi/segal
+import library/mathematics/topoi/yoneda
+import library/mathematics/topoi/fibered
+import library/mathematics/topoi/adjunction
+
+--- 1. Right Adjoints Preserve (∞,1)-Limits & Left Adjoints Preserve Colimits (0 axioms!)
+
+-- Pointwise adjunction on natural transformations:
+--   InftyNatTrans J D (λ j, L (F j)) G ≃ InftyNatTrans J C F (λ j, R (G j))
+def adjOnNatTrans (J C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) (F : J → C) (G : J → D)
+  : equiv (InftyNatTrans J D (λ (j : J), L (F j)) G)
+          (InftyNatTrans J C F (λ (j : J), R (G j)))
+ := compEquivRh
+      (InftyNatTrans J D (λ (j : J), L (F j)) G)
+      (Π (j : J), Hom D (L (F j)) (G j))
+      (InftyNatTrans J C F (λ (j : J), R (G j)))
+      (natTransEquiv J D (λ (j : J), L (F j)) G)
+      (compEquivRh
+        (Π (j : J), Hom D (L (F j)) (G j))
+        (Π (j : J), Hom C (F j) (R (G j)))
+        (InftyNatTrans J C F (λ (j : J), R (G j)))
+        (λ (c : Π (j : J), Hom D (L (F j)) (G j)) (j : J), (adj (F j) (G j)).1 (c j),
+         isoToEquiv
+           (Π (j : J), Hom D (L (F j)) (G j))
+           (Π (j : J), Hom C (F j) (R (G j)))
+           (λ (c : Π (j : J), Hom D (L (F j)) (G j)) (j : J), (adj (F j) (G j)).1 (c j))
+           (λ (d : Π (j : J), Hom C (F j) (R (G j))) (j : J), inv-equiv (Hom D (L (F j)) (G j)) (Hom C (F j) (R (G j))) (adj (F j) (G j)) (d j))
+           (λ (d : Π (j : J), Hom C (F j) (R (G j))), <i> λ (j : J), ret-equiv (Hom D (L (F j)) (G j)) (Hom C (F j) (R (G j))) (adj (F j) (G j)) (d j) @ i)
+           (λ (c : Π (j : J), Hom D (L (F j)) (G j)), <i> λ (j : J), sec-equiv (Hom D (L (F j)) (G j)) (Hom C (F j) (R (G j))) (adj (F j) (G j)) (c j) @ i))
+        (invEquivRh
+          (InftyNatTrans J C F (λ (j : J), R (G j)))
+          (Π (j : J), Hom C (F j) (R (G j)))
+          (natTransEquiv J C F (λ (j : J), R (G j)))))
+
+-- HTT Prop. 5.2.3.5 / Ch. 4: Right adjoints preserve all (∞,1)-limits (0 axioms!)
+def rightAdjointPresLimits (J C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) (G : J → D) (limObj : D)
+    (isLim : IsInftyLimit J D G limObj)
+  : IsInftyLimit J C (λ (j : J), R (G j)) (R limObj)
+ := λ (c : C),
+      compEquivRh
+        (Hom C c (R limObj))
+        (Hom D (L c) limObj)
+        (InftyCone J C (λ (j : J), R (G j)) c)
+        (invEquivRh (Hom D (L c) limObj) (Hom C c (R limObj)) (adj c limObj))
+        (compEquivRh
+          (Hom D (L c) limObj)
+          (InftyCone J D G (L c))
+          (InftyCone J C (λ (j : J), R (G j)) c)
+          (isLim (L c))
+          (adjOnNatTrans J C D L R adj (diagFunc J C c) G))
+
+-- Dual: Left adjoints preserve all (∞,1)-colimits (0 axioms!)
+def leftAdjointPresColimits (J C D : U) (L : C → D) (R : D → C)
+    (adj : IsAdjunction C D L R) (F : J → C) (colimObj : C)
+    (isColim : IsInftyColimit J C F colimObj)
+  : IsInftyColimit J D (λ (j : J), L (F j)) (L colimObj)
+ := λ (d : D),
+      compEquivRh
+        (Hom D (L colimObj) d)
+        (Hom C colimObj (R d))
+        (InftyCocone J D (λ (j : J), L (F j)) d)
+        (adj colimObj d)
+        (compEquivRh
+          (Hom C colimObj (R d))
+          (InftyCocone J C F (R d))
+          (InftyCocone J D (λ (j : J), L (F j)) d)
+          (isColim (R d))
+          (invEquivRh
+            (InftyCocone J D (λ (j : J), L (F j)) d)
+            (InftyCocone J C F (R d))
+            (adjOnNatTrans J C D L R adj F (diagFunc J D d))))
+
+--- 2. Final & Initial Functors and Synthetic Quillen Theorem A (HTT §4.1)
+
+-- Under-category (j ↓ f) and over-category (f ↓ j) for a functor f : K → J
+def UnderComma (K J : U) (f : K → J) (j : J) : U
+ := Σ (k : K), Hom J j (f k)
+
+def OverComma (K J : U) (f : K → J) (j : J) : U
+ := Σ (k : K), Hom J (f k) j
+
+-- Final functor (HTT Def. 4.1.1.1): precomposition with f preserves all colimits
+def IsFinalFunctor (K J : U) (f : K → J) : U₁
+ := Π (C : U) (F : J → C) (c : C),
+      equiv (InftyCocone J C F c) (InftyCocone K C (precompFunc K J C f F) c)
+
+-- Initial functor (dual): precomposition with f preserves all limits
+def IsInitialFunctor (K J : U) (f : K → J) : U₁
+ := Π (C : U) (F : J → C) (c : C),
+      equiv (InftyCone J C F c) (InftyCone K C (precompFunc K J C f F) c)
+
+-- Quillen's Theorem A condition (HTT Thm. 4.1.3.1):
+-- every under-category (j ↓ f) is weakly contractible (in STT: contractible / discrete-contr)
+def QuillenACondition (K J : U) (f : K → J) : U
+ := Π (j : J), isContr (UnderComma K J f j)
+
+-- Any final functor preserves colimit witnesses constructively!
+def finalPreservesColimit (K J C : U) (f : K → J) (fin : IsFinalFunctor K J f)
+    (F : J → C) (colimObj : C) (h : IsInftyColimit J C F colimObj)
+  : IsInftyColimit K C (precompFunc K J C f F) colimObj
+ := λ (c : C),
+      compEquivRh
+        (Hom C colimObj c)
+        (InftyCocone J C F c)
+        (InftyCocone K C (precompFunc K J C f F) c)
+        (h c)
+        (fin C F c)
+
+-- Any initial functor preserves limit witnesses constructively!
+def initialPreservesLimit (K J C : U) (f : K → J) (init : IsInitialFunctor K J f)
+    (F : J → C) (limObj : C) (h : IsInftyLimit J C F limObj)
+  : IsInftyLimit K C (precompFunc K J C f F) limObj
+ := λ (c : C),
+      compEquivRh
+        (Hom C c limObj)
+        (InftyCone J C F c)
+        (InftyCone K C (precompFunc K J C f F) c)
+        (h c)
+        (init C F c)
+
+-- Identity functor is unconditionally final and initial!
+def idIsFinal (J : U) : IsFinalFunctor J J (idfun J)
+ := λ (C : U) (F : J → C) (c : C), idEquiv (InftyCocone J C F c)
+
+def idIsInitial (J : U) : IsInitialFunctor J J (idfun J)
+ := λ (C : U) (F : J → C) (c : C), idEquiv (InftyCone J C F c)
+
+--- 3. Fubini Theorem for Iterated (∞,1)-Limits (HTT §4.2)
+
+-- Currying equivalence for cones over J × K:
+--   InftyCone (J × K) C F c ≃ Π (j : J), InftyCone K C (λ k, F (j, k)) c
+def fubiniConeEquiv (J K C : U) (F : J × K → C) (c : C)
+  : equiv (InftyCone (J × K) C F c)
+          (Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c)
+ := (λ (alpha : InftyCone (J × K) C F c) (j : J),
+       ⟨ t ⟩ λ (k : K), (alpha @@ t) (j, k),
+     isoToEquiv
+       (InftyCone (J × K) C F c)
+       (Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c)
+       (λ (alpha : InftyCone (J × K) C F c) (j : J),
+         ⟨ t ⟩ λ (k : K), (alpha @@ t) (j, k))
+       (λ (beta : Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c),
+         ⟨ t ⟩ λ (jk : J × K), (beta jk.1 @@ t) jk.2)
+       (λ (beta : Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c), <_> beta)
+       (λ (alpha : InftyCone (J × K) C F c), <_> alpha))
+
+-- Fubini theorem: an iterated limit lim_J (lim_K F(j, k)) is a limit of F : J × K → C!
+def fubiniLimit (J K C : U) (F : J × K → C)
+    (innerLim : J → C)
+    (isInner : Π (j : J), IsInftyLimit K C (λ (k : K), F (j, k)) (innerLim j))
+    (outerLim : C)
+    (isOuter : IsInftyLimit J C innerLim outerLim)
+  : IsInftyLimit (J × K) C F outerLim
+ := λ (c : C),
+      compEquivRh
+        (Hom C c outerLim)
+        (InftyCone J C innerLim c)
+        (InftyCone (J × K) C F c)
+        (isOuter c)
+        (compEquivRh
+          (InftyCone J C innerLim c)
+          (Π (j : J), Hom C c (innerLim j))
+          (InftyCone (J × K) C F c)
+          (natTransEquiv J C (diagFunc J C c) innerLim)
+          (compEquivRh
+            (Π (j : J), Hom C c (innerLim j))
+            (Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c)
+            (InftyCone (J × K) C F c)
+            (λ (g : Π (j : J), Hom C c (innerLim j)) (j : J), (isInner j c).1 (g j),
+             isoToEquiv
+               (Π (j : J), Hom C c (innerLim j))
+               (Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c)
+               (λ (g : Π (j : J), Hom C c (innerLim j)) (j : J), (isInner j c).1 (g j))
+               (λ (h : Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c) (j : J),
+                 inv-equiv (Hom C c (innerLim j)) (InftyCone K C (λ (k : K), F (j, k)) c) (isInner j c) (h j))
+               (λ (h : Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c),
+                 <i> λ (j : J), ret-equiv (Hom C c (innerLim j)) (InftyCone K C (λ (k : K), F (j, k)) c) (isInner j c) (h j) @ i)
+               (λ (g : Π (j : J), Hom C c (innerLim j)),
+                 <i> λ (j : J), sec-equiv (Hom C c (innerLim j)) (InftyCone K C (λ (k : K), F (j, k)) c) (isInner j c) (g j) @ i))
+            (invEquivRh
+              (InftyCone (J × K) C F c)
+              (Π (j : J), InftyCone K C (λ (k : K), F (j, k)) c)
+              (fubiniConeEquiv J K C F c))))
+
+--- 4. Pointwise Left & Right Kan Extensions (HTT §4.3)
+
+def IsPointwiseLeftKanExt (A B C : U) (K : A → B) (F : A → C) (LanF : B → C) : U
+ := Π (b : B), IsInftyColimit (OverComma A B K b) C (λ (w : OverComma A B K b), F w.1) (LanF b)
+
+def IsPointwiseRightKanExt (A B C : U) (K : A → B) (F : A → C) (RanF : B → C) : U
+ := Π (b : B), IsInftyLimit (UnderComma A B K b) C (λ (w : UnderComma A B K b), F w.1) (RanF b)

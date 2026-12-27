@@ -269,7 +269,7 @@ Mentions
 * Максим Сохацький. <a href="https://www.youtube.com/watch?v=KHDgytozLv4">Презентація кубічного CCHM прувера Anders 0.7.2</a>. 2021-07-18
 * Максим Сохацький. <a href="https://tonpa.guru/stream/2022/2022-01-17%20Anders.htm">Anders: верификатор математики</a>. 2022-01-17
 * Максим Сохацький. <a href="https://groupoid.github.io/anders/doc/anders.pdf">Anders: Modal Homotopy Type System</a>. 2022-01-17
-* Максим Сохацький. <a href="https://groupoid.github.io/anders/doc/metatheory.pdf">A stratified cubical–simplicial cosmos for Anders Modal HTS inductive syntax</a>. 2026-12-27
+* Максим Сохацький. <a href="https://groupoid.github.io/anders/doc/metatheory.pdf">A stratified cubical–simplicial cosmos for Anders inductive syntax</a>. 2026-12-27
 
 Benevolent Dictator for Life
 ----------------------------

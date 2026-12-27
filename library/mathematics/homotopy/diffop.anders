@@ -1,0 +1,787 @@
+{- Difference Operations, Coherent H-Spaces & S⁷ H-Space Pipeline (PHart3/H-Space-S7):
+   https://anders.groupoid.space/mathematics/homotopy/diffop/
+
+   Constructive port (0 axioms) of the algebraic and homotopy core of Perry Hart's
+   Agda-UniMath formalization PHart3/H-Space-S7:
+   1. Coherent H-spaces (CoherentHSpace X) and the universal upgrade
+      coherentFromHSpace : HSpace X → CoherentHSpace X
+      (exact port of h-space-Noncoherent-H-Space / coherent-unit-laws-unit-laws)
+   2. Difference operations (DifferenceOp A e):
+        D e y = y,   D x x = e,   D (D x y) (D x z) = D y z
+      with constructive proof that on any 0-connected pointed type (A, e),
+      D x is an equivalence for every x : A, and μ x y := (D x)⁻¹ y is
+      unital and associative (exact port of structured-types.difference-operations)
+   3. Involutive right inverses for associative unital operations:
+      uniqueness of right inverses & anti-homomorphism (x y)* = y* x*
+      (exact port of involutive-right-inverses-unital-associative-operations)
+   4. Bridge from a difference operation on S³ (with right-inverse conjugation)
+      to an associative Imaginaroid on S² and a CoherentHSpace on S⁷
+      (exact port of cayley-dickson-imaginaroid-2-sphere & h-space-7-sphere)
+
+   References:
+   - P. Hart, H-Space-S7 (agda-unimath, 2025/2026),
+     https://github.com/PHart3/H-Space-S7.
+   - U. Buchholtz, E. Rijke, The Cayley-Dickson Construction in HoTT,
+     Higher Structures 2(1), 2018, arXiv:1610.01134.
+   - U. Buchholtz, J. D. Christensen, J. G. T. Flaten, E. Rijke,
+     Central H-spaces and banded types, JPAA 2025, arXiv:2301.02636.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module diffop where
+import library/foundations/mltt/nat
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/funext
+import library/mathematics/homotopy/coequalizer
+import library/mathematics/homotopy/pullback
+import library/mathematics/homotopy/truncation
+import library/mathematics/homotopy/suspension
+import library/mathematics/homotopy/S1
+import library/mathematics/homotopy/RPn
+import library/mathematics/homotopy/join
+import library/mathematics/homotopy/sphere
+import library/mathematics/homotopy/imaginaroid
+import library/mathematics/homotopy/hopf
+import library/mathematics/homotopy/bsu
+
+--- 1. Coherent H-Spaces (Exact Port of h-space-Noncoherent-H-Space)
+
+-- A coherent H-space equips an H-space with a 2-path witnessing that the left
+-- and right unit laws agree at the unit element: one-mul pt = mul-one pt.
+def CoherentHSpace (X : U) : U
+ := Σ (H : HSpace X),
+      Path (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+        (hs-one-mul X H (hs-pt X H))
+        (hs-mul-one X H (hs-pt X H))
+
+-- Cubical unit laws for pcomp (1-line hcomp fillers!)
+def doPcompIdR (X : U) (a b : X) (p : Path X a b)
+  : Path (Path X a b) (pcomp X a b b p (<_> b)) p
+ := <j i> hcomp X (∂ i ∨ j) (λ (k : I), [(i = 0) → a, (i = 1) → b, (j = 1) → p @ i]) (p @ i)
+
+def doPcompIdL (X : U) (a b : X) (p : Path X a b)
+  : Path (Path X a b) (pcomp X a a b (<_> a) p) p
+ := J X a (λ (u v : X) (q : Path X u v), Path (Path X u v) (pcomp X u u v (<_> u) q) q)
+      (doPcompIdR X a a (<_> a)) b p
+
+-- Naturality of a homotopy h : Π (x : X), Path X (f x) x along a path p : Path X a b:
+--   cong f p ∙ h b = h a ∙ p
+def htpyNatId (X : U) (f : X → X) (h : Π (x : X), Path X (f x) x)
+    (a b : X) (p : Path X a b)
+  : Path (Path X (f a) b)
+      (pcomp X (f a) (f b) b (cong X X f a b p) (h b))
+      (pcomp X (f a) a b (h a) p)
+ := J X a (λ (u v : X) (q : Path X u v),
+      Path (Path X (f u) v)
+        (pcomp X (f u) (f v) v (cong X X f u v q) (h v))
+        (pcomp X (f u) u v (h u) q))
+      (pcomp (Path X (f a) a)
+        (pcomp X (f a) (f a) a (<_> f a) (h a))
+        (h a)
+        (pcomp X (f a) a a (h a) (<_> a))
+        (doPcompIdL X (f a) a (h a))
+        (sym (Path X (f a) a) (pcomp X (f a) a a (h a) (<_> a)) (h a) (doPcompIdR X (f a) a (h a))))
+      b p
+
+-- Modified right unit law:
+--   mul-one' x := cong (mul x) ((mul-one e)⁻¹ ∙ (one-mul e)) ∙ mul-one x
+def cohMulOne (X : U) (H : HSpace X) (x : X)
+  : Path X (hs-mul X H x (hs-pt X H)) x
+ := pcomp X (hs-mul X H x (hs-pt X H)) (hs-mul X H x (hs-pt X H)) x
+      (cong X X (hs-mul X H x) (hs-pt X H) (hs-pt X H)
+        (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+          (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+          (hs-one-mul X H (hs-pt X H))))
+      (hs-mul-one X H x)
+
+-- Helper: cancel right factor in paths: if (p ∙ r) = (q ∙ r), then p = q
+def pcompCancelR (X : U) (a b c : X) (p q : Path X a b) (r : Path X b c)
+    (h : Path (Path X a c) (pcomp X a b c p r) (pcomp X a b c q r))
+  : Path (Path X a b) p q
+ := J X b (λ (u z : X) (s : Path X u z),
+      Π (p0 q0 : Path X a u),
+        Path (Path X a z) (pcomp X a u z p0 s) (pcomp X a u z q0 s) → Path (Path X a u) p0 q0)
+      (λ (p0 q0 : Path X a b)
+         (h0 : Path (Path X a b) (pcomp X a b b p0 (<_> b)) (pcomp X a b b q0 (<_> b))),
+        pcomp (Path X a b) p0 (pcomp X a b b p0 (<_> b)) q0
+          (sym (Path X a b) (pcomp X a b b p0 (<_> b)) p0 (doPcompIdR X a b p0))
+          (pcomp (Path X a b) (pcomp X a b b p0 (<_> b)) (pcomp X a b b q0 (<_> b)) q0
+            h0 (doPcompIdR X a b q0)))
+      c r p q h
+
+-- Helper: (p ∙ q) ∙ r = p ∙ (q ∙ r)
+def pcompAssoc' (X : U) (a b c d : X) (p : Path X a b) (q : Path X b c) (r : Path X c d)
+  : Path (Path X a d) (pcomp X a c d (pcomp X a b c p q) r) (pcomp X a b d p (pcomp X b c d q r))
+ := J X c (λ (u z : X) (s : Path X u z),
+      Π (q0 : Path X b u),
+        Path (Path X a z) (pcomp X a u z (pcomp X a b u p q0) s) (pcomp X a b z p (pcomp X b u z q0 s)))
+      (λ (q0 : Path X b c),
+        pcomp (Path X a c) (pcomp X a c c (pcomp X a b c p q0) (<_> c)) (pcomp X a b c p q0)
+          (pcomp X a b c p (pcomp X b c c q0 (<_> c)))
+          (doPcompIdR X a c (pcomp X a b c p q0))
+          (<i> pcomp X a b c p (sym (Path X b c) (pcomp X b c c q0 (<_> c)) q0 (doPcompIdR X b c q0) @ i)))
+      d r q
+
+-- Helper: p⁻¹ ∙ p = refl and p ∙ p⁻¹ = refl
+def pcompInvL' (X : U) (a b : X) (p : Path X a b)
+  : Path (Path X b b) (pcomp X b a b (sym X a b p) p) (<_> b)
+ := J X a (λ (u y : X) (q : Path X u y), Path (Path X y y) (pcomp X y u y (sym X u y q) q) (<_> y))
+      (doPcompIdL X a a (<_> a))
+      b p
+
+def pcompInvR' (X : U) (a b : X) (p : Path X a b)
+  : Path (Path X a a) (pcomp X a b a p (sym X a b p)) (<_> a)
+ := J X a (λ (u y : X) (q : Path X u y), Path (Path X u u) (pcomp X u y u q (sym X u y q)) (<_> u))
+      (doPcompIdR X a a (<_> a))
+      b p
+
+-- THEOREM (BCFR23 / agda-unimath h-space-Noncoherent-H-Space, 0 axioms!):
+-- Every noncoherent H-space can be upgraded to a coherent H-space without changing mul!
+def coherentFromHSpace (X : U) (H : HSpace X) : CoherentHSpace X
+ := ((hs-pt X H, (hs-mul X H, (hs-one-mul X H, cohMulOne X H))),
+     sym (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+       (cohMulOne X H (hs-pt X H))
+       (hs-one-mul X H (hs-pt X H))
+       (pcomp (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+         (cohMulOne X H (hs-pt X H))
+         (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+           (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H))
+             (hs-one-mul X H (hs-pt X H))
+             (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H))))
+           (hs-mul-one X H (hs-pt X H)))
+         (hs-one-mul X H (hs-pt X H))
+         (<i> pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                (pcompCancelR X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                  (cong X X (hs-mul X H (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+                    (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                      (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                      (hs-one-mul X H (hs-pt X H))))
+                  (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H))
+                    (hs-one-mul X H (hs-pt X H))
+                    (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H))))
+                  (hs-one-mul X H (hs-pt X H))
+                  (pcomp (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+                    (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                      (cong X X (hs-mul X H (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+                        (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                          (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                          (hs-one-mul X H (hs-pt X H))))
+                      (hs-one-mul X H (hs-pt X H)))
+                    (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+                      (hs-one-mul X H (hs-pt X H))
+                      (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                        (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                        (hs-one-mul X H (hs-pt X H))))
+                    (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                      (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H))
+                        (hs-one-mul X H (hs-pt X H))
+                        (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H))))
+                      (hs-one-mul X H (hs-pt X H)))
+                    (htpyNatId X (hs-mul X H (hs-pt X H)) (hs-one-mul X H) (hs-pt X H) (hs-pt X H)
+                      (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                        (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                        (hs-one-mul X H (hs-pt X H))))
+                    (sym (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+                      (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                        (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H))
+                          (hs-one-mul X H (hs-pt X H))
+                          (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H))))
+                        (hs-one-mul X H (hs-pt X H)))
+                      (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+                        (hs-one-mul X H (hs-pt X H))
+                        (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                          (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                          (hs-one-mul X H (hs-pt X H))))
+                      (pcompAssoc' X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                        (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                        (hs-one-mul X H (hs-pt X H))
+                        (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                        (hs-one-mul X H (hs-pt X H))))) @ i)
+                (hs-mul-one X H (hs-pt X H)))
+         (pcomp (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+           (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+             (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H))
+               (hs-one-mul X H (hs-pt X H))
+               (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H))))
+             (hs-mul-one X H (hs-pt X H)))
+           (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+             (hs-one-mul X H (hs-pt X H))
+             (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+               (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+               (hs-mul-one X H (hs-pt X H))))
+           (hs-one-mul X H (hs-pt X H))
+           (pcompAssoc' X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+             (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+             (hs-one-mul X H (hs-pt X H))
+             (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+             (hs-mul-one X H (hs-pt X H)))
+           (pcomp (Path X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H))
+             (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+               (hs-one-mul X H (hs-pt X H))
+               (pcomp X (hs-pt X H) (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H)
+                 (sym X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)))
+                 (hs-mul-one X H (hs-pt X H))))
+             (pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+               (hs-one-mul X H (hs-pt X H)) (<_> hs-pt X H))
+             (hs-one-mul X H (hs-pt X H))
+             (<i> pcomp X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-pt X H)
+                    (hs-one-mul X H (hs-pt X H))
+                    (pcompInvL' X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-mul-one X H (hs-pt X H)) @ i))
+             (doPcompIdR X (hs-mul X H (hs-pt X H) (hs-pt X H)) (hs-pt X H) (hs-one-mul X H (hs-pt X H)))))))
+
+--- 2. Difference Operations (Exact Port of structured-types.difference-operations)
+
+def DifferenceOp (A : U) (e : A) : U
+ := Σ (D : A → A → A)
+      (leftUnit : Π (y : A), Path A (D e y) y)
+      (diagLaw : Π (x : A), Path A (D x x) e),
+      Π (x y z : A), Path A (D (D x y) (D x z)) (D y z)
+
+def diffOpMap (A : U) (e : A) (op : DifferenceOp A e) : A → A → A := op.1
+def diffLeftUnit (A : U) (e : A) (op : DifferenceOp A e) : Π (y : A), Path A (op.1 e y) y := op.2.1
+def diffDiag (A : U) (e : A) (op : DifferenceOp A e) : Π (x : A), Path A (op.1 x x) e := op.2.2.1
+def diffThird (A : U) (e : A) (op : DifferenceOp A e) : Π (x y z : A), Path A (op.1 (op.1 x y) (op.1 x z)) (op.1 y z) := op.2.2.2
+
+-- On any 0-connected pointed type (A, e), D x : A → A is an equivalence for every x : A!
+def isEquivDiffOp (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x : A)
+  : isEquiv A A (op.1 x)
+ := truncProp-rec (Path A e x) (isEquiv A A (op.1 x)) (propIsEquiv A A (op.1 x))
+      (λ (p : Path A e x),
+        subst A (λ (w : A), isEquiv A A (op.1 w)) e x p
+          (isEquiv-homotopy A A (λ (y : A), y) (op.1 e)
+            (λ (y : A), sym A (op.1 e y) y (op.2.1 y))
+            (idIsEquiv A)))
+      (conn x)
+
+def diffMul (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x y : A) : A
+ := inv-equiv A A (op.1 x, isEquivDiffOp A e conn op x) y
+
+def diffMulSec (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x y : A)
+  : Path A (op.1 x (diffMul A e conn op x y)) y
+ := ret-equiv A A (op.1 x, isEquivDiffOp A e conn op x) y
+
+def diffMulRet (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x y : A)
+  : Path A (diffMul A e conn op x (op.1 x y)) y
+ := sec-equiv A A (op.1 x, isEquivDiffOp A e conn op x) y
+
+-- Left unit law: μ e y = y
+def diffMulOneL (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (y : A)
+  : Path A (diffMul A e conn op e y) y
+ := pcomp A (diffMul A e conn op e y) (diffMul A e conn op e (op.1 e y)) y
+      (cong A A (diffMul A e conn op e) y (op.1 e y) (sym A (op.1 e y) y (op.2.1 y)))
+      (diffMulRet A e conn op e y)
+
+-- Right unit law: μ x e = x
+def diffMulOneR (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x : A)
+  : Path A (diffMul A e conn op x e) x
+ := pcomp A (diffMul A e conn op x e) (diffMul A e conn op x (op.1 x x)) x
+      (cong A A (diffMul A e conn op x) e (op.1 x x) (sym A (op.1 x x) e (op.2.2.1 x)))
+      (diffMulRet A e conn op x x)
+
+-- Associativity: μ (μ x y) z = μ x (μ y z) (exact port of associative-mul-difference-operation!)
+def diffMulAssoc (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) (x y z : A)
+  : Path A (diffMul A e conn op (diffMul A e conn op x y) z)
+           (diffMul A e conn op x (diffMul A e conn op y z))
+ := pcomp A
+      (diffMul A e conn op (diffMul A e conn op x y) z)
+      (diffMul A e conn op (diffMul A e conn op x y)
+        (op.1 (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z))))
+      (diffMul A e conn op x (diffMul A e conn op y z))
+      (cong A A (diffMul A e conn op (diffMul A e conn op x y)) z
+        (op.1 (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z)))
+        (sym A
+          (op.1 (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z))) z
+          (pcomp A
+            (op.1 (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z)))
+            (op.1 (op.1 x (diffMul A e conn op x y))
+                  (op.1 x (diffMul A e conn op x (diffMul A e conn op y z))))
+            z
+            (sym A
+              (op.1 (op.1 x (diffMul A e conn op x y))
+                    (op.1 x (diffMul A e conn op x (diffMul A e conn op y z))))
+              (op.1 (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z)))
+              (op.2.2.2 x (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z))))
+            (pcomp A
+              (op.1 (op.1 x (diffMul A e conn op x y))
+                    (op.1 x (diffMul A e conn op x (diffMul A e conn op y z))))
+              (op.1 y (diffMul A e conn op y z))
+              z
+              (<i> op.1 (diffMulSec A e conn op x y @ i)
+                        (diffMulSec A e conn op x (diffMul A e conn op y z) @ i))
+              (diffMulSec A e conn op y z)))))
+      (diffMulRet A e conn op (diffMul A e conn op x y) (diffMul A e conn op x (diffMul A e conn op y z)))
+
+def diffToHSpace (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) : HSpace A
+ := (e, (diffMul A e conn op, (diffMulOneL A e conn op, diffMulOneR A e conn op)))
+
+def diffToCoherentHSpace (A : U) (e : A) (conn : Π (x : A), ‖_‖₋₁ (Path A e x))
+    (op : DifferenceOp A e) : CoherentHSpace A
+ := coherentFromHSpace A (diffToHSpace A e conn op)
+
+--- 3. Involutive Right Inverses & S⁷ Coherent H-Space Pipeline (PHart3/H-Space-S7)
+
+-- Uniqueness of right inverses & anti-homomorphism (x y)* = y* x*
+-- for any associative unital multiplication with an involutive right inverse!
+def involRightInvLeft (A : U) (e : A) (mul : A → A → A)
+    (unitL : Π (x : A), Path A (mul e x) x)
+    (unitR : Π (x : A), Path A (mul x e) x)
+    (assoc : Π (x y z : A), Path A (mul (mul x y) z) (mul x (mul y z)))
+    (inv : A → A)
+    (invInv : Π (x : A), Path A (inv (inv x)) x)
+    (invR : Π (x : A), Path A (mul x (inv x)) e)
+    (x : A)
+  : Path A (mul (inv x) x) e
+ := pcomp A (mul (inv x) x) (mul (inv x) (inv (inv x))) e
+      (cong A A (mul (inv x)) x (inv (inv x)) (sym A (inv (inv x)) x (invInv x)))
+      (invR (inv x))
+
+def uniqueRightInv (A : U) (e : A) (mul : A → A → A)
+    (unitL : Π (x : A), Path A (mul e x) x)
+    (unitR : Π (x : A), Path A (mul x e) x)
+    (assoc : Π (x y z : A), Path A (mul (mul x y) z) (mul x (mul y z)))
+    (inv : A → A)
+    (invInv : Π (x : A), Path A (inv (inv x)) x)
+    (invR : Π (x : A), Path A (mul x (inv x)) e)
+    (x y : A) (h : Path A (mul x y) e)
+  : Path A y (inv x)
+ := pcomp A y (mul e y) (inv x)
+      (sym A (mul e y) y (unitL y))
+      (pcomp A (mul e y) (mul (mul (inv x) x) y) (inv x)
+        (cong A A (λ (w : A), mul w y) e (mul (inv x) x)
+          (sym A (mul (inv x) x) e (involRightInvLeft A e mul unitL unitR assoc inv invInv invR x)))
+        (pcomp A (mul (mul (inv x) x) y) (mul (inv x) (mul x y)) (inv x)
+          (assoc (inv x) x y)
+          (pcomp A (mul (inv x) (mul x y)) (mul (inv x) e) (inv x)
+            (cong A A (mul (inv x)) (mul x y) e h)
+            (unitR (inv x)))))
+
+def involRightInvDist (A : U) (e : A) (mul : A → A → A)
+    (unitL : Π (x : A), Path A (mul e x) x)
+    (unitR : Π (x : A), Path A (mul x e) x)
+    (assoc : Π (x y z : A), Path A (mul (mul x y) z) (mul x (mul y z)))
+    (inv : A → A)
+    (invInv : Π (x : A), Path A (inv (inv x)) x)
+    (invR : Π (x : A), Path A (mul x (inv x)) e)
+    (x y : A)
+  : Path A (inv (mul x y)) (mul (inv y) (inv x))
+ := sym A (mul (inv y) (inv x)) (inv (mul x y))
+      (uniqueRightInv A e mul unitL unitR assoc inv invInv invR (mul x y) (mul (inv y) (inv x))
+        (pcomp A (mul (mul x y) (mul (inv y) (inv x)))
+          (mul x (mul y (mul (inv y) (inv x)))) e
+          (assoc x y (mul (inv y) (inv x)))
+          (pcomp A (mul x (mul y (mul (inv y) (inv x))))
+            (mul x (mul (mul y (inv y)) (inv x))) e
+            (cong A A (mul x) (mul y (mul (inv y) (inv x))) (mul (mul y (inv y)) (inv x))
+              (sym A (mul (mul y (inv y)) (inv x)) (mul y (mul (inv y) (inv x))) (assoc y (inv y) (inv x))))
+            (pcomp A (mul x (mul (mul y (inv y)) (inv x))) (mul x (inv x)) e
+              (cong A A (mul x) (mul (mul y (inv y)) (inv x)) (inv x)
+                (pcomp A (mul (mul y (inv y)) (inv x)) (mul e (inv x)) (inv x)
+                  (cong A A (λ (w : A), mul w (inv x)) (mul y (inv y)) e (invR y))
+                  (unitL (inv x))))
+              (invR x)))))
+
+-- Direct pipeline from a difference operation on S³ (with right-inverse conjugation
+-- and right-negation law) to an associative Imaginaroid on S² and a COHERENT H-space on S⁷!
+def diffOpToImaginaroidS2
+    (op : DifferenceOp (sphere three) (𝜎₁ (sphere two)))
+    (conjRightInv : Π (x : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x
+          (susp-star (sphere two) s2-involNeg.1 x))
+        (𝜎₁ (sphere two)))
+    (mulNegLaw : Π (x y : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x
+          (susp-neg (sphere two) s2-involNeg.1 y))
+        (susp-neg (sphere two) s2-involNeg.1
+          (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x y)))
+  : Imaginaroid (sphere two)
+ := (s2-involNeg.1,
+     (s2-involNeg.2,
+      (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op,
+       (diffMulOneL (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op,
+        (diffMulOneR (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op,
+         (mulNegLaw,
+          (conjRightInv,
+           involRightInvDist (sphere three) (𝜎₁ (sphere two))
+             (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op)
+             (diffMulOneL (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op)
+             (diffMulOneR (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op)
+             (diffMulAssoc (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op)
+             (susp-star (sphere two) s2-involNeg.1)
+             (susp-star-star (sphere two) s2-involNeg.1 s2-involNeg.2)
+             conjRightInv)))))))
+
+def S7-coherent-hspace-from-diffop
+    (op : DifferenceOp (sphere three) (𝜎₁ (sphere two)))
+    (conjRightInv : Π (x : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x
+          (susp-star (sphere two) s2-involNeg.1 x))
+        (𝜎₁ (sphere two)))
+    (mulNegLaw : Π (x y : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x
+          (susp-neg (sphere two) s2-involNeg.1 y))
+        (susp-neg (sphere two) s2-involNeg.1
+          (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op x y)))
+  : CoherentHSpace (sphere seven)
+ := coherentFromHSpace (sphere seven)
+      (S7-hspace-from-cd
+        (diffOpToImaginaroidS2 op conjRightInv mulNegLaw)
+        (diffMulAssoc (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 op))
+
+--- 4. Sequential Colimits, m-Local Types, Degree Maps on S³ & Telescopes (Wave 1)
+
+-- Sequential colimit colim (A 0 → A 1 → A 2 → ...) via Anders' built-in coequ HIT!
+def SeqTot (A : ℕ → U) : U := Σ (n : ℕ), A n
+
+def seqShift (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (p : SeqTot A) : SeqTot A
+ := (succ p.1, f p.1 p.2)
+
+def SeqColim (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) : U
+ := coeq (SeqTot A) (SeqTot A) (λ (p : SeqTot A), p) (seqShift A f)
+
+def seqIn (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (n : ℕ) (x : A n) : SeqColim A f
+ := iota (SeqTot A) (SeqTot A) (λ (p : SeqTot A), p) (seqShift A f) (n, x)
+
+def seqGlue (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (n : ℕ) (x : A n)
+  : Path (SeqColim A f) (seqIn A f n x) (seqIn A f (succ n) (f n x))
+ := resp′ (SeqTot A) (SeqTot A) (λ (p : SeqTot A), p) (seqShift A f) (n, x)
+
+def seqColimInd (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n))
+    (P : SeqColim A f → U)
+    (cIn : Π (n : ℕ) (x : A n), P (seqIn A f n x))
+    (cGlue : Π (n : ℕ) (x : A n), PathP (<i> P (seqGlue A f n x @ i)) (cIn n x) (cIn (succ n) (f n x)))
+  : Π (z : SeqColim A f), P z
+ := coequ-ind′ (SeqTot A) (SeqTot A) (λ (p : SeqTot A), p) (seqShift A f) P
+      (λ (p : SeqTot A), cIn p.1 p.2)
+      (λ (p : SeqTot A), cGlue p.1 p.2)
+
+def seqColimRec (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (Z : U)
+    (cIn : Π (n : ℕ), A n → Z)
+    (cGlue : Π (n : ℕ) (x : A n), Path Z (cIn n x) (cIn (succ n) (f n x)))
+  : SeqColim A f → Z
+ := seqColimInd A f (λ (_ : SeqColim A f), Z) cIn cGlue
+
+-- Universal property of sequential colimits: (SeqColim A f → Z) ≃ SeqCocone A f Z
+def SeqCocone (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (Z : U) : U
+ := Σ (c : Π (n : ℕ), A n → Z),
+      Π (n : ℕ) (x : A n), Path Z (c n x) (c (succ n) (f n x))
+
+def seqCoconeFromMap (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (Z : U)
+    (h : SeqColim A f → Z) : SeqCocone A f Z
+ := (λ (n : ℕ) (x : A n), h (seqIn A f n x),
+     λ (n : ℕ) (x : A n), <i> h (seqGlue A f n x @ i))
+
+def seqMapFromCocone (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (Z : U)
+    (C : SeqCocone A f Z) : SeqColim A f → Z
+ := seqColimRec A f Z C.1 C.2
+
+def seqColimUP (A : ℕ → U) (f : Π (n : ℕ), A n → A (succ n)) (Z : U)
+  : equiv (SeqColim A f → Z) (SeqCocone A f Z)
+ := (seqCoconeFromMap A f Z,
+     isoToEquiv (SeqColim A f → Z) (SeqCocone A f Z)
+       (seqCoconeFromMap A f Z)
+       (seqMapFromCocone A f Z)
+       (λ (C : SeqCocone A f Z), <_> C)
+       (λ (h : SeqColim A f → Z),
+         sym (SeqColim A f → Z) h (seqMapFromCocone A f Z (seqCoconeFromMap A f Z h))
+           (coequ-η (SeqTot A) (SeqTot A) (λ (p : SeqTot A), p) (seqShift A f) (λ (_ : SeqColim A f), Z) h)))
+
+-- Loop power map P_m(q) = q^m and m-local types (PHart3 DAG M1)
+def loopPow (Z : U) (z : Z) : ℕ → Path Z z z → Path Z z z
+ := ℕ-ind (λ (_ : ℕ), Path Z z z → Path Z z z)
+      (λ (_ : Path Z z z), <_> z)
+      (λ (_ : ℕ) (ih : Path Z z z → Path Z z z) (q : Path Z z z),
+        pcomp Z z z z q (ih q))
+
+def isMLocal (m : ℕ) (Z : U) : U
+ := Π (z : Z), isEquiv (Path Z z z) (Path Z z z) (loopPow Z z m)
+
+-- Closure of m-locality under dependent products Π (x : A), B x (0 axioms!)
+def loopPowPi (A : U) (B : A → U) (f : Π (x : A), B x)
+  : Π (m : ℕ) (q : Path (Π (x : A), B x) f f) (x : A),
+      Path (Path (B x) (f x) (f x))
+        (<i> (loopPow (Π (y : A), B y) f m q @ i) x)
+        (loopPow (B x) (f x) m (<i> (q @ i) x))
+ := ℕ-ind
+      (λ (m : ℕ), Π (q : Path (Π (x : A), B x) f f) (x : A),
+        Path (Path (B x) (f x) (f x))
+          (<i> (loopPow (Π (y : A), B y) f m q @ i) x)
+          (loopPow (B x) (f x) m (<i> (q @ i) x)))
+      (λ (_ : Path (Π (x : A), B x) f f) (x : A), <_> (<_> f x))
+      (λ (m : ℕ)
+         (ih : Π (q : Path (Π (x : A), B x) f f) (x : A),
+           Path (Path (B x) (f x) (f x))
+             (<i> (loopPow (Π (y : A), B y) f m q @ i) x)
+             (loopPow (B x) (f x) m (<i> (q @ i) x)))
+         (q : Path (Π (x : A), B x) f f) (x : A),
+        <i> pcomp (B x) (f x) (f x) (f x) (<j> (q @ j) x) (ih q x @ i))
+
+-- Degree-m map on S¹ and double-suspension deg_m : S³ → S³ (PHart3 DAG D4)
+def degS1 (m : ℕ) : S¹ → S¹
+ := coequ-rec 𝟏 𝟏 S¹ (id 𝟏) (id 𝟏) (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), loopPow S¹ baseS1 m loopS1)
+
+def degS1Sphere (m : ℕ) : sphere one → sphere one
+ := λ (x : sphere one), S1≃SuspBool.1 (degS1 m (inv-equiv S¹ (sphere one) S1≃SuspBool x))
+
+def degS3 (m : ℕ) : sphere three → sphere three
+ := suspFun (sphere two) (sphere two) (suspFun (sphere one) (sphere one) (degS1Sphere m))
+
+-- Telescopes T_m := colim (S³ --deg_m--> S³ --deg_m--> ...) for m = 2, 3, 6 (PHart3 DAG T1)
+def TelescopeS3 (m : ℕ) : U
+ := SeqColim (λ (_ : ℕ), sphere three) (λ (_ : ℕ), degS3 m)
+
+def etaTelescopeS3 (m : ℕ) (x : sphere three) : TelescopeS3 m
+ := seqIn (λ (_ : ℕ), sphere three) (λ (_ : ℕ), degS3 m) zero x
+
+-- Compatible pairs of maps & restriction (PHart3 orthogonal-factorization-systems)
+-- Given N --i--> E2 --j--> E3 and X --g--> Y, a compatible pair is
+--   (s : E2 → X, t : E3 → Y, h : g ∘ s = t ∘ j)
+def CompatPair (E2 E3 X Y : U) (j : E2 → E3) (g : X → Y) : U
+ := pullback (E2 → X) (E3 → Y) (E2 → Y)
+      (λ (s : E2 → X) (x : E2), g (s x))
+      (λ (t : E3 → Y) (x : E2), t (j x))
+
+def restrictCompatPair (N E2 E3 X Y : U) (i : N → E2) (j : E2 → E3) (g : X → Y)
+    (P : CompatPair E2 E3 X Y j g) : N → X
+ := λ (n : N), P.1 (i n)
+
+--- 5. Orthogonal Maps, Compatible-Pair Restriction Equivalence & Seifert Manifolds
+
+-- A type Y is local at a map f : A → B iff precomposition (- ∘ f) : (B → Y) → (A → Y) is an equivalence
+def isLocalAtMap (A B Y : U) (f : A → B) : U
+ := isEquiv (B → Y) (A → Y) (λ (t : B → Y) (a : A), t (f a))
+
+-- Pullback-hom map for f : A → B and g : X → Y:
+--   pullbackHom f g : (B → X) → pullback (A → X) (B → Y) (A → Y) (g ∘ -) (- ∘ f)
+def PullbackHomTarget (A B X Y : U) (f : A → B) (g : X → Y) : U
+ := pullback (A → X) (B → Y) (A → Y)
+      (λ (h : A → X) (a : A), g (h a))
+      (λ (k : B → Y) (a : A), k (f a))
+
+def pullbackHom (A B X Y : U) (f : A → B) (g : X → Y) (s : B → X)
+  : PullbackHomTarget A B X Y f g
+ := (λ (a : A), s (f a),
+     (λ (b : B), g (s b),
+      <_> (λ (a : A), g (s (f a)))))
+
+-- f is orthogonal to g iff pullbackHom f g is an equivalence
+def isOrthogonal (A B X Y : U) (f : A → B) (g : X → Y) : U
+ := isEquiv (B → X) (PullbackHomTarget A B X Y f g) (pullbackHom A B X Y f g)
+
+-- Constructive inverse of restrictCompatPair when f ⊥ g and Y is local at (j ∘ f) (0 axioms!)
+def invRestrictCompatPair (A B B' X Y : U) (f : A → B) (j : B → B') (g : X → Y)
+    (orth : isOrthogonal A B X Y f g)
+    (locY : isLocalAtMap A B' Y (λ (a : A), j (f a)))
+    (h : A → X)
+  : CompatPair B B' X Y j g
+ := (inv-equiv (B → X) (PullbackHomTarget A B X Y f g) (pullbackHom A B X Y f g, orth)
+       (h,
+        (λ (b : B), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY)
+                      (λ (a : A), g (h a)) (j b),
+         sym (A → Y)
+           (λ (a : A), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a0 : A), t (j (f a0)), locY)
+                         (λ (a0 : A), g (h a0)) (j (f a)))
+           (λ (a : A), g (h a))
+           (ret-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY) (λ (a : A), g (h a))))),
+     (inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY) (λ (a : A), g (h a)),
+      <i> (ret-equiv (B → X) (PullbackHomTarget A B X Y f g) (pullbackHom A B X Y f g, orth)
+            (h,
+             (λ (b : B), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY)
+                           (λ (a : A), g (h a)) (j b),
+              sym (A → Y)
+                (λ (a : A), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a0 : A), t (j (f a0)), locY)
+                              (λ (a0 : A), g (h a0)) (j (f a)))
+                (λ (a : A), g (h a))
+                (ret-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY) (λ (a : A), g (h a))))) @ i).2.1))
+
+-- Section proof: restrictCompatPair (invRestrictCompatPair h) = h (0 axioms!)
+def secRestrictCompatPair (A B B' X Y : U) (f : A → B) (j : B → B') (g : X → Y)
+    (orth : isOrthogonal A B X Y f g)
+    (locY : isLocalAtMap A B' Y (λ (a : A), j (f a)))
+    (h : A → X)
+  : Path (A → X)
+      (restrictCompatPair A B B' X Y f j g (invRestrictCompatPair A B B' X Y f j g orth locY h))
+      h
+ := <i> (ret-equiv (B → X) (PullbackHomTarget A B X Y f g) (pullbackHom A B X Y f g, orth)
+          (h,
+           (λ (b : B), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY)
+                         (λ (a : A), g (h a)) (j b),
+            sym (A → Y)
+              (λ (a : A), inv-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a0 : A), t (j (f a0)), locY)
+                            (λ (a0 : A), g (h a0)) (j (f a)))
+              (λ (a : A), g (h a))
+              (ret-equiv (B' → Y) (A → Y) (λ (t : B' → Y) (a : A), t (j (f a)), locY) (λ (a : A), g (h a))))) @ i).1
+
+-- Torus T² = S¹ × S¹ and Seifert Manifold M(p, q, r) (PHart3 DAG B4 & P1)
+-- M(p, q, r) is built by attaching three solid tori (meridian S¹) to (S¹ ∨ S¹) × S¹
+-- along the three boundary tori with slopes (p, 1), (q, 1), (r, 1)!
+def Torus : U := prod S¹ S¹
+
+def torusSlopeMap (p : ℕ) (z : Torus) : S¹
+ := degS1 p z.1
+
+-- One-step solid-torus Dehn filling: attach S¹ along T² → S¹ with slope p
+def DehnFill (X : U) (bdry : Torus → X) (p : ℕ) : U
+ := pushout X S¹ Torus bdry (torusSlopeMap p)
+
+-- 3-punctured 2-sphere base: wedge of two circles S¹ ∨ S¹
+def WedgeS1 : U := pushout S¹ S¹ 𝟏 (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), baseS1)
+
+def wedgeS1Inl : S¹ → WedgeS1 := po₁ S¹ S¹ 𝟏 (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), baseS1)
+def wedgeS1Inr : S¹ → WedgeS1 := po₂ S¹ S¹ 𝟏 (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), baseS1)
+
+-- Boundary 3-loop on S¹ ∨ S¹: (a, b, (a · b)⁻¹)
+def wedgeS1ProdLoop : S¹ → WedgeS1
+ := coequ-rec 𝟏 𝟏 WedgeS1 (id 𝟏) (id 𝟏)
+      (λ (_ : 𝟏), wedgeS1Inl baseS1)
+      (λ (_ : 𝟏),
+        pcomp WedgeS1 (wedgeS1Inl baseS1) (wedgeS1Inl baseS1) (wedgeS1Inl baseS1)
+          (cong S¹ WedgeS1 wedgeS1Inl baseS1 baseS1 loopS1)
+          (pcomp WedgeS1 (wedgeS1Inl baseS1) (wedgeS1Inr baseS1) (wedgeS1Inl baseS1)
+            (po₃ S¹ S¹ 𝟏 (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), baseS1) ★)
+            (pcomp WedgeS1 (wedgeS1Inr baseS1) (wedgeS1Inr baseS1) (wedgeS1Inl baseS1)
+              (cong S¹ WedgeS1 wedgeS1Inr baseS1 baseS1 loopS1)
+              (sym WedgeS1 (wedgeS1Inl baseS1) (wedgeS1Inr baseS1)
+                (po₃ S¹ S¹ 𝟏 (λ (_ : 𝟏), baseS1) (λ (_ : 𝟏), baseS1) ★)))))
+
+-- Seifert manifold M(p, q, r) obtained by three successive Dehn fillings on (S¹ ∨ S¹) × S¹
+def SeifertStage1 (p : ℕ) : U
+ := DehnFill (prod WedgeS1 S¹) (λ (z : Torus), (wedgeS1Inl z.1, z.2)) p
+
+def SeifertStage2 (p q : ℕ) : U
+ := DehnFill (SeifertStage1 p)
+      (λ (z : Torus), po₁ (prod WedgeS1 S¹) S¹ Torus (λ (w : Torus), (wedgeS1Inl w.1, w.2)) (torusSlopeMap p) (wedgeS1Inr z.1, z.2))
+      q
+
+def SeifertManifold (p q r : ℕ) : U
+ := DehnFill (SeifertStage2 p q)
+      (λ (z : Torus),
+        po₁ (SeifertStage1 p) S¹ Torus
+          (λ (w : Torus), po₁ (prod WedgeS1 S¹) S¹ Torus (λ (u : Torus), (wedgeS1Inl u.1, u.2)) (torusSlopeMap p) (wedgeS1Inr w.1, w.2))
+          (torusSlopeMap q)
+          (po₁ (prod WedgeS1 S¹) S¹ Torus (λ (u : Torus), (wedgeS1Inl u.1, u.2)) (torusSlopeMap p) (wedgeS1ProdLoop z.1, z.2)))
+      r
+
+-- The two finite Seifert manifolds of PHart3/H-Space-S7 (Yang, Thm. 2.3, case O):
+--   A := M(2, 2, 4)   and   C := M(2, 3, 4)
+def SeifertM224 : U := SeifertManifold two two four
+def SeifertM234 : U := SeifertManifold two three four
+
+-- 2-truncation of ℝP² and the fiber family A₂ over ‖ℝP²‖₂ (PHart3 DAG B3)
+def Trunc2RP2 : U := trunc RP2 three
+def trunc2RP2Unit (x : RP2) : Trunc2RP2 := trunc₁ RP2 three x
+def FamilyA2 (x : Trunc2RP2) : U := fiber RP2 Trunc2RP2 trunc2RP2Unit x
+def TotalE2 : U := Σ (x : Trunc2RP2), FamilyA2 x
+
+def baseE2 : TotalE2 := (trunc2RP2Unit baseRP2, (baseRP2, <_> trunc2RP2Unit baseRP2))
+
+-- Unary and binary fibered total spaces over E₂:
+--   Σ (x : E₂), A₂(x.1)   and   Σ (x : E₂), A₂(x.1) × A₂(x.1)
+def TotalE2Unary : U := Σ (x : TotalE2), FamilyA2 x.1
+def TotalE2Binary : U := Σ (x : TotalE2), prod (FamilyA2 x.1) (FamilyA2 x.1)
+
+--- 6. Difference Operation D : S³ → S³ → S³ from Compatible-Pair Uniqueness (n = 0, 1, 2)
+
+-- Exact port of difference-operation-3-sphere & third-law-difference-operation-3-sphere:
+-- Given the n = 0, 1, 2 compatible-pair equivalences on (TotalE2, E3, TelescopeS3 3)
+-- and the fiber equivalence f2 : S³ ≃ FamilyA2 (trunc2RP2Unit baseRP2) with f2(north) = baseE2.2,
+-- inverting restrictCompatPair on id_{S³} yields D : S³ → S³ → S³ with ALL THREE LAWS!
+def CompatPairDataS3 : U₁
+ := Σ (E3 : U)
+      (A3 : E3 → U)
+      (j0 : TotalE2 → E3)
+      (j1 : TotalE2Unary → (Σ (x : E3), A3 x))
+      (j2 : TotalE2Binary → (Σ (x : E3), prod (A3 x) (A3 x)))
+      (f2 : equiv (sphere three) (FamilyA2 baseE2.1))
+      (f2Base : Path (FamilyA2 baseE2.1) (f2.1 (𝜎₁ (sphere two))) baseE2.2)
+      -- n = 1 extension of id : S³ → S³
+      (ext1 : CompatPair TotalE2Unary (Σ (x : E3), A3 x) (sphere three) (TelescopeS3 three) j1 (etaTelescopeS3 three))
+      (ext1Id : Π (y : sphere three), Path (sphere three) (ext1.1 (baseE2, f2.1 y)) y)
+      -- n = 0 uniqueness: any map s : E2 → S³ agreeing with const(north) at baseE2 equals const(north)
+      (uniq0 : Π (s : TotalE2 → sphere three),
+        Path (sphere three) (s baseE2) (𝜎₁ (sphere two)) →
+        (Π (x : TotalE2), Path (sphere three) (s x) (𝜎₁ (sphere two)))),
+      -- n = 2 uniqueness: any two maps s1, s2 : TotalE2Binary → S³ agreeing on baseE2 agree everywhere
+      Π (s1 s2 : TotalE2Binary → sphere three),
+        (Π (y z : sphere three),
+          Path (sphere three) (s1 (baseE2, (f2.1 y, f2.1 z))) (s2 (baseE2, (f2.1 y, f2.1 z)))) →
+        (Π (w : TotalE2Binary), Path (sphere three) (s1 w) (s2 w))
+
+-- The difference operation D(x, y) := ext1 ((baseE2.1, f2 x), f2 y)
+def seifertDiffD (C : CompatPairDataS3) (x y : sphere three) : sphere three
+ := C.2.2.2.2.2.2.2.1.1 ((baseE2.1, C.2.2.2.2.2.1.1 x), C.2.2.2.2.2.1.1 y)
+
+-- Law 1 (Left Unit): D(north, y) = y
+def seifertDiffLeftUnit (C : CompatPairDataS3) (y : sphere three)
+  : Path (sphere three) (seifertDiffD C (𝜎₁ (sphere two)) y) y
+ := pcomp (sphere three)
+      (C.2.2.2.2.2.2.2.1.1 ((baseE2.1, C.2.2.2.2.2.1.1 (𝜎₁ (sphere two))), C.2.2.2.2.2.1.1 y))
+      (C.2.2.2.2.2.2.2.1.1 (baseE2, C.2.2.2.2.2.1.1 y))
+      y
+      (<i> C.2.2.2.2.2.2.2.1.1 ((baseE2.1, C.2.2.2.2.2.2.1 @ i), C.2.2.2.2.2.1.1 y))
+      (C.2.2.2.2.2.2.2.2.1 y)
+
+-- Law 2 (Diagonal): D(x, x) = north (via n = 0 uniqueness on δ(w) := (w, w.2)!)
+def seifertDiffDiag (C : CompatPairDataS3) (x : sphere three)
+  : Path (sphere three) (seifertDiffD C x x) (𝜎₁ (sphere two))
+ := C.2.2.2.2.2.2.2.2.2.1
+      (λ (w : TotalE2), C.2.2.2.2.2.2.2.1.1 (w, w.2))
+      (pcomp (sphere three) (C.2.2.2.2.2.2.2.1.1 (baseE2, baseE2.2))
+        (C.2.2.2.2.2.2.2.1.1 (baseE2, C.2.2.2.2.2.1.1 (𝜎₁ (sphere two))))
+        (𝜎₁ (sphere two))
+        (<i> C.2.2.2.2.2.2.2.1.1 (baseE2, C.2.2.2.2.2.2.1 @ -i))
+        (C.2.2.2.2.2.2.2.2.1 (𝜎₁ (sphere two))))
+      (baseE2.1, C.2.2.2.2.2.1.1 x)
+
+-- Law 3 (Third Law / Cancellation): D(D(x, y), D(x, z)) = D(y, z) (via n = 2 uniqueness!)
+def seifertDiffThird (C : CompatPairDataS3) (x y z : sphere three)
+  : Path (sphere three)
+      (seifertDiffD C (seifertDiffD C x y) (seifertDiffD C x z))
+      (seifertDiffD C y z)
+ := C.2.2.2.2.2.2.2.2.2.2
+      (λ (w : TotalE2Binary),
+        seifertDiffD C (C.2.2.2.2.2.2.2.1.1 (w.1, w.2.1)) (C.2.2.2.2.2.2.2.1.1 (w.1, w.2.2)))
+      (λ (w : TotalE2Binary),
+        C.2.2.2.2.2.2.2.1.1 ((w.1.1, w.2.1), w.2.2))
+      (λ (u v : sphere three),
+        <i> seifertDiffD C (C.2.2.2.2.2.2.2.2.1 u @ i) (C.2.2.2.2.2.2.2.2.1 v @ i))
+      ((baseE2.1, C.2.2.2.2.2.1.1 x), (C.2.2.2.2.2.1.1 y, C.2.2.2.2.2.1.1 z))
+
+-- Complete DifferenceOp on S³ assembled from CompatPairDataS3 (0 axioms!)
+def seifertDifferenceOp (C : CompatPairDataS3)
+  : DifferenceOp (sphere three) (𝜎₁ (sphere two))
+ := (seifertDiffD C,
+     (seifertDiffLeftUnit C,
+      (seifertDiffDiag C,
+       seifertDiffThird C)))
+
+-- Complete Coherent H-Space on S⁷ from CompatPairDataS3 (0 axioms!)
+def sphere-7-H-Space-from-compat (C : CompatPairDataS3)
+    (conjRightInv : Π (x : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 (seifertDifferenceOp C) x
+          (susp-star (sphere two) s2-involNeg.1 x))
+        (𝜎₁ (sphere two)))
+    (mulNegLaw : Π (x y : sphere three),
+      Path (sphere three)
+        (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 (seifertDifferenceOp C) x
+          (susp-neg (sphere two) s2-involNeg.1 y))
+        (susp-neg (sphere two) s2-involNeg.1
+          (diffMul (sphere three) (𝜎₁ (sphere two)) isConnected-sphere3 (seifertDifferenceOp C) x y)))
+  : CoherentHSpace (sphere seven)
+ := S7-coherent-hspace-from-diffop (seifertDifferenceOp C) conjRightInv mulNegLaw

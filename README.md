@@ -258,7 +258,8 @@ Intel i5-12400 or Apple M4: Compilation in 2 sec and full library checking in 4 
 🧊 Anders Library
 =================
 
-Anders Library contains three volumes `foundations`, `mathematics`, and `stacks` with modules indexed at [LIBRARY.md](LIBRARY.md).
+Anders Library contains three volumes `foundations`, `mathematics`, and `stacks` with modules
+indexed at <a href="https://anders.groupoid.space/library/index.html">Anders Library</a> homepage.
 
 Mentions
 --------

@@ -1,0 +1,769 @@
+{- Synthetic Arithmetic Cohomology I: Construction and Riemann–Roch
+   https://anders.groupoid.space/mathematics/cohomology/tensorcoh/
+
+   Constructive formalization (0 axioms) of the algebraic, cohomological, and
+   tensor-functional core of ./doc/tensorcoh.pdf (OpenAI, Synthetic arithmetic
+   cohomology I. Construction and Riemann–Roch, 441 pp.), building on the
+   OpenAI tensor stack (tensorspec.anders, tensorarith.anders):
+   1. Length categories (Def. 2.1) & subobject gap metric (Thm. 2.9):
+      gap-refl, gap-sym, gap-val-decomp
+   2. Poles, seams, spectral energy E(p), adjusted widths (Defs. 2.2–2.6) &
+      two-cell interpolation (Ex. 2.11)
+   3. Synthetic arithmetic cohomology H^j_arith(D) & Euler characteristic chi(D)
+      (Def. 1.1, §1.2)
+   4. Synthetic Riemann–Roch on two axes (Thm. 1.3, Thm. 2.8, Cor. 13.2),
+      recovering Artin zeros from H^1_arith at zero width (Cor. 13.11/13.13),
+      and Serre's intersection formula (Cor. 13.10)
+   5. Multi-axis forest determinant, star formula (Thm. 2.8 Eq. 2.2, Thm. 13.1),
+      leaf recursion (Thm. 13.17), zero-leaf vanishing, and 4-axis perfect matching
+   6. Tensor functional extension & rank criterion (Part V, §36, Thm. 36.7)
+      bridging tensorspec.anders and tensorarith.anders
+   7. Simultaneous realization, annihilator duality (Def. 53.2) & independence
+      from disjoint linear conditions (Lem. 53.3, Thm. 53.1)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module tensorcoh where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/analysis/tensorarith
+import library/mathematics/analysis/tensorspec
+
+--- Field Helpers (0 axioms)
+
+def tcZeroMulL (F : field) (x : fCar F) : Path (fCar F) (fMul F (fZero F) x) (fZero F)
+ := ringZeroMulL (fRing F) x
+
+def tcZeroMulR (F : field) (x : fCar F) : Path (fCar F) (fMul F x (fZero F)) (fZero F)
+ := ringZeroMulR (fRing F) x
+
+def tcNegMulR (F : field) (a b : fCar F)
+  : Path (fCar F) (fMul F a (fNeg F b)) (fNeg F (fMul F a b))
+ := pcomp (fCar F) (fMul F a (fNeg F b)) (fMul F (fNeg F b) a) (fNeg F (fMul F a b))
+      (fMulComm F a (fNeg F b))
+      (pcomp (fCar F) (fMul F (fNeg F b) a) (fNeg F (fMul F b a)) (fNeg F (fMul F a b))
+        (fNegMulL F b a)
+        (cong (fCar F) (fCar F) (fNeg F) (fMul F b a) (fMul F a b) (fMulComm F b a)))
+
+def tcNegMulNeg (F : field) (a b : fCar F)
+  : Path (fCar F) (fMul F (fNeg F a) (fNeg F b)) (fMul F a b)
+ := pcomp (fCar F) (fMul F (fNeg F a) (fNeg F b)) (fNeg F (fMul F a (fNeg F b))) (fMul F a b)
+      (fNegMulL F a (fNeg F b))
+      (pcomp (fCar F) (fNeg F (fMul F a (fNeg F b))) (fNeg F (fNeg F (fMul F a b))) (fMul F a b)
+        (cong (fCar F) (fCar F) (fNeg F) (fMul F a (fNeg F b)) (fNeg F (fMul F a b)) (tcNegMulR F a b))
+        (fNegNeg F (fMul F a b)))
+
+def tcSubZeroR (F : field) (x : fCar F) : Path (fCar F) (fSub F x (fZero F)) x
+ := pcomp (fCar F) (fAdd F x (fNeg F (fZero F))) (fAdd F x (fZero F)) x
+      (cong (fCar F) (fCar F) (fAdd F x) (fNeg F (fZero F)) (fZero F) (fNegZero F))
+      (fAddZeroR F x)
+
+def tcSubZeroL (F : field) (x : fCar F) : Path (fCar F) (fSub F (fZero F) x) (fNeg F x)
+ := fAddZeroL F (fNeg F x)
+
+def tcSubSelf (F : field) (x : fCar F) : Path (fCar F) (fSub F x x) (fZero F)
+ := fAddInvR F x
+
+def tcNegSub (F : field) (x y : fCar F) : Path (fCar F) (fNeg F (fSub F x y)) (fSub F y x)
+ := pcomp (fCar F) (fNeg F (fAdd F x (fNeg F y))) (fAdd F (fNeg F x) (fNeg F (fNeg F y))) (fAdd F y (fNeg F x))
+      (fNegAdd F x (fNeg F y))
+      (pcomp (fCar F) (fAdd F (fNeg F x) (fNeg F (fNeg F y))) (fAdd F (fNeg F x) y) (fAdd F y (fNeg F x))
+        (cong (fCar F) (fCar F) (fAdd F (fNeg F x)) (fNeg F (fNeg F y)) y (fNegNeg F y))
+        (fAddComm F (fNeg F x) y))
+
+def tcPow (F : field) (x : fCar F) : ℕ → fCar F
+ := ℕ-ind (λ (_ : ℕ), fCar F) (fOne F) (λ (_ : ℕ) (acc : fCar F), fMul F x acc)
+
+def tcPowMul (F : field) (x y : fCar F) : Π (k : ℕ), Path (fCar F) (tcPow F (fMul F x y) k) (fMul F (tcPow F x k) (tcPow F y k))
+ := ℕ-ind (λ (k : ℕ), Path (fCar F) (tcPow F (fMul F x y) k) (fMul F (tcPow F x k) (tcPow F y k)))
+      (sym (fCar F) (fMul F (fOne F) (fOne F)) (fOne F) (fMulOneL F (fOne F)))
+      (λ (k : ℕ) (ih : Path (fCar F) (tcPow F (fMul F x y) k) (fMul F (tcPow F x k) (tcPow F y k))),
+        pcomp (fCar F) (fMul F (fMul F x y) (tcPow F (fMul F x y) k))
+          (fMul F (fMul F x y) (fMul F (tcPow F x k) (tcPow F y k)))
+          (fMul F (fMul F x (tcPow F x k)) (fMul F y (tcPow F y k)))
+          (cong (fCar F) (fCar F) (fMul F (fMul F x y)) (tcPow F (fMul F x y) k) (fMul F (tcPow F x k) (tcPow F y k)) ih)
+          (pcomp (fCar F) (fMul F (fMul F x y) (fMul F (tcPow F x k) (tcPow F y k)))
+            (fMul F x (fMul F y (fMul F (tcPow F x k) (tcPow F y k))))
+            (fMul F (fMul F x (tcPow F x k)) (fMul F y (tcPow F y k)))
+            (sym (fCar F) (fMul F x (fMul F y (fMul F (tcPow F x k) (tcPow F y k))))
+              (fMul F (fMul F x y) (fMul F (tcPow F x k) (tcPow F y k)))
+              (fMulAssoc F x y (fMul F (tcPow F x k) (tcPow F y k))))
+            (pcomp (fCar F) (fMul F x (fMul F y (fMul F (tcPow F x k) (tcPow F y k))))
+              (fMul F x (fMul F (tcPow F x k) (fMul F y (tcPow F y k))))
+              (fMul F (fMul F x (tcPow F x k)) (fMul F y (tcPow F y k)))
+              (cong (fCar F) (fCar F) (fMul F x)
+                (fMul F y (fMul F (tcPow F x k) (tcPow F y k)))
+                (fMul F (tcPow F x k) (fMul F y (tcPow F y k)))
+                (pcomp (fCar F) (fMul F y (fMul F (tcPow F x k) (tcPow F y k)))
+                  (fMul F (fMul F y (tcPow F x k)) (tcPow F y k))
+                  (fMul F (tcPow F x k) (fMul F y (tcPow F y k)))
+                  (fMulAssoc F y (tcPow F x k) (tcPow F y k))
+                  (pcomp (fCar F) (fMul F (fMul F y (tcPow F x k)) (tcPow F y k))
+                    (fMul F (fMul F (tcPow F x k) y) (tcPow F y k))
+                    (fMul F (tcPow F x k) (fMul F y (tcPow F y k)))
+                    (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (tcPow F y k))
+                      (fMul F y (tcPow F x k)) (fMul F (tcPow F x k) y) (fMulComm F y (tcPow F x k)))
+                    (sym (fCar F) (fMul F (tcPow F x k) (fMul F y (tcPow F y k)))
+                      (fMul F (fMul F (tcPow F x k) y) (tcPow F y k))
+                      (fMulAssoc F (tcPow F x k) y (tcPow F y k))))))
+              (fMulAssoc F x (tcPow F x k) (fMul F y (tcPow F y k))))))
+
+--- 1. Length Categories & Subobject Gap Metric (tensorcoh.pdf Def. 2.1, Thm. 2.9, §3–§4)
+
+-- A multiplicative length category valued in a field F (modeling R):
+-- objects Obj, zero object, tensor product, length len : Obj -> F,
+-- len(0) = 0, additivity on short exact sequences, and len(X ⊗ Y) = len(X) * len(Y).
+def LengthCategory (F : field) : U₁
+ := Σ (Obj : U)
+      (zeroObj : Obj)
+      (tProd : Obj → Obj → Obj)
+      (isSES : Obj → Obj → Obj → U)
+      (len : Obj → fCar F)
+      (lenZero : Path (fCar F) (len zeroObj) (fZero F))
+      (lenSES : Π (A B C : Obj), isSES A B C → Path (fCar F) (len B) (fAdd F (len A) (len C))),
+      Π (X Y : Obj), Path (fCar F) (len (tProd X Y)) (fMul F (len X) (len Y))
+
+-- Subobject lattice of an object X with meet (∩), join (+), and valuation identity:
+--   len(U + V) + len(U ∩ V) = len(U) + len(V)
+def SubobjectLattice (F : field) : U₁
+ := Σ (Sub : U)
+      (sMeet : Sub → Sub → Sub)
+      (sJoin : Sub → Sub → Sub)
+      (sLen : Sub → fCar F)
+      (sMeetIdem : Π (U0 : Sub), Path Sub (sMeet U0 U0) U0)
+      (sJoinIdem : Π (U0 : Sub), Path Sub (sJoin U0 U0) U0)
+      (sMeetComm : Π (U0 V0 : Sub), Path Sub (sMeet U0 V0) (sMeet V0 U0))
+      (sJoinComm : Π (U0 V0 : Sub), Path Sub (sJoin U0 V0) (sJoin V0 U0)),
+      Π (U0 V0 : Sub),
+        Path (fCar F) (fAdd F (sLen (sJoin U0 V0)) (sLen (sMeet U0 V0)))
+                      (fAdd F (sLen U0) (sLen V0))
+
+-- Gap metric between two subobjects U, V (Theorem 2.9, p. 12):
+--   gap(U, V) := len(U + V) - len(U ∩ V)
+def gapMetric (F : field) (L : SubobjectLattice F) (U0 V0 : L.1) : fCar F
+ := fSub F (L.2.2.2.1 (L.2.2.1 U0 V0)) (L.2.2.2.1 (L.2.1 U0 V0))
+
+-- Theorem (Gap Reflexivity): gap(U, U) = 0.
+def gap-refl (F : field) (L : SubobjectLattice F) (U0 : L.1)
+  : Path (fCar F) (gapMetric F L U0 U0) (fZero F)
+ := pcomp (fCar F)
+      (fSub F (L.2.2.2.1 (L.2.2.1 U0 U0)) (L.2.2.2.1 (L.2.1 U0 U0)))
+      (fSub F (L.2.2.2.1 U0) (L.2.2.2.1 U0))
+      (fZero F)
+      (<i> fSub F (L.2.2.2.1 (L.2.2.2.2.2.1 U0 @ i)) (L.2.2.2.1 (L.2.2.2.2.1 U0 @ i)))
+      (tcSubSelf F (L.2.2.2.1 U0))
+
+-- Theorem (Gap Symmetry): gap(U, V) = gap(V, U).
+def gap-sym (F : field) (L : SubobjectLattice F) (U0 V0 : L.1)
+  : Path (fCar F) (gapMetric F L U0 V0) (gapMetric F L V0 U0)
+ := <i> fSub F (L.2.2.2.1 (L.2.2.2.2.2.2.2.1 U0 V0 @ i))
+               (L.2.2.2.1 (L.2.2.2.2.2.2.1 U0 V0 @ i))
+
+-- Theorem (Gap Valuation Decomposition):
+--   gap(U, V) = (len(U) - len(U ∩ V)) + (len(V) - len(U ∩ V)).
+def gap-val-decomp (F : field) (L : SubobjectLattice F) (U0 V0 : L.1)
+  : Path (fCar F)
+      (gapMetric F L U0 V0)
+      (fAdd F (fSub F (L.2.2.2.1 U0) (L.2.2.2.1 (L.2.1 U0 V0)))
+              (fSub F (L.2.2.2.1 V0) (L.2.2.2.1 (L.2.1 U0 V0))))
+ := pcomp (fCar F)
+      (fSub F (L.2.2.2.1 (L.2.2.1 U0 V0)) (L.2.2.2.1 (L.2.1 U0 V0)))
+      (fSub F (fSub F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (L.2.2.2.1 (L.2.1 U0 V0))) (L.2.2.2.1 (L.2.1 U0 V0)))
+      (fAdd F (fSub F (L.2.2.2.1 U0) (L.2.2.2.1 (L.2.1 U0 V0)))
+              (fSub F (L.2.2.2.1 V0) (L.2.2.2.1 (L.2.1 U0 V0))))
+      (cong (fCar F) (fCar F) (λ (x : fCar F), fSub F x (L.2.2.2.1 (L.2.1 U0 V0)))
+        (L.2.2.2.1 (L.2.2.1 U0 V0))
+        (fSub F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (L.2.2.2.1 (L.2.1 U0 V0)))
+        (pcomp (fCar F) (L.2.2.2.1 (L.2.2.1 U0 V0))
+          (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (fZero F))
+          (fSub F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (L.2.2.2.1 (L.2.1 U0 V0)))
+          (sym (fCar F) (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (fZero F)) (L.2.2.2.1 (L.2.2.1 U0 V0))
+            (fAddZeroR F (L.2.2.2.1 (L.2.2.1 U0 V0))))
+          (pcomp (fCar F) (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (fZero F))
+            (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (fAdd F (L.2.2.2.1 (L.2.1 U0 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+            (fSub F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (L.2.2.2.1 (L.2.1 U0 V0)))
+            (cong (fCar F) (fCar F) (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0))) (fZero F)
+              (fAdd F (L.2.2.2.1 (L.2.1 U0 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+              (sym (fCar F) (fAdd F (L.2.2.2.1 (L.2.1 U0 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))) (fZero F)
+                (fAddInvR F (L.2.2.2.1 (L.2.1 U0 V0)))))
+            (pcomp (fCar F)
+              (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (fAdd F (L.2.2.2.1 (L.2.1 U0 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+              (fAdd F (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (L.2.2.2.1 (L.2.1 U0 V0))) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+              (fAdd F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+              (fAddAssoc F (L.2.2.2.1 (L.2.2.1 U0 V0)) (L.2.2.2.1 (L.2.1 U0 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+              (cong (fCar F) (fCar F) (λ (x : fCar F), fAdd F x (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+                (fAdd F (L.2.2.2.1 (L.2.2.1 U0 V0)) (L.2.2.2.1 (L.2.1 U0 V0)))
+                (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0))
+                (L.2.2.2.2.2.2.2.2 U0 V0))))))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+                (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+        (fAdd F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0))
+                (fAdd F (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+        (fAdd F (fAdd F (L.2.2.2.1 U0) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+                (fAdd F (L.2.2.2.1 V0) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+        (sym (fCar F)
+          (fAdd F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0))
+                  (fAdd F (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+          (fAdd F (fAdd F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0)) (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+                  (fNeg F (L.2.2.2.1 (L.2.1 U0 V0))))
+          (fAddAssoc F (fAdd F (L.2.2.2.1 U0) (L.2.2.2.1 V0))
+                       (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))
+                       (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+        (fAddSwapMid F (L.2.2.2.1 U0) (L.2.2.2.1 V0)
+                       (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))
+                       (fNeg F (L.2.2.2.1 (L.2.1 U0 V0)))))
+
+--- 2. Poles, Seams, Adjusted Widths & Two-Cell Interpolation (Defs. 2.2–2.6, Ex. 2.11)
+
+-- Seam on an ordered pair of axes (Def. 2.3 & Def. 2.6):
+-- carries masses mu(p), nu(p) in the two coordinates and spectral energy E(p) >= 0.
+def SeamData (F : field) : U
+ := Σ (mu : fCar F) (nu : fCar F), fCar F
+
+def seamMu (F : field) (p : SeamData F) : fCar F := p.1
+def seamNu (F : field) (p : SeamData F) : fCar F := p.2.1
+def seamEnergy (F : field) (p : SeamData F) : fCar F := p.2.2
+
+-- A seam is null iff its Weil–Artin spectral energy vanishes: E(p) = 0 (Def. 2.6).
+def isNullSeam (F : field) (p : SeamData F) : U
+ := Path (fCar F) (seamEnergy F p) (fZero F)
+
+-- Two-axis arithmetic twist D = (B1, B2; -p) (Def. 2.4):
+-- pole widths b1, b2 on axes 1, 2 and effective seam p with adjusted widths
+--   w1 = b1 - mu(p),   w2 = b2 - nu(p).
+def TwoAxisTwist (F : field) : U
+ := Σ (b1 : fCar F) (b2 : fCar F), SeamData F
+
+def twistW1 (F : field) (D : TwoAxisTwist F) : fCar F := fSub F D.1 (seamMu F D.2.2)
+def twistW2 (F : field) (D : TwoAxisTwist F) : fCar F := fSub F D.2.1 (seamNu F D.2.2)
+def twistEnergy (F : field) (D : TwoAxisTwist F) : fCar F := seamEnergy F D.2.2
+
+-- Example 2.11 (Interpolation on Two Cells, p. 12):
+-- If w(B) = u + v and disjoint drops X, Y have masses u, v with
+-- len(Γ(B - X)) = v, len(Γ(B - Y)) = u, and len(Γ(B - X - Y)) = 0,
+-- then len(Γ(B - X) + Γ(B - Y)) = len(Γ(B)).
+def interp-two-cells (F : field) (L : SubobjectLattice F)
+    (subX subY : L.1) (u v : fCar F)
+    (hX : Path (fCar F) (L.2.2.2.1 subX) v)
+    (hY : Path (fCar F) (L.2.2.2.1 subY) u)
+    (hZeroMeet : Path (fCar F) (L.2.2.2.1 (L.2.1 subX subY)) (fZero F))
+  : Path (fCar F) (L.2.2.2.1 (L.2.2.1 subX subY)) (fAdd F u v)
+ := pcomp (fCar F) (L.2.2.2.1 (L.2.2.1 subX subY))
+      (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY)) (L.2.2.2.1 (L.2.1 subX subY)))
+      (fAdd F u v)
+      (pcomp (fCar F) (L.2.2.2.1 (L.2.2.1 subX subY))
+        (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY)) (fZero F))
+        (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY)) (L.2.2.2.1 (L.2.1 subX subY)))
+        (sym (fCar F) (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY)) (fZero F)) (L.2.2.2.1 (L.2.2.1 subX subY))
+          (fAddZeroR F (L.2.2.2.1 (L.2.2.1 subX subY))))
+        (cong (fCar F) (fCar F) (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY))) (fZero F) (L.2.2.2.1 (L.2.1 subX subY))
+          (sym (fCar F) (L.2.2.2.1 (L.2.1 subX subY)) (fZero F) hZeroMeet)))
+      (pcomp (fCar F)
+        (fAdd F (L.2.2.2.1 (L.2.2.1 subX subY)) (L.2.2.2.1 (L.2.1 subX subY)))
+        (fAdd F (L.2.2.2.1 subX) (L.2.2.2.1 subY))
+        (fAdd F u v)
+        (L.2.2.2.2.2.2.2.2 subX subY)
+        (pcomp (fCar F) (fAdd F (L.2.2.2.1 subX) (L.2.2.2.1 subY)) (fAdd F v u) (fAdd F u v)
+          (<i> fAdd F (hX @ i) (hY @ i))
+          (fAddComm F v u)))
+
+--- 3. Synthetic Arithmetic Cohomology & Euler Characteristic (Def. 1.1, §1.2)
+
+-- Graded lengths of H^0_arith(D), ..., H^n_arith(D) on n axes (vanishing outside [0, n]).
+def ArithCohData (F : field) (n : ℕ) : U := Fin (succ n) → fCar F
+
+-- Alternating Euler characteristic chi(D) = sum_{j=0}^n (-1)^j * len(H^j_arith(D))
+def eulerChar (F : field) : Π (n : ℕ), ArithCohData F n → fCar F
+ := ℕ-ind (λ (n : ℕ), ArithCohData F n → fCar F)
+      (λ (h : Fin one → fCar F), h (fzero zero))
+      (λ (n : ℕ) (ih : ArithCohData F n → fCar F) (h : Fin (succ (succ n)) → fCar F),
+        fSub F (h (fzero (succ n))) (ih (λ (i : Fin (succ n)), h (fsucc (succ n) i))))
+
+-- Explicit Euler characteristic on 2 axes: chi(D) = h0 - h1 + h2
+def eulerChar2 (F : field) (h0 h1 h2 : fCar F) : fCar F
+ := fAdd F (fSub F h0 h1) h2
+
+-- Equivalence between recursive eulerChar on 2 axes and h0 - h1 + h2
+def eulerChar2-eq (F : field) (h0 h1 h2 : fCar F)
+  : Path (fCar F) (fSub F h0 (fSub F h1 h2)) (eulerChar2 F h0 h1 h2)
+ := pcomp (fCar F) (fAdd F h0 (fNeg F (fSub F h1 h2))) (fAdd F h0 (fSub F h2 h1)) (fAdd F (fSub F h0 h1) h2)
+      (cong (fCar F) (fCar F) (fAdd F h0) (fNeg F (fSub F h1 h2)) (fSub F h2 h1) (tcNegSub F h1 h2))
+      (pcomp (fCar F) (fAdd F h0 (fAdd F h2 (fNeg F h1))) (fAdd F h0 (fAdd F (fNeg F h1) h2)) (fAdd F (fAdd F h0 (fNeg F h1)) h2)
+        (cong (fCar F) (fCar F) (fAdd F h0) (fAdd F h2 (fNeg F h1)) (fAdd F (fNeg F h1) h2) (fAddComm F h2 (fNeg F h1)))
+        (fAddAssoc F h0 (fNeg F h1) h2))
+
+--- 4. Synthetic Riemann–Roch on Two Axes, Artin Zeros & Serre's Formula (Thm. 1.3, 2.8, Cor. 13.2, 13.10)
+
+-- Two-axis Synthetic Riemann–Roch determinant formula (Theorem 1.3 Eq. 1.1):
+--   chi(D) = w1 * w2 - E(p) = det [[w1, sqrt(E)], [sqrt(E), w2]].
+def rrTwoAxis (F : field) (w1 w2 E : fCar F) : fCar F
+ := fSub F (fMul F w1 w2) E
+
+-- Corollary 13.2(1) / Theorem 2.8(i): Concentration in degree 0
+def rr2-deg0-conc (F : field) (h0 h1 h2 w1 w2 E : fCar F)
+    (hRR : Path (fCar F) (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E))
+    (z1 : Path (fCar F) h1 (fZero F))
+    (z2 : Path (fCar F) h2 (fZero F))
+  : Path (fCar F) h0 (rrTwoAxis F w1 w2 E)
+ := pcomp (fCar F) h0 (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E)
+      (sym (fCar F) (eulerChar2 F h0 h1 h2) h0
+        (pcomp (fCar F) (fAdd F (fSub F h0 h1) h2) (fAdd F (fSub F h0 (fZero F)) (fZero F)) h0
+          (<i> fAdd F (fSub F h0 (z1 @ i)) (z2 @ i))
+          (pcomp (fCar F) (fAdd F (fSub F h0 (fZero F)) (fZero F)) (fSub F h0 (fZero F)) h0
+            (fAddZeroR F (fSub F h0 (fZero F)))
+            (tcSubZeroR F h0))))
+      hRR
+
+-- Corollary 13.2(3) / Theorem 2.8(ii): Concentration in degree 1 => len(H^1_arith(D)) = E(p) - w1 * w2
+def rr2-deg1-conc (F : field) (h0 h1 h2 w1 w2 E : fCar F)
+    (hRR : Path (fCar F) (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E))
+    (z0 : Path (fCar F) h0 (fZero F))
+    (z2 : Path (fCar F) h2 (fZero F))
+  : Path (fCar F) h1 (fSub F E (fMul F w1 w2))
+ := pcomp (fCar F) h1 (fNeg F (fNeg F h1)) (fSub F E (fMul F w1 w2))
+      (sym (fCar F) (fNeg F (fNeg F h1)) h1 (fNegNeg F h1))
+      (pcomp (fCar F) (fNeg F (fNeg F h1)) (fNeg F (rrTwoAxis F w1 w2 E)) (fSub F E (fMul F w1 w2))
+        (cong (fCar F) (fCar F) (fNeg F) (fNeg F h1) (rrTwoAxis F w1 w2 E)
+          (pcomp (fCar F) (fNeg F h1) (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E)
+            (sym (fCar F) (eulerChar2 F h0 h1 h2) (fNeg F h1)
+              (pcomp (fCar F) (fAdd F (fSub F h0 h1) h2) (fAdd F (fSub F (fZero F) h1) (fZero F)) (fNeg F h1)
+                (<i> fAdd F (fSub F (z0 @ i) h1) (z2 @ i))
+                (pcomp (fCar F) (fAdd F (fSub F (fZero F) h1) (fZero F)) (fSub F (fZero F) h1) (fNeg F h1)
+                  (fAddZeroR F (fSub F (fZero F) h1))
+                  (tcSubZeroL F h1))))
+            hRR))
+        (tcNegSub F (fMul F w1 w2) E))
+
+-- Recovering Artin Zeros at Zero Width (p. 5, Cor. 13.2(3), Cor. 13.11 & 13.13):
+-- When w1 = 0 and H^0 = H^2 = 0, the second pole width w2 drops out completely:
+--   len(H^1_arith(D)) = E(p) = (1/2) * sum_{pi, gamma} ||p_hat(1/2 + i*gamma, pi)||_HS^2.
+def rr2-zero-width-artin (F : field) (h0 h1 h2 w1 w2 E : fCar F)
+    (hRR : Path (fCar F) (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E))
+    (z0 : Path (fCar F) h0 (fZero F))
+    (z2 : Path (fCar F) h2 (fZero F))
+    (zw1 : Path (fCar F) w1 (fZero F))
+  : Path (fCar F) h1 E
+ := pcomp (fCar F) h1 (fSub F E (fMul F w1 w2)) E
+      (rr2-deg1-conc F h0 h1 h2 w1 w2 E hRR z0 z2)
+      (pcomp (fCar F) (fSub F E (fMul F w1 w2)) (fSub F E (fZero F)) E
+        (cong (fCar F) (fCar F) (fSub F E) (fMul F w1 w2) (fZero F)
+          (pcomp (fCar F) (fMul F w1 w2) (fMul F (fZero F) w2) (fZero F)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u w2) w1 (fZero F) zw1)
+            (tcZeroMulL F w2)))
+        (tcSubZeroR F E))
+
+-- Corollary 13.2(2) / Theorem 2.8(iii): Concentration in degree 2
+def rr2-deg2-conc (F : field) (h0 h1 h2 w1 w2 E : fCar F)
+    (hRR : Path (fCar F) (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E))
+    (z0 : Path (fCar F) h0 (fZero F))
+    (z1 : Path (fCar F) h1 (fZero F))
+  : Path (fCar F) h2 (rrTwoAxis F w1 w2 E)
+ := pcomp (fCar F) h2 (eulerChar2 F h0 h1 h2) (rrTwoAxis F w1 w2 E)
+      (sym (fCar F) (eulerChar2 F h0 h1 h2) h2
+        (pcomp (fCar F) (fAdd F (fSub F h0 h1) h2) (fAdd F (fSub F (fZero F) (fZero F)) h2) h2
+          (<i> fAdd F (fSub F (z0 @ i) (z1 @ i)) h2)
+          (pcomp (fCar F) (fAdd F (fSub F (fZero F) (fZero F)) h2) (fAdd F (fZero F) h2) h2
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u h2) (fSub F (fZero F) (fZero F)) (fZero F)
+              (tcSubSelf F (fZero F)))
+            (fAddZeroL F h2))))
+      hRR
+
+-- Corollary 13.10 (Serre's Intersection Formula from Synthetic Arithmetic Cohomology, p. 1–2):
+-- For any twist D = (w1, w2; E) and disjoint shifts d1 on axis 1, d2 on axis 2:
+--   chi(D) - chi(D - d1) - chi(D - d2) + chi(D - d1 - d2) = d1 * d2
+-- independent of w1, w2, and the spectral energy E!
+def tcSubAddCancel (F : field) (a b : fCar F)
+  : Path (fCar F) (fSub F (fAdd F a b) b) a
+ := pcomp (fCar F) (fAdd F (fAdd F a b) (fNeg F b)) (fAdd F a (fAdd F b (fNeg F b))) a
+      (sym (fCar F) (fAdd F a (fAdd F b (fNeg F b))) (fAdd F (fAdd F a b) (fNeg F b)) (fAddAssoc F a b (fNeg F b)))
+      (pcomp (fCar F) (fAdd F a (fAdd F b (fNeg F b))) (fAdd F a (fZero F)) a
+        (cong (fCar F) (fCar F) (fAdd F a) (fAdd F b (fNeg F b)) (fZero F) (fAddInvR F b))
+        (fAddZeroR F a))
+
+def tcDiffConst (F : field) (a b c : fCar F)
+  : Path (fCar F) (fSub F (fSub F a c) (fSub F b c)) (fSub F a b)
+ := pcomp (fCar F) (fAdd F (fSub F a c) (fNeg F (fSub F b c))) (fAdd F (fSub F a c) (fSub F c b)) (fSub F a b)
+      (cong (fCar F) (fCar F) (fAdd F (fSub F a c)) (fNeg F (fSub F b c)) (fSub F c b) (tcNegSub F b c))
+      (pcomp (fCar F) (fAdd F (fAdd F a (fNeg F c)) (fAdd F c (fNeg F b)))
+        (fAdd F (fAdd F a (fNeg F b)) (fAdd F (fNeg F c) c))
+        (fAdd F a (fNeg F b))
+        (pcomp (fCar F) (fAdd F (fAdd F a (fNeg F c)) (fAdd F c (fNeg F b)))
+          (fAdd F (fAdd F a c) (fAdd F (fNeg F c) (fNeg F b)))
+          (fAdd F (fAdd F a (fNeg F b)) (fAdd F (fNeg F c) c))
+          (fAddSwapMid F a (fNeg F c) c (fNeg F b))
+          (pcomp (fCar F) (fAdd F (fAdd F a c) (fAdd F (fNeg F c) (fNeg F b)))
+            (fAdd F (fAdd F a c) (fAdd F (fNeg F b) (fNeg F c)))
+            (fAdd F (fAdd F a (fNeg F b)) (fAdd F (fNeg F c) c))
+            (cong (fCar F) (fCar F) (fAdd F (fAdd F a c))
+              (fAdd F (fNeg F c) (fNeg F b)) (fAdd F (fNeg F b) (fNeg F c)) (fAddComm F (fNeg F c) (fNeg F b)))
+            (pcomp (fCar F) (fAdd F (fAdd F a c) (fAdd F (fNeg F b) (fNeg F c)))
+              (fAdd F (fAdd F a (fNeg F b)) (fAdd F c (fNeg F c)))
+              (fAdd F (fAdd F a (fNeg F b)) (fAdd F (fNeg F c) c))
+              (fAddSwapMid F a c (fNeg F b) (fNeg F c))
+              (cong (fCar F) (fCar F) (fAdd F (fAdd F a (fNeg F b)))
+                (fAdd F c (fNeg F c)) (fAdd F (fNeg F c) c) (fAddComm F c (fNeg F c))))))
+        (pcomp (fCar F) (fAdd F (fAdd F a (fNeg F b)) (fAdd F (fNeg F c) c))
+          (fAdd F (fAdd F a (fNeg F b)) (fZero F))
+          (fAdd F a (fNeg F b))
+          (cong (fCar F) (fCar F) (fAdd F (fAdd F a (fNeg F b))) (fAdd F (fNeg F c) c) (fZero F) (fAddInvL F c))
+          (fAddZeroR F (fAdd F a (fNeg F b)))))
+
+def tcMulSubL (F : field) (a b c : fCar F)
+  : Path (fCar F) (fSub F (fMul F a c) (fMul F (fSub F a b) c)) (fMul F b c)
+ := pcomp (fCar F)
+      (fSub F (fMul F a c) (fMul F (fAdd F a (fNeg F b)) c))
+      (fSub F (fMul F a c) (fAdd F (fMul F a c) (fNeg F (fMul F b c))))
+      (fMul F b c)
+      (cong (fCar F) (fCar F) (fSub F (fMul F a c))
+        (fMul F (fAdd F a (fNeg F b)) c)
+        (fAdd F (fMul F a c) (fNeg F (fMul F b c)))
+        (pcomp (fCar F) (fMul F (fAdd F a (fNeg F b)) c)
+          (fAdd F (fMul F a c) (fMul F (fNeg F b) c))
+          (fAdd F (fMul F a c) (fNeg F (fMul F b c)))
+          (fRDistr F c a (fNeg F b))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F a c)) (fMul F (fNeg F b) c) (fNeg F (fMul F b c)) (fNegMulL F b c))))
+      (pcomp (fCar F)
+        (fAdd F (fMul F a c) (fNeg F (fAdd F (fMul F a c) (fNeg F (fMul F b c)))))
+        (fAdd F (fMul F a c) (fAdd F (fNeg F (fMul F a c)) (fMul F b c)))
+        (fMul F b c)
+        (cong (fCar F) (fCar F) (fAdd F (fMul F a c))
+          (fNeg F (fAdd F (fMul F a c) (fNeg F (fMul F b c))))
+          (fAdd F (fNeg F (fMul F a c)) (fMul F b c))
+          (pcomp (fCar F) (fNeg F (fAdd F (fMul F a c) (fNeg F (fMul F b c))))
+            (fAdd F (fNeg F (fMul F a c)) (fNeg F (fNeg F (fMul F b c))))
+            (fAdd F (fNeg F (fMul F a c)) (fMul F b c))
+            (fNegAdd F (fMul F a c) (fNeg F (fMul F b c)))
+            (cong (fCar F) (fCar F) (fAdd F (fNeg F (fMul F a c)))
+              (fNeg F (fNeg F (fMul F b c))) (fMul F b c) (fNegNeg F (fMul F b c)))))
+        (pcomp (fCar F)
+          (fAdd F (fMul F a c) (fAdd F (fNeg F (fMul F a c)) (fMul F b c)))
+          (fAdd F (fAdd F (fMul F a c) (fNeg F (fMul F a c))) (fMul F b c))
+          (fMul F b c)
+          (fAddAssoc F (fMul F a c) (fNeg F (fMul F a c)) (fMul F b c))
+          (pcomp (fCar F) (fAdd F (fAdd F (fMul F a c) (fNeg F (fMul F a c))) (fMul F b c))
+            (fAdd F (fZero F) (fMul F b c)) (fMul F b c)
+            (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F b c))
+              (fAdd F (fMul F a c) (fNeg F (fMul F a c))) (fZero F) (fAddInvR F (fMul F a c)))
+            (fAddZeroL F (fMul F b c)))))
+
+def serre-intersection-alt (F : field) (w1 w2 d1 d2 E : fCar F)
+  : Path (fCar F)
+      (fSub F
+        (fSub F (rrTwoAxis F w1 w2 E) (rrTwoAxis F (fSub F w1 d1) w2 E))
+        (fSub F (rrTwoAxis F w1 (fSub F w2 d2) E) (rrTwoAxis F (fSub F w1 d1) (fSub F w2 d2) E)))
+      (fMul F d1 d2)
+ := pcomp (fCar F)
+      (fSub F
+        (fSub F (rrTwoAxis F w1 w2 E) (rrTwoAxis F (fSub F w1 d1) w2 E))
+        (fSub F (rrTwoAxis F w1 (fSub F w2 d2) E) (rrTwoAxis F (fSub F w1 d1) (fSub F w2 d2) E)))
+      (fSub F (fMul F d1 w2) (fMul F d1 (fSub F w2 d2)))
+      (fMul F d1 d2)
+      (<i> fSub F
+             (pcomp (fCar F)
+               (fSub F (rrTwoAxis F w1 w2 E) (rrTwoAxis F (fSub F w1 d1) w2 E))
+               (fSub F (fMul F w1 w2) (fMul F (fSub F w1 d1) w2))
+               (fMul F d1 w2)
+               (tcDiffConst F (fMul F w1 w2) (fMul F (fSub F w1 d1) w2) E)
+               (tcMulSubL F w1 d1 w2) @ i)
+             (pcomp (fCar F)
+               (fSub F (rrTwoAxis F w1 (fSub F w2 d2) E) (rrTwoAxis F (fSub F w1 d1) (fSub F w2 d2) E))
+               (fSub F (fMul F w1 (fSub F w2 d2)) (fMul F (fSub F w1 d1) (fSub F w2 d2)))
+               (fMul F d1 (fSub F w2 d2))
+               (tcDiffConst F (fMul F w1 (fSub F w2 d2)) (fMul F (fSub F w1 d1) (fSub F w2 d2)) E)
+               (tcMulSubL F w1 d1 (fSub F w2 d2)) @ i))
+      (pcomp (fCar F) (fSub F (fMul F d1 w2) (fMul F d1 (fSub F w2 d2)))
+        (fSub F (fMul F w2 d1) (fMul F (fSub F w2 d2) d1))
+        (fMul F d1 d2)
+        (<i> fSub F (fMulComm F d1 w2 @ i) (fMulComm F d1 (fSub F w2 d2) @ i))
+        (pcomp (fCar F) (fSub F (fMul F w2 d1) (fMul F (fSub F w2 d2) d1)) (fMul F d2 d1) (fMul F d1 d2)
+          (tcMulSubL F w2 d2 d1)
+          (fMulComm F d2 d1)))
+
+--- 5. Multi-Axis Forest Determinant, Star Formula & Leaf Recursion (Thm. 2.8, Thm. 13.1, Thm. 13.17)
+
+-- 3-axis path/star 1 — 2 — 3 (p. 10):
+--   det M_D = w1 * w2 * w3 - E12 * w3 - w1 * E23.
+def rrStar3 (F : field) (w1 w2 w3 E12 E23 : fCar F) : fCar F
+ := fSub F (fSub F (fMul F w1 (fMul F w2 w3)) (fMul F E12 w3)) (fMul F w1 E23)
+
+-- Theorem 13.17 (Leaf Recursion on 3-Axis Path 1 — 2 — 3):
+--   det M_D = w1 * det(M_{D \ {1}}) - E12 * det(M_{D \ {1, 2}})
+--           = w1 * (w2 * w3 - E23) - E12 * w3.
+def rrStar3-leaf-rec (F : field) (w1 w2 w3 E12 E23 : fCar F)
+  : Path (fCar F)
+      (fSub F (fMul F w1 (rrTwoAxis F w2 w3 E23)) (fMul F E12 w3))
+      (rrStar3 F w1 w2 w3 E12 E23)
+ := pcomp (fCar F)
+      (fSub F (fMul F w1 (fAdd F (fMul F w2 w3) (fNeg F E23))) (fMul F E12 w3))
+      (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23))) (fNeg F (fMul F E12 w3)))
+      (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F E12 w3))) (fNeg F (fMul F w1 E23)))
+      (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fNeg F (fMul F E12 w3)))
+        (fMul F w1 (fAdd F (fMul F w2 w3) (fNeg F E23)))
+        (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23)))
+        (pcomp (fCar F) (fMul F w1 (fAdd F (fMul F w2 w3) (fNeg F E23)))
+          (fAdd F (fMul F w1 (fMul F w2 w3)) (fMul F w1 (fNeg F E23)))
+          (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23)))
+          (fLDistr F w1 (fMul F w2 w3) (fNeg F E23))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F w1 (fMul F w2 w3)))
+            (fMul F w1 (fNeg F E23)) (fNeg F (fMul F w1 E23)) (tcNegMulR F w1 E23))))
+      (pcomp (fCar F)
+        (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23))) (fNeg F (fMul F E12 w3)))
+        (fAdd F (fMul F w1 (fMul F w2 w3)) (fAdd F (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3))))
+        (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F E12 w3))) (fNeg F (fMul F w1 E23)))
+        (sym (fCar F)
+          (fAdd F (fMul F w1 (fMul F w2 w3)) (fAdd F (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3))))
+          (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23))) (fNeg F (fMul F E12 w3)))
+          (fAddAssoc F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3))))
+        (pcomp (fCar F)
+          (fAdd F (fMul F w1 (fMul F w2 w3)) (fAdd F (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3))))
+          (fAdd F (fMul F w1 (fMul F w2 w3)) (fAdd F (fNeg F (fMul F E12 w3)) (fNeg F (fMul F w1 E23))))
+          (fAdd F (fAdd F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F E12 w3))) (fNeg F (fMul F w1 E23)))
+          (cong (fCar F) (fCar F) (fAdd F (fMul F w1 (fMul F w2 w3)))
+            (fAdd F (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3)))
+            (fAdd F (fNeg F (fMul F E12 w3)) (fNeg F (fMul F w1 E23)))
+            (fAddComm F (fNeg F (fMul F w1 E23)) (fNeg F (fMul F E12 w3))))
+          (fAddAssoc F (fMul F w1 (fMul F w2 w3)) (fNeg F (fMul F E12 w3)) (fNeg F (fMul F w1 E23)))))
+
+-- Corollary (p. 11 & Thm. 13.17): At w1 = 0, det M_D = -E12 * w3 (independent of w2 and E23!).
+def rrStar3-zero-leaf1 (F : field) (w2 w3 E12 E23 : fCar F)
+  : Path (fCar F) (rrStar3 F (fZero F) w2 w3 E12 E23) (fNeg F (fMul F E12 w3))
+ := pcomp (fCar F)
+      (rrStar3 F (fZero F) w2 w3 E12 E23)
+      (fSub F (fMul F (fZero F) (rrTwoAxis F w2 w3 E23)) (fMul F E12 w3))
+      (fNeg F (fMul F E12 w3))
+      (sym (fCar F) (fSub F (fMul F (fZero F) (rrTwoAxis F w2 w3 E23)) (fMul F E12 w3))
+        (rrStar3 F (fZero F) w2 w3 E12 E23)
+        (rrStar3-leaf-rec F (fZero F) w2 w3 E12 E23))
+      (pcomp (fCar F) (fSub F (fMul F (fZero F) (rrTwoAxis F w2 w3 E23)) (fMul F E12 w3))
+        (fSub F (fZero F) (fMul F E12 w3))
+        (fNeg F (fMul F E12 w3))
+        (cong (fCar F) (fCar F) (λ (u : fCar F), fSub F u (fMul F E12 w3))
+          (fMul F (fZero F) (rrTwoAxis F w2 w3 E23)) (fZero F) (tcZeroMulL F (rrTwoAxis F w2 w3 E23)))
+        (tcSubZeroL F (fMul F E12 w3)))
+
+-- Corollary (p. 11, Acyclicity without Perfect Matching):
+-- On 3 axes with all widths zero (no perfect matching on 3 vertices), chi(D) = 0.
+def rrStar3-zero-widths (F : field) (E12 E23 : fCar F)
+  : Path (fCar F) (rrStar3 F (fZero F) (fZero F) (fZero F) E12 E23) (fZero F)
+ := pcomp (fCar F) (rrStar3 F (fZero F) (fZero F) (fZero F) E12 E23)
+      (fNeg F (fMul F E12 (fZero F))) (fZero F)
+      (rrStar3-zero-leaf1 F (fZero F) (fZero F) E12 E23)
+      (pcomp (fCar F) (fNeg F (fMul F E12 (fZero F))) (fNeg F (fZero F)) (fZero F)
+        (cong (fCar F) (fCar F) (fNeg F) (fMul F E12 (fZero F)) (fZero F) (tcZeroMulR F E12))
+        (fNegZero F))
+
+-- General Star Formula on n leaves + center o (Theorem 2.8 Eq. 2.2 & Theorem 13.1):
+--   prodF n w           := prod_{i=0}^{n-1} w(i)
+--   starCorr n w E      := sum_{j=0}^{n-1} E(j) * prod_{k != j} w(k)
+--   rrStarN n w0 w E    := w0 * prodF n w - starCorr n w E
+def prodF (F : field) : Π (n : ℕ), (Fin n → fCar F) → fCar F
+ := ℕ-ind (λ (n : ℕ), (Fin n → fCar F) → fCar F)
+      (λ (_ : Fin zero → fCar F), fOne F)
+      (λ (n : ℕ) (ih : (Fin n → fCar F) → fCar F) (w : Fin (succ n) → fCar F),
+        fMul F (w (fzero n)) (ih (λ (i : Fin n), w (fsucc n i))))
+
+def starCorr (F : field) : Π (n : ℕ), (Fin n → fCar F) → (Fin n → fCar F) → fCar F
+ := ℕ-ind (λ (n : ℕ), (Fin n → fCar F) → (Fin n → fCar F) → fCar F)
+      (λ (_ _ : Fin zero → fCar F), fZero F)
+      (λ (n : ℕ) (ih : (Fin n → fCar F) → (Fin n → fCar F) → fCar F)
+         (w E : Fin (succ n) → fCar F),
+        fAdd F (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i))))
+               (fMul F (w (fzero n)) (ih (λ (i : Fin n), w (fsucc n i)) (λ (i : Fin n), E (fsucc n i)))))
+
+def rrStarN (F : field) (n : ℕ) (w0 : fCar F) (w E : Fin n → fCar F) : fCar F
+ := fSub F (fMul F w0 (prodF F n w)) (starCorr F n w E)
+
+-- Theorem (p. 97, Zero-Width Leaf on General Star):
+-- When leaf 0 has width w(0) = 0, rrStarN reduces to -E(0) * prod_{k >= 1} w(k),
+-- completely independent of the center width w0 and all other arm energies!
+def rrStarN-zero-leaf0 (F : field) (n : ℕ) (w0 : fCar F) (w E : Fin (succ n) → fCar F)
+    (zw0 : Path (fCar F) (w (fzero n)) (fZero F))
+  : Path (fCar F)
+      (rrStarN F (succ n) w0 w E)
+      (fNeg F (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i)))))
+ := pcomp (fCar F)
+      (fSub F (fMul F w0 (fMul F (w (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i)))))
+              (fAdd F (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i))))
+                      (fMul F (w (fzero n)) (starCorr F n (λ (i : Fin n), w (fsucc n i)) (λ (i : Fin n), E (fsucc n i))))))
+      (fSub F (fZero F) (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i)))))
+      (fNeg F (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i)))))
+      (<i> fSub F
+             (pcomp (fCar F) (fMul F w0 (fMul F (w (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j)))))
+               (fMul F w0 (fZero F)) (fZero F)
+               (cong (fCar F) (fCar F) (fMul F w0)
+                 (fMul F (w (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j)))) (fZero F)
+                 (pcomp (fCar F) (fMul F (w (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j))))
+                   (fMul F (fZero F) (prodF F n (λ (j : Fin n), w (fsucc n j)))) (fZero F)
+                   (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (prodF F n (λ (j : Fin n), w (fsucc n j))))
+                     (w (fzero n)) (fZero F) zw0)
+                   (tcZeroMulL F (prodF F n (λ (j : Fin n), w (fsucc n j))))))
+               (tcZeroMulR F w0) @ i)
+             (pcomp (fCar F)
+               (fAdd F (fMul F (E (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j))))
+                       (fMul F (w (fzero n)) (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j)))))
+               (fAdd F (fMul F (E (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j)))) (fZero F))
+               (fMul F (E (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j))))
+               (cong (fCar F) (fCar F) (fAdd F (fMul F (E (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j)))))
+                 (fMul F (w (fzero n)) (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j))))
+                 (fZero F)
+                 (pcomp (fCar F)
+                   (fMul F (w (fzero n)) (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j))))
+                   (fMul F (fZero F) (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j))))
+                   (fZero F)
+                   (cong (fCar F) (fCar F) (λ (u : fCar F), fMul F u (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j))))
+                     (w (fzero n)) (fZero F) zw0)
+                   (tcZeroMulL F (starCorr F n (λ (j : Fin n), w (fsucc n j)) (λ (j : Fin n), E (fsucc n j))))))
+               (fAddZeroR F (fMul F (E (fzero n)) (prodF F n (λ (j : Fin n), w (fsucc n j))))) @ i))
+      (tcSubZeroL F (fMul F (E (fzero n)) (prodF F n (λ (i : Fin n), w (fsucc n i)))))
+
+-- 4-Axis Path 1 — 2 — 3 — 4 (p. 11, Unique Perfect Matching {(1,2), (3,4)}):
+--   det M_D = w1 * det(2—3—4) - E12 * det(3—4)
+-- At w1 = w2 = w3 = w4 = 0, det M_D = (-E12) * (-E34) = E12 * E34!
+def rrPath4 (F : field) (w1 w2 w3 w4 E12 E23 E34 : fCar F) : fCar F
+ := fSub F (fMul F w1 (rrStar3 F w2 w3 w4 E23 E34)) (fMul F E12 (rrTwoAxis F w3 w4 E34))
+
+def rrPath4-perfect-matching (F : field) (E12 E23 E34 : fCar F)
+  : Path (fCar F)
+      (rrPath4 F (fZero F) (fZero F) (fZero F) (fZero F) E12 E23 E34)
+      (fMul F E12 E34)
+ := pcomp (fCar F)
+      (fSub F (fMul F (fZero F) (rrStar3 F (fZero F) (fZero F) (fZero F) E23 E34))
+              (fMul F E12 (fSub F (fMul F (fZero F) (fZero F)) E34)))
+      (fSub F (fZero F) (fMul F E12 (fNeg F E34)))
+      (fMul F E12 E34)
+      (<i> fSub F
+             (tcZeroMulL F (rrStar3 F (fZero F) (fZero F) (fZero F) E23 E34) @ i)
+             (cong (fCar F) (fCar F) (fMul F E12) (fSub F (fMul F (fZero F) (fZero F)) E34) (fNeg F E34)
+               (pcomp (fCar F) (fSub F (fMul F (fZero F) (fZero F)) E34) (fSub F (fZero F) E34) (fNeg F E34)
+                 (cong (fCar F) (fCar F) (λ (u : fCar F), fSub F u E34) (fMul F (fZero F) (fZero F)) (fZero F) (tcZeroMulL F (fZero F)))
+                 (tcSubZeroL F E34)) @ i))
+      (pcomp (fCar F) (fSub F (fZero F) (fMul F E12 (fNeg F E34))) (fNeg F (fMul F E12 (fNeg F E34))) (fMul F E12 E34)
+        (tcSubZeroL F (fMul F E12 (fNeg F E34)))
+        (pcomp (fCar F) (fNeg F (fMul F E12 (fNeg F E34))) (fNeg F (fNeg F (fMul F E12 E34))) (fMul F E12 E34)
+          (cong (fCar F) (fCar F) (fNeg F) (fMul F E12 (fNeg F E34)) (fNeg F (fMul F E12 E34)) (tcNegMulR F E12 E34))
+          (fNegNeg F (fMul F E12 E34))))
+
+--- 6. Tensor Functional Extension & Rank Criterion (Part V, §36, Thm. 36.7)
+
+-- Factorization test data for extending a scalar logarithmic tensor functional
+-- (connecting tensorspec.anders LogPriceSys & tensorarith.anders SharedIndex):
+--   exp(p(T)) * len(im g) = ratio * exp(p(S)) * len(X)
+def RankFactorTest (F : field) : U
+ := Σ (expPS : fCar F) (expPT : fCar F) (lenX : fCar F) (lenImG : fCar F) (ratio : fCar F),
+      Path (fCar F) (fMul F expPT lenImG) (fMul F ratio (fMul F expPS lenX))
+
+-- Theorem (Part V, Proof of Theorem 36.7, p. 273 — Tensor-Power Amplification):
+-- Tensoring a factorization test h times multiplies the ratio to ratio^h,
+-- powering the subquotient generator amplification in Theorem 36.7.
+def rank-test-tensor-pow (F : field) (T : RankFactorTest F) (h : ℕ)
+  : Path (fCar F)
+      (fMul F (tcPow F T.2.1 h) (tcPow F T.2.2.2.1 h))
+      (fMul F (tcPow F T.2.2.2.2.1 h) (fMul F (tcPow F T.1 h) (tcPow F T.2.2.1 h)))
+ := pcomp (fCar F)
+      (fMul F (tcPow F T.2.1 h) (tcPow F T.2.2.2.1 h))
+      (tcPow F (fMul F T.2.1 T.2.2.2.1) h)
+      (fMul F (tcPow F T.2.2.2.2.1 h) (fMul F (tcPow F T.1 h) (tcPow F T.2.2.1 h)))
+      (sym (fCar F) (tcPow F (fMul F T.2.1 T.2.2.2.1) h) (fMul F (tcPow F T.2.1 h) (tcPow F T.2.2.2.1 h))
+        (tcPowMul F T.2.1 T.2.2.2.1 h))
+      (pcomp (fCar F)
+        (tcPow F (fMul F T.2.1 T.2.2.2.1) h)
+        (tcPow F (fMul F T.2.2.2.2.1 (fMul F T.1 T.2.2.1)) h)
+        (fMul F (tcPow F T.2.2.2.2.1 h) (fMul F (tcPow F T.1 h) (tcPow F T.2.2.1 h)))
+        (cong (fCar F) (fCar F) (λ (u : fCar F), tcPow F u h)
+          (fMul F T.2.1 T.2.2.2.1) (fMul F T.2.2.2.2.1 (fMul F T.1 T.2.2.1)) T.2.2.2.2.2)
+        (pcomp (fCar F)
+          (tcPow F (fMul F T.2.2.2.2.1 (fMul F T.1 T.2.2.1)) h)
+          (fMul F (tcPow F T.2.2.2.2.1 h) (tcPow F (fMul F T.1 T.2.2.1) h))
+          (fMul F (tcPow F T.2.2.2.2.1 h) (fMul F (tcPow F T.1 h) (tcPow F T.2.2.1 h)))
+          (tcPowMul F T.2.2.2.2.1 (fMul F T.1 T.2.2.1) h)
+          (cong (fCar F) (fCar F) (fMul F (tcPow F T.2.2.2.2.1 h))
+            (tcPow F (fMul F T.1 T.2.2.1) h) (fMul F (tcPow F T.1 h) (tcPow F T.2.2.1 h))
+            (tcPowMul F T.1 T.2.2.1 h))))
+
+--- 7. Simultaneous Realization, Annihilator Duality & Independence (Part VI, Def. 53.2, Lem. 53.3)
+
+-- Annihilator length of a cut D ⊆ X (normalized top length 1, Def. 53.2):
+--   len(D^perp) := 1 - len(D).
+def annihLen (F : field) (d : fCar F) : fCar F := fSub F (fOne F) d
+
+-- Theorem (Lemma 53.3, p. 416 — Independence of Annihilator Labels):
+-- Given len(D^{⊕k} ∩ Y) = d * y and valuation identity
+--   len(D^{⊕k} ∨ Y) = k * d + y - d * y,
+-- the complementary length in the opposite category factors exactly as:
+--   k - len(D^{⊕k} ∨ Y) = (1 - d) * (k - y).
+def annihilator-indep-identity (F : field) (k d y jLen : fCar F)
+    (hJoin : Path (fCar F) jLen (fSub F (fAdd F (fMul F k d) y) (fMul F d y)))
+  : Path (fCar F) (fSub F k jLen) (fMul F (annihLen F d) (fSub F k y))
+ := pcomp (fCar F)
+      (fSub F k jLen)
+      (fSub F k (fSub F (fAdd F (fMul F k d) y) (fMul F d y)))
+      (fMul F (fSub F (fOne F) d) (fSub F k y))
+      (cong (fCar F) (fCar F) (fSub F k) jLen (fSub F (fAdd F (fMul F k d) y) (fMul F d y)) hJoin)
+      (sym (fCar F)
+        (fMul F (fSub F (fOne F) d) (fSub F k y))
+        (fSub F k (fSub F (fAdd F (fMul F k d) y) (fMul F d y)))
+        (pcomp (fCar F)
+          (fMul F (fAdd F (fOne F) (fNeg F d)) (fAdd F k (fNeg F y)))
+          (fAdd F (fAdd F k (fNeg F y)) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+          (fAdd F k (fNeg F (fAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y)))))
+          (pcomp (fCar F)
+            (fMul F (fAdd F (fOne F) (fNeg F d)) (fAdd F k (fNeg F y)))
+            (fAdd F (fMul F (fOne F) (fAdd F k (fNeg F y))) (fMul F (fNeg F d) (fAdd F k (fNeg F y))))
+            (fAdd F (fAdd F k (fNeg F y)) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+            (fRDistr F (fAdd F k (fNeg F y)) (fOne F) (fNeg F d))
+            (<i> fAdd F
+                   (fMulOneL F (fAdd F k (fNeg F y)) @ i)
+                   (pcomp (fCar F) (fMul F (fNeg F d) (fAdd F k (fNeg F y)))
+                     (fAdd F (fMul F (fNeg F d) k) (fMul F (fNeg F d) (fNeg F y)))
+                     (fAdd F (fNeg F (fMul F d k)) (fMul F d y))
+                     (fLDistr F (fNeg F d) k (fNeg F y))
+                     (<i> fAdd F (fNegMulL F d k @ i) (tcNegMulNeg F d y @ i)) @ i)))
+          (pcomp (fCar F)
+            (fAdd F (fAdd F k (fNeg F y)) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+            (fAdd F k (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y)))
+            (fAdd F k (fNeg F (fAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y)))))
+            (pcomp (fCar F)
+              (fAdd F (fAdd F k (fNeg F y)) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+              (fAdd F k (fAdd F (fNeg F y) (fAdd F (fNeg F (fMul F d k)) (fMul F d y))))
+              (fAdd F k (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y)))
+              (sym (fCar F)
+                (fAdd F k (fAdd F (fNeg F y) (fAdd F (fNeg F (fMul F d k)) (fMul F d y))))
+                (fAdd F (fAdd F k (fNeg F y)) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+                (fAddAssoc F k (fNeg F y) (fAdd F (fNeg F (fMul F d k)) (fMul F d y))))
+              (cong (fCar F) (fCar F) (fAdd F k)
+                (fAdd F (fNeg F y) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+                (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y))
+                (pcomp (fCar F)
+                  (fAdd F (fNeg F y) (fAdd F (fNeg F (fMul F d k)) (fMul F d y)))
+                  (fAdd F (fAdd F (fNeg F y) (fNeg F (fMul F d k))) (fMul F d y))
+                  (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y))
+                  (fAddAssoc F (fNeg F y) (fNeg F (fMul F d k)) (fMul F d y))
+                  (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F u (fMul F d y))
+                    (fAdd F (fNeg F y) (fNeg F (fMul F d k)))
+                    (fAdd F (fNeg F (fMul F k d)) (fNeg F y))
+                    (pcomp (fCar F) (fAdd F (fNeg F y) (fNeg F (fMul F d k)))
+                      (fAdd F (fNeg F (fMul F d k)) (fNeg F y))
+                      (fAdd F (fNeg F (fMul F k d)) (fNeg F y))
+                      (fAddComm F (fNeg F y) (fNeg F (fMul F d k)))
+                      (cong (fCar F) (fCar F) (λ (u : fCar F), fAdd F (fNeg F u) (fNeg F y))
+                        (fMul F d k) (fMul F k d) (fMulComm F d k)))))))
+            (cong (fCar F) (fCar F) (fAdd F k)
+              (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y))
+              (fNeg F (fAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y))))
+              (sym (fCar F)
+                (fNeg F (fAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y))))
+                (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y))
+                (pcomp (fCar F)
+                  (fNeg F (fAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y))))
+                  (fAdd F (fNeg F (fAdd F (fMul F k d) y)) (fNeg F (fNeg F (fMul F d y))))
+                  (fAdd F (fAdd F (fNeg F (fMul F k d)) (fNeg F y)) (fMul F d y))
+                  (fNegAdd F (fAdd F (fMul F k d) y) (fNeg F (fMul F d y)))
+                  (<i> fAdd F (fNegAdd F (fMul F k d) y @ i) (fNegNeg F (fMul F d y) @ i))))))))

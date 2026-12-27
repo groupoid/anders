@@ -179,9 +179,9 @@ hсomp-Fillⁱ A [φ ↦ u] u₀ = hcompʲ A [φ ↦ u(i/i∧j), (i=0) ↦ u₀]
 Next Versions for Ulrik
 -----------------------
 
-* ✓ Simplicial Type Theory primitives: Δ¹ / HomP, Modal Pi with MTT locks, Opposite involution (`op-mod`) & `Tw`
-* ✓ Unconditional Dependent Yoneda Lemma & Full Faithfulness of the Yoneda Embedding (`library/mathematics/topoi/yoneda.anders`)
-* Constructive `DirectedGlue` primitive (Stage 4B) for internal directed univalence of 𝒮 and Cat_∞
+* `Δ¹` / `HomP`, `Modal Pi` with MTT locks, Opposite involution (`op-mod`) & `Tw`
+* Dependent Yoneda Lemma & Full Faithfulness of the Yoneda Embedding
+* Constructive `DirectedGlue` primitive for internal directed univalence of 𝒮 and Cat<sub>∞</sub>
 
 MLTT
 ----

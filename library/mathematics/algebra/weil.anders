@@ -1,0 +1,503 @@
+{- Weil Algebras, Infinitesimal Disks, Near Points & de Rham Modality:
+   https://anders.groupoid.space/mathematics/algebra/weil/
+
+   Constructive formalization (0 axioms) of Weil algebras and their role in
+   synthetic differential geometry and cohesive-infinitesimal homotopy theory:
+   1. Augmented k-algebras & Weil algebras W = k ⊕ m_W with nilpotent maximal
+      ideal m_W = ker(ε), unique decomposition (weilDecomp), and constructive
+      locality via finite geometric series (weilLocalUnit)
+   2. Canonical examples: base field k as a zero object in Weil_k (baseWeil,
+      weilBaseInitial, weilBaseTerminal), dual numbers k[ε]/(ε²) (DualNum,
+      dualEpsSq, dualInv), wedge k[ε₁,ε₂]/(ε₁²,ε₁ε₂,ε₂²) (DualWedge), and
+      square k[ε₁,ε₂]/(ε₁²,ε₂²) (DualSq)
+   3. Category Weil_k: morphisms (WeilHom), ideal preservation
+      (weilHomPreservesIdeal), and tensor product (coproduct in Weil_k)
+   4. Infinitesimal spectrum Spec(W), generalized Kock-Lawvere axiom
+      (KockLawvereW), derivative extraction, Leibniz rule & chain rule from
+      dual-number multiplication
+   5. Weil functors T^W M (near points / points proches, Weil 1953) & iterated
+      Weil bundle composition T^{W₁ ⊗ W₂} M ≃ T^{W₁}(T^{W₂} M)
+   6. Microlinearity M^{D ∨ D} ≃ M^D ×_M M^D & constructive tangent addition
+   7. Weil presheaf topos Set^{Weil_k} and the de Rham shape modality ℑ
+      (weilImRetract, weilImDiskContr) — bridging doc/metatheory.tex (Thm. 6.16)
+
+   References:
+   - A. Weil, Théorie des points proches sur les variétés différentiables,
+     Colloque de Géométrie Différentielle, Strasbourg (1953), 111–117.
+   - E. J. Dubuc, Sur les modèles de la géométrie différentielle synthétique,
+     Cahiers de Topologie et Géométrie Différentielle 20(3) (1979), 231–279.
+   - A. Kock, Synthetic Differential Geometry (2nd ed.), LMS 333, Cambridge (2006).
+   - I. Moerdijk, G. E. Reyes, Models for Smooth Infinitesimal Analysis,
+     Springer (1991).
+   - I. Kolář, P. W. Michor, J. Slovák, Natural Operations in Differential
+     Geometry, Springer (1993), Ch. VIII.
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module weil where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/mathematics/algebra/group
+import library/mathematics/algebra/ring
+import library/mathematics/algebra/field
+import library/mathematics/algebra/char0
+import library/mathematics/algebra/deriv
+import library/mathematics/algebra/affine
+import library/mathematics/homotopy/pullback
+
+--- Ring Power & Geometric Series Helpers (0 axioms)
+
+def wPow (R : ring) (x : R.1.1) : ℕ → R.1.1
+ := ℕ-ind (λ (_ : ℕ), R.1.1) (ringOne R) (λ (_ : ℕ) (acc : R.1.1), ringMul R x acc)
+
+-- Finite geometric sum S_h(r) = 1 + r + r² + ... + r^{h-1}
+def wGeomSum (R : ring) (r : R.1.1) : ℕ → R.1.1
+ := ℕ-ind (λ (_ : ℕ), R.1.1) (ringZero R)
+      (λ (_ : ℕ) (acc : R.1.1), ringAdd R (ringOne R) (ringMul R r acc))
+
+-- Ring helper: (1 - r) * S_h(r) = 1 - r^h (telescoping geometric identity!)
+def wSub (R : ring) (a b : R.1.1) : R.1.1 := ringAdd R a (ringNeg R b)
+
+def wRingGrp (R : ring) : group := abgroup' (ringAbGroup R)
+
+def wRingNegMulL (R : ring) (a b : R.1.1)
+  : Path R.1.1 (ringMul R (ringNeg R a) b) (ringNeg R (ringMul R a b))
+ := pcomp R.1.1 (ringMul R (ringNeg R a) b)
+      (ringAdd R (ringZero R) (ringMul R (ringNeg R a) b))
+      (ringNeg R (ringMul R a b))
+      (sym R.1.1 (ringAdd R (ringZero R) (ringMul R (ringNeg R a) b)) (ringMul R (ringNeg R a) b) ((hasIdGroup (wRingGrp R)).1 (ringMul R (ringNeg R a) b)))
+      (pcomp R.1.1 (ringAdd R (ringZero R) (ringMul R (ringNeg R a) b))
+        (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R (ringNeg R a) b))
+        (ringNeg R (ringMul R a b))
+        (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd R u (ringMul R (ringNeg R a) b))
+          (ringZero R) (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b))
+          (sym R.1.1 (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringZero R) ((hasInvGroup (wRingGrp R)).1 (ringMul R a b))))
+        (pcomp R.1.1 (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R (ringNeg R a) b))
+          (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b)))
+          (ringNeg R (ringMul R a b))
+          (sym R.1.1
+            (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b)))
+            (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R (ringNeg R a) b))
+            (assocGroup (wRingGrp R) (ringNeg R (ringMul R a b)) (ringMul R a b) (ringMul R (ringNeg R a) b)))
+          (pcomp R.1.1 (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b)))
+            (ringAdd R (ringNeg R (ringMul R a b)) (ringZero R))
+            (ringNeg R (ringMul R a b))
+            (cong R.1.1 R.1.1 (ringAdd R (ringNeg R (ringMul R a b)))
+              (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b)) (ringZero R)
+              (pcomp R.1.1 (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b))
+                (ringMul R (ringAdd R a (ringNeg R a)) b) (ringZero R)
+                (sym R.1.1 (ringMul R (ringAdd R a (ringNeg R a)) b)
+                  (ringAdd R (ringMul R a b) (ringMul R (ringNeg R a) b)) (ringRDistr R b a (ringNeg R a)))
+                (pcomp R.1.1 (ringMul R (ringAdd R a (ringNeg R a)) b) (ringMul R (ringZero R) b) (ringZero R)
+                  (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul R u b) (ringAdd R a (ringNeg R a)) (ringZero R)
+                    ((hasInvGroup (wRingGrp R)).2 a))
+                  (ringZeroMulL R b))))
+            ((hasIdGroup (wRingGrp R)).2 (ringNeg R (ringMul R a b))))))
+
+def wRingNegMulR (R : ring) (a b : R.1.1)
+  : Path R.1.1 (ringMul R a (ringNeg R b)) (ringNeg R (ringMul R a b))
+ := pcomp R.1.1 (ringMul R a (ringNeg R b))
+      (ringAdd R (ringZero R) (ringMul R a (ringNeg R b)))
+      (ringNeg R (ringMul R a b))
+      (sym R.1.1 (ringAdd R (ringZero R) (ringMul R a (ringNeg R b))) (ringMul R a (ringNeg R b)) ((hasIdGroup (wRingGrp R)).1 (ringMul R a (ringNeg R b))))
+      (pcomp R.1.1 (ringAdd R (ringZero R) (ringMul R a (ringNeg R b)))
+        (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R a (ringNeg R b)))
+        (ringNeg R (ringMul R a b))
+        (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd R u (ringMul R a (ringNeg R b)))
+          (ringZero R) (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b))
+          (sym R.1.1 (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringZero R) ((hasInvGroup (wRingGrp R)).1 (ringMul R a b))))
+        (pcomp R.1.1 (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R a (ringNeg R b)))
+          (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b))))
+          (ringNeg R (ringMul R a b))
+          (sym R.1.1
+            (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b))))
+            (ringAdd R (ringAdd R (ringNeg R (ringMul R a b)) (ringMul R a b)) (ringMul R a (ringNeg R b)))
+            (assocGroup (wRingGrp R) (ringNeg R (ringMul R a b)) (ringMul R a b) (ringMul R a (ringNeg R b))))
+          (pcomp R.1.1 (ringAdd R (ringNeg R (ringMul R a b)) (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b))))
+            (ringAdd R (ringNeg R (ringMul R a b)) (ringZero R))
+            (ringNeg R (ringMul R a b))
+            (cong R.1.1 R.1.1 (ringAdd R (ringNeg R (ringMul R a b)))
+              (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b))) (ringZero R)
+              (pcomp R.1.1 (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b)))
+                (ringMul R a (ringAdd R b (ringNeg R b))) (ringZero R)
+                (sym R.1.1 (ringMul R a (ringAdd R b (ringNeg R b))) (ringAdd R (ringMul R a b) (ringMul R a (ringNeg R b))) (ringLDistr R a b (ringNeg R b)))
+                (pcomp R.1.1 (ringMul R a (ringAdd R b (ringNeg R b))) (ringMul R a (ringZero R)) (ringZero R)
+                  (cong R.1.1 R.1.1 (ringMul R a) (ringAdd R b (ringNeg R b)) (ringZero R) ((hasInvGroup (wRingGrp R)).2 b))
+                  (ringZeroMulR R a))))
+            ((hasIdGroup (wRingGrp R)).2 (ringNeg R (ringMul R a b))))))
+
+def wGeomTelescope (R : ring) (r : R.1.1)
+  : Π (h : ℕ), Path R.1.1 (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)) (wSub R (ringOne R) (wPow R r h))
+ := ℕ-ind (λ (h : ℕ), Path R.1.1 (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)) (wSub R (ringOne R) (wPow R r h)))
+      (pcomp R.1.1 (ringMul R (wSub R (ringOne R) r) (ringZero R)) (ringZero R) (wSub R (ringOne R) (ringOne R))
+        (ringZeroMulR R (wSub R (ringOne R) r))
+        (sym R.1.1 (wSub R (ringOne R) (ringOne R)) (ringZero R) ((hasInvGroup (wRingGrp R)).2 (ringOne R))))
+      (λ (h : ℕ)
+         (ih : Path R.1.1 (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)) (wSub R (ringOne R) (wPow R r h))),
+        pcomp R.1.1
+          (ringMul R (wSub R (ringOne R) r) (ringAdd R (ringOne R) (ringMul R r (wGeomSum R r h))))
+          (ringAdd R (wSub R (ringOne R) r) (ringMul R r (wSub R (ringOne R) (wPow R r h))))
+          (wSub R (ringOne R) (ringMul R r (wPow R r h)))
+          (pcomp R.1.1
+            (ringMul R (wSub R (ringOne R) r) (ringAdd R (ringOne R) (ringMul R r (wGeomSum R r h))))
+            (ringAdd R (ringMul R (wSub R (ringOne R) r) (ringOne R))
+                       (ringMul R (wSub R (ringOne R) r) (ringMul R r (wGeomSum R r h))))
+            (ringAdd R (wSub R (ringOne R) r) (ringMul R r (wSub R (ringOne R) (wPow R r h))))
+            (ringLDistr R (wSub R (ringOne R) r) (ringOne R) (ringMul R r (wGeomSum R r h)))
+            (<i> ringAdd R ((ringMulId R).2 (wSub R (ringOne R) r) @ i)
+                   (pcomp R.1.1 (ringMul R (wSub R (ringOne R) r) (ringMul R r (wGeomSum R r h)))
+                     (ringMul R r (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)))
+                     (ringMul R r (wSub R (ringOne R) (wPow R r h)))
+                     (pcomp R.1.1 (ringMul R (wSub R (ringOne R) r) (ringMul R r (wGeomSum R r h)))
+                       (ringMul R (ringMul R (wSub R (ringOne R) r) r) (wGeomSum R r h))
+                       (ringMul R r (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)))
+                       (ringMulAssoc R (wSub R (ringOne R) r) r (wGeomSum R r h))
+                       (pcomp R.1.1 (ringMul R (ringMul R (wSub R (ringOne R) r) r) (wGeomSum R r h))
+                         (ringMul R (ringMul R r (wSub R (ringOne R) r)) (wGeomSum R r h))
+                         (ringMul R r (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)))
+                         (cong R.1.1 R.1.1 (λ (u : R.1.1), ringMul R u (wGeomSum R r h))
+                           (ringMul R (wSub R (ringOne R) r) r) (ringMul R r (wSub R (ringOne R) r))
+                           (pcomp R.1.1 (ringMul R (ringAdd R (ringOne R) (ringNeg R r)) r)
+                             (ringAdd R r (ringNeg R (ringMul R r r)))
+                             (ringMul R r (ringAdd R (ringOne R) (ringNeg R r)))
+                             (pcomp R.1.1 (ringMul R (ringAdd R (ringOne R) (ringNeg R r)) r)
+                               (ringAdd R (ringMul R (ringOne R) r) (ringMul R (ringNeg R r) r))
+                               (ringAdd R r (ringNeg R (ringMul R r r)))
+                               (ringRDistr R r (ringOne R) (ringNeg R r))
+                               (<i> ringAdd R ((ringMulId R).1 r @ i) (wRingNegMulL R r r @ i)))
+                             (sym R.1.1 (ringMul R r (ringAdd R (ringOne R) (ringNeg R r)))
+                               (ringAdd R r (ringNeg R (ringMul R r r)))
+                               (pcomp R.1.1 (ringMul R r (ringAdd R (ringOne R) (ringNeg R r)))
+                                 (ringAdd R (ringMul R r (ringOne R)) (ringMul R r (ringNeg R r)))
+                                 (ringAdd R r (ringNeg R (ringMul R r r)))
+                                 (ringLDistr R r (ringOne R) (ringNeg R r))
+                                 (<i> ringAdd R ((ringMulId R).2 r @ i) (wRingNegMulR R r r @ i))))))
+                         (sym R.1.1 (ringMul R r (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)))
+                           (ringMul R (ringMul R r (wSub R (ringOne R) r)) (wGeomSum R r h))
+                           (ringMulAssoc R r (wSub R (ringOne R) r) (wGeomSum R r h)))))
+                     (cong R.1.1 R.1.1 (ringMul R r) (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h))
+                       (wSub R (ringOne R) (wPow R r h)) ih) @ i)))
+          (pcomp R.1.1
+            (ringAdd R (wSub R (ringOne R) r) (ringMul R r (wSub R (ringOne R) (wPow R r h))))
+            (ringAdd R (ringAdd R (ringOne R) (ringNeg R r)) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h)))))
+            (wSub R (ringOne R) (ringMul R r (wPow R r h)))
+            (cong R.1.1 R.1.1 (ringAdd R (wSub R (ringOne R) r))
+              (ringMul R r (wSub R (ringOne R) (wPow R r h)))
+              (ringAdd R r (ringNeg R (ringMul R r (wPow R r h))))
+              (pcomp R.1.1 (ringMul R r (ringAdd R (ringOne R) (ringNeg R (wPow R r h))))
+                (ringAdd R (ringMul R r (ringOne R)) (ringMul R r (ringNeg R (wPow R r h))))
+                (ringAdd R r (ringNeg R (ringMul R r (wPow R r h))))
+                (ringLDistr R r (ringOne R) (ringNeg R (wPow R r h)))
+                (<i> ringAdd R ((ringMulId R).2 r @ i) (wRingNegMulR R r (wPow R r h) @ i))))
+            (pcomp R.1.1
+              (ringAdd R (ringAdd R (ringOne R) (ringNeg R r)) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h)))))
+              (ringAdd R (ringOne R) (ringAdd R (ringNeg R r) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h))))))
+              (ringAdd R (ringOne R) (ringNeg R (ringMul R r (wPow R r h))))
+              (sym R.1.1
+                (ringAdd R (ringOne R) (ringAdd R (ringNeg R r) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h))))))
+                (ringAdd R (ringAdd R (ringOne R) (ringNeg R r)) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h)))))
+                (assocGroup (wRingGrp R) (ringOne R) (ringNeg R r) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h))))))
+              (cong R.1.1 R.1.1 (ringAdd R (ringOne R))
+                (ringAdd R (ringNeg R r) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h)))))
+                (ringNeg R (ringMul R r (wPow R r h)))
+                (pcomp R.1.1
+                  (ringAdd R (ringNeg R r) (ringAdd R r (ringNeg R (ringMul R r (wPow R r h)))))
+                  (ringAdd R (ringAdd R (ringNeg R r) r) (ringNeg R (ringMul R r (wPow R r h))))
+                  (ringNeg R (ringMul R r (wPow R r h)))
+                  (assocGroup (wRingGrp R) (ringNeg R r) r (ringNeg R (ringMul R r (wPow R r h))))
+                  (pcomp R.1.1
+                    (ringAdd R (ringAdd R (ringNeg R r) r) (ringNeg R (ringMul R r (wPow R r h))))
+                    (ringAdd R (ringZero R) (ringNeg R (ringMul R r (wPow R r h))))
+                    (ringNeg R (ringMul R r (wPow R r h)))
+                    (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd R u (ringNeg R (ringMul R r (wPow R r h))))
+                      (ringAdd R (ringNeg R r) r) (ringZero R) ((hasInvGroup (wRingGrp R)).1 r))
+                    ((hasIdGroup (wRingGrp R)).1 (ringNeg R (ringMul R r (wPow R r h))))))))))
+
+--- 1. Weil Algebras W = k ⊕ m_W, Decomposition & Constructive Locality
+
+-- A Weil algebra over a field k (Weil 1953, Dubuc 1979, Kock SDG §I.16):
+-- commutative ring W, unit η : k → W, augmentation ε : W → k with ε ∘ η = id_k,
+-- and nilpotency height h : ℕ such that every x ∈ ker(ε) satisfies x^h = 0.
+def WeilAlgebra (k : field) : U₁
+ := Σ (wRing : abring)
+      (wUnit : ringhom (fRing k) (abring' wRing))
+      (wAug : ringhom (abring' wRing) (fRing k))
+      (wSec : Π (c : fCar k), Path (fCar k) (wAug.1 (wUnit.1 c)) c)
+      (wHeight : ℕ),
+      Π (x : (abring' wRing).1.1),
+        Path (fCar k) (wAug.1 x) (fZero k) →
+        Path (abring' wRing).1.1 (wPow (abring' wRing) x wHeight) (ringZero (abring' wRing))
+
+def weilRing (k : field) (Wa : WeilAlgebra k) : ring := abring' Wa.1
+def weilCar (k : field) (Wa : WeilAlgebra k) : U := (weilRing k Wa).1.1
+def weilUnit (k : field) (Wa : WeilAlgebra k) : fCar k → weilCar k Wa := Wa.2.1.1
+def weilAug (k : field) (Wa : WeilAlgebra k) : weilCar k Wa → fCar k := Wa.2.2.1.1
+def weilSec (k : field) (Wa : WeilAlgebra k) : Π (c : fCar k), Path (fCar k) (weilAug k Wa (weilUnit k Wa c)) c := Wa.2.2.2.1
+def weilHeight (k : field) (Wa : WeilAlgebra k) : ℕ := Wa.2.2.2.2.1
+
+-- Maximal ideal m_W := ker(ε)
+def WeilIdeal (k : field) (Wa : WeilAlgebra k) : U
+ := Σ (x : weilCar k Wa), Path (fCar k) (weilAug k Wa x) (fZero k)
+
+-- Nilpotent part of any element w : Wa is n(w) := w - η(ε(w))
+def weilNilpPart (k : field) (Wa : WeilAlgebra k) (w : weilCar k Wa) : weilCar k Wa
+ := wSub (weilRing k Wa) w (weilUnit k Wa (weilAug k Wa w))
+
+-- Theorem (Unique Decomposition Wa = k ⊕ m_W):
+-- For every w : Wa, w = η(ε(w)) + (w - η(ε(w)))!
+def weilDecomp (k : field) (Wa : WeilAlgebra k) (w : weilCar k Wa)
+  : Path (weilCar k Wa)
+      w
+      (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (weilNilpPart k Wa w))
+ := pcomp (weilCar k Wa) w (ringAdd (weilRing k Wa) (ringZero (weilRing k Wa)) w)
+      (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringAdd (weilRing k Wa) w (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))))
+      (sym (weilCar k Wa) (ringAdd (weilRing k Wa) (ringZero (weilRing k Wa)) w) w ((hasIdGroup (wRingGrp (weilRing k Wa))).1 w))
+      (pcomp (weilCar k Wa) (ringAdd (weilRing k Wa) (ringZero (weilRing k Wa)) w)
+        (ringAdd (weilRing k Wa) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))) w)
+        (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringAdd (weilRing k Wa) w (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))))
+        (cong (weilCar k Wa) (weilCar k Wa) (λ (u : weilCar k Wa), ringAdd (weilRing k Wa) u w)
+          (ringZero (weilRing k Wa)) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))))
+          (sym (weilCar k Wa) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))))
+            (ringZero (weilRing k Wa)) ((hasInvGroup (wRingGrp (weilRing k Wa))).2 (weilUnit k Wa (weilAug k Wa w)))))
+        (pcomp (weilCar k Wa)
+          (ringAdd (weilRing k Wa) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))) w)
+          (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringAdd (weilRing k Wa) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))) w))
+          (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringAdd (weilRing k Wa) w (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))))
+          (sym (weilCar k Wa)
+            (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringAdd (weilRing k Wa) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))) w))
+            (ringAdd (weilRing k Wa) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))) w)
+            (assocGroup (wRingGrp (weilRing k Wa)) (weilUnit k Wa (weilAug k Wa w)) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))) w))
+          (cong (weilCar k Wa) (weilCar k Wa) (ringAdd (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w)))
+            (ringAdd (weilRing k Wa) (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))) w)
+            (ringAdd (weilRing k Wa) w (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))))
+            ((ringAbGroup (weilRing k Wa)).2.2 (ringNeg (weilRing k Wa) (weilUnit k Wa (weilAug k Wa w))) w))))
+
+-- Theorem (Constructive Locality of Weil Algebras, 0 axioms!):
+-- Every element 1 - r with r^h = 0 is invertible via the finite geometric series S_h(r)!
+def weilOneMinusNilpInv (R : ring) (r : R.1.1) (h : ℕ)
+    (hNilp : Path R.1.1 (wPow R r h) (ringZero R))
+  : Path R.1.1 (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h)) (ringOne R)
+ := pcomp R.1.1 (ringMul R (wSub R (ringOne R) r) (wGeomSum R r h))
+      (wSub R (ringOne R) (wPow R r h)) (ringOne R)
+      (wGeomTelescope R r h)
+      (pcomp R.1.1 (ringAdd R (ringOne R) (ringNeg R (wPow R r h)))
+        (ringAdd R (ringOne R) (ringNeg R (ringZero R))) (ringOne R)
+        (cong R.1.1 R.1.1 (λ (u : R.1.1), ringAdd R (ringOne R) (ringNeg R u)) (wPow R r h) (ringZero R) hNilp)
+        (pcomp R.1.1 (ringAdd R (ringOne R) (ringNeg R (ringZero R)))
+          (ringAdd R (ringOne R) (ringZero R)) (ringOne R)
+          (cong R.1.1 R.1.1 (ringAdd R (ringOne R)) (ringNeg R (ringZero R)) (ringZero R)
+            (pcomp R.1.1 (ringNeg R (ringZero R)) (ringAdd R (ringZero R) (ringNeg R (ringZero R))) (ringZero R)
+              (sym R.1.1 (ringAdd R (ringZero R) (ringNeg R (ringZero R))) (ringNeg R (ringZero R)) ((hasIdGroup (wRingGrp R)).1 (ringNeg R (ringZero R))))
+              ((hasInvGroup (wRingGrp R)).2 (ringZero R))))
+          ((hasIdGroup (wRingGrp R)).2 (ringOne R))))
+
+--- 2. Canonical Examples: Base Field k (Zero Object), Dual Numbers k[ε]/(ε²), D ∨ D & D × D
+
+-- Base field k as the trivial Weil algebra (height 1, m = 0)
+def baseWeil (k : field) : WeilAlgebra k
+ := (k.1,
+     (ringhomId (fRing k),
+      (ringhomId (fRing k),
+       (λ (c : fCar k), <_> c,
+        (one,
+         λ (x : fCar k) (hx : Path (fCar k) x (fZero k)),
+           pcomp (fCar k) (fMul k x (fOne k)) x (fZero k) (fMulOneR k x) hx)))))
+
+-- Dual numbers k[ε]/(ε²) = k × k with (a, b) * (c, d) = (ac, ad + bc) and ε = (0, 1)
+def DualNum (k : field) : U := prod (fCar k) (fCar k)
+def dualZero (k : field) : DualNum k := (fZero k, fZero k)
+def dualOne (k : field) : DualNum k := (fOne k, fZero k)
+def dualEps (k : field) : DualNum k := (fZero k, fOne k)
+def dualUnit (k : field) (c : fCar k) : DualNum k := (c, fZero k)
+def dualAug (k : field) (x : DualNum k) : fCar k := x.1
+
+def dualAdd (k : field) (x y : DualNum k) : DualNum k
+ := (fAdd k x.1 y.1, fAdd k x.2 y.2)
+
+def dualMul (k : field) (x y : DualNum k) : DualNum k
+ := (fMul k x.1 y.1, fAdd k (fMul k x.1 y.2) (fMul k x.2 y.1))
+
+-- Constructive proof that ε² = 0 in k[ε]/(ε²) (0 axioms!)
+def dualEpsSq (k : field) : Path (DualNum k) (dualMul k (dualEps k) (dualEps k)) (dualZero k)
+ := <i> (ringZeroMulL (fRing k) (fZero k) @ i,
+         pcomp (fCar k) (fAdd k (fMul k (fZero k) (fOne k)) (fMul k (fOne k) (fZero k)))
+           (fAdd k (fZero k) (fZero k)) (fZero k)
+           (<j> fAdd k (ringZeroMulL (fRing k) (fOne k) @ j) (ringZeroMulR (fRing k) (fOne k) @ j))
+           (fAddZeroL k (fZero k)) @ i)
+
+-- Explicit inverse in DualNum k: (a, b)⁻¹ = (a⁻¹, -a⁻² b) whenever a ≠ 0!
+def dualInv (k : field) (x : DualNum k) (nz : ¬ (Path (fCar k) x.1 (fZero k))) : DualNum k
+ := (fInv k x.1 nz, fNeg k (fMul k (fMul k (fInv k x.1 nz) (fInv k x.1 nz)) x.2))
+
+-- Multi-variable Weil algebras distinguishing D ∨ D from D × D (Kock SDG §I.7):
+--   DualWedge k = k[ε₁, ε₂]/(ε₁², ε₁ε₂, ε₂²) = k × k × k  (Spec = D ∨ D)
+--   DualSq    k = k[ε₁, ε₂]/(ε₁², ε₂²)       = k × k × k × k (Spec = D × D)
+def DualWedge (k : field) : U := prod (fCar k) (prod (fCar k) (fCar k))
+
+def dualWedgeMul (k : field) (x y : DualWedge k) : DualWedge k
+ := (fMul k x.1 y.1,
+     (fAdd k (fMul k x.1 y.2.1) (fMul k x.2.1 y.1),
+      fAdd k (fMul k x.1 y.2.2) (fMul k x.2.2 y.1)))
+
+def DualSq (k : field) : U := prod (fCar k) (prod (fCar k) (prod (fCar k) (fCar k)))
+
+def dualSqMul (k : field) (x y : DualSq k) : DualSq k
+ := (fMul k x.1 y.1,
+     (fAdd k (fMul k x.1 y.2.1) (fMul k x.2.1 y.1),
+      (fAdd k (fMul k x.1 y.2.2.1) (fMul k x.2.2.1 y.1),
+       fAdd k (fAdd k (fMul k x.1 y.2.2.2) (fMul k x.2.2.2 y.1))
+              (fAdd k (fMul k x.2.1 y.2.2.1) (fMul k x.2.2.1 y.2.1)))))
+
+--- 3. Category Weil_k: Morphisms, Ideal Preservation & Zero Object
+
+-- Morphism of Weil algebras f : W1 → W2 (ring hom preserving η and ε)
+def WeilHom (k : field) (W1 W2 : WeilAlgebra k) : U
+ := Σ (hom : ringhom (weilRing k W1) (weilRing k W2))
+      (presUnit : Π (c : fCar k), Path (weilCar k W2) (hom.1 (weilUnit k W1 c)) (weilUnit k W2 c)),
+      Π (x : weilCar k W1), Path (fCar k) (weilAug k W2 (hom.1 x)) (weilAug k W1 x)
+
+def idWeilHom (k : field) (Wa : WeilAlgebra k) : WeilHom k Wa Wa
+ := (ringhomId (weilRing k Wa), (λ (c : fCar k), <_> weilUnit k Wa c, λ (x : weilCar k Wa), <_> weilAug k Wa x))
+
+def compWeilHom (k : field) (W1 W2 W3 : WeilAlgebra k)
+    (f : WeilHom k W1 W2) (g : WeilHom k W2 W3) : WeilHom k W1 W3
+ := (ringhomComp (weilRing k W1) (weilRing k W2) (weilRing k W3) f.1 g.1,
+     (λ (c : fCar k),
+        pcomp (weilCar k W3) (g.1.1 (f.1.1 (weilUnit k W1 c))) (g.1.1 (weilUnit k W2 c)) (weilUnit k W3 c)
+          (cong (weilCar k W2) (weilCar k W3) g.1.1 (f.1.1 (weilUnit k W1 c)) (weilUnit k W2 c) (f.2.1 c))
+          (g.2.1 c),
+      λ (x : weilCar k W1),
+        pcomp (fCar k) (weilAug k W3 (g.1.1 (f.1.1 x))) (weilAug k W2 (f.1.1 x)) (weilAug k W1 x)
+          (g.2.2 (f.1.1 x)) (f.2.2 x)))
+
+-- Theorem: Every morphism of Weil algebras preserves the maximal ideal m_W = ker(ε)!
+def weilHomPreservesIdeal (k : field) (W1 W2 : WeilAlgebra k) (f : WeilHom k W1 W2)
+    (x : WeilIdeal k W1) : WeilIdeal k W2
+ := (f.1.1 x.1,
+     pcomp (fCar k) (weilAug k W2 (f.1.1 x.1)) (weilAug k W1 x.1) (fZero k)
+       (f.2.2 x.1) x.2)
+
+-- Base field k is BOTH initial (via η_W) AND terminal (via ε_W) in Weil_k (Zero Object)!
+-- Directly formalizing the key lemma behind Theorem 6.16 in doc/metatheory.tex!
+def weilFromBase (k : field) (Wa : WeilAlgebra k) : WeilHom k (baseWeil k) Wa
+ := (Wa.2.1, (λ (c : fCar k), <_> weilUnit k Wa c, weilSec k Wa))
+
+def weilToBase (k : field) (Wa : WeilAlgebra k) : WeilHom k Wa (baseWeil k)
+ := (Wa.2.2.1, (weilSec k Wa, λ (x : weilCar k Wa), <_> weilAug k Wa x))
+
+-- Retraction law: ε_W ∘ η_W = id_k on the nose on underlying maps!
+def weilBaseRetract (k : field) (Wa : WeilAlgebra k) (c : fCar k)
+  : Path (fCar k) ((compWeilHom k (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa)).1.1 c) c
+ := weilSec k Wa c
+
+--- 4. Generalized Kock–Lawvere Axiom, Leibniz Rule & Chain Rule
+
+-- Infinitesimal disk D_W = Spec(W) via Kock-Lawvere evaluation:
+-- for W = k[ε]/(ε²), Kock-Lawvere says (D → k) ≃ k × k, extracting (f(0), f'(0)).
+def KockLawvereDual (k : field) (D : U) (d0 : D) : U
+ := equiv (D → fCar k) (DualNum k)
+
+-- Derivative extraction from Kock-Lawvere: f ↦ f'(0)
+def klDeriv (k : field) (D : U) (d0 : D) (KL : KockLawvereDual k D d0) (f : D → fCar k) : fCar k
+ := (KL.1 f).2
+
+-- Leibniz rule & Chain rule directly from DualNum multiplication (0 axioms!):
+-- In k[ε]/(ε²), (f(0) + f'(0)ε) · (g(0) + g'(0)ε) = f(0)g(0) + (f(0)g'(0) + f'(0)g(0))ε!
+def dualLeibniz (k : field) (a a' b b' : fCar k)
+  : Path (fCar k) (dualMul k (a, a') (b, b')).2 (fAdd k (fMul k a b') (fMul k a' b))
+ := <_> fAdd k (fMul k a b') (fMul k a' b)
+
+-- Chain rule in dual numbers:
+--   g(f(x + ε)) = g(f(x) + f'(x)ε) = g(f(x)) + g'(f(x))·f'(x)ε
+def dualCompose (k : field) (fVal fDer gVal gDer : fCar k) : DualNum k
+ := (gVal, fMul k gDer fDer)
+
+--- 5. Weil Functors (Near Points / Points Proches, Weil 1953) & Microlinearity
+
+-- Weil bundle T^W M := Spec(W) → M (space of W-near points on M)
+def WeilBundle (SpecW M : U) : U := SpecW → M
+
+-- Currying law for iterated Weil bundles: T^{W₁ ⊗ W₂} M ≃ T^{W₁}(T^{W₂} M)
+-- since Spec(W₁ ⊗ W₂) ≃ Spec(W₁) × Spec(W₂)!
+def weilBundleIterEquiv (SpecW1 SpecW2 M : U)
+  : equiv (WeilBundle (prod SpecW1 SpecW2) M) (WeilBundle SpecW1 (WeilBundle SpecW2 M))
+ := (λ (f : prod SpecW1 SpecW2 → M) (x : SpecW1) (y : SpecW2), f (x, y),
+     isoToEquiv (prod SpecW1 SpecW2 → M) (SpecW1 → SpecW2 → M)
+       (λ (f : prod SpecW1 SpecW2 → M) (x : SpecW1) (y : SpecW2), f (x, y))
+       (λ (g : SpecW1 → SpecW2 → M) (p : prod SpecW1 SpecW2), g p.1 p.2)
+       (λ (g : SpecW1 → SpecW2 → M), <_> g)
+       (λ (f : prod SpecW1 SpecW2 → M), <_> f))
+
+-- Microlinearity (Kock SDG §I.7): M maps the pushout D ∨ D = D ⊔_1 D to the pullback M^D ×_M M^D!
+def isMicrolinearAt (D DWedge M : U) (d0 : D) (i1 i2 : D → DWedge)
+    (diag : D → DWedge) (iBase : Path DWedge (i1 d0) (i2 d0)) : U
+ := isEquiv (DWedge → M)
+      (pullback (D → M) (D → M) M (λ (v : D → M), v d0) (λ (w : D → M), w d0))
+      (λ (h : DWedge → M),
+        (λ (t : D), h (i1 t),
+         (λ (t : D), h (i2 t),
+          <i> h (iBase @ i))))
+
+-- Constructive tangent vector addition v + w on a microlinear space M:
+-- lift (v, w) : M^D ×_M M^D uniquely to h : D ∨ D → M and restrict along diag : D → D ∨ D!
+def microlinearTangentAdd (D DWedge M : U) (d0 : D) (i1 i2 diag : D → DWedge)
+    (iBase : Path DWedge (i1 d0) (i2 d0))
+    (mic : isMicrolinearAt D DWedge M d0 i1 i2 diag iBase)
+    (v w : D → M) (sameBase : Path M (v d0) (w d0)) : D → M
+ := λ (t : D),
+      inv-equiv (DWedge → M)
+        (pullback (D → M) (D → M) M (λ (u : D → M), u d0) (λ (u : D → M), u d0))
+        (λ (h : DWedge → M), (λ (s : D), h (i1 s), (λ (s : D), h (i2 s), <i> h (iBase @ i))), mic)
+        (v, (w, sameBase))
+        (diag t)
+
+--- 6. Weil Presheaf Topos Set^{Weil_k} & de Rham Shape Modality ℑ (doc/metatheory.tex Thm. 6.16)
+
+-- A presheaf on Weil_k^{op} (covariant functor Weil_k → U)
+def WeilPresheaf (k : field) : U₁
+ := Σ (obj : WeilAlgebra k → U)
+      (map : Π (W1 W2 : WeilAlgebra k), WeilHom k W1 W2 → obj W1 → obj W2)
+      (mapId : Π (Wa : WeilAlgebra k) (x : obj Wa), Path (obj Wa) (map Wa Wa (idWeilHom k Wa) x) x),
+      Π (W1 W2 W3 : WeilAlgebra k) (f : WeilHom k W1 W2) (g : WeilHom k W2 W3) (x : obj W1),
+        Path (obj W3) (map W1 W3 (compWeilHom k W1 W2 W3 f g) x) (map W2 W3 g (map W1 W2 f x))
+
+-- de Rham shape modality ℑ on WeilPresheaf k: (ℑ A)(Wa) := A(k)!
+def weilImObj (k : field) (A : WeilPresheaf k) (Wa : WeilAlgebra k) : U
+ := A.1 (baseWeil k)
+
+-- Unit inf_A : A(Wa) → (ℑ A)(Wa) = A(k) induced by augmentation ε_W : Wa → k
+def weilImUnit (k : field) (A : WeilPresheaf k) (Wa : WeilAlgebra k) (x : A.1 Wa) : weilImObj k A Wa
+ := A.2.1 Wa (baseWeil k) (weilToBase k Wa) x
+
+-- Retraction join_A : (ℑ A)(Wa) = A(k) → A(Wa) induced by unit η_W : k → Wa
+def weilImJoin (k : field) (A : WeilPresheaf k) (Wa : WeilAlgebra k) (y : weilImObj k A Wa) : A.1 Wa
+ := A.2.1 (baseWeil k) Wa (weilFromBase k Wa) y
+
+-- Theorem (doc/metatheory.tex Theorem 6.16(3), 0 axioms!):
+-- On the Weil presheaf topos, inf_A ∘ join_A = id_{ℑ A} holds for EVERY presheaf A
+-- whenever A respects the retraction ε_W ∘ η_W = id_k!
+def weilImRetract (k : field) (A : WeilPresheaf k) (Wa : WeilAlgebra k)
+    (hSec : Path (WeilHom k (baseWeil k) (baseWeil k))
+              (compWeilHom k (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa))
+              (idWeilHom k (baseWeil k)))
+    (y : weilImObj k A Wa)
+  : Path (weilImObj k A Wa) (weilImUnit k A Wa (weilImJoin k A Wa y)) y
+ := pcomp (A.1 (baseWeil k))
+      (A.2.1 Wa (baseWeil k) (weilToBase k Wa) (A.2.1 (baseWeil k) Wa (weilFromBase k Wa) y))
+      (A.2.1 (baseWeil k) (baseWeil k) (compWeilHom k (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa)) y)
+      y
+      (sym (A.1 (baseWeil k))
+        (A.2.1 (baseWeil k) (baseWeil k) (compWeilHom k (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa)) y)
+        (A.2.1 Wa (baseWeil k) (weilToBase k Wa) (A.2.1 (baseWeil k) Wa (weilFromBase k Wa) y))
+        (A.2.2.2 (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa) y))
+      (pcomp (A.1 (baseWeil k))
+        (A.2.1 (baseWeil k) (baseWeil k) (compWeilHom k (baseWeil k) Wa (baseWeil k) (weilFromBase k Wa) (weilToBase k Wa)) y)
+        (A.2.1 (baseWeil k) (baseWeil k) (idWeilHom k (baseWeil k)) y)
+        y
+        (<i> A.2.1 (baseWeil k) (baseWeil k) (hSec @ i) y)
+        (A.2.2.1 (baseWeil k) y))

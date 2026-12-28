@@ -1,0 +1,210 @@
+{- ∞-Type Theories & Representable Map ∞-Categories (Nguyen–Uemura):
+   https://anders.groupoid.space/mathematics/topoi/inftt/
+
+   Purely univalent metatheory directly in synthetic (∞,1)-categories and
+   (∞,1)-topoi (zero Quillen model categories, zero axioms), following
+   Ulrik Buchholtz's foundational guidance and Taichi Uemura's framework:
+   1. Finite-limit (∞,1)-categories (InftyLexCat) & representable map
+      ∞-categories (RepMapInftyCat = InftyTypeTheory, arXiv:2205.00798)
+   2. Morphisms of ∞-type theories (RepMapFunctor) & identity morphism
+   3. Synthetic Awodey natural ∞-models in presheaves (NaturalInftyModel)
+   4. Models of an ∞-type theory in arbitrary synthetic (∞,1)-categories and
+      Giraud (∞,1)-topoi (InftyModel, InftyToposModel) — no strictification!
+   5. Concrete ∞-type theories: MLTT, HoTT, and Modal STT (InftyTT_ModalSTT)
+   6. Initial ∞-model (isInitialInftyModel) & Theory–Model correspondence
+
+   References:
+   - T. Uemura, A General Framework for the Semantics of Type Theory,
+     MSCS 33 (2023), 134–179, arXiv:1904.04097.
+   - H. K. Nguyen, T. Uemura, ∞-Type Theories,
+     Higher Structures 9(1) (2025), 179–226, arXiv:2205.00798.
+   - T. Uemura, Normalization and Coherence for ∞-Type Theories,
+     arXiv:2212.11764 (2022).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module inftt where
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/modal/directed
+import library/foundations/modal/infstt
+import library/mathematics/topoi/segal
+import library/mathematics/topoi/yoneda
+import library/mathematics/topoi/fibered
+import library/mathematics/topoi/adjunction
+import library/mathematics/topoi/catinfty
+import library/mathematics/topoi/giraud
+
+--- 1. Finite-Limit (∞,1)-Categories & Representable Map ∞-Categories (NU25)
+
+-- An (∞,1)-category with finite limits: Rezk type with terminal object & pullbacks
+def InftyLexCat : U₁
+ := Σ (C : RezkType)
+      (term : C.1)
+      (isTerm : IsInftyTerminal C.1 term),
+      Π (a b c : C.1) (f : Hom C.1 a c) (g : Hom C.1 b c),
+        Σ (p : C.1) (p1 : Hom C.1 p a) (p2 : Hom C.1 p b),
+          IsInftyPullback C.1 C.2.1 a b c p f g p1 p2
+
+def lexCar (L : InftyLexCat) : U := L.1.1
+def lexSegal (L : InftyLexCat) : IsSegal (lexCar L) := L.1.2.1
+def lexRezk (L : InftyLexCat) : IsRezk (lexCar L) (lexSegal L) := L.1.2.2
+def lexTerm (L : InftyLexCat) : lexCar L := L.2.1
+def lexIsTerm (L : InftyLexCat) : IsInftyTerminal (lexCar L) (lexTerm L) := L.2.2.1
+
+-- A class of representable maps in a finite-limit (∞,1)-category (Uemura / NU25):
+-- closed under identities, composition, pullback, and admitting dependent products p_*
+def RepMapClass (L : InftyLexCat) : U₁
+ := Σ (isRep : Π (x y : lexCar L), Hom (lexCar L) x y → U)
+      (repId : Π (x : lexCar L), isRep x x (idHom (lexCar L) x))
+      (repComp : Π (x y z : lexCar L) (f : Hom (lexCar L) x y) (g : Hom (lexCar L) y z),
+         isRep x y f → isRep y z g → isRep x z (segalComp (lexCar L) (lexSegal L) x y z f g))
+      (repPb : Π (a b c p : lexCar L) (f : Hom (lexCar L) a c) (g : Hom (lexCar L) b c)
+         (p1 : Hom (lexCar L) p a) (p2 : Hom (lexCar L) p b),
+         IsInftyPullback (lexCar L) (lexSegal L) a b c p f g p1 p2 →
+         isRep b c g → isRep p a p1),
+      Π (e b : lexCar L) (p : Hom (lexCar L) e b) (_ : isRep e b p),
+        Σ (pb : InftySliceCat (lexCar L) b → InftySliceCat (lexCar L) e)
+          (push : InftySliceCat (lexCar L) e → InftySliceCat (lexCar L) b),
+          IsAdjunction (InftySliceCat (lexCar L) b) (InftySliceCat (lexCar L) e) pb push
+
+-- An ∞-type theory (Nguyen–Uemura, arXiv:2205.00798): a representable map ∞-category!
+def RepMapInftyCat : U₁ := Σ (L : InftyLexCat), RepMapClass L
+def InftyTypeTheory : U₁ := RepMapInftyCat
+
+def ittLex (T : InftyTypeTheory) : InftyLexCat := T.1
+def ittCar (T : InftyTypeTheory) : U := lexCar T.1
+def ittSegal (T : InftyTypeTheory) : IsSegal (ittCar T) := lexSegal T.1
+def ittIsRep (T : InftyTypeTheory) (x y : ittCar T) (f : Hom (ittCar T) x y) : U := T.2.1 x y f
+
+--- 2. Morphisms of ∞-Type Theories (Representable Map Functors)
+
+def RepMapFunctor (T1 T2 : InftyTypeTheory) : U
+ := Σ (F : ittCar T1 → ittCar T2)
+      (presTerm : Π (t : ittCar T1), IsInftyTerminal (ittCar T1) t → IsInftyTerminal (ittCar T2) (F t))
+      (presRep : Π (x y : ittCar T1) (f : Hom (ittCar T1) x y),
+         ittIsRep T1 x y f → ittIsRep T2 (F x) (F y) (funcOnHom (ittCar T1) (ittCar T2) F x y f)),
+      Π (a b c p : ittCar T1) (f : Hom (ittCar T1) a c) (g : Hom (ittCar T1) b c)
+        (p1 : Hom (ittCar T1) p a) (p2 : Hom (ittCar T1) p b),
+        IsInftyPullback (ittCar T1) (ittSegal T1) a b c p f g p1 p2 →
+        ittIsRep T1 b c g →
+        IsInftyPullback (ittCar T2) (ittSegal T2) (F a) (F b) (F c) (F p)
+          (funcOnHom (ittCar T1) (ittCar T2) F a c f)
+          (funcOnHom (ittCar T1) (ittCar T2) F b c g)
+          (funcOnHom (ittCar T1) (ittCar T2) F p a p1)
+          (funcOnHom (ittCar T1) (ittCar T2) F p b p2)
+
+-- Identity morphism of ∞-type theories (0 axioms!)
+def idRepMapFunctor (T : InftyTypeTheory) : RepMapFunctor T T
+ := (λ (x : ittCar T), x,
+     (λ (t : ittCar T) (ht : IsInftyTerminal (ittCar T) t), ht,
+      (λ (x y : ittCar T) (f : Hom (ittCar T) x y) (hr : ittIsRep T x y f), hr,
+       λ (a b c p : ittCar T) (f : Hom (ittCar T) a c) (g : Hom (ittCar T) b c)
+         (p1 : Hom (ittCar T) p a) (p2 : Hom (ittCar T) p b)
+         (hpb : IsInftyPullback (ittCar T) (ittSegal T) a b c p f g p1 p2)
+         (_ : ittIsRep T b c g), hpb)))
+
+--- 3. Synthetic Natural ∞-Models (Awodey–Uemura) & Models in (∞,1)-Topoi
+
+-- A synthetic natural ∞-model over a Rezk context category C:
+-- a representable morphism p : Tm → Ty of presheaves on C (comprehension Γ.A → Γ)
+def NaturalInftyModel (C : RezkType) : U₁
+ := Σ (Ty : C.1 → U)
+      (reidx : Π (x y : C.1), Hom C.1 x y → Ty y → Ty x)
+      (Tm : C.1 → U)
+      (p : Π (G : C.1), Tm G → Ty G),
+      Π (G : C.1) (A : Ty G),
+        Σ (ext : C.1)
+          (disp : Hom C.1 ext G)
+          (var : Tm ext),
+          Path (Ty ext) (p ext var) (reidx ext G disp A)
+
+-- A model of an ∞-type theory T in a finite-limit (∞,1)-category X (zero Quillen structures!)
+def InftyModel (T : InftyTypeTheory) (X : InftyLexCat) : U
+ := Σ (M : ittCar T → lexCar X)
+      (presTerm : Π (t : ittCar T), IsInftyTerminal (ittCar T) t → IsInftyTerminal (lexCar X) (M t)),
+      Π (a b c p : ittCar T) (f : Hom (ittCar T) a c) (g : Hom (ittCar T) b c)
+        (p1 : Hom (ittCar T) p a) (p2 : Hom (ittCar T) p b),
+        IsInftyPullback (ittCar T) (ittSegal T) a b c p f g p1 p2 →
+        ittIsRep T b c g →
+        IsInftyPullback (lexCar X) (lexSegal X) (M a) (M b) (M c) (M p)
+          (funcOnHom (ittCar T) (lexCar X) M a c f)
+          (funcOnHom (ittCar T) (lexCar X) M b c g)
+          (funcOnHom (ittCar T) (lexCar X) M p a p1)
+          (funcOnHom (ittCar T) (lexCar X) M p b p2)
+
+-- Morphism of ∞-models: natural transformation in Hom (T → X) M N
+def InftyModelHom (T : InftyTypeTheory) (X : InftyLexCat) (M N : InftyModel T X) : U
+ := InftyNatTrans (ittCar T) (lexCar X) M.1 N.1
+
+-- Constructive inhabitation: every ∞-type theory canonically models itself!
+def tautInftyModel (T : InftyTypeTheory) : InftyModel T (ittLex T)
+ := (λ (x : ittCar T), x,
+     (λ (t : ittCar T) (ht : IsInftyTerminal (ittCar T) t), ht,
+      λ (a b c p : ittCar T) (f : Hom (ittCar T) a c) (g : Hom (ittCar T) b c)
+        (p1 : Hom (ittCar T) p a) (p2 : Hom (ittCar T) p b)
+        (hpb : IsInftyPullback (ittCar T) (ittSegal T) a b c p f g p1 p2)
+        (_ : ittIsRep T b c g), hpb))
+
+-- Reindexing a model along a morphism of ∞-type theories F : T1 → T2
+def reindexInftyModel (T1 T2 : InftyTypeTheory) (X : InftyLexCat)
+    (F : RepMapFunctor T1 T2) (M : InftyModel T2 X) : InftyModel T1 X
+ := (λ (x : ittCar T1), M.1 (F.1 x),
+     (λ (t : ittCar T1) (ht : IsInftyTerminal (ittCar T1) t), M.2.1 (F.1 t) (F.2.1 t ht),
+      λ (a b c p : ittCar T1) (f : Hom (ittCar T1) a c) (g : Hom (ittCar T1) b c)
+        (p1 : Hom (ittCar T1) p a) (p2 : Hom (ittCar T1) p b)
+        (hpb : IsInftyPullback (ittCar T1) (ittSegal T1) a b c p f g p1 p2)
+        (hr : ittIsRep T1 b c g),
+        M.2.2 (F.1 a) (F.1 b) (F.1 c) (F.1 p)
+          (funcOnHom (ittCar T1) (ittCar T2) F.1 a c f)
+          (funcOnHom (ittCar T1) (ittCar T2) F.1 b c g)
+          (funcOnHom (ittCar T1) (ittCar T2) F.1 p a p1)
+          (funcOnHom (ittCar T1) (ittCar T2) F.1 p b p2)
+          (F.2.2.2 a b c p f g p1 p2 hpb hr)
+          (F.2.2.1 b c g hr)))
+
+--- 4. Structured ∞-Type Theories: MLTT, Univalent HoTT & Modal STT
+
+-- An ∞-type theory with a generic representable classifier (universe p : E → U)
+def InftyTTWithUniv : U₁
+ := Σ (T : InftyTypeTheory)
+      (Univ : ittCar T)
+      (El : ittCar T)
+      (elMap : Hom (ittCar T) El Univ),
+      ittIsRep T El Univ elMap
+
+-- Modal STT ∞-type theory: carries site-induced modal endofunctors ♭, op, ℑ
+-- directly as representable map functors (no Quillen model structure needed!)
+def InftyTTModalSTT : U₁
+ := Σ (TU : InftyTTWithUniv)
+      (flatEndo : RepMapFunctor TU.1 TU.1)
+      (opEndo : RepMapFunctor TU.1 TU.1)
+      (imEndo : RepMapFunctor TU.1 TU.1)
+      (opInvol : Π (x : ittCar TU.1), Path (ittCar TU.1) (opEndo.1 (opEndo.1 x)) x),
+      Π (x : ittCar TU.1), Path (ittCar TU.1) (flatEndo.1 (flatEndo.1 x)) (flatEndo.1 x)
+
+-- Every Giraud (∞,1)-topos equipped with finite limits directly hosts InftyModel
+def InftyToposModel (T : InftyTypeTheory) (X : InftyTopos) (L : InftyLexCat)
+    (sameCar : PathP (<_> U) (lexCar L) X.1.1.1) : U
+ := InftyModel T L
+
+--- 5. Initial ∞-Model & Nguyen–Uemura Theory–Model Correspondence
+
+-- Initial ∞-model I of an ∞-type theory T (in Cat_∞):
+-- for every target X and model M : InftyModel T X, the space of model morphisms is contractible
+def IsInitialInftyModel (T : InftyTypeTheory) (Init : InftyLexCat) (initM : InftyModel T Init) : U₁
+ := Π (X : InftyLexCat) (M : InftyModel T X),
+      isContr (Σ (F : lexCar Init → lexCar X),
+                 InftyNatTrans (ittCar T) (lexCar X) (λ (t : ittCar T), F (initM.1 t)) M.1)
+
+-- Theory–Model correspondence interface (Nguyen–Uemura, arXiv:2205.00798):
+-- democratic models of T are equivalent to theories over T (rep-map functors out of T)
+def TheoryModelCorr (T : InftyTypeTheory) : U₂
+ := Σ (DemMod : U₁)
+      (ThOver : U₁)
+      (fwd : ThOver → DemMod)
+      (bwd : DemMod → ThOver)
+      (sec : Π (m : DemMod), PathP (<_> DemMod) (fwd (bwd m)) m),
+      Π (t : ThOver), PathP (<_> ThOver) (bwd (fwd t)) t

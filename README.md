@@ -228,7 +228,7 @@ Infinitesimal Modality was added for direct support of Synthetic Differential Ge
 * <a href="https://arxiv.org/pdf/1509.07584">Brouwer's fixed-point theorem in real-cohesive homotopy type theory</a> [Shulman]
 * <a href="https://5ht.co/three.pdf">Three-HIT theorem</a> [Bauer, van der Weide]
 
-Simplicial Type Theory
+STT
 ----------------------
 
 Directed interval Δ¹, extension types (`HomP`), MTT context locks (`ModalPi`), and opposite involution (`op-mod`) enable synthetic (∞,1)-category theory directly in the CCHM kernel.

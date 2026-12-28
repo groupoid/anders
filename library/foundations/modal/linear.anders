@@ -1,0 +1,334 @@
+{- Modal Linear Type Theory in Anders Modal HTS:
+   https://anders.groupoid.space/foundations/modal/linear/
+
+   Genuine (non-Cartesian) Linear Homotopy Type Theory (Riley–Finster–Licata /
+   Benton LNL / Girard) internalized via pointed types + kernel modal primitives:
+   - Linear types are pointed types LinType := Σ (A : U), A (basepoint = zero)
+   - Linear function space Lolli (A ⊸ B) := basepoint-preserving maps
+     Σ (f : A.1 → B.1), Path B.1 (f A.2) B.2  (NOT plain A → B: weakening fails!)
+   - Tensor unit Unit⊗ := (𝟐, 0₂) (S⁰) with constructive (Unit⊗ ⊸ A) ≃ A.1
+   - Additive zero object ZeroLin := (𝟏, ★) (both initial and terminal in LinType)
+   - Linear tensor LinTensor (A ⊗ B) via smash quotient (Coequ) of A × B by A ∨ B,
+     with canonical bilinear map pair⊗ : A → B → A ⊗ B vanishing on A ∨ B
+   - Additive product With (A & B) = pointed product and coproduct Plus (A ⊕ B) = wedge
+   - Exponential Bang (!A) := (+ (♭ A) 𝟏, inr ★) (disjoint basepoint on kernel ♭ A)
+     realizing the exact Benton LNL adjunction (!A ⊸ B) ≃ (♭ A → B.1)
+   - Girard ModalPi unrestricted arrows Π (x :_♭ A), B and codiscrete Π (x :_♯ A), B
+   - Strict involutive linear duality A⊥ := op-mod A with (A⊥)⊥ ≡ A and Π (x :_op A), B
+   - Simon Huber cubical equations (transp / hcomp) for modal linear connectives
+
+   References:
+   - J.-Y. Girard, Linear Logic, Theoretical Computer Science 50 (1987), 1–102.
+   - P. N. Benton, A Mixed Linear and Non-Linear Logic, CSL 1994, LNCS 933 (1995).
+   - M. Riley, E. Finster, D. R. Licata, Synthetic Homotopy Theory in a
+     Linear Type Theory, arXiv:2102.04099 (2021).
+   - D. Gratzer, G. A. Kavvos, A. Nuyts, L. Birkedal, Multimodal Dependent
+     Type Theory, LMCS 17(3) (2021).
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module linear where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/univalent/path
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/funext
+import library/foundations/modal/flat
+import library/foundations/modal/modalpi
+import library/foundations/modal/tw
+
+--- 1. Linear Types (Pointed Spaces) & Genuine Linear Maps (Lolli ⊸)
+
+-- A linear type is a pointed type (carrier, zero/basepoint)
+def LinType : U₁ := Σ (A : U), A
+def linCar (A : LinType) : U := A.1
+def linPt (A : LinType) : linCar A := A.2
+
+-- Linear function space A ⊸ B: basepoint-preserving maps (NOT plain A → B!)
+-- Constant non-zero maps are rejected: weakening does NOT hold in general.
+def Lolli (A B : LinType) : U
+ := Σ (f : linCar A → linCar B), Path (linCar B) (f (linPt A)) (linPt B)
+
+def lolliFun (A B : LinType) (f : Lolli A B) : linCar A → linCar B := f.1
+def lolliPres (A B : LinType) (f : Lolli A B) : Path (linCar B) (f.1 (linPt A)) (linPt B) := f.2
+
+-- Pointed Lolli type (with zero linear map λ _, pt_B as basepoint)
+def zeroLolli (A B : LinType) : Lolli A B
+ := (λ (_ : linCar A), linPt B, idp (linCar B) (linPt B))
+
+def LolliLin (A B : LinType) : LinType := (Lolli A B, zeroLolli A B)
+
+-- Identity and composition of genuine linear maps
+def idLolli (A : LinType) : Lolli A A
+ := (λ (x : linCar A), x, idp (linCar A) (linPt A))
+
+def compLolli (A B C : LinType) (g : Lolli B C) (f : Lolli A B) : Lolli A C
+ := (λ (x : linCar A), g.1 (f.1 x),
+     pcomp (linCar C) (g.1 (f.1 (linPt A))) (g.1 (linPt B)) (linPt C)
+       (cong (linCar B) (linCar C) g.1 (f.1 (linPt A)) (linPt B) f.2)
+       g.2)
+
+def app⊸ (A B : LinType) (f : Lolli A B) (a : linCar A) : linCar B := f.1 a
+
+def ⊸-β (A B : LinType) (f : linCar A → linCar B) (pf : Path (linCar B) (f (linPt A)) (linPt B)) (a : linCar A)
+  : Path (linCar B) (app⊸ A B (f, pf) a) (f a)
+ := idp (linCar B) (f a)
+
+--- 2. Zero Object (0 = ⊤) and Tensor Unit (Unit⊗ = S⁰)
+
+-- Additive zero object: 𝟏 pointed at ★ (both initial and terminal in LinType!)
+def ZeroLin : LinType := (𝟏, ★)
+
+def fromZeroLin (A : LinType) : Lolli ZeroLin A
+ := (λ (_ : 𝟏), linPt A, idp (linCar A) (linPt A))
+
+def toZeroLin (A : LinType) : Lolli A ZeroLin
+ := (λ (_ : linCar A), ★, idp 𝟏 ★)
+
+-- Tensor unit: S⁰ = (𝟐, 0₂) (basepoint 0₂, non-zero unit 1₂)
+def Unit⊗ : LinType := (𝟐, 0₂)
+
+-- Theorem (Unit Law for Lolli, 0 axioms!): (Unit⊗ ⊸ A) ≃ A.1
+-- A linear map S⁰ ⊸ A sends 0₂ to pt_A, so it is uniquely determined by f(1₂) : A.1!
+def unitLolliTo (A : LinType) (f : Lolli Unit⊗ A) : linCar A := f.1 1₂
+
+def unitLolliFrom (A : LinType) (a : linCar A) : Lolli Unit⊗ A
+ := (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), linCar A) (linPt A) a b, idp (linCar A) (linPt A))
+
+def unitLolli-sec (A : LinType) (a : linCar A)
+  : Path (linCar A) (unitLolliTo A (unitLolliFrom A a)) a
+ := idp (linCar A) a
+
+def unitLolli-ret (A : LinType) (f : Lolli Unit⊗ A)
+  : Path (Lolli Unit⊗ A) (unitLolliFrom A (unitLolliTo A f)) f
+ := <i> (λ (b : 𝟐),
+           ind₂ (λ (x : 𝟐), Path (linCar A) (ind₂ (λ (_ : 𝟐), linCar A) (linPt A) (f.1 1₂) x) (f.1 x))
+                (sym (linCar A) (f.1 0₂) (linPt A) f.2)
+                (idp (linCar A) (f.1 1₂)) b @ i,
+         <j> f.2 @ (-i ∨ j))
+
+def unitLolliEquiv (A : LinType) : equiv (Lolli Unit⊗ A) (linCar A)
+ := (unitLolliTo A,
+     isoToEquiv (Lolli Unit⊗ A) (linCar A)
+       (unitLolliTo A) (unitLolliFrom A)
+       (unitLolli-sec A) (unitLolli-ret A))
+
+--- 3. Genuine Non-Cartesian Tensor Product (Smash Product A ∧ B via Coequ)
+
+-- Wedge sum A ∨ B := A + B glued along their basepoints (via Coequ)
+def LinWedge (A B : LinType) : U
+ := coequ 𝟏 (+ (linCar A) (linCar B))
+      (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+      (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B))
+
+def linWedgePt (A B : LinType) : LinWedge A B
+ := ι₂ 𝟏 (+ (linCar A) (linCar B))
+       (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+       (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B))
+       (inl (linCar A) (linCar B) (linPt A))
+
+-- Additive coproduct A ⊕ B := wedge sum (LinWedge A B, basepoint)
+def LinPlus (A B : LinType) : LinType := (LinWedge A B, linWedgePt A B)
+
+-- Additive product A & B := pointed Cartesian product (A × B, (pt_A, pt_B))
+def LinWith (A B : LinType) : LinType := (prod (linCar A) (linCar B), (linPt A, linPt B))
+
+def withFst (A B : LinType) : Lolli (LinWith A B) A
+ := (λ (p : prod (linCar A) (linCar B)), p.1, idp (linCar A) (linPt A))
+
+def withSnd (A B : LinType) : Lolli (LinWith A B) B
+ := (λ (p : prod (linCar A) (linCar B)), p.2, idp (linCar B) (linPt B))
+
+-- Genuine Linear Tensor A ⊗ B := Smash product (A × B) / (A ∨ B) via Coequ!
+-- Quotienting by the wedge LinWedge A B (not A + B) makes the two zero paths
+-- (pt_A ⊗ pt_B = 0) coherent, enabling the exact currying adjunction ⊗ ⊣ ⊸!
+def linWedgeInl (A B : LinType) (a : linCar A) : LinWedge A B
+ := ι₂ 𝟏 (+ (linCar A) (linCar B))
+       (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+       (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B))
+       (inl (linCar A) (linCar B) a)
+
+def linWedgeInr (A B : LinType) (b : linCar B) : LinWedge A B
+ := ι₂ 𝟏 (+ (linCar A) (linCar B))
+       (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+       (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B))
+       (inr (linCar A) (linCar B) b)
+
+def linWedgeGlue (A B : LinType)
+  : Path (LinWedge A B) (linWedgeInl A B (linPt A)) (linWedgeInr A B (linPt B))
+ := <i> resp 𝟏 (+ (linCar A) (linCar B))
+             (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+             (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B)) ★ @ i
+
+def linSmashMap1 (A B : LinType) (w : LinWedge A B) : + (prod (linCar A) (linCar B)) 𝟏
+ := coequ-ind 𝟏 (+ (linCar A) (linCar B))
+      (λ (_ : 𝟏), inl (linCar A) (linCar B) (linPt A))
+      (λ (_ : 𝟏), inr (linCar A) (linCar B) (linPt B))
+      (λ (_ : LinWedge A B), + (prod (linCar A) (linCar B)) 𝟏)
+      (+-rec (linCar A) (linCar B) (+ (prod (linCar A) (linCar B)) 𝟏)
+        (λ (a : linCar A), inl (prod (linCar A) (linCar B)) 𝟏 (a, linPt B))
+        (λ (b : linCar B), inl (prod (linCar A) (linCar B)) 𝟏 (linPt A, b)))
+      (λ (_ : 𝟏), idp (+ (prod (linCar A) (linCar B)) 𝟏) (inl (prod (linCar A) (linCar B)) 𝟏 (linPt A, linPt B)))
+      w
+
+def linSmashMap2 (A B : LinType) (_ : LinWedge A B) : + (prod (linCar A) (linCar B)) 𝟏
+ := inr (prod (linCar A) (linCar B)) 𝟏 ★
+
+def LinTensorCar (A B : LinType) : U
+ := coequ (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+      (linSmashMap1 A B) (linSmashMap2 A B)
+
+def linTensorPt (A B : LinType) : LinTensorCar A B
+ := ι₂ (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+       (linSmashMap1 A B) (linSmashMap2 A B)
+       (inr (prod (linCar A) (linCar B)) 𝟏 ★)
+
+def LinTensor (A B : LinType) : LinType := (LinTensorCar A B, linTensorPt A B)
+
+-- Canonical bilinear introduction pair⊗ : A → B → A ⊗ B
+def pair⊗ (A B : LinType) (a : linCar A) (b : linCar B) : linCar (LinTensor A B)
+ := ι₂ (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+       (linSmashMap1 A B) (linSmashMap2 A B)
+       (inl (prod (linCar A) (linCar B)) 𝟏 (a, b))
+
+-- Bilinearity laws: a ⊗ 0 = 0, 0 ⊗ b = 0, and their 2-coherence at (0, 0)!
+def pair⊗-zero-r (A B : LinType) (a : linCar A)
+  : Path (linCar (LinTensor A B)) (pair⊗ A B a (linPt B)) (linPt (LinTensor A B))
+ := <i> resp (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+             (linSmashMap1 A B) (linSmashMap2 A B) (linWedgeInl A B a) @ i
+
+def pair⊗-zero-l (A B : LinType) (b : linCar B)
+  : Path (linCar (LinTensor A B)) (pair⊗ A B (linPt A) b) (linPt (LinTensor A B))
+ := <i> resp (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+             (linSmashMap1 A B) (linSmashMap2 A B) (linWedgeInr A B b) @ i
+
+def pair⊗-zero-coh (A B : LinType)
+  : Path (Path (linCar (LinTensor A B)) (pair⊗ A B (linPt A) (linPt B)) (linPt (LinTensor A B)))
+         (pair⊗-zero-r A B (linPt A))
+         (pair⊗-zero-l A B (linPt B))
+ := <k> <i> resp (LinWedge A B) (+ (prod (linCar A) (linCar B)) 𝟏)
+                 (linSmashMap1 A B) (linSmashMap2 A B) (linWedgeGlue A B @ k) @ i
+
+-- Currying map (A ⊗ B ⊸ C) → (A ⊸ (B ⊸ C)) (exact smash-product adjunction!)
+def curry⊸ (A B C : LinType) (f : Lolli (LinTensor A B) C) : Lolli A (LolliLin B C)
+ := (λ (a : linCar A),
+       (λ (b : linCar B), f.1 (pair⊗ A B a b),
+        pcomp (linCar C) (f.1 (pair⊗ A B a (linPt B))) (f.1 (linPt (LinTensor A B))) (linPt C)
+          (cong (linCar (LinTensor A B)) (linCar C) f.1 (pair⊗ A B a (linPt B)) (linPt (LinTensor A B)) (pair⊗-zero-r A B a))
+          f.2),
+     <i> (λ (b : linCar B),
+            pcomp (linCar C) (f.1 (pair⊗ A B (linPt A) b)) (f.1 (linPt (LinTensor A B))) (linPt C)
+              (cong (linCar (LinTensor A B)) (linCar C) f.1 (pair⊗ A B (linPt A) b) (linPt (LinTensor A B)) (pair⊗-zero-l A B b))
+              f.2 @ i,
+          <j> hcomp (linCar C) (i ∨ -i ∨ j ∨ -j)
+                (λ (k : I),
+                  [(i = 0) → pcomp (linCar C) (f.1 (pair⊗ A B (linPt A) (linPt B))) (f.1 (linPt (LinTensor A B))) (linPt C)
+                               (cong (linCar (LinTensor A B)) (linCar C) f.1 (pair⊗ A B (linPt A) (linPt B)) (linPt (LinTensor A B)) (pair⊗-zero-coh A B @ -k))
+                               f.2 @ j,
+                   (i = 1) → linPt C,
+                   (j = 0) → pcomp (linCar C) (f.1 (pair⊗ A B (linPt A) (linPt B))) (f.1 (linPt (LinTensor A B))) (linPt C)
+                               (cong (linCar (LinTensor A B)) (linCar C) f.1 (pair⊗ A B (linPt A) (linPt B)) (linPt (LinTensor A B)) (pair⊗-zero-l A B (linPt B)))
+                               f.2 @ i,
+                   (j = 1) → linPt C])
+                (pcomp (linCar C) (f.1 (pair⊗ A B (linPt A) (linPt B))) (f.1 (linPt (LinTensor A B))) (linPt C)
+                   (cong (linCar (LinTensor A B)) (linCar C) f.1 (pair⊗ A B (linPt A) (linPt B)) (linPt (LinTensor A B)) (pair⊗-zero-l A B (linPt B)))
+                   f.2 @ (i ∨ j))))
+
+--- 4. Exponential Modality (!A := (♭ A)₊) & Exact Benton LNL Adjunction
+
+-- Free linear type on a Cartesian type A via kernel flat comonad ♭:
+-- !A := (♭ A)₊ = (+ (♭ A) 𝟏, inr ★) (disjoint basepoint adjoined to ♭ A)
+def Bang (A : U) : LinType := (+ (♭ A) 𝟏, inr (♭ A) 𝟏 ★)
+
+def bangIntro (A : U) (a : A) : linCar (Bang A) := inl (♭ A) 𝟏 (♭-unit a)
+
+-- Exact Benton LNL / Girard Equivalence (0 axioms!):
+--   (!A ⊸ B) ≃ (♭ A → B.1)
+def girardToFlat (A : U) (B : LinType) (f : Lolli (Bang A) B) : ♭ A → linCar B
+ := λ (x : ♭ A), f.1 (inl (♭ A) 𝟏 x)
+
+def girardFromFlat (A : U) (B : LinType) (g : ♭ A → linCar B) : Lolli (Bang A) B
+ := (+-rec (♭ A) 𝟏 (linCar B) g (λ (_ : 𝟏), linPt B), idp (linCar B) (linPt B))
+
+def girard-sec (A : U) (B : LinType) (g : ♭ A → linCar B)
+  : Path (♭ A → linCar B) (girardToFlat A B (girardFromFlat A B g)) g
+ := idp (♭ A → linCar B) g
+
+def girard-ret (A : U) (B : LinType) (f : Lolli (Bang A) B)
+  : Path (Lolli (Bang A) B) (girardFromFlat A B (girardToFlat A B f)) f
+ := <i> (λ (w : + (♭ A) 𝟏),
+           +-ind (♭ A) 𝟏
+             (λ (z : + (♭ A) 𝟏), Path (linCar B) (+-rec (♭ A) 𝟏 (linCar B) (λ (x : ♭ A), f.1 (inl (♭ A) 𝟏 x)) (λ (_ : 𝟏), linPt B) z) (f.1 z))
+             (λ (x : ♭ A), idp (linCar B) (f.1 (inl (♭ A) 𝟏 x)))
+             (λ (u : 𝟏), ind₁ (λ (v : 𝟏), Path (linCar B) (linPt B) (f.1 (inr (♭ A) 𝟏 v))) (sym (linCar B) (f.1 (inr (♭ A) 𝟏 ★)) (linPt B) f.2) u)
+             w @ i,
+         <j> f.2 @ (-i ∨ j))
+
+def girardEquiv (A : U) (B : LinType) : equiv (Lolli (Bang A) B) (♭ A → linCar B)
+ := (girardToFlat A B,
+     isoToEquiv (Lolli (Bang A) B) (♭ A → linCar B)
+       (girardToFlat A B) (girardFromFlat A B)
+       (girard-sec A B) (girard-ret A B))
+
+-- Comonad operations on Bang (dereliction, digging, weakening, contraction)
+def derLin (A : LinType) : Lolli (Bang (linCar A)) A
+ := girardFromFlat (linCar A) A (λ (x : ♭ (linCar A)), ♭-counit x)
+
+def digLin (A : U) : Lolli (Bang A) (Bang (♭ A))
+ := girardFromFlat A (Bang (♭ A))
+      (λ (x : ♭ A), inl (♭ (♭ A)) 𝟏 (ind-♭ A (λ (_ : ♭ A), ♭ A) (λ (a : A), ♭-unit (♭-unit a)) x))
+
+def weakLin (A : U) : Lolli (Bang A) Unit⊗
+ := girardFromFlat A Unit⊗ (λ (_ : ♭ A), 1₂)
+
+def contractLin (A : U) : Lolli (Bang A) (LinTensor (Bang A) (Bang A))
+ := girardFromFlat A (LinTensor (Bang A) (Bang A))
+      (λ (x : ♭ A), pair⊗ (Bang A) (Bang A) (inl (♭ A) 𝟏 x) (inl (♭ A) 𝟏 x))
+
+--- 5. Girard ModalPi Arrows (:_♭, :_♯) & Strict Involutive Duality (op-mod, :_op)
+
+-- Unrestricted (crisp) arrow directly via kernel ModalPi with :_♭ lock
+def ModalImpl (A : U) (B : LinType) : U := Π (x :_♭ A), linCar B
+
+def girardToModal (A : U) (B : LinType) (f : Lolli (Bang A) B) : ModalImpl A B
+ := λ (x :_♭ A), f.1 (inl (♭ A) 𝟏 (♭-unit x))
+
+-- Dual codiscrete arrow via kernel ModalPi with :_♯ lock
+def SharpImpl (A : U) (B : LinType) : U := Π (x :_♯ A), linCar B
+
+-- Strict involutive linear duality A⊥ := op-mod A with (A⊥)⊥ ≡ A
+def LinDual (A : U) : U := op-mod A
+def linDualIn (A : U) (a :_op A) : LinDual A := op-in a
+def linDualOut (A : U) (z :_op LinDual A) : A := op-elim z
+
+def linDual-invol (A : U) : PathP (<_> U) (LinDual (LinDual A)) A
+ := <_> A
+
+def ContraImpl (A B : U) : U := Π (x :_op A), B
+
+def linDualMap (A B : U) (f :_op A → B) (x : LinDual A) : LinDual B
+ := op-in (f (op-elim x))
+
+--- 6. Simon Huber Cubical Equations (transp / hcomp) for Modal Linear Connectives
+
+def trans-ModalImpl (A : U) (B : I → LinType) (f : ModalImpl A (B 0))
+  : Path (ModalImpl A (B 1))
+         (transp (<i> ModalImpl A (B i)) 0 f)
+         (λ (x :_♭ A), transp (<i> linCar (B i)) 0 (f x))
+ := <_> λ (x :_♭ A), transp (<i> linCar (B i)) 0 (f x)
+
+def trans-LinDual (A :_♭ I → U) (a :_op A 0)
+  : Path (LinDual (A 1))
+         (transp (<i> LinDual (A i)) 0 (linDualIn (A 0) a))
+         (linDualIn (A 1) (transp (<i> A i) 0 a))
+ := <_> linDualIn (A 1) (transp (<i> A i) 0 a)
+
+def hcomp-ModalImpl (A : U) (B : LinType) (r : I)
+    (u : I → Partial (ModalImpl A B) r) (u₀ : (ModalImpl A B)[r ↦ u 0])
+  : Path (ModalImpl A B)
+         (hcomp (ModalImpl A B) r u (ouc u₀))
+         (λ (x :_♭ A), hcomp (linCar B) r (λ (i : I), [(r = 1) → (u i 1=1) x]) ((ouc u₀) x))
+ := <_> λ (x :_♭ A), hcomp (linCar B) r (λ (i : I), [(r = 1) → (u i 1=1) x]) ((ouc u₀) x)

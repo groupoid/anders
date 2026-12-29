@@ -18,7 +18,7 @@ let help =
 Information about shell commands can be found at ‘:h’."
 
 let banner =
-  Printf.sprintf "Anders Proof Assistant version 5.12.2-pre
+  Printf.sprintf "Anders Modal Simplicial HTS 5.12.2 (release)
 Copyright © 2016–2026 Groupoid Infinity."
 
 let loaded : Files.t ref = ref Files.empty

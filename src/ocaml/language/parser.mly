@@ -1,7 +1,6 @@
 %{ open Language.Spec
    open Printer
    open Module
-   open Prefs
 
   let ident x = Ident (x, 0L)
 
@@ -96,6 +95,8 @@
 
 %nonassoc NEGATE
 %nonassoc DOT
+%nonassoc EXP5_REDUCE
+%nonassoc LSQ
 
 %start <Module.file> file
 %start <Module.command> repl
@@ -206,7 +207,7 @@ exp4 :
 
 exp5:
   | exp6 LSQ exp2 MAP exp2 RSQ { ESub ($1, $3, $5) }
-  | exp6 { $1 }
+  | exp6 %prec EXP5_REDUCE { $1 }
 
 exp6:
   | HOLE { EHole }
@@ -226,8 +227,3 @@ declarations:
   | DEF any_ident params COLON exp2 DEFEQ EXT { Ext ($2, mtelescope ePi eModalPi $5 $3, $7) }
   | DEF any_ident params DEFEQ exp2 { Def ($2, None, mtelescope eLam eModalLam $5 $3) }
   | AXIOM any_ident params COLON exp2 { Axiom ($2, mtelescope ePi eModalPi $5 $3) }
-
-decl:
-  | DEF any_ident params COLON exp2 DEFEQ exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, $5, $7) }
-  | DEF any_ident params DEFEQ exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, EHole, $5) }
-  | AXIOM any_ident params COLON exp2 { EDef ($2, List.map (fun (_, p, a) -> (p, a)) $3, $5, EHole) }

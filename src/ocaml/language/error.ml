@@ -1,7 +1,6 @@
 open Language.Prelude
 open Language.Spec
 open Printer
-open Prefs
 
 exception Kernel             of error
 exception Parser             of int * string * string

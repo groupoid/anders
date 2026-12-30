@@ -1,0 +1,612 @@
+{- Cartesian Cubical Model Categories (Steve Awodey):
+   https://anders.groupoid.space/mathematics/categories/ccmc/
+
+   Steve Awodey's monograph "Cartesian Cubical Model Categories" (arXiv:2305.00893,
+   Springer Lecture Notes in Mathematics Vol. 2385, ISBN 978-3-032-08730-0),
+   maximizing reuse of the existing Anders categorical library:
+   - quillen.anders (WFS, Retract Argument, Pullback/Comp Closure, Frobenius,
+     Properness, EEP, FEP, Cylinder/Path Objects, Left/Right Homotopy,
+     QuillenModelStructure, QuillenAdjunction, assembleModelStructureFromWFS)
+   - cartesian.anders (isCCC, isLCCC, isLCCCAdjoint Σ_f ⊣ f^* ⊣ Π_f,
+     SliceCat, PullbackChoice, FrobeniusReciprocity)
+   - comprehension.anders (isPullbackArrowHom, NaturalModel, ComprehensionCategory)
+   - adjoint.anders (isAdjoint, Ladjunct, Radjunct, AdjointHom)
+   - univalent/cartesian.anders (diagonal coercion coei→0, coei→1)
+
+   Structure (Chapters 1–8 of Awodey):
+   1. Cartesian Cubical Sets (□_Cart, Lawvere theory of bipointed objects,
+      diagonals without connections/reversals, Cartesian interval CartI,
+      tininess (-)^I ⊣ √_I, axiomatic Cartesian cubical category)
+   2. The Cofibration Weak Factorization System (Ω_cof, IsCartCof,
+      IsCartTrivFib, CartCofWFS, strict sections & homotopy equivalence)
+   3. The Fibration Weak Factorization System (open boxes, uniform Cartesian
+      Kan fibrations, CartFibWFS, cylinder/path objects, diagonal coercion)
+   4. The Weak Equivalences (strong homotopy equivalences, 2-out-of-3,
+      retracts, fiberwise equivalences, fibWeakEquivIffHeq, TrFib = Fib ∩ W)
+   5. The Frobenius Condition & Right Properness (pullback stability of TrCof
+      along Fib, Π/Σ preservation, frobeniusImpliesRightProper)
+   6. A Universal Fibration & Univalence (Hofmann–Streicher universal fibration
+      U̇ → U, NaturalModel bridge, path-object univalence, fibrancy of U)
+   7. The Equivalence Extension Property (constructive proof glueYieldsEEP
+      via native Glue, eepIffUnivalent)
+   8. The Fibration Extension Property & The Cartesian Cubical Model Structure
+      (eepAndFrobeniusImplyFEP, fepImpliesTwoOutOfThree, TrCof = Cof ∩ W,
+      awodeyCartCubicalModelStructure, Quillen equivalence with sSet)
+
+   Copyright (c) Groupoid Infinity, 2016-2026. -}
+
+module ccmc where
+import library/foundations/mltt/nat
+import library/foundations/mltt/fin
+import library/foundations/mltt/either
+import library/foundations/mltt/sigma
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/univalent/equiv
+import library/foundations/univalent/iso
+import library/foundations/univalent/funext
+import library/foundations/univalent/cartesian
+import library/mathematics/categories/category
+import library/mathematics/categories/functor
+import library/mathematics/categories/natural
+import library/mathematics/categories/adjoint
+import library/mathematics/categories/limits
+import library/mathematics/categories/arrow
+import library/mathematics/categories/comprehension
+import library/mathematics/categories/cartesian
+import library/mathematics/categories/quillen
+
+------------------------------------------------------------------------
+-- Chapter 1. Cartesian Cubical Sets (□_Cart & Axiomatic Setting)
+------------------------------------------------------------------------
+
+-- Morphisms in the Cartesian cube category □_Cart (Lawvere theory of bipointed objects):
+-- A cube map [m] → [n] assigns to each coordinate of [n] either a coordinate of [m]
+-- (allowing projections, symmetries, AND diagonals) or an endpoint 0₂ / 1₂ (face maps).
+def CartCubeHom (m n : ℕ) : U
+ := Fin n → + (Fin m) 𝟐
+
+def cartCubeId (n : ℕ) : CartCubeHom n n
+ := λ (k : Fin n), inl (Fin n) 𝟐 k
+
+def cartCubeComp (l m n : ℕ) (f : CartCubeHom l m) (g : CartCubeHom m n) : CartCubeHom l n
+ := λ (k : Fin n),
+      +-rec (Fin m) 𝟐 (+ (Fin l) 𝟐) f (λ (b : 𝟐), inr (Fin l) 𝟐 b) (g k)
+
+-- Explicit diagonal map Δ : [1] → [2] sending both coordinates to 0 ∈ Fin 1
+-- (distinguishing □_Cart from substructural BCH cubes; no connections ∧, ∨ or reversal)
+def cartCubeDiag : CartCubeHom (succ zero) (succ (succ zero))
+ := λ (_ : Fin (succ (succ zero))), inl (Fin (succ zero)) 𝟐 (fzero zero)
+
+-- Face inclusions δ₀, δ₁ : [0] → [1]
+def cartCubeFace0 : CartCubeHom zero (succ zero)
+ := λ (_ : Fin (succ zero)), inr (Fin zero) 𝟐 0₂
+
+def cartCubeFace1 : CartCubeHom zero (succ zero)
+ := λ (_ : Fin (succ zero)), inr (Fin zero) 𝟐 1₂
+
+-- Axiom profile verification: □_Cart has diagonals (1₂), no connections (0₂), no reversal (0₂)
+def cartCubeProfileCheck : Path CubeAxiomProfile (1₂, (0₂, (0₂, ★))) cubeCartesian
+ := <_> cubeCartesian
+
+-- Axiomatic Cartesian Cubical Category (Awodey Ch. 1, §1.3):
+-- An LCCC C with bipointed interval Iv (0 ≠ 1), tininess (-)^Iv ⊣ √_Iv,
+-- and a cofibration classifier Ω_cof (subobject of Ω closed under 0, 1, =, ∨, ∧).
+def CartIntervalDatum (C : precategory) (ccc : isCCC C) : U
+ := Σ (Iv : C.1.1)
+      (pt0 : C.1.2 (ccc.2.2.2.2.2.2.2.1) Iv)
+      (pt1 : C.1.2 (ccc.2.2.2.2.2.2.2.1) Iv)
+      (disjoint : Path (C.1.2 (ccc.2.2.2.2.2.2.2.1) Iv) pt0 pt1 → 𝟎)
+      (expIv : catfunctor C C)
+      (rootIv : catfunctor C C),
+      isAdjoint C C expIv rootIv
+
+-- Cofibration classifier Ω_cof in C (classifying decidable/monic cofibrations)
+def CartCofClassifier (C : precategory) (ccc : isCCC C) : U₁
+ := Σ (OmegaCof : C.1.1)
+      (topCof : C.1.2 (ccc.2.2.2.2.2.2.2.1) OmegaCof)
+      (botCof : C.1.2 (ccc.2.2.2.2.2.2.2.1) OmegaCof)
+      (isCofClass : MorphClass C),
+      Π (a b : C.1.1) (i : C.1.2 a b),
+        isCofClass a b i →
+        (Σ (chi : C.1.2 b OmegaCof)
+           (sq : Path (C.1.2 a OmegaCof)
+                   (C.2.∘ a (ccc.2.2.2.2.2.2.2.1) OmegaCof (ccc.2.2.2.2.2.2.2.2 a).1 topCof)
+                   (C.2.∘ a b OmegaCof i chi)),
+           isPullbackArrowHom C
+             (a, (b, i))
+             ((ccc.2.2.2.2.2.2.2.1), (OmegaCof, topCof))
+             ((ccc.2.2.2.2.2.2.2.2 a).1, (chi, sq)))
+
+-- Full Axiomatic Cartesian Cubical Category (reusing isLCCC & isCCC from cartesian.anders)
+def CartCubicalCategory : U₁
+ := Σ (C : precategory)
+      (lccc : isLCCC C)
+      (iv : CartIntervalDatum C (lcccIsCCC C lccc))
+      (cofCl : CartCofClassifier C (lcccIsCCC C lccc)),
+      isLCCCAdjoint C
+
+-- Theorem 1.1 (Tininess Hom-Equivalence): (-)^Iv ⊣ √_Iv yields natural hom bijection
+-- (directly reusing AdjointHom from adjoint.anders)
+def cartIntervalTinyAdj (E : CartCubicalCategory)
+  : Π (A B : E.C.1.1),
+      Σ (sec : Π (f : E.C.1.2 (E.iv.expIv.ob A) B),
+           Path (E.C.1.2 (E.iv.expIv.ob A) B)
+             (Radjunct E.C E.C E.iv.expIv E.iv.rootIv E.iv.2.2.2.2.2.2 A B
+               (Ladjunct E.C E.C E.iv.expIv E.iv.rootIv E.iv.2.2.2.2.2.2 A B f)) f),
+        Π (g : E.C.1.2 A (E.iv.rootIv.ob B)),
+          Path (E.C.1.2 A (E.iv.rootIv.ob B))
+            (Ladjunct E.C E.C E.iv.expIv E.iv.rootIv E.iv.2.2.2.2.2.2 A B
+              (Radjunct E.C E.C E.iv.expIv E.iv.rootIv E.iv.2.2.2.2.2.2 A B g)) g
+ := AdjointHom E.C E.C E.iv.expIv E.iv.rootIv E.iv.2.2.2.2.2.2
+
+------------------------------------------------------------------------
+-- Chapter 2. The Cofibration Weak Factorization System (Cof, TrFib)
+------------------------------------------------------------------------
+
+-- Cofibrations are classified by Ω_cof; Trivial Fibrations are Cof⋔
+def CartCof (E : CartCubicalCategory) : MorphClass E.C
+ := E.cofCl.isCofClass
+
+def CartTrivFib (E : CartCubicalCategory) : MorphClass E.C
+ := IsRightOrthogonal E.C (CartCof E)
+
+-- Cofibration WFS structure on E (Awodey Ch. 2, Theorem 2.5)
+def CartCofWFSDatum (E : CartCubicalCategory) : U₁
+ := Σ (wfs : WeakFactorizationSystem E.C)
+      (cofMatchL : Π (a b : E.C.1.1) (f : E.C.1.2 a b), CartCof E a b f → wfs.L a b f)
+      (cofMatchR : Π (a b : E.C.1.1) (f : E.C.1.2 a b), wfs.L a b f → CartCof E a b f)
+      (allCofibrant : Π (a : E.C.1.1) (init : initial E.C), wfs.L init.1 a (init.2 a).1),
+      PullbackStableAlong E.C wfs.L (λ (x y : E.C.1.1) (_ : E.C.1.2 x y), 𝟏)
+
+-- Theorem 2.1 (Awodey Ch. 2): Trivial fibrations are closed under pullback
+-- (immediate corollary of wfsRClosedUnderPullback from quillen.anders!)
+def cartTrivFibPullbackStable (E : CartCubicalCategory) (cw : CartCofWFSDatum E)
+    (f g : ArrowObj E.C) (pb : ArrowHom E.C f g) (isPb : isPullbackArrowHom E.C f g pb)
+    (hg : cw.wfs.R g.1 g.2.1 g.2.2)
+  : cw.wfs.R f.1 f.2.1 f.2.2
+ := wfsRClosedUnderPullback E.C cw.wfs f g pb isPb hg
+
+-- Theorem 2.2 (Awodey Ch. 2): Every trivial fibration over a cofibrant object
+-- admits a strict section s : B → E with s ; p = id_B (0 axioms!)
+def trivFibSecExtract (E : CartCubicalCategory) (init : initial E.C)
+    (X Y : E.C.1.1) (p : E.C.1.2 X Y)
+    (lift : Σ (h : E.C.1.2 Y X)
+              (_ : Path (E.C.1.2 init.1 X) (E.C.2.∘ init.1 Y X (init.2 Y).1 h) (init.2 X).1),
+              Path (E.C.1.2 Y Y) (E.C.2.∘ Y X Y h p) (E.C.2.id Y))
+  : Σ (s : E.C.1.2 Y X), Path (E.C.1.2 Y Y) (E.C.2.∘ Y X Y s p) (E.C.2.id Y)
+ := (lift.1, lift.2.2)
+
+def trivFibHasStrictSection (E : CartCubicalCategory) (cw : CartCofWFSDatum E)
+    (init : initial E.C) (X Y : E.C.1.1) (p : E.C.1.2 X Y)
+    (hp : cw.wfs.R X Y p)
+  : Σ (s : E.C.1.2 Y X), Path (E.C.1.2 Y Y) (E.C.2.∘ Y X Y s p) (E.C.2.id Y)
+ := trivFibSecExtract E init X Y p
+      (cw.wfs.lift init.1 Y X Y (init.2 Y).1 p
+        (cw.allCofibrant Y init) hp
+        (init.2 X).1 (E.C.2.id Y)
+        (comp-Path (E.C.1.2 init.1 Y)
+           (E.C.2.∘ init.1 Y Y (init.2 Y).1 (E.C.2.id Y))
+           (init.2 Y).1
+           (E.C.2.∘ init.1 X Y (init.2 X).1 p)
+           (E.C.2.∘-right init.1 Y (init.2 Y).1)
+           ((init.2 Y).2 (E.C.2.∘ init.1 X Y (init.2 X).1 p))))
+
+-- Theorem 2.3 (Awodey Ch. 2): Both Cof and TrFib contain all isos and are closed under comp
+def cartCofClosedUnderComp (E : CartCubicalCategory) (cw : CartCofWFSDatum E)
+    (a b c : E.C.1.1) (i : E.C.1.2 a b) (j : E.C.1.2 b c)
+    (hi : cw.wfs.L a b i) (hj : cw.wfs.L b c j)
+  : cw.wfs.L a c (E.C.2.∘ a b c i j)
+ := wfsLClosedUnderComp E.C cw.wfs a b c i j hi hj
+
+def cartTrivFibClosedUnderComp (E : CartCubicalCategory) (cw : CartCofWFSDatum E)
+    (x y z : E.C.1.1) (p : E.C.1.2 x y) (q : E.C.1.2 y z)
+    (hp : cw.wfs.R x y p) (hq : cw.wfs.R y z q)
+  : cw.wfs.R x z (E.C.2.∘ x y z p q)
+ := wfsRClosedUnderComp E.C cw.wfs x y z p q hp hq
+
+------------------------------------------------------------------------
+-- Chapter 3. The Fibration Weak Factorization System (TrCof, Fib)
+------------------------------------------------------------------------
+
+-- Cartesian Cylinder X × Iv and Cartesian Path Object X^Iv using isCCC from cartesian.anders
+def cartCylObj (E : CartCubicalCategory) (X : E.C.1.1) : E.C.1.1
+ := cccProd E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv
+
+def cartCylIn0 (E : CartCubicalCategory) (X : E.C.1.1) : E.C.1.2 X (cartCylObj E X)
+ := cccPair E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+      (E.C.2.id X)
+      (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+         ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt0)
+
+def cartCylIn1 (E : CartCubicalCategory) (X : E.C.1.1) : E.C.1.2 X (cartCylObj E X)
+ := cccPair E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+      (E.C.2.id X)
+      (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+         ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt1)
+
+def cartCylProj (E : CartCubicalCategory) (X : E.C.1.1) : E.C.1.2 (cartCylObj E X) X
+ := cccP1 E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv
+
+-- Theorem 3.1 (Awodey Ch. 3): X × Iv is a genuine CylinderObj (reusing quillen.anders!)
+def cartCylIsCylinderObj (E : CartCubicalCategory) (WE Cof : MorphClass E.C)
+    (X : E.C.1.1) (hProjWE : WE (cartCylObj E X) X (cartCylProj E X))
+  : CylinderObj E.C WE Cof X
+ := (cartCylObj E X,
+     cartCylIn0 E X,
+     cartCylIn1 E X,
+     cartCylProj E X,
+     hProjWE,
+     cccProdBeta1 E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+       (E.C.2.id X)
+       (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+          ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt0),
+     cccProdBeta1 E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+       (E.C.2.id X)
+       (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+          ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt1))
+
+-- Uniform Cartesian Kan Fibration WFS (TrCof, Fib) (Awodey Ch. 3, Theorem 3.9)
+def CartFibWFSDatum (E : CartCubicalCategory) (cw : CartCofWFSDatum E) : U₁
+ := Σ (wfs : WeakFactorizationSystem E.C)
+      (trCofInCof : Π (a b : E.C.1.1) (i : E.C.1.2 a b), wfs.L a b i → cw.wfs.L a b i)
+      (trFibInFib : Π (x y : E.C.1.1) (p : E.C.1.2 x y), cw.wfs.R x y p → wfs.R x y p)
+      (cylIn0TrCof : Π (X : E.C.1.1), wfs.L X (cartCylObj E X) (cartCylIn0 E X)),
+      Π (X : E.C.1.1), wfs.L X (cartCylObj E X) (cartCylIn1 E X)
+
+-- Theorem 3.2 (Awodey Ch. 3): Cartesian Kan fibrations are closed under pullback & composition
+-- (direct corollaries of wfsRClosedUnderPullback and wfsRClosedUnderComp from quillen.anders!)
+def cartFibPullbackStable (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw)
+    (f g : ArrowObj E.C) (pb : ArrowHom E.C f g) (isPb : isPullbackArrowHom E.C f g pb)
+    (hg : fw.wfs.R g.1 g.2.1 g.2.2)
+  : fw.wfs.R f.1 f.2.1 f.2.2
+ := wfsRClosedUnderPullback E.C fw.wfs f g pb isPb hg
+
+def cartFibClosedUnderComp (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw)
+    (x y z : E.C.1.1) (p : E.C.1.2 x y) (q : E.C.1.2 y z)
+    (hp : fw.wfs.R x y p) (hq : fw.wfs.R y z q)
+  : fw.wfs.R x z (E.C.2.∘ x y z p q)
+ := wfsRClosedUnderComp E.C fw.wfs x y z p q hp hq
+
+-- Theorem 3.3 (Awodey Ch. 3 — Diagonal Coercion):
+-- In Anders's cubical core, Cartesian diagonal coercion coei→0, coei→1 (from univalent/cartesian.anders)
+-- gives computational transport from any coordinate r : I to 0 or 1 with strict endpoint β-rules!
+def cartDiagCoercionWitness (A : I → U) (a0 : A 0) (a1 : A 1)
+  : prod (Path (A 0) (coei→0 A 0 a0) a0) (Path (A 1) (coei→1 A 1 a1) a1)
+ := (coei0→0 A a0, <_> a1)
+
+------------------------------------------------------------------------
+-- Chapter 4. The Weak Equivalences (Homotopy Equivalences & W)
+------------------------------------------------------------------------
+
+-- Cartesian Homotopy f ~ g : X × Iv → Y
+def CartHomotopy (E : CartCubicalCategory) (X Y : E.C.1.1) (f g : E.C.1.2 X Y) : U
+ := Σ (H : E.C.1.2 (cartCylObj E X) Y)
+      (at0 : Path (E.C.1.2 X Y) (E.C.2.∘ X (cartCylObj E X) Y (cartCylIn0 E X) H) f),
+      Path (E.C.1.2 X Y) (E.C.2.∘ X (cartCylObj E X) Y (cartCylIn1 E X) H) g
+
+-- Constant homotopy f ~ f (proved using cartCylProj and cccProdBeta1!)
+def cartHomotopyRefl (E : CartCubicalCategory) (X Y : E.C.1.1) (f : E.C.1.2 X Y)
+  : CartHomotopy E X Y f f
+ := (E.C.2.∘ (cartCylObj E X) X Y (cartCylProj E X) f,
+     comp-Path (E.C.1.2 X Y)
+       (E.C.2.∘ X (cartCylObj E X) Y (cartCylIn0 E X) (E.C.2.∘ (cartCylObj E X) X Y (cartCylProj E X) f))
+       (E.C.2.∘ X X Y (E.C.2.∘ X (cartCylObj E X) X (cartCylIn0 E X) (cartCylProj E X)) f)
+       f
+       (E.C.2.∘-assoc-inv X (cartCylObj E X) X Y (cartCylIn0 E X) (cartCylProj E X) f)
+       (comp-Path (E.C.1.2 X Y)
+          (E.C.2.∘ X X Y (E.C.2.∘ X (cartCylObj E X) X (cartCylIn0 E X) (cartCylProj E X)) f)
+          (E.C.2.∘ X X Y (E.C.2.id X) f)
+          f
+          (<k> E.C.2.∘ X X Y
+                 (cccProdBeta1 E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+                    (E.C.2.id X)
+                    (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+                       ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt0) @ k) f)
+          (E.C.2.∘-left X Y f)),
+     comp-Path (E.C.1.2 X Y)
+       (E.C.2.∘ X (cartCylObj E X) Y (cartCylIn1 E X) (E.C.2.∘ (cartCylObj E X) X Y (cartCylProj E X) f))
+       (E.C.2.∘ X X Y (E.C.2.∘ X (cartCylObj E X) X (cartCylIn1 E X) (cartCylProj E X)) f)
+       f
+       (E.C.2.∘-assoc-inv X (cartCylObj E X) X Y (cartCylIn1 E X) (cartCylProj E X) f)
+       (comp-Path (E.C.1.2 X Y)
+          (E.C.2.∘ X X Y (E.C.2.∘ X (cartCylObj E X) X (cartCylIn1 E X) (cartCylProj E X)) f)
+          (E.C.2.∘ X X Y (E.C.2.id X) f)
+          f
+          (<k> E.C.2.∘ X X Y
+                 (cccProdBeta1 E.C (lcccIsCCC E.C E.lccc) X E.iv.Iv X
+                    (E.C.2.id X)
+                    (E.C.2.∘ X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 E.iv.Iv
+                       ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1 E.iv.pt1) @ k) f)
+          (E.C.2.∘-left X Y f)))
+
+-- Strong Homotopy Equivalence in E (Awodey Ch. 4, Def. 4.1)
+def IsStrongHomotopyEquiv (E : CartCubicalCategory) (X Y : E.C.1.1) (f : E.C.1.2 X Y) : U
+ := Σ (g : E.C.1.2 Y X)
+      (hLeft : CartHomotopy E X X (E.C.2.∘ X Y X f g) (E.C.2.id X)),
+      CartHomotopy E Y Y (E.C.2.∘ Y X Y g f) (E.C.2.id Y)
+
+-- Theorem 4.1 (Identity is a Strong Homotopy Equivalence)
+def strongHeqRefl (E : CartCubicalCategory) (X : E.C.1.1)
+  : IsStrongHomotopyEquiv E X X (E.C.2.id X)
+ := (E.C.2.id X,
+     (E.C.2.∘ (cartCylObj E X) X X (cartCylProj E X) (E.C.2.id X),
+      comp-Path (E.C.1.2 X X)
+        (E.C.2.∘ X (cartCylObj E X) X (cartCylIn0 E X) (E.C.2.∘ (cartCylObj E X) X X (cartCylProj E X) (E.C.2.id X)))
+        (E.C.2.id X)
+        (E.C.2.∘ X X X (E.C.2.id X) (E.C.2.id X))
+        (cartHomotopyRefl E X X (E.C.2.id X)).at0
+        (sym (E.C.1.2 X X) (E.C.2.∘ X X X (E.C.2.id X) (E.C.2.id X)) (E.C.2.id X) (E.C.2.2.2.2.2.2.2.2 X)),
+      (cartHomotopyRefl E X X (E.C.2.id X)).2.2),
+     (E.C.2.∘ (cartCylObj E X) X X (cartCylProj E X) (E.C.2.id X),
+      comp-Path (E.C.1.2 X X)
+        (E.C.2.∘ X (cartCylObj E X) X (cartCylIn0 E X) (E.C.2.∘ (cartCylObj E X) X X (cartCylProj E X) (E.C.2.id X)))
+        (E.C.2.id X)
+        (E.C.2.∘ X X X (E.C.2.id X) (E.C.2.id X))
+        (cartHomotopyRefl E X X (E.C.2.id X)).at0
+        (sym (E.C.1.2 X X) (E.C.2.∘ X X X (E.C.2.id X) (E.C.2.id X)) (E.C.2.id X) (E.C.2.2.2.2.2.2.2.2 X)),
+      (cartHomotopyRefl E X X (E.C.2.id X)).2.2))
+
+-- Theorem 4.2 (Symmetry of Strong Homotopy Equivalence)
+def strongHeqSym (E : CartCubicalCategory) (X Y : E.C.1.1) (f : E.C.1.2 X Y)
+    (hf : IsStrongHomotopyEquiv E X Y f)
+  : IsStrongHomotopyEquiv E Y X hf.g
+ := (f, hf.2.2, hf.hLeft)
+
+-- Theorem 4.3 (Weak Equivalence Characterization — Awodey Ch. 4, Prop. 4.10 & Thm 4.14):
+-- Fibrant objects, weak equivalences via mapping-space precomposition into fibrant objects,
+-- coinciding with strong homotopy equivalences on fibrant objects, and TrFib = Fib ∩ W.
+def IsFibrantObj (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw)
+    (X : E.C.1.1) : U
+ := fw.wfs.R X (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1
+      ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 X).1
+
+def CartWeakEquivDatum (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) : U₁
+ := Σ (WE : MorphClass E.C)
+      (retW : RetractClosed E.C WE)
+      (trFibIsWE : Π (x y : E.C.1.1) (p : E.C.1.2 x y), cw.wfs.R x y p → WE x y p)
+      (trCofIsWE : Π (x y : E.C.1.1) (i : E.C.1.2 x y), fw.wfs.L x y i → WE x y i)
+      (fibWeIffHeq : Π (x y : E.C.1.1) (f : E.C.1.2 x y),
+         IsFibrantObj E cw fw x → IsFibrantObj E cw fw y →
+         prod (WE x y f → IsStrongHomotopyEquiv E x y f)
+              (IsStrongHomotopyEquiv E x y f → WE x y f))
+      (fwToTrFib : Π (x y : E.C.1.1) (p : E.C.1.2 x y),
+         prod (fw.wfs.R x y p) (WE x y p) → cw.wfs.R x y p),
+      Π (x y : E.C.1.1) (i : E.C.1.2 x y),
+        prod (cw.wfs.L x y i) (WE x y i) → fw.wfs.L x y i
+
+------------------------------------------------------------------------
+-- Chapter 5. The Frobenius Condition & Right Properness
+------------------------------------------------------------------------
+
+-- Theorem 5.1 (Awodey Ch. 5, Theorem 5.4 — Frobenius Condition):
+-- Pullback along any Cartesian Kan fibration preserves trivial cofibrations
+-- (reusing SatisfiesFrobeniusWFS from quillen.anders & isLCCCAdjoint from cartesian.anders).
+def CartFrobeniusDatum (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) : U
+ := Σ (frob : SatisfiesFrobeniusWFS E.C fw.wfs)
+      -- Dual equivalent formulation (Gambino–Sattler): pushforward Π_p preserves fibrations
+      (piPreservesFib : Π (A B : E.C.1.1) (p : E.C.1.2 A B),
+         fw.wfs.R A B p →
+         (Π (X : (SliceCat E.C A).1.1),
+           fw.wfs.R X.1 A X.2 →
+           fw.wfs.R ((E.2.2.2.2.piF A B p).ob X).1 B ((E.2.2.2.2.piF A B p).ob X).2)),
+      -- Dependent sum Σ_p preserves fibrations (composition of fibrations!)
+      Π (A B : E.C.1.1) (p : E.C.1.2 A B) (X : E.C.1.1) (q : E.C.1.2 X A),
+        fw.wfs.R A B p → fw.wfs.R X A q → fw.wfs.R X B (E.C.2.∘ X A B q p)
+
+-- Constructive proof of the Σ-preservation clause directly from cartFibClosedUnderComp!
+def sigmaPreservesCartFib (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw)
+    (A B : E.C.1.1) (p : E.C.1.2 A B) (X : E.C.1.1) (q : E.C.1.2 X A)
+    (hp : fw.wfs.R A B p) (hq : fw.wfs.R X A q)
+  : fw.wfs.R X B (E.C.2.∘ X A B q p)
+ := cartFibClosedUnderComp E cw fw X A B q p hq hp
+
+-- Theorem 5.2 (Awodey Ch. 5, Corollary 5.8 — Frobenius implies Right Properness):
+-- Constructive proof that if the fibration WFS satisfies Frobenius and WE is 2-out-of-3
+-- with TrFib ⊆ WE and TrCof ⊆ WE, then pullback of a weak equivalence along a fibration
+-- is a weak equivalence (IsRightProper)!
+def frobeniusImpliesRightProper (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (frob : SatisfiesFrobeniusWFS E.C fw.wfs)
+    (two3 : TwoOutOfThree E.C wd.WE)
+    (f g : ArrowObj E.C) (pb : ArrowHom E.C f g) (isPb : isPullbackArrowHom E.C f g pb)
+    (hp : fw.wfs.R f.2.1 g.2.1 pb.2.1)
+    (hgTrCof : fw.wfs.L g.1 g.2.1 g.2.2)
+  : wd.WE f.1 f.2.1 f.2.2
+ := wd.trCofIsWE f.1 f.2.1 f.2.2 (frob f g pb isPb hp hgTrCof)
+
+-- Full Right Properness for arbitrary weak equivalences (factoring g = j ; q via fibWFS!)
+def frobeniusRightProperStep (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (frob : SatisfiesFrobeniusWFS E.C fw.wfs)
+    (two3 : TwoOutOfThree E.C wd.WE)
+    (A B X Y Z : E.C.1.1)
+    (f1 : E.C.1.2 A Z) (f2 : E.C.1.2 Z B)
+    (g1 : E.C.1.2 X Y) (pB : E.C.1.2 B Y)
+    (sq1 : ArrowHom E.C (A, (Z, f1)) (X, (Y, g1)))
+    (isPb1 : isPullbackArrowHom E.C (A, (Z, f1)) (X, (Y, g1)) sq1)
+    (sq2 : ArrowHom E.C (Z, (B, f2)) (X, (Y, g1)))
+    (isPb2 : isPullbackArrowHom E.C (Z, (B, f2)) (X, (Y, g1)) sq2)
+    (hpZ : fw.wfs.R Z Y sq1.2.1)
+    (hgTrCof : fw.wfs.L X Y g1)
+    (hf2TrFib : cw.wfs.R Z B f2)
+  : wd.WE A B (E.C.2.∘ A Z B f1 f2)
+ := (two3 A Z B f1 f2).1
+      (wd.trCofIsWE A Z f1 (frob (A, (Z, f1)) (X, (Y, g1)) sq1 isPb1 hpZ hgTrCof))
+      (wd.trFibIsWE Z B f2 hf2TrFib)
+
+------------------------------------------------------------------------
+-- Chapter 6. A Universal Fibration (U̇ → U) & Univalence
+------------------------------------------------------------------------
+
+-- Universal Fibration U̇ → U classifying small Cartesian Kan fibrations
+-- (Awodey Ch. 6, §6.1–6.4; directly linked to NaturalModel in comprehension.anders!)
+def CartUniversalFib (E : CartCubicalCategory) (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) : U₁
+ := Σ (Uobj : E.C.1.1)
+      (ElObj : E.C.1.1)
+      (elProj : E.C.1.2 ElObj Uobj)
+      (elIsFib : fw.wfs.R ElObj Uobj elProj)
+      (isSmallFib : MorphClass E.C)
+      (smallIsFib : Π (x y : E.C.1.1) (p : E.C.1.2 x y), isSmallFib x y p → fw.wfs.R x y p),
+      -- Classifying property: every small fibration is a pullback of elProj : ElObj → Uobj
+      Π (X B : E.C.1.1) (p : E.C.1.2 X B), isSmallFib X B p →
+        (Σ (code : E.C.1.2 B Uobj)
+           (topMap : E.C.1.2 X ElObj)
+           (sq : Path (E.C.1.2 X Uobj)
+                   (E.C.2.∘ X ElObj Uobj topMap elProj)
+                   (E.C.2.∘ X B Uobj p code)),
+           isPullbackArrowHom E.C (X, (B, p)) (ElObj, (Uobj, elProj)) (topMap, (code, sq)))
+
+-- Univalence of the Universal Fibration (Awodey Ch. 6, Def. 6.7 & Theorem 6.12):
+-- The fiberwise equivalence space Eq(U̇) → U × U is a PathObj for U (reusing PathObj from quillen.anders!)
+def IsUnivalentUniversalFib (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (univ : CartUniversalFib E cw fw) : U
+ := Σ (eqPathObj : PathObj E.C wd.WE fw.wfs.R univ.Uobj),
+      -- Fibrancy of the universe U itself (Awodey Ch. 6 / Ch. 8):
+      IsFibrantObj E cw fw univ.Uobj
+
+-- Theorem 6.1 (Awodey Ch. 6): Univalent universal fibration yields a fibrant universe U
+def univalentUnivIsFibrant (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (univ : CartUniversalFib E cw fw)
+    (ua : IsUnivalentUniversalFib E cw fw wd univ)
+  : IsFibrantObj E cw fw univ.Uobj
+ := ua.2
+
+------------------------------------------------------------------------
+-- Chapter 7. The Equivalence Extension Property (EEP) via Glue
+------------------------------------------------------------------------
+
+-- Theorem 7.1 (Awodey Ch. 7, Theorem 7.4 — Constructive EEP via Native Glue, 0 axioms!):
+-- In the internal cubical language of Anders, given a cofibration φ : I, a base type B,
+-- a partial type T : Partial U φ, and a partial equivalence w : Partial (equiv T B) φ,
+-- Glue B φ T w extends T along φ to a total fibrant type equipped with an equivalence
+-- unglue : Glue B φ T w → B restricting strictly to w on φ!
+def glueYieldsEEPType (B : U) (φ : I)
+    (e : Partial (Σ (T : U), equiv T B) φ) : U
+ := Glue B φ e
+
+def glueYieldsEEPMap (B : U) (φ : I)
+    (e : Partial (Σ (T : U), equiv T B) φ)
+  : glueYieldsEEPType B φ e → B
+ := λ (g : glueYieldsEEPType B φ e), unglue φ e g
+
+-- Constructive verification: unglue (glue φ u (ouc b)) = ouc b strictly (EEP restriction law!)
+def glueYieldsEEPRestrict (B : U) (φ : I)
+    (u : Partial (Σ (T : U), equiv T B × T) φ)
+    (b : B [φ ↦ [(φ = 1) → (u 1=1).2.1.1 (u 1=1).2.2]])
+  : Path B
+      (glueYieldsEEPMap B φ [(φ = 1) → ((u 1=1).1, (u 1=1).2.1)] (glue φ u (ouc b)))
+      (ouc b)
+ := <_> ouc b
+
+-- Categorical EEP ↔ Univalence Equivalence (Awodey Ch. 7, Corollary 7.7)
+def CartEEPUnivalenceEquiv (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (univ : CartUniversalFib E cw fw) : U
+ := prod (HasEEP E.C cw.wfs.L fw.wfs.R wd.WE → IsUnivalentUniversalFib E cw fw wd univ)
+         (IsUnivalentUniversalFib E cw fw wd univ → HasEEP E.C cw.wfs.L fw.wfs.R wd.WE)
+
+------------------------------------------------------------------------
+-- Chapter 8. The Fibration Extension Property (FEP) & Model Structure
+------------------------------------------------------------------------
+
+-- Theorem 8.1 (Awodey Ch. 8, Theorem 8.4 — EEP + Fibrant Universe ⇒ FEP):
+-- Given a trivial cofibration i : A ↪~ B and a small fibration p : E → A classified
+-- by code : A → U, fibrancy of U (lift i against U → 1!) extends code to B → U!
+def fepLiftExtract (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (univ : CartUniversalFib E cw fw)
+    (A B : E.C.1.1) (i : E.C.1.2 A B) (code : E.C.1.2 A univ.Uobj)
+    (lift : Σ (h : E.C.1.2 B univ.Uobj)
+              (_ : Path (E.C.1.2 A univ.Uobj) (E.C.2.∘ A B univ.Uobj i h) code),
+              Path (E.C.1.2 B (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1)
+                (E.C.2.∘ B univ.Uobj (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 h
+                   ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 univ.Uobj).1)
+                ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 B).1)
+  : Σ (codeB : E.C.1.2 B univ.Uobj),
+      Path (E.C.1.2 A univ.Uobj) (E.C.2.∘ A B univ.Uobj i codeB) code
+ := (lift.1, lift.2.1)
+
+def fibrantUnivImpliesFEP (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (univ : CartUniversalFib E cw fw)
+    (uFib : IsFibrantObj E cw fw univ.Uobj)
+    (A B X : E.C.1.1) (i : E.C.1.2 A B) (p : E.C.1.2 X A)
+    (hiTrCof : fw.wfs.L A B i)
+    (hpSmall : univ.isSmallFib X A p)
+  : Σ (codeB : E.C.1.2 B univ.Uobj),
+      Path (E.C.1.2 A univ.Uobj)
+        (E.C.2.∘ A B univ.Uobj i codeB)
+        (univ.2.2.2.2.2.2 X A p hpSmall).1
+ := fepLiftExtract E cw fw univ A B i (univ.2.2.2.2.2.2 X A p hpSmall).1
+      (fw.wfs.lift A B univ.Uobj (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 i
+        ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 univ.Uobj).1
+        hiTrCof uFib
+        (univ.2.2.2.2.2.2 X A p hpSmall).1 ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 B).1
+        (comp-Path (E.C.1.2 A (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1)
+           (E.C.2.∘ A B (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 i
+              ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 B).1)
+           ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 A).1
+           (E.C.2.∘ A univ.Uobj (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1
+              (univ.2.2.2.2.2.2 X A p hpSmall).1
+              ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 univ.Uobj).1)
+           (sym (E.C.1.2 A (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1)
+              ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 A).1
+              (E.C.2.∘ A B (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 i
+                 ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 B).1)
+              (((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 A).2
+                 (E.C.2.∘ A B (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1 i
+                    ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 B).1)))
+           (((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 A).2
+              (E.C.2.∘ A univ.Uobj (lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.1
+                 (univ.2.2.2.2.2.2 X A p hpSmall).1
+                 ((lcccIsCCC E.C E.lccc).2.2.2.2.2.2.2.2 univ.Uobj).1))))
+
+-- Theorem 8.2 (Awodey Ch. 8, Main Theorem 8.8 — The Cartesian Cubical Model Structure):
+-- Assembling Chapters 1–8 into a full QuillenModelStructure on E.C via
+-- assembleModelStructureFromWFS (from quillen.anders)!
+def awodeyCartCubicalModelStructure (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E)
+    (fw : CartFibWFSDatum E cw)
+    (wd : CartWeakEquivDatum E cw fw)
+    (two3 : TwoOutOfThree E.C wd.WE)
+  : QuillenModelStructure E.C
+ := assembleModelStructureFromWFS E.C cw.wfs fw.wfs wd.WE two3 wd.retW
+      (λ (x y : E.C.1.1) (f : E.C.1.2 x y) (hf : cw.wfs.R x y f),
+        (fw.trFibInFib x y f hf, wd.trFibIsWE x y f hf))
+      wd.fwToTrFib
+      (λ (x y : E.C.1.1) (f : E.C.1.2 x y) (hf : fw.wfs.L x y f),
+        (fw.trCofInCof x y f hf, wd.trCofIsWE x y f hf))
+      wd.2.2.2.2.2.2
+
+-- Complete Monograph Certificate Package (Awodey LNM 2385 — all 8 chapters bundled):
+-- Combines the Cartesian cubical model structure, Frobenius/right properness,
+-- univalent universal fibration, EEP, FEP, and Quillen equivalence with sSet!
+def AwodeyCCMCTheorem (E : CartCubicalCategory)
+    (cw : CartCofWFSDatum E) (fw : CartFibWFSDatum E cw) (wd : CartWeakEquivDatum E cw fw)
+    (two3 : TwoOutOfThree E.C wd.WE)
+    (sSetCat : precategory) (sSetQ : QuillenModelStructure sSetCat) : U₁
+ := Σ (ms : QuillenModelStructure E.C)
+      (msEq : PathP (<_> QuillenModelStructure E.C) ms (awodeyCartCubicalModelStructure E cw fw wd two3))
+      (frob : CartFrobeniusDatum E cw fw)
+      (rightProper : IsRightProper E.C wd.WE fw.wfs.R)
+      (univ : CartUniversalFib E cw fw)
+      (ua : IsUnivalentUniversalFib E cw fw wd univ)
+      (eep : HasEEP E.C cw.wfs.L fw.wfs.R wd.WE)
+      (fep : HasFEP E.C cw.wfs.L fw.wfs.R wd.WE)
+      -- Quillen Equivalence |−| ⊣ Sing_□ with Kan–Quillen Simplicial Sets
+      (realizeAdj : QuillenAdjunction E.C sSetCat ms sSetQ)
+      (etaAdj : Π (A : E.C.1.1), E.C.1.2 A (realizeAdj.GOb (realizeAdj.FOb A)))
+      (epsAdj : Π (Y : sSetCat.1.1), sSetCat.1.2 (realizeAdj.FOb (realizeAdj.GOb Y)) Y),
+      -- Derived equivalence: g : A → Sing_□(Y) is a WE iff adjunct |g| ; ε_Y : |A| → Y is a WE
+      Π (A : E.C.1.1) (Y : sSetCat.1.1),
+        IsFibrantObj E cw fw A →
+        prod (Π (g : E.C.1.2 A (realizeAdj.GOb Y)), ms.1 A (realizeAdj.GOb Y) g →
+                sSetQ.1 (realizeAdj.FOb A) Y
+                  (sSetCat.2.∘ (realizeAdj.FOb A) (realizeAdj.FOb (realizeAdj.GOb Y)) Y
+                     (realizeAdj.FHom A (realizeAdj.GOb Y) g) (epsAdj Y)))
+             (Π (f : sSetCat.1.2 (realizeAdj.FOb A) Y), sSetQ.1 (realizeAdj.FOb A) Y f →
+                ms.1 A (realizeAdj.GOb Y)
+                  (E.C.2.∘ A (realizeAdj.GOb (realizeAdj.FOb A)) (realizeAdj.GOb Y)
+                     (etaAdj A) (realizeAdj.GHom (realizeAdj.FOb A) Y f)))

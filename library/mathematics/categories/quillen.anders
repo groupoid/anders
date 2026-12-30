@@ -40,7 +40,10 @@ import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
 import library/foundations/mltt/either
 import library/foundations/univalent/path
+import library/foundations/univalent/equiv
 import library/mathematics/categories/category
+import library/mathematics/categories/arrow
+import library/mathematics/categories/comprehension
 
 ------------------------------------------------------------------------
 -- 1. Weak Factorization Systems (WFS) & Quillen Axioms (M1–M5)
@@ -349,3 +352,464 @@ def StackTypeTheoryDatum (C cSetCat sSetCat : precategory)
       (prestack : IndexedGroupoid C)
       (descent : U),
       GpdGrothendieckObj C prestack → C.1.1
+
+------------------------------------------------------------------------
+-- 7. General WFS Theorems: Retract Argument, Pullback/Comp Closure,
+--    Leibniz Lifting, Frobenius, Properness, EEP, FEP & Assembly
+------------------------------------------------------------------------
+
+-- Left & Right Orthogonality predicates: ⋔R and L⋔
+def IsLeftOrthogonal (C : precategory) (R : MorphClass C) : MorphClass C
+ := λ (a b : C.1.1) (i : C.1.2 a b),
+      Π (x y : C.1.1) (p : C.1.2 x y), R x y p → HasLifting C a b x y i p
+
+def IsRightOrthogonal (C : precategory) (L : MorphClass C) : MorphClass C
+ := λ (x y : C.1.1) (p : C.1.2 x y),
+      Π (a b : C.1.1) (i : C.1.2 a b), L a b i → HasLifting C a b x y i p
+
+-- Constructive Retract Argument (Left): in any WFS (L, R), ⋔R ⊆ L
+def wfsRetractArgLHelper (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b z : C.1.1) (f : C.1.2 a b) (l : C.1.2 a z) (r : C.1.2 z b)
+    (hl : wfs.1 a z l) (hr : wfs.2.1 z b r)
+    (eqf : Path (C.1.2 a b) (C.2.∘ a z b l r) f)
+    (hf : IsLeftOrthogonal C wfs.2.1 a b f)
+  : wfs.1 a b f
+ := (λ (lift : Σ (h : C.1.2 b z)
+                 (_ : Path (C.1.2 a z) (C.2.∘ a b z f h) l),
+                 Path (C.1.2 b b) (C.2.∘ b z b h r) (C.2.id b)),
+      wfs.2.2.2.1 a b a z f l
+        (C.2.id a) (C.2.id a) lift.1 r
+        (C.2.2.2.2.2.2.2.2 a)
+        lift.2.2
+        (comp-Path (C.1.2 a z) (C.2.∘ a a z (C.2.id a) l) l (C.2.∘ a b z f lift.1)
+           (C.2.∘-left a z l) (sym (C.1.2 a z) (C.2.∘ a b z f lift.1) l lift.2.1))
+        (comp-Path (C.1.2 a b) (C.2.∘ a z b l r) f (C.2.∘ a a b (C.2.id a) f)
+           eqf (sym (C.1.2 a b) (C.2.∘ a a b (C.2.id a) f) f (C.2.∘-left a b f)))
+        hl)
+    (hf z b r hr l (C.2.id b)
+      (comp-Path (C.1.2 a b) (C.2.∘ a b b f (C.2.id b)) f (C.2.∘ a z b l r)
+         (C.2.∘-right a b f) (sym (C.1.2 a b) (C.2.∘ a z b l r) f eqf)))
+
+def wfsRetractArgL (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b : C.1.1) (f : C.1.2 a b)
+    (hf : IsLeftOrthogonal C wfs.2.1 a b f)
+  : wfs.1 a b f
+ := (λ (fac : Σ (z : C.1.1) (l : C.1.2 a z) (r : C.1.2 z b)
+                (_ : wfs.1 a z l) (_ : wfs.2.1 z b r),
+                Path (C.1.2 a b) (C.2.∘ a z b l r) f),
+      wfsRetractArgLHelper C wfs a b fac.1 f fac.2.1 fac.2.2.1
+        fac.2.2.2.1 fac.2.2.2.2.1 fac.2.2.2.2.2 hf)
+    (wfs.2.2.2.2.2 a b f)
+
+-- Constructive Retract Argument (Right): in any WFS (L, R), L⋔ ⊆ R
+def wfsRetractArgRHelper (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b z : C.1.1) (f : C.1.2 a b) (l : C.1.2 a z) (r : C.1.2 z b)
+    (hl : wfs.1 a z l) (hr : wfs.2.1 z b r)
+    (eqf : Path (C.1.2 a b) (C.2.∘ a z b l r) f)
+    (hf : IsRightOrthogonal C wfs.1 a b f)
+  : wfs.2.1 a b f
+ := (λ (lift : Σ (h : C.1.2 z a)
+                 (_ : Path (C.1.2 a a) (C.2.∘ a z a l h) (C.2.id a)),
+                 Path (C.1.2 z b) (C.2.∘ z a b h f) r),
+      wfs.2.2.2.2.1 a b z b f r
+        l lift.1 (C.2.id b) (C.2.id b)
+        lift.2.1
+        (C.2.2.2.2.2.2.2.2 b)
+        (comp-Path (C.1.2 a b) (C.2.∘ a z b l r) f (C.2.∘ a b b f (C.2.id b))
+           eqf (sym (C.1.2 a b) (C.2.∘ a b b f (C.2.id b)) f (C.2.∘-right a b f)))
+        (comp-Path (C.1.2 z b) (C.2.∘ z b b r (C.2.id b)) r (C.2.∘ z a b lift.1 f)
+           (C.2.∘-right z b r) (sym (C.1.2 z b) (C.2.∘ z a b lift.1 f) r lift.2.2))
+        hr)
+    (hf a z l hl (C.2.id a) r
+      (comp-Path (C.1.2 a b) (C.2.∘ a z b l r) f (C.2.∘ a a b (C.2.id a) f)
+         eqf (sym (C.1.2 a b) (C.2.∘ a a b (C.2.id a) f) f (C.2.∘-left a b f))))
+
+def wfsRetractArgR (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b : C.1.1) (f : C.1.2 a b)
+    (hf : IsRightOrthogonal C wfs.1 a b f)
+  : wfs.2.1 a b f
+ := (λ (fac : Σ (z : C.1.1) (l : C.1.2 a z) (r : C.1.2 z b)
+                (_ : wfs.1 a z l) (_ : wfs.2.1 z b r),
+                Path (C.1.2 a b) (C.2.∘ a z b l r) f),
+      wfsRetractArgRHelper C wfs a b fac.1 f fac.2.1 fac.2.2.1
+        fac.2.2.2.1 fac.2.2.2.2.1 fac.2.2.2.2.2 hf)
+    (wfs.2.2.2.2.2 a b f)
+
+-- Every isomorphism has LLP and RLP against every morphism
+def isoHasLLP (C : precategory) (a b x y : C.1.1)
+    (e : isoCat C a b) (p : C.1.2 x y)
+  : HasLifting C a b x y e.1 p
+ := λ (u : C.1.2 a x) (v : C.1.2 b y)
+      (sq : Path (C.1.2 a y) (C.2.∘ a b y e.1 v) (C.2.∘ a x y u p)),
+      (C.2.∘ b a x e.2.1 u,
+       (comp-Path (C.1.2 a x) (C.2.∘ a b x e.1 (C.2.∘ b a x e.2.1 u))
+          (C.2.∘ a a x (C.2.∘ a b a e.1 e.2.1) u) u
+          (C.2.∘-assoc-inv a b a x e.1 e.2.1 u)
+          (comp-Path (C.1.2 a x) (C.2.∘ a a x (C.2.∘ a b a e.1 e.2.1) u)
+             (C.2.∘ a a x (C.2.id a) u) u
+             (<i> C.2.∘ a a x (e.2.2.1 @ i) u)
+             (C.2.∘-left a x u)),
+        comp-Path (C.1.2 b y) (C.2.∘ b x y (C.2.∘ b a x e.2.1 u) p)
+          (C.2.∘ b a y e.2.1 (C.2.∘ a x y u p)) v
+          (C.2.∘-assoc b a x y e.2.1 u p)
+          (comp-Path (C.1.2 b y) (C.2.∘ b a y e.2.1 (C.2.∘ a x y u p))
+             (C.2.∘ b a y e.2.1 (C.2.∘ a b y e.1 v)) v
+             (<i> C.2.∘ b a y e.2.1 (sq @ -i))
+             (comp-Path (C.1.2 b y) (C.2.∘ b a y e.2.1 (C.2.∘ a b y e.1 v))
+                (C.2.∘ b b y (C.2.∘ b a b e.2.1 e.1) v) v
+                (C.2.∘-assoc-inv b a b y e.2.1 e.1 v)
+                (comp-Path (C.1.2 b y) (C.2.∘ b b y (C.2.∘ b a b e.2.1 e.1) v)
+                   (C.2.∘ b b y (C.2.id b) v) v
+                   (<i> C.2.∘ b b y (e.2.2.2 @ i) v)
+                   (C.2.∘-left b y v))))))
+
+def isoHasRLP (C : precategory) (a b x y : C.1.1)
+    (i : C.1.2 a b) (e : isoCat C x y)
+  : HasLifting C a b x y i e.1
+ := λ (u : C.1.2 a x) (v : C.1.2 b y)
+      (sq : Path (C.1.2 a y) (C.2.∘ a b y i v) (C.2.∘ a x y u e.1)),
+      (C.2.∘ b y x v e.2.1,
+       (comp-Path (C.1.2 a x) (C.2.∘ a b x i (C.2.∘ b y x v e.2.1))
+          (C.2.∘ a y x (C.2.∘ a b y i v) e.2.1) u
+          (C.2.∘-assoc-inv a b y x i v e.2.1)
+          (comp-Path (C.1.2 a x) (C.2.∘ a y x (C.2.∘ a b y i v) e.2.1)
+             (C.2.∘ a y x (C.2.∘ a x y u e.1) e.2.1) u
+             (<i> C.2.∘ a y x (sq @ i) e.2.1)
+             (comp-Path (C.1.2 a x) (C.2.∘ a y x (C.2.∘ a x y u e.1) e.2.1)
+                (C.2.∘ a x x u (C.2.∘ x y x e.1 e.2.1)) u
+                (C.2.∘-assoc a x y x u e.1 e.2.1)
+                (comp-Path (C.1.2 a x) (C.2.∘ a x x u (C.2.∘ x y x e.1 e.2.1))
+                   (C.2.∘ a x x u (C.2.id x)) u
+                   (<i> C.2.∘ a x x u (e.2.2.1 @ i))
+                   (C.2.∘-right a x u)))),
+        comp-Path (C.1.2 b y) (C.2.∘ b x y (C.2.∘ b y x v e.2.1) e.1)
+          (C.2.∘ b y y v (C.2.∘ y x y e.2.1 e.1)) v
+          (C.2.∘-assoc b y x y v e.2.1 e.1)
+          (comp-Path (C.1.2 b y) (C.2.∘ b y y v (C.2.∘ y x y e.2.1 e.1))
+             (C.2.∘ b y y v (C.2.id y)) v
+             (<i> C.2.∘ b y y v (e.2.2.2 @ i))
+             (C.2.∘-right b y v))))
+
+def wfsLContainsIso (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b : C.1.1) (e : isoCat C a b) : wfs.1 a b e.1
+ := wfsRetractArgL C wfs a b e.1 (λ (x y : C.1.1) (p : C.1.2 x y) (_ : wfs.2.1 x y p), isoHasLLP C a b x y e p)
+
+def wfsRContainsIso (C : precategory) (wfs : WeakFactorizationSystem C)
+    (x y : C.1.1) (e : isoCat C x y) : wfs.2.1 x y e.1
+ := wfsRetractArgR C wfs x y e.1 (λ (a b : C.1.1) (i : C.1.2 a b) (_ : wfs.1 a b i), isoHasRLP C a b x y i e)
+
+-- Composition closure of LLP and RLP, hence of L and R in any WFS
+def llpClosedUnderCompFinish (C : precategory) (a b c x y : C.1.1)
+    (i : C.1.2 a b) (j : C.1.2 b c) (p : C.1.2 x y)
+    (u : C.1.2 a x) (v : C.1.2 c y)
+    (l1 : Σ (h : C.1.2 b x) (_ : Path (C.1.2 a x) (C.2.∘ a b x i h) u),
+            Path (C.1.2 b y) (C.2.∘ b x y h p) (C.2.∘ b c y j v))
+    (l2 : Σ (h : C.1.2 c x) (_ : Path (C.1.2 b x) (C.2.∘ b c x j h) l1.1),
+            Path (C.1.2 c y) (C.2.∘ c x y h p) v)
+  : Σ (h : C.1.2 c x) (_ : Path (C.1.2 a x) (C.2.∘ a c x (C.2.∘ a b c i j) h) u),
+      Path (C.1.2 c y) (C.2.∘ c x y h p) v
+ := (l2.1,
+     (comp-Path (C.1.2 a x) (C.2.∘ a c x (C.2.∘ a b c i j) l2.1)
+        (C.2.∘ a b x i (C.2.∘ b c x j l2.1)) u
+        (C.2.∘-assoc a b c x i j l2.1)
+        (comp-Path (C.1.2 a x) (C.2.∘ a b x i (C.2.∘ b c x j l2.1))
+           (C.2.∘ a b x i l1.1) u
+           (<k> C.2.∘ a b x i (l2.2.1 @ k))
+           l1.2.1),
+      l2.2.2))
+
+def llpClosedUnderCompStep (C : precategory) (a b c x y : C.1.1)
+    (i : C.1.2 a b) (j : C.1.2 b c) (p : C.1.2 x y)
+    (u : C.1.2 a x) (v : C.1.2 c y)
+    (hj : HasLifting C b c x y j p)
+    (l1 : Σ (h : C.1.2 b x) (_ : Path (C.1.2 a x) (C.2.∘ a b x i h) u),
+            Path (C.1.2 b y) (C.2.∘ b x y h p) (C.2.∘ b c y j v))
+  : Σ (h : C.1.2 c x) (_ : Path (C.1.2 a x) (C.2.∘ a c x (C.2.∘ a b c i j) h) u),
+      Path (C.1.2 c y) (C.2.∘ c x y h p) v
+ := llpClosedUnderCompFinish C a b c x y i j p u v l1
+      (hj l1.1 v (sym (C.1.2 b y) (C.2.∘ b x y l1.1 p) (C.2.∘ b c y j v) l1.2.2))
+
+def llpClosedUnderComp (C : precategory) (a b c x y : C.1.1)
+    (i : C.1.2 a b) (j : C.1.2 b c) (p : C.1.2 x y)
+    (hi : HasLifting C a b x y i p) (hj : HasLifting C b c x y j p)
+  : HasLifting C a c x y (C.2.∘ a b c i j) p
+ := λ (u : C.1.2 a x) (v : C.1.2 c y)
+      (sq : Path (C.1.2 a y) (C.2.∘ a c y (C.2.∘ a b c i j) v) (C.2.∘ a x y u p)),
+      llpClosedUnderCompStep C a b c x y i j p u v hj
+        (hi u (C.2.∘ b c y j v)
+          (comp-Path (C.1.2 a y) (C.2.∘ a b y i (C.2.∘ b c y j v))
+             (C.2.∘ a c y (C.2.∘ a b c i j) v) (C.2.∘ a x y u p)
+             (C.2.∘-assoc-inv a b c y i j v) sq))
+
+def rlpClosedUnderCompFinish (C : precategory) (a b x y z : C.1.1)
+    (i : C.1.2 a b) (p : C.1.2 x y) (q : C.1.2 y z)
+    (u : C.1.2 a x) (v : C.1.2 b z)
+    (l1 : Σ (h : C.1.2 b y) (_ : Path (C.1.2 a y) (C.2.∘ a b y i h) (C.2.∘ a x y u p)),
+            Path (C.1.2 b z) (C.2.∘ b y z h q) v)
+    (l2 : Σ (h : C.1.2 b x) (_ : Path (C.1.2 a x) (C.2.∘ a b x i h) u),
+            Path (C.1.2 b y) (C.2.∘ b x y h p) l1.1)
+  : Σ (h : C.1.2 b x) (_ : Path (C.1.2 a x) (C.2.∘ a b x i h) u),
+      Path (C.1.2 b z) (C.2.∘ b x z h (C.2.∘ x y z p q)) v
+ := (l2.1,
+     (l2.2.1,
+      comp-Path (C.1.2 b z) (C.2.∘ b x z l2.1 (C.2.∘ x y z p q))
+        (C.2.∘ b y z (C.2.∘ b x y l2.1 p) q) v
+        (C.2.∘-assoc-inv b x y z l2.1 p q)
+        (comp-Path (C.1.2 b z) (C.2.∘ b y z (C.2.∘ b x y l2.1 p) q)
+           (C.2.∘ b y z l1.1 q) v
+           (<k> C.2.∘ b y z (l2.2.2 @ k) q)
+           l1.2.2)))
+
+def rlpClosedUnderCompStep (C : precategory) (a b x y z : C.1.1)
+    (i : C.1.2 a b) (p : C.1.2 x y) (q : C.1.2 y z)
+    (u : C.1.2 a x) (v : C.1.2 b z)
+    (hp : HasLifting C a b x y i p)
+    (l1 : Σ (h : C.1.2 b y) (_ : Path (C.1.2 a y) (C.2.∘ a b y i h) (C.2.∘ a x y u p)),
+            Path (C.1.2 b z) (C.2.∘ b y z h q) v)
+  : Σ (h : C.1.2 b x) (_ : Path (C.1.2 a x) (C.2.∘ a b x i h) u),
+      Path (C.1.2 b z) (C.2.∘ b x z h (C.2.∘ x y z p q)) v
+ := rlpClosedUnderCompFinish C a b x y z i p q u v l1 (hp u l1.1 l1.2.1)
+
+def rlpClosedUnderComp (C : precategory) (a b x y z : C.1.1)
+    (i : C.1.2 a b) (p : C.1.2 x y) (q : C.1.2 y z)
+    (hp : HasLifting C a b x y i p) (hq : HasLifting C a b y z i q)
+  : HasLifting C a b x z i (C.2.∘ x y z p q)
+ := λ (u : C.1.2 a x) (v : C.1.2 b z)
+      (sq : Path (C.1.2 a z) (C.2.∘ a b z i v) (C.2.∘ a x z u (C.2.∘ x y z p q))),
+      rlpClosedUnderCompStep C a b x y z i p q u v hp
+        (hq (C.2.∘ a x y u p) v
+          (comp-Path (C.1.2 a z) (C.2.∘ a b z i v)
+             (C.2.∘ a x z u (C.2.∘ x y z p q)) (C.2.∘ a y z (C.2.∘ a x y u p) q)
+             sq (C.2.∘-assoc-inv a x y z u p q)))
+
+def wfsLClosedUnderComp (C : precategory) (wfs : WeakFactorizationSystem C)
+    (a b c : C.1.1) (i : C.1.2 a b) (j : C.1.2 b c)
+    (hi : wfs.1 a b i) (hj : wfs.1 b c j)
+  : wfs.1 a c (C.2.∘ a b c i j)
+ := wfsRetractArgL C wfs a c (C.2.∘ a b c i j)
+      (λ (x y : C.1.1) (p : C.1.2 x y) (hp : wfs.2.1 x y p),
+        llpClosedUnderComp C a b c x y i j p
+          (wfs.2.2.1 a b x y i p hi hp) (wfs.2.2.1 b c x y j p hj hp))
+
+def wfsRClosedUnderComp (C : precategory) (wfs : WeakFactorizationSystem C)
+    (x y z : C.1.1) (p : C.1.2 x y) (q : C.1.2 y z)
+    (hp : wfs.2.1 x y p) (hq : wfs.2.1 y z q)
+  : wfs.2.1 x z (C.2.∘ x y z p q)
+ := wfsRetractArgR C wfs x z (C.2.∘ x y z p q)
+      (λ (a b : C.1.1) (i : C.1.2 a b) (hi : wfs.1 a b i),
+        rlpClosedUnderComp C a b x y z i p q
+          (wfs.2.2.1 a b x y i p hi hp) (wfs.2.2.1 a b y z i q hi hq))
+
+-- Pullback stability of RLP, hence of R in any WFS (using isPullbackArrowHom from comprehension.anders)
+def rlpPbSqA (C : precategory) (f g : ArrowObj C) (pb : ArrowHom C f g)
+    (a : C.1.1) (u : C.1.2 a f.1)
+  : Path (C.1.2 a g.2.1)
+      (C.2.∘ a f.2.1 g.2.1 (C.2.∘ a f.1 f.2.1 u f.2.2) pb.2.1)
+      (C.2.∘ a g.1 g.2.1 (C.2.∘ a f.1 g.1 u pb.1) g.2.2)
+ := comp-Path (C.1.2 a g.2.1)
+      (C.2.∘ a f.2.1 g.2.1 (C.2.∘ a f.1 f.2.1 u f.2.2) pb.2.1)
+      (C.2.∘ a f.1 g.2.1 u (C.2.∘ f.1 f.2.1 g.2.1 f.2.2 pb.2.1))
+      (C.2.∘ a g.1 g.2.1 (C.2.∘ a f.1 g.1 u pb.1) g.2.2)
+      (C.2.∘-assoc a f.1 f.2.1 g.2.1 u f.2.2 pb.2.1)
+      (comp-Path (C.1.2 a g.2.1)
+         (C.2.∘ a f.1 g.2.1 u (C.2.∘ f.1 f.2.1 g.2.1 f.2.2 pb.2.1))
+         (C.2.∘ a f.1 g.2.1 u (C.2.∘ f.1 g.1 g.2.1 pb.1 g.2.2))
+         (C.2.∘ a g.1 g.2.1 (C.2.∘ a f.1 g.1 u pb.1) g.2.2)
+         (<i> C.2.∘ a f.1 g.2.1 u (pb.2.2 @ -i))
+         (C.2.∘-assoc-inv a f.1 g.1 g.2.1 u pb.1 g.2.2))
+
+def rlpPbFinish (C : precategory) (f g : ArrowObj C) (pb : ArrowHom C f g)
+    (isPb : isPullbackArrowHom C f g pb)
+    (a b : C.1.1) (i : C.1.2 a b) (u : C.1.2 a f.1) (v : C.1.2 b f.2.1)
+    (sq : Path (C.1.2 a f.2.1) (C.2.∘ a b f.2.1 i v) (C.2.∘ a f.1 f.2.1 u f.2.2))
+    (lg : Σ (h : C.1.2 b g.1)
+            (_ : Path (C.1.2 a g.1) (C.2.∘ a b g.1 i h) (C.2.∘ a f.1 g.1 u pb.1)),
+            Path (C.1.2 b g.2.1) (C.2.∘ b g.1 g.2.1 h g.2.2) (C.2.∘ b f.2.1 g.2.1 v pb.2.1))
+    (coneB : isContr (Σ (k : C.1.2 b f.1),
+                prod (Path (C.1.2 b f.2.1) (C.2.∘ b f.1 f.2.1 k f.2.2) v)
+                     (Path (C.1.2 b g.1) (C.2.∘ b f.1 g.1 k pb.1) lg.1)))
+    (coneA : isContr (Σ (k : C.1.2 a f.1),
+                prod (Path (C.1.2 a f.2.1) (C.2.∘ a f.1 f.2.1 k f.2.2) (C.2.∘ a f.1 f.2.1 u f.2.2))
+                     (Path (C.1.2 a g.1) (C.2.∘ a f.1 g.1 k pb.1) (C.2.∘ a f.1 g.1 u pb.1))))
+  : Σ (h : C.1.2 b f.1) (_ : Path (C.1.2 a f.1) (C.2.∘ a b f.1 i h) u),
+      Path (C.1.2 b f.2.1) (C.2.∘ b f.1 f.2.1 h f.2.2) v
+ := (coneB.1.1,
+     (comp-Path (C.1.2 a f.1) (C.2.∘ a b f.1 i coneB.1.1) coneA.1.1 u
+        (<m> (coneA.2 (C.2.∘ a b f.1 i coneB.1.1,
+                (comp-Path (C.1.2 a f.2.1)
+                   (C.2.∘ a f.1 f.2.1 (C.2.∘ a b f.1 i coneB.1.1) f.2.2)
+                   (C.2.∘ a b f.2.1 i (C.2.∘ b f.1 f.2.1 coneB.1.1 f.2.2))
+                   (C.2.∘ a f.1 f.2.1 u f.2.2)
+                   (C.2.∘-assoc a b f.1 f.2.1 i coneB.1.1 f.2.2)
+                   (comp-Path (C.1.2 a f.2.1)
+                      (C.2.∘ a b f.2.1 i (C.2.∘ b f.1 f.2.1 coneB.1.1 f.2.2))
+                      (C.2.∘ a b f.2.1 i v)
+                      (C.2.∘ a f.1 f.2.1 u f.2.2)
+                      (<k> C.2.∘ a b f.2.1 i (coneB.1.2.1 @ k)) sq),
+                 comp-Path (C.1.2 a g.1)
+                   (C.2.∘ a f.1 g.1 (C.2.∘ a b f.1 i coneB.1.1) pb.1)
+                   (C.2.∘ a b g.1 i (C.2.∘ b f.1 g.1 coneB.1.1 pb.1))
+                   (C.2.∘ a f.1 g.1 u pb.1)
+                   (C.2.∘-assoc a b f.1 g.1 i coneB.1.1 pb.1)
+                   (comp-Path (C.1.2 a g.1)
+                      (C.2.∘ a b g.1 i (C.2.∘ b f.1 g.1 coneB.1.1 pb.1))
+                      (C.2.∘ a b g.1 i lg.1)
+                      (C.2.∘ a f.1 g.1 u pb.1)
+                      (<k> C.2.∘ a b g.1 i (coneB.1.2.2 @ k)) lg.2.1))) @ -m).1)
+        (<m> (coneA.2 (u, (<_> C.2.∘ a f.1 f.2.1 u f.2.2, <_> C.2.∘ a f.1 g.1 u pb.1)) @ m).1),
+      coneB.1.2.1))
+
+def rlpPbStep (C : precategory)
+    (f g : ArrowObj C) (pb : ArrowHom C f g) (isPb : isPullbackArrowHom C f g pb)
+    (a b : C.1.1) (i : C.1.2 a b) (u : C.1.2 a f.1) (v : C.1.2 b f.2.1)
+    (sq : Path (C.1.2 a f.2.1) (C.2.∘ a b f.2.1 i v) (C.2.∘ a f.1 f.2.1 u f.2.2))
+    (lg : Σ (h : C.1.2 b g.1)
+            (_ : Path (C.1.2 a g.1) (C.2.∘ a b g.1 i h) (C.2.∘ a f.1 g.1 u pb.1)),
+            Path (C.1.2 b g.2.1) (C.2.∘ b g.1 g.2.1 h g.2.2) (C.2.∘ b f.2.1 g.2.1 v pb.2.1))
+  : Σ (h : C.1.2 b f.1) (_ : Path (C.1.2 a f.1) (C.2.∘ a b f.1 i h) u),
+      Path (C.1.2 b f.2.1) (C.2.∘ b f.1 f.2.1 h f.2.2) v
+ := rlpPbFinish C f g pb isPb a b i u v sq lg
+      (isPb b v lg.1 (sym (C.1.2 b g.2.1) (C.2.∘ b g.1 g.2.1 lg.1 g.2.2) (C.2.∘ b f.2.1 g.2.1 v pb.2.1) lg.2.2))
+      (isPb a (C.2.∘ a f.1 f.2.1 u f.2.2) (C.2.∘ a f.1 g.1 u pb.1) (rlpPbSqA C f g pb a u))
+
+def rlpClosedUnderPullback (C : precategory)
+    (f g : ArrowObj C) (pb : ArrowHom C f g) (isPb : isPullbackArrowHom C f g pb)
+    (a b : C.1.1) (i : C.1.2 a b)
+    (hg : HasLifting C a b g.1 g.2.1 i g.2.2)
+  : HasLifting C a b f.1 f.2.1 i f.2.2
+ := λ (u : C.1.2 a f.1) (v : C.1.2 b f.2.1)
+      (sq : Path (C.1.2 a f.2.1) (C.2.∘ a b f.2.1 i v) (C.2.∘ a f.1 f.2.1 u f.2.2)),
+      rlpPbStep C f g pb isPb a b i u v sq
+        (hg (C.2.∘ a f.1 g.1 u pb.1) (C.2.∘ b f.2.1 g.2.1 v pb.2.1)
+          (comp-Path (C.1.2 a g.2.1)
+             (C.2.∘ a b g.2.1 i (C.2.∘ b f.2.1 g.2.1 v pb.2.1))
+             (C.2.∘ a f.2.1 g.2.1 (C.2.∘ a b f.2.1 i v) pb.2.1)
+             (C.2.∘ a g.1 g.2.1 (C.2.∘ a f.1 g.1 u pb.1) g.2.2)
+             (C.2.∘-assoc-inv a b f.2.1 g.2.1 i v pb.2.1)
+             (comp-Path (C.1.2 a g.2.1)
+                (C.2.∘ a f.2.1 g.2.1 (C.2.∘ a b f.2.1 i v) pb.2.1)
+                (C.2.∘ a f.2.1 g.2.1 (C.2.∘ a f.1 f.2.1 u f.2.2) pb.2.1)
+                (C.2.∘ a g.1 g.2.1 (C.2.∘ a f.1 g.1 u pb.1) g.2.2)
+                (<k> C.2.∘ a f.2.1 g.2.1 (sq @ k) pb.2.1)
+                (rlpPbSqA C f g pb a u))))
+
+def wfsRClosedUnderPullback (C : precategory) (wfs : WeakFactorizationSystem C)
+    (f g : ArrowObj C) (pb : ArrowHom C f g) (isPb : isPullbackArrowHom C f g pb)
+    (hg : wfs.2.1 g.1 g.2.1 g.2.2)
+  : wfs.2.1 f.1 f.2.1 f.2.2
+ := wfsRetractArgR C wfs f.1 f.2.1 f.2.2
+      (λ (a b : C.1.1) (i : C.1.2 a b) (hi : wfs.1 a b i),
+        rlpClosedUnderPullback C f g pb isPb a b i (wfs.2.2.1 a b g.1 g.2.1 i g.2.2 hi hg))
+
+-- Pullback stability of a class K along a class P
+def PullbackStableAlong (C : precategory) (K P : MorphClass C) : U
+ := Π (f g : ArrowObj C) (pb : ArrowHom C f g),
+      isPullbackArrowHom C f g pb →
+      P f.2.1 g.2.1 pb.2.1 → K g.1 g.2.1 g.2.2 → K f.1 f.2.1 f.2.2
+
+-- Frobenius Condition for a WFS (L, R): pullback along R preserves L
+def SatisfiesFrobeniusWFS (C : precategory) (wfs : WeakFactorizationSystem C) : U
+ := PullbackStableAlong C wfs.1 wfs.2.1
+
+-- Right Properness: pullback of a weak equivalence along a fibration is a weak equivalence
+def IsRightProper (C : precategory) (WE Fib : MorphClass C) : U
+ := PullbackStableAlong C WE Fib
+
+-- Left Properness: pushout of a weak equivalence along a cofibration is a weak equivalence
+def IsLeftProper (C : precategory) (WE Cof : MorphClass C) : U
+ := PullbackStableAlong (catᵒᵖ C)
+      (λ (x y : C.1.1) (f : C.1.2 y x), WE y x f)
+      (λ (x y : C.1.1) (f : C.1.2 y x), Cof y x f)
+
+def IsProperModelCategory (C : precategory) (M : QuillenModelStructure C) : U
+ := prod (IsLeftProper C M.1 M.2.2.1) (IsRightProper C M.1 M.2.1)
+
+-- Leibniz Pushout-Product / Pullback-Hom lifting equivalence (i ⊠ j ⋔ p ⇔ i ⋔ ⟨j, p⟩)
+def LeibnizLiftingEquiv (C : precategory)
+    (a b c d x y : C.1.1)
+    (i : C.1.2 a b) (j : C.1.2 c d) (p : C.1.2 x y)
+    (ppDom ppCod : C.1.1) (ij : C.1.2 ppDom ppCod)
+    (phDom phCod : C.1.1) (jp : C.1.2 phDom phCod) : U
+ := equiv (HasLifting C ppDom ppCod x y ij p)
+          (HasLifting C a b phDom phCod i jp)
+
+-- Equivalence Extension Property (EEP — Sattler 2017, Awodey Ch. 7)
+def HasEEP (C : precategory) (Cof Fib WE : MorphClass C) : U
+ := Π (A B E E' : C.1.1)
+      (i : C.1.2 A B) (p : C.1.2 E B) (p' : C.1.2 E' A) (w : C.1.2 E' E),
+      Cof A B i → Fib E B p → Fib E' A p' →
+      Path (C.1.2 E' B) (C.2.∘ E' E B w p) (C.2.∘ E' A B p' i) →
+      WE E' E w →
+      (Σ (F : C.1.1) (q : C.1.2 F B) (j : C.1.2 E' F) (wExt : C.1.2 F E)
+         (_ : Fib F B q) (_ : WE F E wExt)
+         (sq : Path (C.1.2 E' B) (C.2.∘ E' F B j q) (C.2.∘ E' A B p' i))
+         (_ : isPullbackArrowHom C (E', (A, p')) (F, (B, q)) (j, (i, sq)))
+         (_ : Path (C.1.2 F B) (C.2.∘ F E B wExt p) q),
+         Path (C.1.2 E' E) (C.2.∘ E' F E j wExt) w)
+
+-- Fibration Extension Property (FEP — Sattler 2017, Awodey Ch. 8)
+def HasFEP (C : precategory) (Cof Fib WE : MorphClass C) : U
+ := Π (A B E : C.1.1) (i : C.1.2 A B) (p : C.1.2 E A),
+      Cof A B i → WE A B i → Fib E A p →
+      (Σ (F : C.1.1) (q : C.1.2 F B) (j : C.1.2 E F)
+         (_ : Fib F B q)
+         (sq : Path (C.1.2 E B) (C.2.∘ E F B j q) (C.2.∘ E A B p i)),
+         isPullbackArrowHom C (E, (A, p)) (F, (B, q)) (j, (i, sq)))
+
+def assembleFact1 (C : precategory)
+    (cofWFS : WeakFactorizationSystem C) (fibWFS : WeakFactorizationSystem C) (WE : MorphClass C)
+    (trCofToCW : Π (x y : C.1.1) (f : C.1.2 x y), fibWFS.L x y f → prod (cofWFS.L x y f) (WE x y f))
+    (x y : C.1.1) (f : C.1.2 x y)
+    (fac : Σ (z : C.1.1) (l : C.1.2 x z) (r : C.1.2 z y)
+             (_ : fibWFS.L x z l) (_ : fibWFS.R z y r),
+             Path (C.1.2 x y) (C.2.∘ x z y l r) f)
+  : Σ (z : C.1.1) (l : C.1.2 x z) (r : C.1.2 z y)
+      (_ : prod (cofWFS.L x z l) (WE x z l)) (_ : fibWFS.R z y r),
+      Path (C.1.2 x y) (C.2.∘ x z y l r) f
+ := (fac.1, fac.2.1, fac.2.2.1,
+     trCofToCW x fac.1 fac.2.1 fac.2.2.2.1,
+     fac.2.2.2.2.1, fac.2.2.2.2.2)
+
+def assembleFact2 (C : precategory)
+    (cofWFS : WeakFactorizationSystem C) (fibWFS : WeakFactorizationSystem C) (WE : MorphClass C)
+    (trFibToFW : Π (x y : C.1.1) (f : C.1.2 x y), cofWFS.R x y f → prod (fibWFS.R x y f) (WE x y f))
+    (x y : C.1.1) (f : C.1.2 x y)
+    (fac : Σ (z : C.1.1) (l : C.1.2 x z) (r : C.1.2 z y)
+             (_ : cofWFS.L x z l) (_ : cofWFS.R z y r),
+             Path (C.1.2 x y) (C.2.∘ x z y l r) f)
+  : Σ (z : C.1.1) (l : C.1.2 x z) (r : C.1.2 z y)
+      (_ : cofWFS.L x z l) (_ : prod (fibWFS.R z y r) (WE z y r)),
+      Path (C.1.2 x y) (C.2.∘ x z y l r) f
+ := (fac.1, fac.2.1, fac.2.2.1,
+     fac.2.2.2.1,
+     trFibToFW fac.1 y fac.2.2.1 fac.2.2.2.2.1, fac.2.2.2.2.2)
+
+-- General Model Structure Assembly Theorem (Quillen / Joyal / Awodey)
+def assembleModelStructureFromWFS (C : precategory)
+    (cofWFS : WeakFactorizationSystem C)
+    (fibWFS : WeakFactorizationSystem C)
+    (WE : MorphClass C)
+    (two3 : TwoOutOfThree C WE)
+    (retW : RetractClosed C WE)
+    (trFibToFW : Π (x y : C.1.1) (f : C.1.2 x y), cofWFS.R x y f → prod (fibWFS.R x y f) (WE x y f))
+    (fwToTrFib : Π (x y : C.1.1) (f : C.1.2 x y), prod (fibWFS.R x y f) (WE x y f) → cofWFS.R x y f)
+    (trCofToCW : Π (x y : C.1.1) (f : C.1.2 x y), fibWFS.L x y f → prod (cofWFS.L x y f) (WE x y f))
+    (cwToTrCof : Π (x y : C.1.1) (f : C.1.2 x y), prod (cofWFS.L x y f) (WE x y f) → fibWFS.L x y f)
+  : QuillenModelStructure C
+ := (WE,
+     fibWFS.R,
+     cofWFS.L,
+     two3,
+     retW,
+     fibWFS.retR,
+     cofWFS.retL,
+     (λ (a b x y : C.1.1) (i : C.1.2 a b) (p : C.1.2 x y)
+        (hi : prod (cofWFS.L a b i) (WE a b i)) (hp : fibWFS.R x y p),
+        fibWFS.lift a b x y i p (cwToTrCof a b i hi) hp),
+     (λ (a b x y : C.1.1) (i : C.1.2 a b) (p : C.1.2 x y)
+        (hi : cofWFS.L a b i) (hp : prod (fibWFS.R x y p) (WE x y p)),
+        cofWFS.lift a b x y i p hi (fwToTrFib x y p hp)),
+     (λ (x y : C.1.1) (f : C.1.2 x y),
+        assembleFact1 C cofWFS fibWFS WE trCofToCW x y f (fibWFS.2.2.2.2.2 x y f)),
+     (λ (x y : C.1.1) (f : C.1.2 x y),
+        assembleFact2 C cofWFS fibWFS WE trFibToFW x y f (cofWFS.2.2.2.2.2 x y f)))

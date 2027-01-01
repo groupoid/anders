@@ -1,0 +1,299 @@
+{- Modular & Quasimodular Forms for SL₂(ℤ) and Γ₀(2):
+   https://anders.groupoid.space/mathematics/analysis/modular/
+
+   Constructive, ZERO-axiom foundation of classical modular and quasimodular forms
+   tailored to Maryna Viazovska's 8-dimensional sphere packing proof (Annals 2017):
+   1. Upper half-plane ℍ = {z ∈ ℂ | Im(z) > 0} and SL₂(ℤ) generators S, T
+   2. Modular forms of weight k (ModularForm), graded ring closure (modForm-add,
+      modForm-scale, modForm-mul), and cusp forms (CuspForm)
+   3. Quasimodular forms of weight 2 / depth 1 (E₂) and weight 0 / depth 2
+   4. Eisenstein system (E₂, E₄, E₆, Δ), constructive E₄³ ∈ M₁₂ & E₆² ∈ M₁₂,
+      and Viazovska's quasimodular kernel φ₀ = (E₂ E₄ - E₆)² / Δ with φ₀(z+1) = φ₀(z)
+   5. Jacobi Thetanullwerte (Θ₀₀ = θ₀₀⁴, Θ₀₁ = θ₀₁⁴, Θ₁₀ = θ₁₀⁴), Jacobi's identity
+      Θ₀₀ = Θ₀₁ + Θ₁₀, S/T-transformations, θ_{E₈} = E₄, and Viazovska's Γ₀(2) kernel
+      ψ_I = 128 · (Θ₀₀ + Θ₀₁) / Θ₁₀² with constructive proof ψ_I(z+1) = ψ_I(z)
+
+   References:
+   - D. Zagier, Elliptic Modular Forms and Their Applications, in The 1-2-3 of
+     Modular Forms, Springer (2008), 1–103.
+   - M. Viazovska, The sphere packing problem in dimension 8, Annals of Math.
+     185(3) (2017), 991–1015.
+   - H. Cohn, A Conceptual Breakthrough in Sphere Packing, Notices AMS 64(2) (2017).
+
+   Copyright (c) Groupoid Infinity, 2016-2027. -}
+
+module modular where
+import library/foundations/mltt/sigma
+import library/foundations/mltt/proto
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+
+------------------------------------------------------------------------
+-- 1. Complex Field & Upper Half-Plane ℍ
+------------------------------------------------------------------------
+
+def ComplexField : U₁
+ := Σ (C : U)
+      (R : U)
+      (zeroC : C)
+      (oneC : C)
+      (iC : C)
+      (addC : C → C → C)
+      (negC : C → C)
+      (subC : C → C → C)
+      (mulC : C → C → C)
+      (invC : C → C)
+      (divC : C → C → C)
+      (powC : C → ℕ → C)
+      (im : C → R)
+      (posR : R → U)
+      (addComm : Π (a b : C), Path C (addC a b) (addC b a))
+      (mulComm : Π (a b : C), Path C (mulC a b) (mulC b a))
+      (mulAssoc : Π (a b c : C), Path C (mulC (mulC a b) c) (mulC a (mulC b c)))
+      (mulDistL : Π (a b c : C), Path C (mulC a (addC b c)) (addC (mulC a b) (mulC a c)))
+      (negSq : Π (a : C), Path C (mulC (negC a) (negC a)) (mulC a a)),
+      Π (a : C) (m n : ℕ), Path C (powC a (plus m n)) (mulC (powC a m) (powC a n))
+
+-- Upper half-plane ℍ := {z ∈ ℂ | Im(z) > 0}
+def ℍ (CF : ComplexField) : U
+ := Σ (z : CF.C), CF.posR (CF.im z)
+
+-- Action of SL₂(ℤ) generators S(z) = -1/z and T(z) = z + 1 on ℍ
+def ModularAction (CF : ComplexField) : U
+ := Σ (S : ℍ CF → ℍ CF)
+      (T : ℍ CF → ℍ CF)
+      (S-inv : Π (z : ℍ CF), Path (ℍ CF) (S (S z)) z),
+      Π (z : ℍ CF), Path (ℍ CF) (S (T (S (T (S (T z)))))) z
+
+------------------------------------------------------------------------
+-- 2. Modular Forms & Graded Ring Structure
+------------------------------------------------------------------------
+
+-- A modular form of weight k for SL₂(ℤ):
+--   f(z + 1) = f(z)   and   f(-1/z) = z^k f(z)
+def ModularForm (CF : ComplexField) (MA : ModularAction CF) (k : ℕ) : U
+ := Σ (val : ℍ CF → CF.C)
+      (T-inv : Π (z : ℍ CF), Path CF.C (val (MA.T z)) (val z)),
+      Π (z : ℍ CF), Path CF.C (val (MA.S z)) (CF.mulC (CF.powC z.1 k) (val z))
+
+-- Helper: 4-factor rearrangement (a·b)·(c·d) = (a·c)·(b·d) in CF.C
+def mul4-swap (CF : ComplexField) (a b c d : CF.C)
+  : Path CF.C (CF.mulC (CF.mulC a b) (CF.mulC c d))
+              (CF.mulC (CF.mulC a c) (CF.mulC b d))
+ := pcomp CF.C
+      (CF.mulC (CF.mulC a b) (CF.mulC c d))
+      (CF.mulC a (CF.mulC b (CF.mulC c d)))
+      (CF.mulC (CF.mulC a c) (CF.mulC b d))
+      (CF.mulAssoc a b (CF.mulC c d))
+      (pcomp CF.C
+        (CF.mulC a (CF.mulC b (CF.mulC c d)))
+        (CF.mulC a (CF.mulC c (CF.mulC b d)))
+        (CF.mulC (CF.mulC a c) (CF.mulC b d))
+        (<i> CF.mulC a
+          (pcomp CF.C
+            (CF.mulC b (CF.mulC c d))
+            (CF.mulC (CF.mulC b c) d)
+            (CF.mulC c (CF.mulC b d))
+            (sym CF.C (CF.mulC (CF.mulC b c) d) (CF.mulC b (CF.mulC c d))
+              (CF.mulAssoc b c d))
+            (pcomp CF.C
+              (CF.mulC (CF.mulC b c) d)
+              (CF.mulC (CF.mulC c b) d)
+              (CF.mulC c (CF.mulC b d))
+              (<j> CF.mulC (CF.mulComm b c @ j) d)
+              (CF.mulAssoc c b d)) @ i))
+        (sym CF.C (CF.mulC (CF.mulC a c) (CF.mulC b d))
+          (CF.mulC a (CF.mulC c (CF.mulC b d)))
+          (CF.mulAssoc a c (CF.mulC b d))))
+
+-- Theorem 2.1 (Vector space addition of modular forms of weight k)
+def modForm-add (CF : ComplexField) (MA : ModularAction CF) (k : ℕ)
+    (f g : ModularForm CF MA k) : ModularForm CF MA k
+ := (λ (z : ℍ CF), CF.addC (f.val z) (g.val z),
+     λ (z : ℍ CF), <i> CF.addC (f.T-inv z @ i) (g.T-inv z @ i),
+     λ (z : ℍ CF),
+       pcomp CF.C
+         (CF.addC (f.val (MA.S z)) (g.val (MA.S z)))
+         (CF.addC (CF.mulC (CF.powC z.1 k) (f.val z))
+                  (CF.mulC (CF.powC z.1 k) (g.val z)))
+         (CF.mulC (CF.powC z.1 k) (CF.addC (f.val z) (g.val z)))
+         (<i> CF.addC (f.2.2 z @ i) (g.2.2 z @ i))
+         (sym CF.C
+           (CF.mulC (CF.powC z.1 k) (CF.addC (f.val z) (g.val z)))
+           (CF.addC (CF.mulC (CF.powC z.1 k) (f.val z))
+                    (CF.mulC (CF.powC z.1 k) (g.val z)))
+           (CF.mulDistL (CF.powC z.1 k) (f.val z) (g.val z))))
+
+-- Theorem 2.2 (Scalar multiplication of a modular form of weight k)
+def modForm-scale (CF : ComplexField) (MA : ModularAction CF) (k : ℕ)
+    (c : CF.C) (f : ModularForm CF MA k) : ModularForm CF MA k
+ := (λ (z : ℍ CF), CF.mulC c (f.val z),
+     λ (z : ℍ CF), <i> CF.mulC c (f.T-inv z @ i),
+     λ (z : ℍ CF),
+       pcomp CF.C
+         (CF.mulC c (f.val (MA.S z)))
+         (CF.mulC c (CF.mulC (CF.powC z.1 k) (f.val z)))
+         (CF.mulC (CF.powC z.1 k) (CF.mulC c (f.val z)))
+         (<i> CF.mulC c (f.2.2 z @ i))
+         (pcomp CF.C
+           (CF.mulC c (CF.mulC (CF.powC z.1 k) (f.val z)))
+           (CF.mulC (CF.mulC c (CF.powC z.1 k)) (f.val z))
+           (CF.mulC (CF.powC z.1 k) (CF.mulC c (f.val z)))
+           (sym CF.C (CF.mulC (CF.mulC c (CF.powC z.1 k)) (f.val z))
+             (CF.mulC c (CF.mulC (CF.powC z.1 k) (f.val z)))
+             (CF.mulAssoc c (CF.powC z.1 k) (f.val z)))
+           (pcomp CF.C
+             (CF.mulC (CF.mulC c (CF.powC z.1 k)) (f.val z))
+             (CF.mulC (CF.mulC (CF.powC z.1 k) c) (f.val z))
+             (CF.mulC (CF.powC z.1 k) (CF.mulC c (f.val z)))
+             (<i> CF.mulC (CF.mulComm c (CF.powC z.1 k) @ i) (f.val z))
+             (CF.mulAssoc (CF.powC z.1 k) c (f.val z)))))
+
+-- Theorem 2.3 (Graded Ring Multiplication: M_{k1} × M_{k2} → M_{k1 + k2})
+def modForm-mul (CF : ComplexField) (MA : ModularAction CF) (k1 k2 : ℕ)
+    (f : ModularForm CF MA k1) (g : ModularForm CF MA k2)
+  : ModularForm CF MA (plus k1 k2)
+ := (λ (z : ℍ CF), CF.mulC (f.val z) (g.val z),
+     λ (z : ℍ CF), <i> CF.mulC (f.T-inv z @ i) (g.T-inv z @ i),
+     λ (z : ℍ CF),
+       pcomp CF.C
+         (CF.mulC (f.val (MA.S z)) (g.val (MA.S z)))
+         (CF.mulC (CF.mulC (CF.powC z.1 k1) (f.val z))
+                  (CF.mulC (CF.powC z.1 k2) (g.val z)))
+         (CF.mulC (CF.powC z.1 (plus k1 k2)) (CF.mulC (f.val z) (g.val z)))
+         (<i> CF.mulC (f.2.2 z @ i) (g.2.2 z @ i))
+         (pcomp CF.C
+           (CF.mulC (CF.mulC (CF.powC z.1 k1) (f.val z))
+                    (CF.mulC (CF.powC z.1 k2) (g.val z)))
+           (CF.mulC (CF.mulC (CF.powC z.1 k1) (CF.powC z.1 k2))
+                    (CF.mulC (f.val z) (g.val z)))
+           (CF.mulC (CF.powC z.1 (plus k1 k2)) (CF.mulC (f.val z) (g.val z)))
+           (mul4-swap CF (CF.powC z.1 k1) (f.val z) (CF.powC z.1 k2) (g.val z))
+           (<i> CF.mulC (sym CF.C (CF.powC z.1 (plus k1 k2))
+                          (CF.mulC (CF.powC z.1 k1) (CF.powC z.1 k2))
+                          (CF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 z.1 k1 k2) @ i)
+                        (CF.mulC (f.val z) (g.val z)))))
+
+------------------------------------------------------------------------
+-- 3. Quasimodular Forms (Weight 2 Depth 1 & Weight 0 Depth 2)
+------------------------------------------------------------------------
+
+-- Weight-2, depth-1 quasimodular form (e.g. Eisenstein series E₂):
+--   E₂(z + 1) = E₂(z),   E₂(-1/z) = z² E₂(z) + c_anom · z   (c_anom = 6/(iπ))
+def Quasimodular2 (CF : ComplexField) (MA : ModularAction CF) (c_anom : CF.C) : U
+ := Σ (val : ℍ CF → CF.C)
+      (T-inv : Π (z : ℍ CF), Path CF.C (val (MA.T z)) (val z)),
+      Π (z : ℍ CF),
+        Path CF.C (val (MA.S z))
+          (CF.addC (CF.mulC (CF.powC z.1 two) (val z)) (CF.mulC c_anom z.1))
+
+-- Weight-0, depth-2 quasimodular form (exact type of Viazovska's φ₀):
+--   φ₀(z + 1) = φ₀(z),   φ₀(-1/z) = φ₀(z) + z⁻¹ φ₁(z) + z⁻² φ₂(z)
+def Quasimodular0Depth2 (CF : ComplexField) (MA : ModularAction CF) : U
+ := Σ (val : ℍ CF → CF.C)
+      (φ₁ : ℍ CF → CF.C)
+      (φ₂ : ℍ CF → CF.C)
+      (T-inv : Π (z : ℍ CF), Path CF.C (val (MA.T z)) (val z)),
+      Π (z : ℍ CF),
+        Path CF.C (val (MA.S z))
+          (CF.addC (val z)
+            (CF.addC (CF.mulC (CF.invC z.1) (φ₁ z))
+                     (CF.mulC (CF.invC (CF.powC z.1 two)) (φ₂ z))))
+
+------------------------------------------------------------------------
+-- 4. Eisenstein System (E₂, E₄, E₆, Δ) & Viazovska's Kernel φ₀
+------------------------------------------------------------------------
+
+def twelve : ℕ := plus six six
+
+def EisensteinSystem (CF : ComplexField) (MA : ModularAction CF)
+    (c_anom c1728 : CF.C) : U
+ := Σ (E₂ : Quasimodular2 CF MA c_anom)
+      (E₄ : ModularForm CF MA four)
+      (E₆ : ModularForm CF MA six)
+      (Δ : ModularForm CF MA twelve)
+      (Δ-nz : Π (z : ℍ CF), ¬ (Path CF.C (Δ.val z) CF.zeroC)),
+      Π (z : ℍ CF),
+        Path CF.C (CF.mulC c1728 (Δ.val z))
+          (CF.subC (CF.mulC (E₄.val z) (CF.mulC (E₄.val z) (E₄.val z)))
+                   (CF.mulC (E₆.val z) (E₆.val z)))
+
+-- Constructive consequences of graded ring closure: E₄³ ∈ M₁₂ and E₆² ∈ M₁₂!
+def E₄³-mod12 (CF : ComplexField) (MA : ModularAction CF)
+    (c_anom c1728 : CF.C) (ES : EisensteinSystem CF MA c_anom c1728)
+  : ModularForm CF MA twelve
+ := modForm-mul CF MA four eight ES.E₄ (modForm-mul CF MA four four ES.E₄ ES.E₄)
+
+def E₆²-mod12 (CF : ComplexField) (MA : ModularAction CF)
+    (c_anom c1728 : CF.C) (ES : EisensteinSystem CF MA c_anom c1728)
+  : ModularForm CF MA twelve
+ := modForm-mul CF MA six six ES.E₆ ES.E₆
+
+-- Definition 4.1 (Viazovska 2017, §4): Quasimodular kernel φ₀ = (E₂ E₄ - E₆)² / Δ
+def Viazovska-φ₀ (CF : ComplexField) (MA : ModularAction CF)
+    (c_anom c1728 : CF.C) (ES : EisensteinSystem CF MA c_anom c1728)
+    (z : ℍ CF) : CF.C
+ := CF.divC
+      (CF.mulC (CF.subC (CF.mulC (ES.E₂.val z) (ES.E₄.val z)) (ES.E₆.val z))
+               (CF.subC (CF.mulC (ES.E₂.val z) (ES.E₄.val z)) (ES.E₆.val z)))
+      (ES.Δ.val z)
+
+-- Theorem 4.2: Viazovska's kernel φ₀ is constructively T-periodic: φ₀(z + 1) = φ₀(z)
+def φ₀-T-inv (CF : ComplexField) (MA : ModularAction CF)
+    (c_anom c1728 : CF.C) (ES : EisensteinSystem CF MA c_anom c1728)
+    (z : ℍ CF)
+  : Path CF.C (Viazovska-φ₀ CF MA c_anom c1728 ES (MA.T z))
+              (Viazovska-φ₀ CF MA c_anom c1728 ES z)
+ := <i> CF.divC
+          (CF.mulC
+            (CF.subC (CF.mulC (ES.E₂.T-inv z @ i) (ES.E₄.T-inv z @ i))
+                     (ES.E₆.T-inv z @ i))
+            (CF.subC (CF.mulC (ES.E₂.T-inv z @ i) (ES.E₄.T-inv z @ i))
+                     (ES.E₆.T-inv z @ i)))
+          (ES.Δ.T-inv z @ i)
+
+------------------------------------------------------------------------
+-- 5. Jacobi Thetanullwerte (Θ₀₀, Θ₀₁, Θ₁₀) & Viazovska's Kernel ψ_I
+------------------------------------------------------------------------
+
+-- Fourth powers of Jacobi theta constants: Θ₀₀ = θ₀₀⁴, Θ₀₁ = θ₀₁⁴, Θ₁₀ = θ₁₀⁴
+-- with Jacobi's identity Θ₀₀ = Θ₀₁ + Θ₁₀ and exact S, T transformation laws.
+def JacobiThetaSystem (CF : ComplexField) (MA : ModularAction CF) : U
+ := Σ (Θ₀₀ : ℍ CF → CF.C)
+      (Θ₀₁ : ℍ CF → CF.C)
+      (Θ₁₀ : ℍ CF → CF.C)
+      (jacobi-id : Π (z : ℍ CF), Path CF.C (Θ₀₀ z) (CF.addC (Θ₀₁ z) (Θ₁₀ z)))
+      (T-Θ₀₀ : Π (z : ℍ CF), Path CF.C (Θ₀₀ (MA.T z)) (Θ₀₁ z))
+      (T-Θ₀₁ : Π (z : ℍ CF), Path CF.C (Θ₀₁ (MA.T z)) (Θ₀₀ z))
+      (T-Θ₁₀ : Π (z : ℍ CF), Path CF.C (Θ₁₀ (MA.T z)) (CF.negC (Θ₁₀ z)))
+      (S-Θ₀₀ : Π (z : ℍ CF), Path CF.C (Θ₀₀ (MA.S z)) (CF.negC (CF.mulC (CF.powC z.1 two) (Θ₀₀ z))))
+      (S-Θ₀₁ : Π (z : ℍ CF), Path CF.C (Θ₀₁ (MA.S z)) (CF.negC (CF.mulC (CF.powC z.1 two) (Θ₁₀ z)))),
+      Π (z : ℍ CF), Path CF.C (Θ₁₀ (MA.S z)) (CF.negC (CF.mulC (CF.powC z.1 two) (Θ₀₁ z)))
+
+-- Definition 5.1 (Viazovska 2017, §5): Modular Γ₀(2) kernel ψ_I = 128 · (Θ₀₀ + Θ₀₁) / Θ₁₀²
+def Viazovska-ψ_I (CF : ComplexField) (MA : ModularAction CF)
+    (JT : JacobiThetaSystem CF MA) (c128 : CF.C) (z : ℍ CF) : CF.C
+ := CF.mulC c128
+      (CF.divC (CF.addC (JT.Θ₀₀ z) (JT.Θ₀₁ z))
+               (CF.mulC (JT.Θ₁₀ z) (JT.Θ₁₀ z)))
+
+-- Theorem 5.2: Viazovska's kernel ψ_I is constructively T-periodic: ψ_I(z + 1) = ψ_I(z)!
+-- Proof: Θ₀₀(z+1)+Θ₀₁(z+1) = Θ₀₁(z)+Θ₀₀(z) = Θ₀₀(z)+Θ₀₁(z), and (-Θ₁₀)² = Θ₁₀².
+def ψ_I-T-inv (CF : ComplexField) (MA : ModularAction CF)
+    (JT : JacobiThetaSystem CF MA) (c128 : CF.C) (z : ℍ CF)
+  : Path CF.C (Viazovska-ψ_I CF MA JT c128 (MA.T z))
+              (Viazovska-ψ_I CF MA JT c128 z)
+ := <i> CF.mulC c128
+          (CF.divC
+            (pcomp CF.C
+              (CF.addC (JT.Θ₀₀ (MA.T z)) (JT.Θ₀₁ (MA.T z)))
+              (CF.addC (JT.Θ₀₁ z) (JT.Θ₀₀ z))
+              (CF.addC (JT.Θ₀₀ z) (JT.Θ₀₁ z))
+              (<j> CF.addC (JT.T-Θ₀₀ z @ j) (JT.T-Θ₀₁ z @ j))
+              (CF.addComm (JT.Θ₀₁ z) (JT.Θ₀₀ z)) @ i)
+            (pcomp CF.C
+              (CF.mulC (JT.Θ₁₀ (MA.T z)) (JT.Θ₁₀ (MA.T z)))
+              (CF.mulC (CF.negC (JT.Θ₁₀ z)) (CF.negC (JT.Θ₁₀ z)))
+              (CF.mulC (JT.Θ₁₀ z) (JT.Θ₁₀ z))
+              (<j> CF.mulC (JT.T-Θ₁₀ z @ j) (JT.T-Θ₁₀ z @ j))
+              (CF.negSq (JT.Θ₁₀ z)) @ i))

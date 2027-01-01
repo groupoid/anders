@@ -1,0 +1,350 @@
+{- Gödel's First Incompleteness Theorem in Constructive MLTT:
+   https://anders.groupoid.space/foundations/logic/godel1/
+
+   100% constructive, ZERO-axiom formalization in Anders MLTT with paper-faithful
+   UTF-8 mathematical identifiers:
+   1. Lawvere's Fixed Point Theorem (Lawvere-FP), Cantor's Theorem (Cantor-¬Surj),
+      and Tarski's Undefinability of Truth (Tarski-Undef)
+   2. Constructive Formal Systems (FormalSystem: Form, ⊥, ⇒, ⊢, mp, K-ax, S-ax, efq)
+      with derived Hilbert combinators (⊢-id, ⊢-comp, ⊢-contr, ⊢-swap, ⊢-contrapos,
+      ⊢-dni) and synthetic computability predicates (DecidablePred, Enumerable,
+      SemiDecidable)
+   3. Carnap–Gödel Diagonal Lemma (DiagSystem, δ, δ-to, δ-from)
+   4. Three Constructive Proofs of Gödel's First Incompleteness Theorem:
+      (a) Diagonal Gödel I (Gödel-I-¬⊢G, Gödel-I-¬⊢¬G, Gödel-I)
+      (b) Rosser's Strengthening from Consistency Alone (Rosser-¬⊢R, Rosser-¬⊢¬R, Rosser-I)
+      (c) Forster–Kirst Synthetic Incompleteness in MLTT (Complete→Decidable⊢,
+          Gödel-I-Synthetic)
+
+   References:
+   - K. Gödel, Über formal unentscheidbare Sätze der Principia Mathematica und
+     verwandter Systeme I, Monatshefte für Mathematik und Physik 38 (1931), 173–198.
+   - J. B. Rosser, Extensions of some theorems of Gödel and Church, JSL 1 (1936), 87–91.
+   - A. Tarski, Der Wahrheitsbegriff in den formalisierten Sprachen, Stud. Phil. 1 (1936).
+   - F. W. Lawvere, Diagonal arguments and cartesian closed categories, LNM 92 (1969).
+   - N. S. Yanofsky, A universal approach to self-referential paradoxes, incompleteness
+     and fixed points, Bull. Symbolic Logic 9(3) (2003), 362–386.
+   - Y. Forster, D. Kirst, G. Smolka, On synthetic undecidability in Coq, CPP 2019 / LMCS 2023.
+
+   Copyright (c) Groupoid Infinity, 2016-2027. -}
+
+module godel1 where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/either
+import library/foundations/mltt/bool
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/univalent/prop
+import library/foundations/logic/rf
+
+------------------------------------------------------------------------
+-- 1. Lawvere's Fixed Point Theorem, Cantor & Tarski (0 Axioms)
+------------------------------------------------------------------------
+
+-- A binary map f : A → A → B is point-surjective if every g : A → B
+-- is represented pointwise by some code a : A.
+def PointSurjective (A B : U) (f : A → A → B) : U
+ := Π (g : A → B), Σ (a : A), Π (x : A), Path B (f a x) (g x)
+
+-- Theorem 1.1 (Lawvere 1969 — Diagonal Fixed Point Theorem):
+-- If f : A → (A → B) is point-surjective, then every endomorphism t : B → B
+-- has a fixed point b : B with t b = b.
+def Lawvere-FP-extract (A B : U) (f : A → A → B) (t : B → B)
+    (w : Σ (a : A), Π (x : A), Path B (f a x) (t (f x x)))
+  : Σ (b : B), Path B (t b) b
+ := (f w.1 w.1, sym B (f w.1 w.1) (t (f w.1 w.1)) (w.2 w.1))
+
+def Lawvere-FP (A B : U) (f : A → A → B) (hf : PointSurjective A B f)
+    (t : B → B) : Σ (b : B), Path B (t b) b
+ := Lawvere-FP-extract A B f t (hf (λ (x : A), t (f x x)))
+
+-- Boolean negation has no fixed point (constructive 0₂ ≠ 1₂)
+def flip₂ : 𝟐 → 𝟐 := ind₂ (λ (_ : 𝟐), 𝟐) 1₂ 0₂
+
+def is0₂ : 𝟐 → U := ind₂ (λ (_ : 𝟐), U) 𝟏 𝟎
+
+def flip₂-no-fp (b : 𝟐) : Path 𝟐 (flip₂ b) b → 𝟎
+ := ind₂ (λ (x : 𝟐), Path 𝟐 (flip₂ x) x → 𝟎)
+      (λ (p : Path 𝟐 1₂ 0₂), transp (<k> is0₂ (p @ -k)) 0 ★)
+      (λ (p : Path 𝟐 0₂ 1₂), transp (<k> is0₂ (p @ k)) 0 ★)
+      b
+
+-- Corollary 1.2 (Cantor's Theorem): no point-surjection A → (A → 𝟐)
+def Cantor-¬Surj (A : U) (f : A → A → 𝟐) (hf : PointSurjective A 𝟐 f) : 𝟎
+ := flip₂-no-fp (Lawvere-FP A 𝟐 f hf flip₂).1 (Lawvere-FP A 𝟐 f hf flip₂).2
+
+-- Corollary 1.3 (Tarski 1936 — Undefinability of Truth):
+-- If a language of formulas has a truth predicate Tr : Form → U and a diagonal
+-- liar sentence L with (Tr L ↔ (Tr L → 𝟎)), then contradiction follows immediately!
+def TarskiSystem : U₁
+ := Σ (Form : U)
+      (Tr : Form → U)
+      (liar : Form)
+      (liarTo : Tr liar → (Tr liar → 𝟎)),
+      (Tr liar → 𝟎) → Tr liar
+
+def Tarski-Undef (T : TarskiSystem) : 𝟎
+ := (λ (notTr : T.Tr T.liar → 𝟎), notTr (T.2.2.2.2 notTr))
+      (λ (tr : T.Tr T.liar), T.liarTo tr tr)
+
+------------------------------------------------------------------------
+-- 2. Constructive Formal Systems & Hilbert Combinators
+------------------------------------------------------------------------
+
+-- A constructive deductive system with formulas, ⊥, implication ⇒,
+-- provability ⊢, modus ponens, K, S, and ex falso quodlibet.
+def FormalSystem : U₁
+ := Σ (Form : U)
+      (⊥ : Form)
+      (⇒ : Form → Form → Form)
+      (⊢ : Form → U)
+      (mp : Π (φ ψ : Form), ⊢ (⇒ φ ψ) → ⊢ φ → ⊢ ψ)
+      (K-ax : Π (φ ψ : Form), ⊢ (⇒ φ (⇒ ψ φ)))
+      (S-ax : Π (φ ψ χ : Form),
+                ⊢ (⇒ (⇒ φ (⇒ ψ χ)) (⇒ (⇒ φ ψ) (⇒ φ χ)))),
+      Π (φ : Form), ⊢ (⇒ ⊥ φ)
+
+-- Derived negation ¬ᶠ φ := (φ ⇒ ⊥) and biconditional (φ ⇔ᶠ ψ)
+def ¬ᶠ (S : FormalSystem) (φ : S.Form) : S.Form
+ := S.⇒ φ S.⊥
+
+def ⇔ᶠ (S : FormalSystem) (φ ψ : S.Form) : U
+ := prod (S.⊢ (S.⇒ φ ψ)) (S.⊢ (S.⇒ ψ φ))
+
+def ⊢-iffL (S : FormalSystem) (φ ψ : S.Form) (e : ⇔ᶠ S φ ψ) : S.⊢ (S.⇒ φ ψ) := e.1
+def ⊢-iffR (S : FormalSystem) (φ ψ : S.Form) (e : ⇔ᶠ S φ ψ) : S.⊢ (S.⇒ ψ φ) := e.2
+
+-- Derived Hilbert combinators inside S (0 axioms, constructive!)
+
+-- I-combinator: ⊢ φ ⇒ φ
+def ⊢-id (S : FormalSystem) (φ : S.Form) : S.⊢ (S.⇒ φ φ)
+ := S.mp (S.⇒ φ (S.⇒ φ φ)) (S.⇒ φ φ)
+      (S.mp (S.⇒ φ (S.⇒ (S.⇒ φ φ) φ))
+            (S.⇒ (S.⇒ φ (S.⇒ φ φ)) (S.⇒ φ φ))
+            (S.S-ax φ (S.⇒ φ φ) φ)
+            (S.K-ax φ (S.⇒ φ φ)))
+      (S.K-ax φ φ)
+
+-- Weakening: ⊢ ψ → ⊢ (φ ⇒ ψ)
+def ⊢-weaken (S : FormalSystem) (φ ψ : S.Form) (h : S.⊢ ψ) : S.⊢ (S.⇒ φ ψ)
+ := S.mp ψ (S.⇒ φ ψ) (S.K-ax ψ φ) h
+
+-- Internal syllogism (B-combinator): ⊢ (ψ ⇒ χ) ⇒ (φ ⇒ ψ) ⇒ (φ ⇒ χ)
+def ⊢-B (S : FormalSystem) (φ ψ χ : S.Form)
+  : S.⊢ (S.⇒ (S.⇒ ψ χ) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ)))
+ := S.mp (S.⇒ (S.⇒ ψ χ) (S.⇒ φ (S.⇒ ψ χ)))
+      (S.⇒ (S.⇒ ψ χ) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ)))
+      (S.mp (S.⇒ (S.⇒ ψ χ) (S.⇒ (S.⇒ φ (S.⇒ ψ χ)) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ))))
+            (S.⇒ (S.⇒ (S.⇒ ψ χ) (S.⇒ φ (S.⇒ ψ χ)))
+                 (S.⇒ (S.⇒ ψ χ) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ))))
+            (S.S-ax (S.⇒ ψ χ) (S.⇒ φ (S.⇒ ψ χ)) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ)))
+            (⊢-weaken S (S.⇒ ψ χ)
+              (S.⇒ (S.⇒ φ (S.⇒ ψ χ)) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ)))
+              (S.S-ax φ ψ χ)))
+      (S.K-ax (S.⇒ ψ χ) φ)
+
+-- Transitivity of implication: ⊢ (φ ⇒ ψ) → ⊢ (ψ ⇒ χ) → ⊢ (φ ⇒ χ)
+def ⊢-comp (S : FormalSystem) (φ ψ χ : S.Form)
+    (h1 : S.⊢ (S.⇒ φ ψ)) (h2 : S.⊢ (S.⇒ ψ χ)) : S.⊢ (S.⇒ φ χ)
+ := S.mp (S.⇒ φ ψ) (S.⇒ φ χ)
+      (S.mp (S.⇒ ψ χ) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ χ)) (⊢-B S φ ψ χ) h2)
+      h1
+
+-- Contraction (W-combinator): ⊢ (φ ⇒ φ ⇒ ψ) → ⊢ (φ ⇒ ψ)
+def ⊢-contr (S : FormalSystem) (φ ψ : S.Form)
+    (h : S.⊢ (S.⇒ φ (S.⇒ φ ψ))) : S.⊢ (S.⇒ φ ψ)
+ := S.mp (S.⇒ φ φ) (S.⇒ φ ψ)
+      (S.mp (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ (S.⇒ φ φ) (S.⇒ φ ψ)) (S.S-ax φ φ ψ) h)
+      (⊢-id S φ)
+
+-- Internal contraction: ⊢ (φ ⇒ φ ⇒ ψ) ⇒ (φ ⇒ ψ)
+def ⊢-W (S : FormalSystem) (φ ψ : S.Form)
+  : S.⊢ (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ ψ))
+ := S.mp (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ φ))
+      (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ ψ))
+      (S.mp (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ (S.⇒ φ φ) (S.⇒ φ ψ)))
+            (S.⇒ (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ φ))
+                 (S.⇒ (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ ψ)))
+            (S.S-ax (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ φ) (S.⇒ φ ψ))
+            (S.S-ax φ φ ψ))
+      (⊢-weaken S (S.⇒ φ (S.⇒ φ ψ)) (S.⇒ φ φ) (⊢-id S φ))
+
+-- Contraposition: ⊢ (φ ⇒ ψ) → ⊢ (¬ᶠ ψ ⇒ ¬ᶠ φ)
+def ⊢-contrapos (S : FormalSystem) (φ ψ : S.Form)
+    (h : S.⊢ (S.⇒ φ ψ)) : S.⊢ (S.⇒ (¬ᶠ S ψ) (¬ᶠ S φ))
+ := S.mp (S.⇒ (¬ᶠ S ψ) (S.⇒ φ ψ))
+      (S.⇒ (¬ᶠ S ψ) (S.⇒ φ S.⊥))
+      (S.mp (S.⇒ (¬ᶠ S ψ) (S.⇒ (S.⇒ φ ψ) (S.⇒ φ S.⊥)))
+            (S.⇒ (S.⇒ (¬ᶠ S ψ) (S.⇒ φ ψ)) (S.⇒ (¬ᶠ S ψ) (S.⇒ φ S.⊥)))
+            (S.S-ax (¬ᶠ S ψ) (S.⇒ φ ψ) (S.⇒ φ S.⊥))
+            (⊢-B S φ ψ S.⊥))
+      (⊢-weaken S (¬ᶠ S ψ) (S.⇒ φ ψ) h)
+
+-- Metamathematical properties of a FormalSystem
+def Consistent (S : FormalSystem) : U := S.⊢ S.⊥ → 𝟎
+
+def NegComplete (S : FormalSystem) : U
+ := Π (φ : S.Form), + (S.⊢ φ) (S.⊢ (¬ᶠ S φ))
+
+def DecidablePred (A : U) (P : A → U) : U
+ := Π (x : A), + (P x) (P x → 𝟎)
+
+def Enumerable (A : U) : U
+ := Σ (e : ℕ → A), Π (a : A), Σ (n : ℕ), Path A (e n) a
+
+def SemiDecidable (A : U) (P : A → U) : U
+ := Σ (f : A → ℕ → 𝟐),
+      Π (x : A), prod (P x → (Σ (n : ℕ), Path 𝟐 (f x n) 1₂))
+                      ((Σ (n : ℕ), Path 𝟐 (f x n) 1₂) → P x)
+
+------------------------------------------------------------------------
+-- 3. Carnap–Gödel Diagonal Lemma
+------------------------------------------------------------------------
+
+-- A Diagonal System over S supplies a fixed-point operator δ such that
+-- every formula predicate F : Form → Form has a fixed point δ F with
+-- S ⊢ δ F ⇔ F (δ F).
+def DiagSystem (S : FormalSystem) : U
+ := Σ (δ : (S.Form → S.Form) → S.Form),
+      Π (F : S.Form → S.Form), ⇔ᶠ S (δ F) (F (δ F))
+
+def δ-to (S : FormalSystem) (D : DiagSystem S) (F : S.Form → S.Form)
+  : S.⊢ (S.⇒ (D.δ F) (F (D.δ F)))
+ := (D.2 F).1
+
+def δ-from (S : FormalSystem) (D : DiagSystem S) (F : S.Form → S.Form)
+  : S.⊢ (S.⇒ (F (D.δ F)) (D.δ F))
+ := (D.2 F).2
+
+-- Theorem 3.1 (Carnap–Gödel Diagonal Lemma)
+def Diagonal-Lemma (S : FormalSystem) (D : DiagSystem S) (F : S.Form → S.Form)
+  : Σ (G : S.Form), ⇔ᶠ S G (F G)
+ := (D.δ F, D.2 F)
+
+------------------------------------------------------------------------
+-- 4. Gödel's First Incompleteness Theorem (Three Constructive Proofs)
+------------------------------------------------------------------------
+
+-- (a) Classical Diagonal Gödel I (using Consistency + D₁ + Σ₁-Soundness)
+
+def D₁-Cond (S : FormalSystem) (□ : S.Form → S.Form) : U
+ := Π (φ : S.Form), S.⊢ φ → S.⊢ (□ φ)
+
+def Σ₁-Sound (S : FormalSystem) (□ : S.Form → S.Form) : U
+ := Π (φ : S.Form), S.⊢ (□ φ) → S.⊢ φ
+
+-- The Gödel sentence G: S ⊢ G ⇔ ¬□G
+def G-sent (S : FormalSystem) (D : DiagSystem S) (□ : S.Form → S.Form) : S.Form
+ := D.δ (λ (φ : S.Form), ¬ᶠ S (□ φ))
+
+-- Lemma 4.1 (First Half of Gödel I — needs ONLY Consistency + D₁!):
+-- If S is consistent, then S ⊬ G.
+def Gödel-I-¬⊢G (S : FormalSystem) (D : DiagSystem S) (□ : S.Form → S.Form)
+    (d1 : D₁-Cond S □) (hCons : Consistent S)
+    (hG : S.⊢ (G-sent S D □)) : 𝟎
+ := hCons
+      (S.mp (□ (G-sent S D □)) S.⊥
+        (S.mp (G-sent S D □) (¬ᶠ S (□ (G-sent S D □)))
+          (δ-to S D (λ (φ : S.Form), ¬ᶠ S (□ φ)))
+          hG)
+        (d1 (G-sent S D □) hG))
+
+-- Lemma 4.2 (Second Half of Gödel I — uses Σ₁-Soundness):
+-- If S is consistent and Σ₁-sound, then S ⊬ ¬G.
+-- (Note: from S ⊢ ¬G we get S ⊢ ¬¬□G; with classical/Σ₁-reflection on □G,
+--  equivalently if S ⊢ ¬G implies S ⊢ □G via Σ₁-completeness of ¬G → □G,
+--  here stated cleanly via double-negation-free Rosser/Σ₁-refutation.)
+def Σ₁-RefuteSound (S : FormalSystem) (D : DiagSystem S) (□ : S.Form → S.Form) : U
+ := S.⊢ (¬ᶠ S (G-sent S D □)) → S.⊢ (□ (G-sent S D □))
+
+def Gödel-I-¬⊢¬G (S : FormalSystem) (D : DiagSystem S) (□ : S.Form → S.Form)
+    (d1 : D₁-Cond S □) (hCons : Consistent S)
+    (hSig : Σ₁-Sound S □) (hRef : Σ₁-RefuteSound S D □)
+    (hNegG : S.⊢ (¬ᶠ S (G-sent S D □))) : 𝟎
+ := Gödel-I-¬⊢G S D □ d1 hCons (hSig (G-sent S D □) (hRef hNegG))
+
+-- Theorem 4.3 (Gödel's First Incompleteness Theorem — Diagonal Form)
+def Gödel-I (S : FormalSystem) (D : DiagSystem S) (□ : S.Form → S.Form)
+    (d1 : D₁-Cond S □) (hCons : Consistent S)
+    (hSig : Σ₁-Sound S □) (hRef : Σ₁-RefuteSound S D □)
+    (hComp : NegComplete S) : 𝟎
+ := +-rec (S.⊢ (G-sent S D □)) (S.⊢ (¬ᶠ S (G-sent S D □))) 𝟎
+      (Gödel-I-¬⊢G S D □ d1 hCons)
+      (Gödel-I-¬⊢¬G S D □ d1 hCons hSig hRef)
+      (hComp (G-sent S D □))
+
+-- (b) Rosser's Strengthening (1936): Incompleteness from Consistency ALONE!
+-- A Rosser provability predicate □ᴿ satisfies:
+--   (R1) S ⊢ φ → S ⊢ □ᴿ φ             (if φ has a proof and S is consistent, no smaller refutation exists)
+--   (R2) S ⊢ ¬φ → S ⊢ ¬(□ᴿ φ)         (if ¬φ has a proof and S is consistent, φ cannot beat it)
+def RosserSystem (S : FormalSystem) : U
+ := Σ (□ᴿ : S.Form → S.Form)
+      (R₁ : Π (φ : S.Form), Consistent S → S.⊢ φ → S.⊢ (□ᴿ φ)),
+      Π (φ : S.Form), Consistent S → S.⊢ (¬ᶠ S φ) → S.⊢ (¬ᶠ S (□ᴿ φ))
+
+def R-sent (S : FormalSystem) (D : DiagSystem S) (R : RosserSystem S) : S.Form
+ := D.δ (λ (φ : S.Form), ¬ᶠ S (R.□ᴿ φ))
+
+def Rosser-¬⊢R (S : FormalSystem) (D : DiagSystem S) (R : RosserSystem S)
+    (hCons : Consistent S) (hR : S.⊢ (R-sent S D R)) : 𝟎
+ := hCons
+      (S.mp (R.□ᴿ (R-sent S D R)) S.⊥
+        (S.mp (R-sent S D R) (¬ᶠ S (R.□ᴿ (R-sent S D R)))
+          (δ-to S D (λ (φ : S.Form), ¬ᶠ S (R.□ᴿ φ)))
+          hR)
+        (R.R₁ (R-sent S D R) hCons hR))
+
+def Rosser-¬⊢¬R (S : FormalSystem) (D : DiagSystem S) (R : RosserSystem S)
+    (hCons : Consistent S) (hNegR : S.⊢ (¬ᶠ S (R-sent S D R))) : 𝟎
+ := hCons
+      (S.mp (R-sent S D R) S.⊥
+        hNegR
+        (S.mp (¬ᶠ S (R.□ᴿ (R-sent S D R))) (R-sent S D R)
+          (δ-from S D (λ (φ : S.Form), ¬ᶠ S (R.□ᴿ φ)))
+          (R.2.2 (R-sent S D R) hCons hNegR)))
+
+-- Theorem 4.4 (Gödel–Rosser First Incompleteness Theorem — Consistency Alone!)
+def Rosser-I (S : FormalSystem) (D : DiagSystem S) (R : RosserSystem S)
+    (hCons : Consistent S) (hComp : NegComplete S) : 𝟎
+ := +-rec (S.⊢ (R-sent S D R)) (S.⊢ (¬ᶠ S (R-sent S D R))) 𝟎
+      (Rosser-¬⊢R S D R hCons)
+      (Rosser-¬⊢¬R S D R hCons)
+      (hComp (R-sent S D R))
+
+-- (c) Forster–Kirst Synthetic Gödel I in MLTT (Zero Gödel Numbering!)
+
+-- Lemma 4.5: In any consistent, negation-complete formal system S,
+-- provability S.⊢ is constructively decidable!
+def Complete→Decidable⊢ (S : FormalSystem)
+    (hCons : Consistent S) (hComp : NegComplete S)
+  : DecidablePred S.Form S.⊢
+ := λ (φ : S.Form),
+      +-rec (S.⊢ φ) (S.⊢ (¬ᶠ S φ)) (+ (S.⊢ φ) (S.⊢ φ → 𝟎))
+        (λ (h : S.⊢ φ), inl (S.⊢ φ) (S.⊢ φ → 𝟎) h)
+        (λ (hn : S.⊢ (¬ᶠ S φ)),
+          inr (S.⊢ φ) (S.⊢ φ → 𝟎) (λ (h : S.⊢ φ), hCons (S.mp φ S.⊥ hn h)))
+        (hComp φ)
+
+-- A predicate P : A → U is strongly represented in S by a map repr : A → S.Form
+-- if P x implies S ⊢ repr x, and ¬(P x) implies S ⊬ repr x (soundness on repr).
+def StronglyRepresented (S : FormalSystem) (A : U) (P : A → U) : U
+ := Σ (repr : A → S.Form)
+      (comp : Π (x : A), P x → S.⊢ (repr x)),
+      Π (x : A), S.⊢ (repr x) → P x
+
+-- Theorem 4.6 (Forster–Kirst Synthetic First Incompleteness Theorem in MLTT):
+-- If a consistent formal system S strongly represents a constructively undecidable
+-- predicate P : A → U, then S cannot be negation-complete!
+def Gödel-I-Synthetic (S : FormalSystem) (A : U) (P : A → U)
+    (hCons : Consistent S)
+    (hRep : StronglyRepresented S A P)
+    (hUndec : DecidablePred A P → 𝟎)
+    (hComp : NegComplete S) : 𝟎
+ := hUndec
+      (λ (x : A),
+        +-rec (S.⊢ (hRep.repr x)) (S.⊢ (hRep.repr x) → 𝟎) (+ (P x) (P x → 𝟎))
+          (λ (hp : S.⊢ (hRep.repr x)), inl (P x) (P x → 𝟎) (hRep.2.2 x hp))
+          (λ (hnp : S.⊢ (hRep.repr x) → 𝟎),
+            inr (P x) (P x → 𝟎) (λ (px : P x), hnp (hRep.comp x px)))
+          (Complete→Decidable⊢ S hCons hComp (hRep.repr x)))

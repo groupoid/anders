@@ -1,0 +1,245 @@
+{- Löb's Theorem and Gödel's Second Incompleteness Theorem in Constructive MLTT:
+   https://anders.groupoid.space/foundations/logic/godel2/
+
+   100% constructive, ZERO-axiom formalization in Anders MLTT with paper-faithful
+   UTF-8 mathematical identifiers:
+   1. Hilbert–Bernays–Löb (HBL) Provability Conditions (HBLSystem: □, D₁, D₂, D₃)
+      with derived modal combinators (□-map, □-imp)
+   2. Löb's Theorem (1955) — 7-step constructive proof (Löb-1 .. Löb-6, Löb),
+      internalised Gödel–Löb modal axiom (GL-Löb: ⊢ □(□P ⇒ P) ⇒ □P),
+      and Curry's Paradox (Curry-Paradox)
+   3. Gödel's Second Incompleteness Theorem (Two Independent Constructive Proofs):
+      (a) Proof A (3-line corollary of Löb at ⊥): Gödel-II
+      (b) Proof B (via Formalized Gödel I & equivalence G ⇔ Con):
+          Gödel-I-Formalized, G→Con, G⇔Con, Gödel-II-via-I
+   4. Corollaries:
+      - Internalised Second Incompleteness (Gödel-II-Formalized: ⊢ Con ⇒ ¬□Con)
+      - Impossibility of Self-Reflection (¬Reflection)
+      - Consistency of S + ¬Con under DNE on Con (¬Con-Consistent)
+
+   References:
+   - K. Gödel, Über formal unentscheidbare Sätze der Principia Mathematica und
+     verwandter Systeme I, Monatshefte für Mathematik und Physik 38 (1931), 173–198.
+   - D. Hilbert, P. Bernays, Grundlagen der Mathematik II, Springer (1939).
+   - M. H. Löb, Solution of a problem of Leon Henkin, JSL 20(2) (1955), 115–118.
+   - G. Boolos, The Logic of Provability, Cambridge University Press (1993).
+   - C. Smoryński, The Incompleteness Theorems, Handbook of Mathematical Logic (1977).
+
+   Copyright (c) Groupoid Infinity, 2016-2027. -}
+
+module godel2 where
+import library/foundations/logic/godel1
+
+------------------------------------------------------------------------
+-- 1. Hilbert–Bernays–Löb (HBL) Provability Conditions
+------------------------------------------------------------------------
+
+-- A provability predicate □ : Form → Form over S satisfies HBL if:
+--   (D₁) Necessitation:      S ⊢ φ → S ⊢ □φ
+--   (D₂) Distribution (K):   S ⊢ □(φ ⇒ ψ) ⇒ (□φ ⇒ □ψ)
+--   (D₃) Provable Σ₁-comp.:  S ⊢ □φ ⇒ □□φ
+def HBLSystem (S : FormalSystem) : U
+ := Σ (□ : S.Form → S.Form)
+      (D₁ : Π (φ : S.Form), S.⊢ φ → S.⊢ (□ φ))
+      (D₂ : Π (φ ψ : S.Form), S.⊢ (S.⇒ (□ (S.⇒ φ ψ)) (S.⇒ (□ φ) (□ ψ)))),
+      Π (φ : S.Form), S.⊢ (S.⇒ (□ φ) (□ (□ φ)))
+
+-- Derived modal functoriality (□-map): S ⊢ (φ ⇒ ψ) → S ⊢ (□φ ⇒ □ψ)
+def □-map (S : FormalSystem) (H : HBLSystem S) (φ ψ : S.Form)
+    (h : S.⊢ (S.⇒ φ ψ)) : S.⊢ (S.⇒ (H.□ φ) (H.□ ψ))
+ := S.mp (H.□ (S.⇒ φ ψ)) (S.⇒ (H.□ φ) (H.□ ψ))
+      (H.D₂ φ ψ) (H.D₁ (S.⇒ φ ψ) h)
+
+-- Derived modal modus ponens (□-imp): S ⊢ (φ ⇒ ψ) → S ⊢ □φ → S ⊢ □ψ
+def □-imp (S : FormalSystem) (H : HBLSystem S) (φ ψ : S.Form)
+    (h : S.⊢ (S.⇒ φ ψ)) (hp : S.⊢ (H.□ φ)) : S.⊢ (H.□ ψ)
+ := S.mp (H.□ φ) (H.□ ψ) (□-map S H φ ψ h) hp
+
+------------------------------------------------------------------------
+-- 2. Löb's Theorem (1955), GL Axiom & Curry's Paradox
+------------------------------------------------------------------------
+
+-- The Löb sentence L for a formula P: S ⊢ L ⇔ (□L ⇒ P)
+def L-sent (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+    (P : S.Form) : S.Form
+ := D.δ (λ (φ : S.Form), S.⇒ (H.□ φ) P)
+
+-- Step 1: S ⊢ L ⇒ (□L ⇒ P)
+def Löb-1 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (L-sent S D H P) (S.⇒ (H.□ (L-sent S D H P)) P))
+ := δ-to S D (λ (φ : S.Form), S.⇒ (H.□ φ) P)
+
+-- Step 2: S ⊢ □L ⇒ □(□L ⇒ P)
+def Löb-2 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (H.□ (L-sent S D H P))
+              (H.□ (S.⇒ (H.□ (L-sent S D H P)) P)))
+ := □-map S H (L-sent S D H P) (S.⇒ (H.□ (L-sent S D H P)) P) (Löb-1 S D H P)
+
+-- Step 3: S ⊢ □L ⇒ (□□L ⇒ □P)
+def Löb-3 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (H.□ (L-sent S D H P))
+              (S.⇒ (H.□ (H.□ (L-sent S D H P))) (H.□ P)))
+ := ⊢-comp S
+      (H.□ (L-sent S D H P))
+      (H.□ (S.⇒ (H.□ (L-sent S D H P)) P))
+      (S.⇒ (H.□ (H.□ (L-sent S D H P))) (H.□ P))
+      (Löb-2 S D H P)
+      (H.D₂ (H.□ (L-sent S D H P)) P)
+
+-- Step 4: S ⊢ □L ⇒ □P   (via S-axiom + D₃; independent of ⊢ □P ⇒ P!)
+def Löb-4 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (H.□ (L-sent S D H P)) (H.□ P))
+ := S.mp (S.⇒ (H.□ (L-sent S D H P)) (H.□ (H.□ (L-sent S D H P))))
+      (S.⇒ (H.□ (L-sent S D H P)) (H.□ P))
+      (S.mp (S.⇒ (H.□ (L-sent S D H P))
+                 (S.⇒ (H.□ (H.□ (L-sent S D H P))) (H.□ P)))
+            (S.⇒ (S.⇒ (H.□ (L-sent S D H P)) (H.□ (H.□ (L-sent S D H P))))
+                 (S.⇒ (H.□ (L-sent S D H P)) (H.□ P)))
+            (S.S-ax (H.□ (L-sent S D H P))
+                    (H.□ (H.□ (L-sent S D H P)))
+                    (H.□ P))
+            (Löb-3 S D H P))
+      (H.2.2.2 (L-sent S D H P))
+
+-- Step 5: S ⊢ □L ⇒ P   (composing Löb-4 with h : S ⊢ □P ⇒ P)
+def Löb-5 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+    (h : S.⊢ (S.⇒ (H.□ P) P))
+  : S.⊢ (S.⇒ (H.□ (L-sent S D H P)) P)
+ := ⊢-comp S (H.□ (L-sent S D H P)) (H.□ P) P (Löb-4 S D H P) h
+
+-- Step 6: S ⊢ L
+def Löb-6 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+    (h : S.⊢ (S.⇒ (H.□ P) P))
+  : S.⊢ (L-sent S D H P)
+ := S.mp (S.⇒ (H.□ (L-sent S D H P)) P) (L-sent S D H P)
+      (δ-from S D (λ (φ : S.Form), S.⇒ (H.□ φ) P))
+      (Löb-5 S D H P h)
+
+-- Theorem 2.1 (Löb's Theorem, 1955):
+-- If S ⊢ (□P ⇒ P), then S ⊢ P.
+def Löb (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+    (h : S.⊢ (S.⇒ (H.□ P) P)) : S.⊢ P
+ := S.mp (H.□ (L-sent S D H P)) P
+      (Löb-5 S D H P h)
+      (H.D₁ (L-sent S D H P) (Löb-6 S D H P h))
+
+-- Theorem 2.2 (Internalised Löb / Gödel–Löb Modal Axiom GL):
+-- S ⊢ □(□P ⇒ P) ⇒ □P   (100% constructive!)
+def GL-step1 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (S.⇒ (H.□ P) P) (S.⇒ (H.□ (L-sent S D H P)) P))
+ := S.mp (S.⇒ (S.⇒ (H.□ P) P) (S.⇒ (H.□ (L-sent S D H P)) (H.□ P)))
+      (S.⇒ (S.⇒ (H.□ P) P) (S.⇒ (H.□ (L-sent S D H P)) P))
+      (S.mp (S.⇒ (S.⇒ (H.□ P) P)
+                 (S.⇒ (S.⇒ (H.□ (L-sent S D H P)) (H.□ P))
+                      (S.⇒ (H.□ (L-sent S D H P)) P)))
+            (S.⇒ (S.⇒ (S.⇒ (H.□ P) P) (S.⇒ (H.□ (L-sent S D H P)) (H.□ P)))
+                 (S.⇒ (S.⇒ (H.□ P) P) (S.⇒ (H.□ (L-sent S D H P)) P)))
+            (S.S-ax (S.⇒ (H.□ P) P)
+                    (S.⇒ (H.□ (L-sent S D H P)) (H.□ P))
+                    (S.⇒ (H.□ (L-sent S D H P)) P))
+            (⊢-B S (H.□ (L-sent S D H P)) (H.□ P) P))
+      (⊢-weaken S (S.⇒ (H.□ P) P)
+        (S.⇒ (H.□ (L-sent S D H P)) (H.□ P))
+        (Löb-4 S D H P))
+
+def GL-step2 (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (S.⇒ (H.□ P) P) (L-sent S D H P))
+ := ⊢-comp S
+      (S.⇒ (H.□ P) P)
+      (S.⇒ (H.□ (L-sent S D H P)) P)
+      (L-sent S D H P)
+      (GL-step1 S D H P)
+      (δ-from S D (λ (φ : S.Form), S.⇒ (H.□ φ) P))
+
+def GL-Löb (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S) (P : S.Form)
+  : S.⊢ (S.⇒ (H.□ (S.⇒ (H.□ P) P)) (H.□ P))
+ := ⊢-comp S
+      (H.□ (S.⇒ (H.□ P) P))
+      (H.□ (L-sent S D H P))
+      (H.□ P)
+      (□-map S H (S.⇒ (H.□ P) P) (L-sent S D H P) (GL-step2 S D H P))
+      (Löb-4 S D H P)
+
+-- Theorem 2.3 (Curry's Paradox, 1942):
+-- Removing □ from Löb's sentence gives C ⇔ (C ⇒ P), which proves arbitrary P!
+def Curry-Paradox (S : FormalSystem) (C P : S.Form)
+    (e : ⇔ᶠ S C (S.⇒ C P)) : S.⊢ P
+ := S.mp C P
+      (⊢-contr S C P e.1)
+      (S.mp (S.⇒ C P) C e.2 (⊢-contr S C P e.1))
+
+------------------------------------------------------------------------
+-- 3. Gödel's Second Incompleteness Theorem (Two Constructive Proofs)
+------------------------------------------------------------------------
+
+-- Internal consistency statement: Conᶠ(S) := ¬□⊥ = (□⊥ ⇒ ⊥)
+def Conᶠ (S : FormalSystem) (H : HBLSystem S) : S.Form
+ := ¬ᶠ S (H.□ S.⊥)
+
+-- Proof A — Theorem 3.1 (Gödel's Second Incompleteness Theorem via Löb):
+-- If S is consistent, then S ⊬ Conᶠ(S). (3 lines from Löb at ⊥!)
+def Gödel-II (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+    (hCons : Consistent S) (hCon : S.⊢ (Conᶠ S H)) : 𝟎
+ := hCons (Löb S D H S.⊥ hCon)
+
+-- Proof B — Formalised Gödel I and the Equivalence G ⇔ Conᶠ(S)
+-- Note: G-sent S D H.□ = D.δ (λ φ, ¬ᶠ S (H.□ φ)) is judgmentally identical
+-- to L-sent S D H S.⊥!
+
+-- Lemma 3.2 (Formalised First Half of Gödel I): S ⊢ Conᶠ(S) ⇒ G
+def Gödel-I-Formalized (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+  : S.⊢ (S.⇒ (Conᶠ S H) (G-sent S D H.□))
+ := ⊢-comp S
+      (Conᶠ S H)
+      (¬ᶠ S (H.□ (G-sent S D H.□)))
+      (G-sent S D H.□)
+      (⊢-contrapos S (H.□ (G-sent S D H.□)) (H.□ S.⊥) (Löb-4 S D H S.⊥))
+      (δ-from S D (λ (φ : S.Form), ¬ᶠ S (H.□ φ)))
+
+-- Lemma 3.3 (Converse via EFQ): S ⊢ G ⇒ Conᶠ(S)
+def G→Con (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+  : S.⊢ (S.⇒ (G-sent S D H.□) (Conᶠ S H))
+ := ⊢-comp S
+      (G-sent S D H.□)
+      (¬ᶠ S (H.□ (G-sent S D H.□)))
+      (Conᶠ S H)
+      (δ-to S D (λ (φ : S.Form), ¬ᶠ S (H.□ φ)))
+      (⊢-contrapos S (H.□ S.⊥) (H.□ (G-sent S D H.□))
+        (□-map S H S.⊥ (G-sent S D H.□) (S.2.2.2.2.2.2.2 (G-sent S D H.□))))
+
+-- Theorem 3.4 (Equivalence of the Gödel Sentence and Consistency): S ⊢ G ⇔ Conᶠ(S)
+def G⇔Con (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+  : ⇔ᶠ S (G-sent S D H.□) (Conᶠ S H)
+ := (G→Con S D H, Gödel-I-Formalized S D H)
+
+-- Theorem 3.5 (Gödel's Second Incompleteness Theorem via Formalised Gödel I)
+def Gödel-II-via-I (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+    (hCons : Consistent S) (hCon : S.⊢ (Conᶠ S H)) : 𝟎
+ := Gödel-I-¬⊢G S D H.□ H.D₁ hCons
+      (S.mp (Conᶠ S H) (G-sent S D H.□) (Gödel-I-Formalized S D H) hCon)
+
+------------------------------------------------------------------------
+-- 4. Corollaries: Internalised Gödel II, ¬Reflection, and ¬Con
+------------------------------------------------------------------------
+
+-- Corollary 4.1 (Internalised Second Incompleteness Theorem):
+-- S ⊢ Conᶠ(S) ⇒ ¬□Conᶠ(S)
+def Gödel-II-Formalized (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+  : S.⊢ (S.⇒ (Conᶠ S H) (¬ᶠ S (H.□ (Conᶠ S H))))
+ := ⊢-contrapos S (H.□ (Conᶠ S H)) (H.□ S.⊥) (GL-Löb S D H S.⊥)
+
+-- Corollary 4.2 (Impossibility of Uniform Self-Reflection):
+-- No consistent HBL+Diag system proves □φ ⇒ φ for all formulas φ.
+def ¬Reflection (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+    (hCons : Consistent S)
+    (hRefl : Π (φ : S.Form), S.⊢ (S.⇒ (H.□ φ) φ)) : 𝟎
+ := Gödel-II S D H hCons (hRefl S.⊥)
+
+-- Corollary 4.3 (Non-refutability of ¬Conᶠ under DNE on Conᶠ):
+-- Under double-negation elimination on Conᶠ, S cannot prove ¬¬Conᶠ (so S + ¬Conᶠ is consistent).
+def ¬Con-Consistent (S : FormalSystem) (D : DiagSystem S) (H : HBLSystem S)
+    (hCons : Consistent S)
+    (hDNE : S.⊢ (S.⇒ (¬ᶠ S (¬ᶠ S (Conᶠ S H))) (Conᶠ S H)))
+    (hRefute : S.⊢ (¬ᶠ S (¬ᶠ S (Conᶠ S H)))) : 𝟎
+ := Gödel-II S D H hCons
+      (S.mp (¬ᶠ S (¬ᶠ S (Conᶠ S H))) (Conᶠ S H) hDNE hRefute)

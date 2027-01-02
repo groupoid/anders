@@ -1,0 +1,167 @@
+{- Kyiv ML (Sokhatsky ML) Core Syntax & Crisp Budgets in Anders Modal HTS:
+   Recursive W-type CoreExp AST with extrinsic static typing and crisp budgets.
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module syntax where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/mltt/list
+import library/foundations/univalent/path
+import library/foundations/modal/flat
+
+--- 1. Crisp Resource Budgets (♭ Budget)
+
+def Budget : U := Σ (cpu : ℕ) (arena : ℕ), ℕ
+
+def mkBudget (c a s : ℕ) : Budget := (c, (a, s))
+def budgetCpu   (b : Budget) : ℕ := b.1
+def budgetArena (b : Budget) : ℕ := b.2.1
+def budgetStack (b : Budget) : ℕ := b.2.2
+
+def zeroBudget : Budget := mkBudget zero zero zero
+
+def addBudget (b₁ b₂ : Budget) : Budget
+ := mkBudget (plus b₁.1 b₂.1) (plus b₁.2.1 b₂.2.1) (plus b₁.2.2 b₂.2.2)
+
+def addBudget-zero-l (b : Budget) : Path Budget (addBudget zeroBudget b) b
+ := <_> b
+
+def addBudget-zero-r (b : Budget) : Path Budget (addBudget b zeroBudget) b
+ := <i> mkBudget (plus-zero-r b.1 @ i) (plus-zero-r b.2.1 @ i) (plus-zero-r b.2.2 @ i)
+
+--- 2. Decidable Equality on ℕ and 𝟐 (0 Axioms)
+
+def Dec (A : U) : U := + A (A → 𝟎)
+
+def decEqBool (a b : 𝟐) : Dec (Path 𝟐 a b)
+ := ind₂ (λ (x : 𝟐), Π (y : 𝟐), Dec (Path 𝟐 x y))
+      (ind₂ (λ (y : 𝟐), Dec (Path 𝟐 0₂ y))
+        (inl (Path 𝟐 0₂ 0₂) (Path 𝟐 0₂ 0₂ → 𝟎) (<_> 0₂))
+        (inr (Path 𝟐 0₂ 1₂) (Path 𝟐 0₂ 1₂ → 𝟎) ffineqtt))
+      (ind₂ (λ (y : 𝟐), Dec (Path 𝟐 1₂ y))
+        (inr (Path 𝟐 1₂ 0₂) (Path 𝟐 1₂ 0₂ → 𝟎) (λ (p : Path 𝟐 1₂ 0₂), ffineqtt (sym 𝟐 1₂ 0₂ p)))
+        (inl (Path 𝟐 1₂ 1₂) (Path 𝟐 1₂ 1₂ → 𝟎) (<_> 1₂)))
+      a b
+
+def decEqNat : Π (m n : ℕ), Dec (Path ℕ m n)
+ := ℕ-ind (λ (m : ℕ), Π (n : ℕ), Dec (Path ℕ m n))
+      (ℕ-ind (λ (n : ℕ), Dec (Path ℕ zero n))
+        (inl (Path ℕ zero zero) (Path ℕ zero zero → 𝟎) (<_> zero))
+        (λ (k : ℕ) (_ : Dec (Path ℕ zero k)),
+          inr (Path ℕ zero (succ k)) (Path ℕ zero (succ k) → 𝟎) (znots k)))
+      (λ (m : ℕ) (ih : Π (n : ℕ), Dec (Path ℕ m n)),
+        ℕ-ind (λ (n : ℕ), Dec (Path ℕ (succ m) n))
+          (inr (Path ℕ (succ m) zero) (Path ℕ (succ m) zero → 𝟎) (snotz m))
+          (λ (k : ℕ) (_ : Dec (Path ℕ (succ m) k)),
+            +-rec (Path ℕ m k) (Path ℕ m k → 𝟎) (Dec (Path ℕ (succ m) (succ k)))
+              (λ (p : Path ℕ m k),
+                inl (Path ℕ (succ m) (succ k)) (Path ℕ (succ m) (succ k) → 𝟎) (<i> succ (p @ i)))
+              (λ (np : Path ℕ m k → 𝟎),
+                inr (Path ℕ (succ m) (succ k)) (Path ℕ (succ m) (succ k) → 𝟎)
+                  (λ (q : Path ℕ (succ m) (succ k)), np (prednat m k q)))
+              (ih k)))
+
+--- 3. CoreIL Base Types (unit, bool, int) with Decidable Equality
+
+def CoreTy : U := 𝟑
+def tyUnit : CoreTy := 0₃
+def tyBool : CoreTy := 1₃
+def tyInt  : CoreTy := 2₃
+
+def tyCode (t : CoreTy) : ℕ
+ := ind₃ (λ (_ : 𝟑), ℕ) zero one two t
+
+def tyUnitNeqBool (p : Path CoreTy tyUnit tyBool) : 𝟎
+ := znots zero (<i> tyCode (p @ i))
+
+def tyUnitNeqInt (p : Path CoreTy tyUnit tyInt) : 𝟎
+ := znots one (<i> tyCode (p @ i))
+
+def tyBoolNeqInt (p : Path CoreTy tyBool tyInt) : 𝟎
+ := znots zero (prednat zero one (<i> tyCode (p @ i)))
+
+def decEqTy (a b : CoreTy) : Dec (Path CoreTy a b)
+ := ind₃ (λ (x : CoreTy), Π (y : CoreTy), Dec (Path CoreTy x y))
+      (ind₃ (λ (y : CoreTy), Dec (Path CoreTy tyUnit y))
+        (inl (Path CoreTy tyUnit tyUnit) (Path CoreTy tyUnit tyUnit → 𝟎) (<_> tyUnit))
+        (inr (Path CoreTy tyUnit tyBool) (Path CoreTy tyUnit tyBool → 𝟎) tyUnitNeqBool)
+        (inr (Path CoreTy tyUnit tyInt)  (Path CoreTy tyUnit tyInt → 𝟎)  tyUnitNeqInt))
+      (ind₃ (λ (y : CoreTy), Dec (Path CoreTy tyBool y))
+        (inr (Path CoreTy tyBool tyUnit) (Path CoreTy tyBool tyUnit → 𝟎) (λ (p : Path CoreTy tyBool tyUnit), tyUnitNeqBool (sym CoreTy tyBool tyUnit p)))
+        (inl (Path CoreTy tyBool tyBool) (Path CoreTy tyBool tyBool → 𝟎) (<_> tyBool))
+        (inr (Path CoreTy tyBool tyInt)  (Path CoreTy tyBool tyInt → 𝟎)  tyBoolNeqInt))
+      (ind₃ (λ (y : CoreTy), Dec (Path CoreTy tyInt y))
+        (inr (Path CoreTy tyInt tyUnit)  (Path CoreTy tyInt tyUnit → 𝟎)  (λ (p : Path CoreTy tyInt tyUnit), tyUnitNeqInt (sym CoreTy tyInt tyUnit p)))
+        (inr (Path CoreTy tyInt tyBool)  (Path CoreTy tyInt tyBool → 𝟎)  (λ (p : Path CoreTy tyInt tyBool), tyBoolNeqInt (sym CoreTy tyInt tyBool p)))
+        (inl (Path CoreTy tyInt tyInt)   (Path CoreTy tyInt tyInt → 𝟎)   (<_> tyInt)))
+      a b
+
+--- 4. Recursive CoreExp AST via W-Types (Extrinsic Syntax for Static Type Checking)
+-- Node payload tags:
+--   0: Unit (0 children)
+--   1: Bool(b : 𝟐) (0 children)
+--   2: Int(n : ℕ)  (0 children)
+--   3: Add         (2 recursive CoreExp children!)
+--   4: If          (3 recursive CoreExp children!)
+--   5: LetReg(r)   (1 recursive CoreExp child!)
+
+def ExpTag : U := + 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+
+def tagUnit          : ExpTag := inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) ★
+def tagBool (b : 𝟐)  : ExpTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inl 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) b)
+def tagInt  (n : ℕ)  : ExpTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inl ℕ (+ 𝟏 (+ 𝟏 ℕ)) n))
+def tagAdd           : ExpTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inl 𝟏 (+ 𝟏 ℕ) ★)))
+def tagIf            : ExpTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inl 𝟏 ℕ ★))))
+def tagLetReg (r : ℕ) : ExpTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inr 𝟏 ℕ r))))
+
+def ExpShape (t : ExpTag) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) b → U)
+      (λ (_ : 𝟏), 𝟎)
+      (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+        ind₂ (λ (c : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) c → U)
+          (λ (_ : 𝟐), 𝟎)
+          (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+            ind₂ (λ (d : 𝟐), ind₂ (λ (_ : 𝟐), U) ℕ (+ 𝟏 (+ 𝟏 ℕ)) d → U)
+              (λ (_ : ℕ), 𝟎)
+              (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                ind₂ (λ (e : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟏 ℕ) e → U)
+                  (λ (_ : 𝟏), 𝟐)
+                  (λ (u : + 𝟏 ℕ),
+                    ind₂ (λ (f : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 ℕ f → U)
+                      (λ (_ : 𝟏), 𝟑)
+                      (λ (_ : ℕ), 𝟏)
+                      u.1 u.2)
+                  w.1 w.2)
+              z.1 z.2)
+          y.1 y.2)
+      t.1 t.2
+
+def CoreExp : U := W (t : ExpTag), ExpShape t
+
+def eUnit : CoreExp
+ := sup ExpTag ExpShape tagUnit (λ (z : 𝟎), ind₀ CoreExp z)
+
+def eBool (b : 𝟐) : CoreExp
+ := sup ExpTag ExpShape (tagBool b) (λ (z : 𝟎), ind₀ CoreExp z)
+
+def eInt (n : ℕ) : CoreExp
+ := sup ExpTag ExpShape (tagInt n) (λ (z : 𝟎), ind₀ CoreExp z)
+
+def eAdd (e₁ e₂ : CoreExp) : CoreExp
+ := sup ExpTag ExpShape tagAdd (ind₂ (λ (_ : 𝟐), CoreExp) e₁ e₂)
+
+def eIf (c t f : CoreExp) : CoreExp
+ := sup ExpTag ExpShape tagIf (ind₃ (λ (_ : 𝟑), CoreExp) c t f)
+
+def eLetReg (r : ℕ) (e : CoreExp) : CoreExp
+ := sup ExpTag ExpShape (tagLetReg r) (λ (_ : 𝟏), e)
+
+-- Negative type-checker test case (rejected by inferTy in typing.anders)
+def typeMismatchTest : CoreExp := eAdd (eBool 0₂) (eInt one)

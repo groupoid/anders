@@ -1,0 +1,376 @@
+{- Kyiv ML Static Semantics (Non-Vacuous Recursive Typing on W-Type CoreExp):
+   inferTy genuinely rejects ill-typed terms (e.g. eAdd (eBool 0₂) (eInt 1) -> nothing).
+   Includes non-vacuous Canonical Forms (T0.3) and negative typing witness.
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module typing where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+
+--- 1. Value Predicate on Recursive CoreExp (1 on Unit/Bool/Int, 0 on Add/If/LetReg)
+
+def tagIsVal (t : ExpTag) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) b → U)
+      (λ (_ : 𝟏), 𝟏)
+      (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+        ind₂ (λ (c : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) c → U)
+          (λ (_ : 𝟐), 𝟏)
+          (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+            ind₂ (λ (d : 𝟐), ind₂ (λ (_ : 𝟐), U) ℕ (+ 𝟏 (+ 𝟏 ℕ)) d → U)
+              (λ (_ : ℕ), 𝟏)
+              (λ (_ : + 𝟏 (+ 𝟏 ℕ)), 𝟎)
+              z.1 z.2)
+          y.1 y.2)
+      t.1 t.2
+
+def expTagOf (e : CoreExp) : ExpTag
+ := W-rec ExpTag ExpShape ExpTag
+      (λ (k : ExpTag) (_ : ExpShape k → CoreExp) (_ : ExpShape k → ExpTag), k) e
+
+def IsVal (e : CoreExp) : U := tagIsVal (expTagOf e)
+
+--- 2. Genuine Recursive Type Checker inferTy : CoreExp → Maybe CoreTy
+
+def checkAddTy (m₁ m₂ : Maybe CoreTy) : Maybe CoreTy
+ := maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+      (λ (t₁ : CoreTy),
+        +-rec (Path CoreTy t₁ tyInt) (Path CoreTy t₁ tyInt → 𝟎) (Maybe CoreTy)
+          (λ (_ : Path CoreTy t₁ tyInt),
+            maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+              (λ (t₂ : CoreTy),
+                +-rec (Path CoreTy t₂ tyInt) (Path CoreTy t₂ tyInt → 𝟎) (Maybe CoreTy)
+                  (λ (_ : Path CoreTy t₂ tyInt), just CoreTy tyInt)
+                  (λ (_ : Path CoreTy t₂ tyInt → 𝟎), nothing CoreTy)
+                  (decEqTy t₂ tyInt))
+              m₂)
+          (λ (_ : Path CoreTy t₁ tyInt → 𝟎), nothing CoreTy)
+          (decEqTy t₁ tyInt))
+      m₁
+
+def checkIfTy (mc mt mf : Maybe CoreTy) : Maybe CoreTy
+ := maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+      (λ (tc : CoreTy),
+        +-rec (Path CoreTy tc tyBool) (Path CoreTy tc tyBool → 𝟎) (Maybe CoreTy)
+          (λ (_ : Path CoreTy tc tyBool),
+            maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+              (λ (tt : CoreTy),
+                maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                  (λ (tf : CoreTy),
+                    +-rec (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎) (Maybe CoreTy)
+                      (λ (_ : Path CoreTy tt tf), just CoreTy tt)
+                      (λ (_ : Path CoreTy tt tf → 𝟎), nothing CoreTy)
+                      (decEqTy tt tf))
+                  mf)
+              mt)
+          (λ (_ : Path CoreTy tc tyBool → 𝟎), nothing CoreTy)
+          (decEqTy tc tyBool))
+      mc
+
+def inferTy (e : CoreExp) : Maybe CoreTy
+ := W-rec ExpTag ExpShape (Maybe CoreTy)
+      (λ (k : ExpTag) (_ : ExpShape k → CoreExp) (ih : ExpShape k → Maybe CoreTy),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), (ExpShape tag → Maybe CoreTy) → Maybe CoreTy)
+          (λ (_ : 𝟏) (_ : 𝟎 → Maybe CoreTy), just CoreTy tyUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → Maybe CoreTy) → Maybe CoreTy)
+            (λ (_ : 𝟐) (_ : 𝟎 → Maybe CoreTy), just CoreTy tyBool)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → Maybe CoreTy) → Maybe CoreTy)
+              (λ (_ : ℕ) (_ : 𝟎 → Maybe CoreTy), just CoreTy tyInt)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → Maybe CoreTy) → Maybe CoreTy)
+                (λ (_ : 𝟏) (ch : 𝟐 → Maybe CoreTy), checkAddTy (ch 0₂) (ch 1₂))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → Maybe CoreTy) → Maybe CoreTy)
+                  (λ (_ : 𝟏) (ch : 𝟑 → Maybe CoreTy), checkIfTy (ch 0₃) (ch 1₃) (ch 2₃))
+                  (λ (_ : ℕ) (ch : 𝟏 → Maybe CoreTy), ch ★)))))
+          k ih)
+      e
+
+def HasTy (e : CoreExp) (t : CoreTy) : U
+ := Path (Maybe CoreTy) (inferTy e) (just CoreTy t)
+
+-- Non-vacuity witness: illTypedExample genuinely has NO type!
+def nothingNeqJust (A : U) (a : A) (p : Path (Maybe A) (nothing A) (just A a)) : 𝟎
+ := ffineqtt (<i> (p @ i).1)
+
+def typeMismatchRejected (t : CoreTy) (h : HasTy typeMismatchTest t) : 𝟎
+ := nothingNeqJust CoreTy t h
+
+-- Helper: extract value from Path (Maybe CoreTy) (just a) (just b)
+def justInj (a b : CoreTy) (p : Path (Maybe CoreTy) (just CoreTy a) (just CoreTy b)) : Path CoreTy a b
+ := <i> maybe-rec CoreTy CoreTy a (λ (x : CoreTy), x) (p @ i)
+
+-- Non-Vacuous Canonical Forms (T0.3):
+-- Any well-typed value of type tyInt MUST have an integer tag (rules out Unit & Bool using h!)
+def IsIntTag (t : ExpTag) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) b → U)
+      (λ (_ : 𝟏), 𝟎)
+      (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+        ind₂ (λ (c : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) c → U)
+          (λ (_ : 𝟐), 𝟎)
+          (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+            ind₂ (λ (d : 𝟐), ind₂ (λ (_ : 𝟐), U) ℕ (+ 𝟏 (+ 𝟏 ℕ)) d → U)
+              (λ (_ : ℕ), 𝟏)
+              (λ (_ : + 𝟏 (+ 𝟏 ℕ)), 𝟎)
+              z.1 z.2)
+          y.1 y.2)
+      t.1 t.2
+
+def IsBoolTag (t : ExpTag) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) b → U)
+      (λ (_ : 𝟏), 𝟎)
+      (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+        ind₂ (λ (c : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) c → U)
+          (λ (_ : 𝟐), 𝟏)
+          (λ (_ : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), 𝟎)
+          y.1 y.2)
+      t.1 t.2
+
+def canonicalInt (e : CoreExp) (v : IsVal e) (h : HasTy e tyInt) : IsIntTag (expTagOf e)
+ := indᵂ ExpTag ExpShape
+      (λ (x : CoreExp), IsVal x → HasTy x tyInt → IsIntTag (expTagOf x))
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp) (_ : Π (i : ExpShape k), IsVal (ch i) → HasTy (ch i) tyInt → IsIntTag (expTagOf (ch i))),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), Π (f : ExpShape tag → CoreExp),
+            IsVal (sup ExpTag ExpShape tag f) → HasTy (sup ExpTag ExpShape tag f) tyInt → IsIntTag tag)
+          (λ (_ : 𝟏) (_ : 𝟎 → CoreExp) (_ : 𝟏) (ht : Path (Maybe CoreTy) (just CoreTy tyUnit) (just CoreTy tyInt)),
+            tyUnitNeqInt (justInj tyUnit tyInt ht))
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp),
+              IsVal (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) f) →
+              HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) f) tyInt →
+              IsIntTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y))
+            (λ (_ : 𝟐) (_ : 𝟎 → CoreExp) (_ : 𝟏) (ht : Path (Maybe CoreTy) (just CoreTy tyBool) (just CoreTy tyInt)),
+              tyBoolNeqInt (justInj tyBool tyInt ht))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp),
+                IsVal (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) f) →
+                HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) f) tyInt →
+                IsIntTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)))
+              (λ (n : ℕ) (f : 𝟎 → CoreExp) (_ : 𝟏) (_ : HasTy (sup ExpTag ExpShape (tagInt n) f) tyInt), ★)
+              (λ (w : + 𝟏 (+ 𝟏 ℕ)) (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp)
+                 (nv : 𝟎) (_ : HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) f) tyInt), nv)))
+          k ch)
+      e v h
+
+def canonicalBool (e : CoreExp) (v : IsVal e) (h : HasTy e tyBool) : IsBoolTag (expTagOf e)
+ := indᵂ ExpTag ExpShape
+      (λ (x : CoreExp), IsVal x → HasTy x tyBool → IsBoolTag (expTagOf x))
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp) (_ : Π (i : ExpShape k), IsVal (ch i) → HasTy (ch i) tyBool → IsBoolTag (expTagOf (ch i))),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), Π (f : ExpShape tag → CoreExp),
+            IsVal (sup ExpTag ExpShape tag f) → HasTy (sup ExpTag ExpShape tag f) tyBool → IsBoolTag tag)
+          (λ (_ : 𝟏) (_ : 𝟎 → CoreExp) (_ : 𝟏) (ht : Path (Maybe CoreTy) (just CoreTy tyUnit) (just CoreTy tyBool)),
+            tyUnitNeqBool (justInj tyUnit tyBool ht))
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp),
+              IsVal (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) f) →
+              HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) f) tyBool →
+              IsBoolTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y))
+            (λ (b : 𝟐) (f : 𝟎 → CoreExp) (_ : 𝟏) (_ : HasTy (sup ExpTag ExpShape (tagBool b) f) tyBool), ★)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp),
+                IsVal (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) f) →
+                HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) f) tyBool →
+                IsBoolTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)))
+              (λ (_ : ℕ) (_ : 𝟎 → CoreExp) (_ : 𝟏) (ht : Path (Maybe CoreTy) (just CoreTy tyInt) (just CoreTy tyBool)),
+                tyBoolNeqInt (sym CoreTy tyInt tyBool (justInj tyInt tyBool ht)))
+              (λ (w : + 𝟏 (+ 𝟏 ℕ)) (f : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp)
+                 (nv : 𝟎) (_ : HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) f) tyBool), nv)))
+          k ch)
+      e v h
+
+--- 3. Typing Inversion Lemmas for Add and If (Genuine Elimination of checkAddTy / checkIfTy)
+
+def checkAddTyInv (m₁ m₂ : Maybe CoreTy) (t : CoreTy)
+    (h : Path (Maybe CoreTy) (checkAddTy m₁ m₂) (just CoreTy t))
+  : prod (Path (Maybe CoreTy) m₁ (just CoreTy tyInt))
+         (prod (Path (Maybe CoreTy) m₂ (just CoreTy tyInt))
+               (Path CoreTy tyInt t))
+ := maybe-ind CoreTy
+      (λ (x : Maybe CoreTy), Path (Maybe CoreTy) (checkAddTy x m₂) (just CoreTy t) →
+        prod (Path (Maybe CoreTy) x (just CoreTy tyInt))
+             (prod (Path (Maybe CoreTy) m₂ (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+      (λ (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+        ind₀ (prod (Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy tyInt))
+                   (prod (Path (Maybe CoreTy) m₂ (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+          (nothingNeqJust CoreTy t hp))
+      (λ (t₁ : CoreTy),
+        +-ind (Path CoreTy t₁ tyInt) (Path CoreTy t₁ tyInt → 𝟎)
+          (λ (d₁ : Dec (Path CoreTy t₁ tyInt)),
+            Path (Maybe CoreTy)
+              (+-rec (Path CoreTy t₁ tyInt) (Path CoreTy t₁ tyInt → 𝟎) (Maybe CoreTy)
+                (λ (_ : Path CoreTy t₁ tyInt),
+                  maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                    (λ (t₂ : CoreTy),
+                      +-rec (Path CoreTy t₂ tyInt) (Path CoreTy t₂ tyInt → 𝟎) (Maybe CoreTy)
+                        (λ (_ : Path CoreTy t₂ tyInt), just CoreTy tyInt)
+                        (λ (_ : Path CoreTy t₂ tyInt → 𝟎), nothing CoreTy)
+                        (decEqTy t₂ tyInt))
+                    m₂)
+                (λ (_ : Path CoreTy t₁ tyInt → 𝟎), nothing CoreTy)
+                d₁)
+              (just CoreTy t) →
+            prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                 (prod (Path (Maybe CoreTy) m₂ (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+          (λ (p₁ : Path CoreTy t₁ tyInt),
+            maybe-ind CoreTy
+              (λ (y : Maybe CoreTy),
+                Path (Maybe CoreTy)
+                  (maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                    (λ (t₂ : CoreTy),
+                      +-rec (Path CoreTy t₂ tyInt) (Path CoreTy t₂ tyInt → 𝟎) (Maybe CoreTy)
+                        (λ (_ : Path CoreTy t₂ tyInt), just CoreTy tyInt)
+                        (λ (_ : Path CoreTy t₂ tyInt → 𝟎), nothing CoreTy)
+                        (decEqTy t₂ tyInt))
+                    y)
+                  (just CoreTy t) →
+                prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                     (prod (Path (Maybe CoreTy) y (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+              (λ (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+                ind₀ (prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                           (prod (Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+                  (nothingNeqJust CoreTy t hp))
+              (λ (t₂ : CoreTy),
+                +-ind (Path CoreTy t₂ tyInt) (Path CoreTy t₂ tyInt → 𝟎)
+                  (λ (d₂ : Dec (Path CoreTy t₂ tyInt)),
+                    Path (Maybe CoreTy)
+                      (+-rec (Path CoreTy t₂ tyInt) (Path CoreTy t₂ tyInt → 𝟎) (Maybe CoreTy)
+                        (λ (_ : Path CoreTy t₂ tyInt), just CoreTy tyInt)
+                        (λ (_ : Path CoreTy t₂ tyInt → 𝟎), nothing CoreTy)
+                        d₂)
+                      (just CoreTy t) →
+                    prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                         (prod (Path (Maybe CoreTy) (just CoreTy t₂) (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+                  (λ (p₂ : Path CoreTy t₂ tyInt) (ht : Path (Maybe CoreTy) (just CoreTy tyInt) (just CoreTy t)),
+                    (<i> just CoreTy (p₁ @ i), (<i> just CoreTy (p₂ @ i), justInj tyInt t ht)))
+                  (λ (_ : Path CoreTy t₂ tyInt → 𝟎) (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+                    ind₀ (prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                               (prod (Path (Maybe CoreTy) (just CoreTy t₂) (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+                      (nothingNeqJust CoreTy t hp))
+                  (decEqTy t₂ tyInt))
+              m₂)
+          (λ (_ : Path CoreTy t₁ tyInt → 𝟎) (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+            ind₀ (prod (Path (Maybe CoreTy) (just CoreTy t₁) (just CoreTy tyInt))
+                       (prod (Path (Maybe CoreTy) m₂ (just CoreTy tyInt)) (Path CoreTy tyInt t)))
+              (nothingNeqJust CoreTy t hp))
+          (decEqTy t₁ tyInt))
+      m₁ h
+
+def checkIfTyInv (mc mt mf : Maybe CoreTy) (t : CoreTy)
+    (h : Path (Maybe CoreTy) (checkIfTy mc mt mf) (just CoreTy t))
+  : prod (Path (Maybe CoreTy) mc (just CoreTy tyBool))
+         (prod (Path (Maybe CoreTy) mt (just CoreTy t))
+               (Path (Maybe CoreTy) mf (just CoreTy t)))
+ := maybe-ind CoreTy
+      (λ (xc : Maybe CoreTy), Path (Maybe CoreTy) (checkIfTy xc mt mf) (just CoreTy t) →
+        prod (Path (Maybe CoreTy) xc (just CoreTy tyBool))
+             (prod (Path (Maybe CoreTy) mt (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+      (λ (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+        ind₀ (prod (Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy tyBool))
+                   (prod (Path (Maybe CoreTy) mt (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+          (nothingNeqJust CoreTy t hp))
+      (λ (tc : CoreTy),
+        +-ind (Path CoreTy tc tyBool) (Path CoreTy tc tyBool → 𝟎)
+          (λ (dc : Dec (Path CoreTy tc tyBool)),
+            Path (Maybe CoreTy)
+              (+-rec (Path CoreTy tc tyBool) (Path CoreTy tc tyBool → 𝟎) (Maybe CoreTy)
+                (λ (_ : Path CoreTy tc tyBool),
+                  maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                    (λ (tt : CoreTy),
+                      maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                        (λ (tf : CoreTy),
+                          +-rec (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎) (Maybe CoreTy)
+                            (λ (_ : Path CoreTy tt tf), just CoreTy tt)
+                            (λ (_ : Path CoreTy tt tf → 𝟎), nothing CoreTy)
+                            (decEqTy tt tf))
+                        mf)
+                    mt)
+                (λ (_ : Path CoreTy tc tyBool → 𝟎), nothing CoreTy)
+                dc)
+              (just CoreTy t) →
+            prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                 (prod (Path (Maybe CoreTy) mt (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+          (λ (pc : Path CoreTy tc tyBool),
+            maybe-ind CoreTy
+              (λ (xt : Maybe CoreTy),
+                Path (Maybe CoreTy)
+                  (maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                    (λ (tt : CoreTy),
+                      maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                        (λ (tf : CoreTy),
+                          +-rec (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎) (Maybe CoreTy)
+                            (λ (_ : Path CoreTy tt tf), just CoreTy tt)
+                            (λ (_ : Path CoreTy tt tf → 𝟎), nothing CoreTy)
+                            (decEqTy tt tf))
+                        mf)
+                    xt)
+                  (just CoreTy t) →
+                prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                     (prod (Path (Maybe CoreTy) xt (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+              (λ (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+                ind₀ (prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                           (prod (Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+                  (nothingNeqJust CoreTy t hp))
+              (λ (tt : CoreTy),
+                maybe-ind CoreTy
+                  (λ (xf : Maybe CoreTy),
+                    Path (Maybe CoreTy)
+                      (maybe-rec CoreTy (Maybe CoreTy) (nothing CoreTy)
+                        (λ (tf : CoreTy),
+                          +-rec (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎) (Maybe CoreTy)
+                            (λ (_ : Path CoreTy tt tf), just CoreTy tt)
+                            (λ (_ : Path CoreTy tt tf → 𝟎), nothing CoreTy)
+                            (decEqTy tt tf))
+                        xf)
+                      (just CoreTy t) →
+                    prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                         (prod (Path (Maybe CoreTy) (just CoreTy tt) (just CoreTy t)) (Path (Maybe CoreTy) xf (just CoreTy t))))
+                  (λ (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+                    ind₀ (prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                               (prod (Path (Maybe CoreTy) (just CoreTy tt) (just CoreTy t)) (Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t))))
+                      (nothingNeqJust CoreTy t hp))
+                  (λ (tf : CoreTy),
+                    +-ind (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎)
+                      (λ (dtf : Dec (Path CoreTy tt tf)),
+                        Path (Maybe CoreTy)
+                          (+-rec (Path CoreTy tt tf) (Path CoreTy tt tf → 𝟎) (Maybe CoreTy)
+                            (λ (_ : Path CoreTy tt tf), just CoreTy tt)
+                            (λ (_ : Path CoreTy tt tf → 𝟎), nothing CoreTy)
+                            dtf)
+                          (just CoreTy t) →
+                        prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                             (prod (Path (Maybe CoreTy) (just CoreTy tt) (just CoreTy t)) (Path (Maybe CoreTy) (just CoreTy tf) (just CoreTy t))))
+                      (λ (ptf : Path CoreTy tt tf) (ht : Path (Maybe CoreTy) (just CoreTy tt) (just CoreTy t)),
+                        (<i> just CoreTy (pc @ i),
+                         (ht,
+                          pcomp (Maybe CoreTy) (just CoreTy tf) (just CoreTy tt) (just CoreTy t)
+                            (<i> just CoreTy (ptf @ -i)) ht)))
+                      (λ (_ : Path CoreTy tt tf → 𝟎) (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+                        ind₀ (prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                                   (prod (Path (Maybe CoreTy) (just CoreTy tt) (just CoreTy t)) (Path (Maybe CoreTy) (just CoreTy tf) (just CoreTy t))))
+                          (nothingNeqJust CoreTy t hp))
+                      (decEqTy tt tf))
+                  mf)
+              mt)
+          (λ (_ : Path CoreTy tc tyBool → 𝟎) (hp : Path (Maybe CoreTy) (nothing CoreTy) (just CoreTy t)),
+            ind₀ (prod (Path (Maybe CoreTy) (just CoreTy tc) (just CoreTy tyBool))
+                       (prod (Path (Maybe CoreTy) mt (just CoreTy t)) (Path (Maybe CoreTy) mf (just CoreTy t))))
+              (nothingNeqJust CoreTy t hp))
+          (decEqTy tc tyBool))
+      mc h

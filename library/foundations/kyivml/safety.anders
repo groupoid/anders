@@ -1,0 +1,701 @@
+{- Kyiv ML Small-Step & Type Safety (Non-Vacuous on Recursive W-Type CoreExp):
+   - Values do NOT step; stuck ill-typed redexes return nothing!
+   - Non-vacuity witness: stepCore zero illTypedExample ≡ nothing (genuinely stuck!)
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module safety where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/typing
+import library/foundations/kyivml/semantics
+
+--- 1. Value-Level Extraction Helpers (Return nothing on non-Int / non-Bool)
+
+def asInt (e : CoreExp) : Maybe ℕ
+ := +-rec 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (Maybe ℕ)
+      (λ (_ : 𝟏), nothing ℕ)
+      (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe ℕ)
+        (λ (_ : 𝟐), nothing ℕ)
+        (+-rec ℕ (+ 𝟏 (+ 𝟏 ℕ)) (Maybe ℕ)
+          (λ (n : ℕ), just ℕ n)
+          (λ (_ : + 𝟏 (+ 𝟏 ℕ)), nothing ℕ)))
+      (expTagOf e)
+
+def asBool (e : CoreExp) : Maybe 𝟐
+ := +-rec 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (Maybe 𝟐)
+      (λ (_ : 𝟏), nothing 𝟐)
+      (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe 𝟐)
+        (λ (b : 𝟐), just 𝟐 b)
+        (λ (_ : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), nothing 𝟐))
+      (expTagOf e)
+
+--- 2. Genuine Small-Step Relation (Values & Ill-Typed Redexes Return nothing!)
+
+def stepCore (s : Store) (e : CoreExp) : Maybe (prod Store CoreExp)
+ := W-rec ExpTag ExpShape (Store → Maybe (prod Store CoreExp))
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp) (ih : ExpShape k → Store → Maybe (prod Store CoreExp)) (st : Store),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), (ExpShape tag → CoreExp) → (ExpShape tag → Store → Maybe (prod Store CoreExp)) → Maybe (prod Store CoreExp))
+          (λ (_ : 𝟏) (_ : 𝟎 → CoreExp) (_ : 𝟎 → Store → Maybe (prod Store CoreExp)), nothing (prod Store CoreExp))
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp) →
+              (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → Store → Maybe (prod Store CoreExp)) →
+              Maybe (prod Store CoreExp))
+            (λ (_ : 𝟐) (_ : 𝟎 → CoreExp) (_ : 𝟎 → Store → Maybe (prod Store CoreExp)), nothing (prod Store CoreExp))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp) →
+                (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → Store → Maybe (prod Store CoreExp)) →
+                Maybe (prod Store CoreExp))
+              (λ (_ : ℕ) (_ : 𝟎 → CoreExp) (_ : 𝟎 → Store → Maybe (prod Store CoreExp)), nothing (prod Store CoreExp))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp) →
+                  (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → Store → Maybe (prod Store CoreExp)) →
+                  Maybe (prod Store CoreExp))
+                (λ (_ : 𝟏) (f : 𝟐 → CoreExp) (rec : 𝟐 → Store → Maybe (prod Store CoreExp)),
+                  maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                    (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                      (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (n₁ : ℕ),
+                          maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                            (λ (n₂ : ℕ), just (prod Store CoreExp) (st, eInt (plus n₁ n₂)))
+                            (asInt (f 1₂)))
+                        (asInt (f 0₂)))
+                      (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd (f 0₂) p₂.2))
+                      (rec 1₂ st))
+                    (λ (p₁ : prod Store CoreExp), just (prod Store CoreExp) (p₁.1, eAdd p₁.2 (f 1₂)))
+                    (rec 0₂ st))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → CoreExp) →
+                    (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → Store → Maybe (prod Store CoreExp)) →
+                    Maybe (prod Store CoreExp))
+                  (λ (_ : 𝟏) (f : 𝟑 → CoreExp) (rec : 𝟑 → Store → Maybe (prod Store CoreExp)),
+                    maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                      (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (b : 𝟐), just (prod Store CoreExp) (st, ind₂ (λ (_ : 𝟐), CoreExp) (f 2₃) (f 1₃) b))
+                        (asBool (f 0₃)))
+                      (λ (pc : prod Store CoreExp), just (prod Store CoreExp) (pc.1, eIf pc.2 (f 1₃) (f 2₃)))
+                      (rec 0₃ st))
+                  (λ (r : ℕ) (f : 𝟏 → CoreExp) (rec : 𝟏 → Store → Maybe (prod Store CoreExp)),
+                    maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                      (just (prod Store CoreExp) (st, f ★))
+                      (λ (pb : prod Store CoreExp), just (prod Store CoreExp) (st, eLetReg r pb.2))
+                      (rec ★ (succ st)))))))
+          k ch ih)
+      e s
+
+-- Negative test: typeMismatchTest has no valid reduction step:
+def typeMismatchStuck
+  : Path (Maybe (prod Store CoreExp)) (stepCore zero typeMismatchTest) (nothing (prod Store CoreExp))
+ := <_> nothing (prod Store CoreExp)
+
+-- Non-vacuity witness: well-typed nested Add genuinely steps left-to-right:
+def nestedAddSteps
+  : Path (Maybe (prod Store CoreExp))
+      (stepCore zero (eAdd (eAdd (eInt one) (eInt two)) (eInt three)))
+      (just (prod Store CoreExp) (zero, eAdd (eInt three) (eInt three)))
+ := <_> just (prod Store CoreExp) (zero, eAdd (eInt three) (eInt three))
+
+--- 3. Canonical Extraction Lemmas (asInt / asBool on Well-Typed Values)
+
+def Step (s : Store) (e : CoreExp) (s' : Store) (e' : CoreExp) : U
+ := Path (Maybe (prod Store CoreExp)) (stepCore s e) (just (prod Store CoreExp) (s', e'))
+
+def NotStuck (s : Store) (e : CoreExp) : U
+ := + (IsVal e) (Σ (s' : Store) (e' : CoreExp), Step s e s' e')
+
+def justInjPair (p q : prod Store CoreExp)
+    (h : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) p) (just (prod Store CoreExp) q))
+  : Path (prod Store CoreExp) p q
+ := <i> maybe-rec (prod Store CoreExp) (prod Store CoreExp) p (λ (x : prod Store CoreExp), x) (h @ i)
+
+def asIntOfVal (e : CoreExp) (v : IsVal e) (h : HasTy e tyInt)
+  : Σ (n : ℕ), Path (Maybe ℕ) (asInt e) (just ℕ n)
+ := +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+      (λ (tag : ExpTag), IsIntTag tag →
+        (Σ (n : ℕ), Path (Maybe ℕ)
+          (+-rec 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (Maybe ℕ)
+            (λ (_ : 𝟏), nothing ℕ)
+            (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe ℕ)
+              (λ (_ : 𝟐), nothing ℕ)
+              (+-rec ℕ (+ 𝟏 (+ 𝟏 ℕ)) (Maybe ℕ)
+                (λ (k : ℕ), just ℕ k)
+                (λ (_ : + 𝟏 (+ 𝟏 ℕ)), nothing ℕ))) tag)
+          (just ℕ n)))
+      (λ (_ : 𝟏) (z : 𝟎), ind₀ (Σ (n : ℕ), Path (Maybe ℕ) (nothing ℕ) (just ℕ n)) z)
+      (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+        (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+          IsIntTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) →
+          (Σ (n : ℕ), Path (Maybe ℕ)
+            (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe ℕ)
+              (λ (_ : 𝟐), nothing ℕ)
+              (+-rec ℕ (+ 𝟏 (+ 𝟏 ℕ)) (Maybe ℕ)
+                (λ (k : ℕ), just ℕ k)
+                (λ (_ : + 𝟏 (+ 𝟏 ℕ)), nothing ℕ)) y)
+            (just ℕ n)))
+        (λ (_ : 𝟐) (z : 𝟎), ind₀ (Σ (n : ℕ), Path (Maybe ℕ) (nothing ℕ) (just ℕ n)) z)
+        (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+          (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+            IsIntTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) →
+            (Σ (n : ℕ), Path (Maybe ℕ)
+              (+-rec ℕ (+ 𝟏 (+ 𝟏 ℕ)) (Maybe ℕ)
+                (λ (k : ℕ), just ℕ k)
+                (λ (_ : + 𝟏 (+ 𝟏 ℕ)), nothing ℕ) z)
+              (just ℕ n)))
+          (λ (k : ℕ) (_ : 𝟏), (k, <_> just ℕ k))
+          (λ (_ : + 𝟏 (+ 𝟏 ℕ)) (z : 𝟎), ind₀ (Σ (n : ℕ), Path (Maybe ℕ) (nothing ℕ) (just ℕ n)) z)))
+      (expTagOf e) (canonicalInt e v h)
+
+def asBoolOfVal (e : CoreExp) (v : IsVal e) (h : HasTy e tyBool)
+  : Σ (b : 𝟐), Path (Maybe 𝟐) (asBool e) (just 𝟐 b)
+ := +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+      (λ (tag : ExpTag), IsBoolTag tag →
+        (Σ (b : 𝟐), Path (Maybe 𝟐)
+          (+-rec 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (Maybe 𝟐)
+            (λ (_ : 𝟏), nothing 𝟐)
+            (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe 𝟐)
+              (λ (x : 𝟐), just 𝟐 x)
+              (λ (_ : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), nothing 𝟐)) tag)
+          (just 𝟐 b)))
+      (λ (_ : 𝟏) (z : 𝟎), ind₀ (Σ (b : 𝟐), Path (Maybe 𝟐) (nothing 𝟐) (just 𝟐 b)) z)
+      (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+        (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+          IsBoolTag (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) →
+          (Σ (b : 𝟐), Path (Maybe 𝟐)
+            (+-rec 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (Maybe 𝟐)
+              (λ (x : 𝟐), just 𝟐 x)
+              (λ (_ : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), nothing 𝟐) y)
+            (just 𝟐 b)))
+        (λ (x : 𝟐) (_ : 𝟏), (x, <_> just 𝟐 x))
+        (λ (_ : + ℕ (+ 𝟏 (+ 𝟏 ℕ))) (z : 𝟎), ind₀ (Σ (b : 𝟐), Path (Maybe 𝟐) (nothing 𝟐) (just 𝟐 b)) z))
+      (expTagOf e) (canonicalBool e v h)
+
+--- 4. Theorem T0.4: Genuine Inductive Progress (Over Recursive W-Type CoreExp)
+
+def progressAdd (s : Store) (e₁ e₂ : CoreExp)
+    (h₁ : HasTy e₁ tyInt) (h₂ : HasTy e₂ tyInt)
+    (ih₁ : NotStuck s e₁) (ih₂ : NotStuck s e₂)
+  : Σ (s' : Store) (e' : CoreExp), Step s (eAdd e₁ e₂) s' e'
+ := maybe-ind (prod Store CoreExp)
+      (λ (m₁ : Maybe (prod Store CoreExp)),
+        Path (Maybe (prod Store CoreExp)) (stepCore s e₁) m₁ →
+        (Σ (s' : Store) (e' : CoreExp),
+          Path (Maybe (prod Store CoreExp))
+            (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+              (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                  (λ (n₁ : ℕ),
+                    maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                      (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                      (asInt e₂))
+                  (asInt e₁))
+                (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+                (stepCore s e₂))
+              (λ (p₁ : prod Store CoreExp), just (prod Store CoreExp) (p₁.1, eAdd p₁.2 e₂))
+              m₁)
+            (just (prod Store CoreExp) (s', e'))))
+      (λ (hn₁ : Path (Maybe (prod Store CoreExp)) (stepCore s e₁) (nothing (prod Store CoreExp))),
+        +-rec (IsVal e₁) (Σ (s' : Store) (e' : CoreExp), Step s e₁ s' e')
+          (Σ (s' : Store) (e' : CoreExp),
+            Path (Maybe (prod Store CoreExp))
+              (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                  (λ (n₁ : ℕ),
+                    maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                      (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                      (asInt e₂))
+                  (asInt e₁))
+                (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+                (stepCore s e₂))
+              (just (prod Store CoreExp) (s', e')))
+          (λ (v₁ : IsVal e₁),
+            maybe-ind (prod Store CoreExp)
+              (λ (m₂ : Maybe (prod Store CoreExp)),
+                Path (Maybe (prod Store CoreExp)) (stepCore s e₂) m₂ →
+                (Σ (s' : Store) (e' : CoreExp),
+                  Path (Maybe (prod Store CoreExp))
+                    (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                      (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (n₁ : ℕ),
+                          maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                            (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                            (asInt e₂))
+                        (asInt e₁))
+                      (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+                      m₂)
+                    (just (prod Store CoreExp) (s', e'))))
+              (λ (hn₂ : Path (Maybe (prod Store CoreExp)) (stepCore s e₂) (nothing (prod Store CoreExp))),
+                +-rec (IsVal e₂) (Σ (s' : Store) (e' : CoreExp), Step s e₂ s' e')
+                  (Σ (s' : Store) (e' : CoreExp),
+                    Path (Maybe (prod Store CoreExp))
+                      (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (n₁ : ℕ),
+                          maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                            (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                            (asInt e₂))
+                        (asInt e₁))
+                      (just (prod Store CoreExp) (s', e')))
+                  (λ (v₂ : IsVal e₂),
+                    (s, (eInt (plus (asIntOfVal e₁ v₁ h₁).1 (asIntOfVal e₂ v₂ h₂).1),
+                     pcomp (Maybe (prod Store CoreExp))
+                       (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                         (λ (n₁ : ℕ),
+                           maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                             (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                             (asInt e₂))
+                         (asInt e₁))
+                       (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                         (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus (asIntOfVal e₁ v₁ h₁).1 n₂)))
+                         (asInt e₂))
+                       (just (prod Store CoreExp) (s, eInt (plus (asIntOfVal e₁ v₁ h₁).1 (asIntOfVal e₂ v₂ h₂).1)))
+                       (<i> maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                              (λ (n₁ : ℕ),
+                                maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                                  (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                                  (asInt e₂))
+                              ((asIntOfVal e₁ v₁ h₁).2 @ i))
+                       (<i> maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                              (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus (asIntOfVal e₁ v₁ h₁).1 n₂)))
+                              ((asIntOfVal e₂ v₂ h₂).2 @ i)))))
+                  (λ (st₂ : Σ (s' : Store) (e' : CoreExp), Step s e₂ s' e'),
+                    ind₀ (Σ (s' : Store) (e' : CoreExp),
+                            Path (Maybe (prod Store CoreExp))
+                              (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                                (λ (n₁ : ℕ),
+                                  maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                                    (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                                    (asInt e₂))
+                                (asInt e₁))
+                              (just (prod Store CoreExp) (s', e')))
+                      (nothingNeqJust (prod Store CoreExp) (st₂.1, st₂.2.1)
+                        (pcomp (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (stepCore s e₂)
+                          (just (prod Store CoreExp) (st₂.1, st₂.2.1))
+                          (sym (Maybe (prod Store CoreExp)) (stepCore s e₂) (nothing (prod Store CoreExp)) hn₂)
+                          st₂.2.2)))
+                  ih₂)
+              (λ (p₂ : prod Store CoreExp) (_ : Path (Maybe (prod Store CoreExp)) (stepCore s e₂) (just (prod Store CoreExp) p₂)),
+                (p₂.1, (eAdd e₁ p₂.2, <_> just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))))
+              (stepCore s e₂) (<_> stepCore s e₂))
+          (λ (st₁ : Σ (s' : Store) (e' : CoreExp), Step s e₁ s' e'),
+            ind₀ (Σ (s' : Store) (e' : CoreExp),
+                    Path (Maybe (prod Store CoreExp))
+                      (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                        (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                          (λ (n₁ : ℕ),
+                            maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                              (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                              (asInt e₂))
+                          (asInt e₁))
+                        (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+                        (stepCore s e₂))
+                      (just (prod Store CoreExp) (s', e')))
+              (nothingNeqJust (prod Store CoreExp) (st₁.1, st₁.2.1)
+                (pcomp (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (stepCore s e₁)
+                  (just (prod Store CoreExp) (st₁.1, st₁.2.1))
+                  (sym (Maybe (prod Store CoreExp)) (stepCore s e₁) (nothing (prod Store CoreExp)) hn₁)
+                  st₁.2.2)))
+          ih₁)
+      (λ (p₁ : prod Store CoreExp) (_ : Path (Maybe (prod Store CoreExp)) (stepCore s e₁) (just (prod Store CoreExp) p₁)),
+        (p₁.1, (eAdd p₁.2 e₂, <_> just (prod Store CoreExp) (p₁.1, eAdd p₁.2 e₂))))
+      (stepCore s e₁) (<_> stepCore s e₁)
+
+def progressIf (s : Store) (c t f : CoreExp) (hc : HasTy c tyBool) (ihc : NotStuck s c)
+  : Σ (s' : Store) (e' : CoreExp), Step s (eIf c t f) s' e'
+ := maybe-ind (prod Store CoreExp)
+      (λ (mc : Maybe (prod Store CoreExp)),
+        Path (Maybe (prod Store CoreExp)) (stepCore s c) mc →
+        (Σ (s' : Store) (e' : CoreExp),
+          Path (Maybe (prod Store CoreExp))
+            (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+              (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                (asBool c))
+              (λ (pc : prod Store CoreExp), just (prod Store CoreExp) (pc.1, eIf pc.2 t f))
+              mc)
+            (just (prod Store CoreExp) (s', e'))))
+      (λ (hnc : Path (Maybe (prod Store CoreExp)) (stepCore s c) (nothing (prod Store CoreExp))),
+        +-rec (IsVal c) (Σ (s' : Store) (e' : CoreExp), Step s c s' e')
+          (Σ (s' : Store) (e' : CoreExp),
+            Path (Maybe (prod Store CoreExp))
+              (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                (asBool c))
+              (just (prod Store CoreExp) (s', e')))
+          (λ (vc : IsVal c),
+            (s, (ind₂ (λ (_ : 𝟐), CoreExp) f t (asBoolOfVal c vc hc).1,
+             <i> maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                   (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                   ((asBoolOfVal c vc hc).2 @ i))))
+          (λ (stc : Σ (s' : Store) (e' : CoreExp), Step s c s' e'),
+            ind₀ (Σ (s' : Store) (e' : CoreExp),
+                    Path (Maybe (prod Store CoreExp))
+                      (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                        (asBool c))
+                      (just (prod Store CoreExp) (s', e')))
+              (nothingNeqJust (prod Store CoreExp) (stc.1, stc.2.1)
+                (pcomp (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (stepCore s c)
+                  (just (prod Store CoreExp) (stc.1, stc.2.1))
+                  (sym (Maybe (prod Store CoreExp)) (stepCore s c) (nothing (prod Store CoreExp)) hnc)
+                  stc.2.2)))
+          ihc)
+      (λ (pc : prod Store CoreExp) (_ : Path (Maybe (prod Store CoreExp)) (stepCore s c) (just (prod Store CoreExp) pc)),
+        (pc.1, (eIf pc.2 t f, <_> just (prod Store CoreExp) (pc.1, eIf pc.2 t f))))
+      (stepCore s c) (<_> stepCore s c)
+
+def progressLetReg (s : Store) (r : ℕ) (b : CoreExp)
+  : Σ (s' : Store) (e' : CoreExp), Step s (eLetReg r b) s' e'
+ := maybe-ind (prod Store CoreExp)
+      (λ (mb : Maybe (prod Store CoreExp)),
+        Σ (s' : Store) (e' : CoreExp),
+          Path (Maybe (prod Store CoreExp))
+            (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+              (just (prod Store CoreExp) (s, b))
+              (λ (pb : prod Store CoreExp), just (prod Store CoreExp) (s, eLetReg r pb.2))
+              mb)
+            (just (prod Store CoreExp) (s', e')))
+      (s, (b, <_> just (prod Store CoreExp) (s, b)))
+      (λ (pb : prod Store CoreExp),
+        (s, (eLetReg r pb.2, <_> just (prod Store CoreExp) (s, eLetReg r pb.2))))
+      (stepCore (succ s) b)
+
+def progress (e : CoreExp) : Π (s : Store) (t : CoreTy), HasTy e t → NotStuck s e
+ := indᵂ ExpTag ExpShape
+      (λ (x : CoreExp), Π (s : Store) (t : CoreTy), HasTy x t → NotStuck s x)
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp)
+         (ih : Π (i : ExpShape k) (s : Store) (t : CoreTy), HasTy (ch i) t → NotStuck s (ch i)),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), Π (p : ExpShape tag → CoreExp),
+            (Π (i : ExpShape tag) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i)) →
+            (Π (s : Store) (t : CoreTy), HasTy (sup ExpTag ExpShape tag p) t → NotStuck s (sup ExpTag ExpShape tag p)))
+          (λ (u₁ : 𝟏) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+             (s : Store) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) u₁) p) t),
+            inl 𝟏 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) u₁) p) s' e') ★)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp),
+              (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y)) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i)) →
+              (Π (s : Store) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p) t →
+              NotStuck s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+            (λ (b : 𝟐) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+               (s : Store) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (tagBool b) p) t),
+              inl 𝟏 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (tagBool b) p) s' e') ★)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp),
+                (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z))) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i)) →
+                (Π (s : Store) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p) t →
+                NotStuck s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+              (λ (n : ℕ) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+                 (s : Store) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (tagInt n) p) t),
+                inl 𝟏 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (tagInt n) p) s' e') ★)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp),
+                  (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w)))) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i)) →
+                  (Π (s : Store) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p) t →
+                  NotStuck s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                (λ (u₂ : 𝟏) (p : 𝟐 → CoreExp) (ihA : Π (i : 𝟐) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+                   (s : Store) (t : CoreTy) (ht : Path (Maybe CoreTy) (checkAddTy (inferTy (p 0₂)) (inferTy (p 1₂))) (just CoreTy t)),
+                  inr 𝟎 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inl 𝟏 (+ 𝟏 ℕ) u₂)))) p) s' e')
+                    (progressAdd s (p 0₂) (p 1₂)
+                      (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).1
+                      (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).2.1
+                      (ihA 0₂ s tyInt (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).1)
+                      (ihA 1₂ s tyInt (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).2.1)))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → CoreExp),
+                    (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u))))) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i)) →
+                    (Π (s : Store) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p) t →
+                    NotStuck s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                  (λ (u₃ : 𝟏) (p : 𝟑 → CoreExp) (ihI : Π (i : 𝟑) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+                     (s : Store) (t : CoreTy) (ht : Path (Maybe CoreTy) (checkIfTy (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃))) (just CoreTy t)),
+                    inr 𝟎 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inl 𝟏 ℕ u₃))))) p) s' e')
+                      (progressIf s (p 0₃) (p 1₃) (p 2₃)
+                        (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).1
+                        (ihI 0₃ s tyBool (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).1)))
+                  (λ (r : ℕ) (p : 𝟏 → CoreExp) (_ : Π (i : 𝟏) (s : Store) (t : CoreTy), HasTy (p i) t → NotStuck s (p i))
+                     (s : Store) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (tagLetReg r) p) t),
+                    inr 𝟎 (Σ (s' : Store) (e' : CoreExp), Step s (sup ExpTag ExpShape (tagLetReg r) p) s' e')
+                      (progressLetReg s r (p ★)))))))
+          k ch ih)
+      e
+
+--- 5. Theorem T0.5: Genuine Inductive Preservation (Subject Reduction)
+
+def preservAdd (s s' : Store) (e₁ e₂ e' : CoreExp) (t : CoreTy)
+    (h₁ : HasTy e₁ tyInt) (h₂ : HasTy e₂ tyInt) (pt : Path CoreTy tyInt t)
+    (ih₁ : Π (s₁ : Store) (e₁' : CoreExp), Step s e₁ s₁ e₁' → HasTy e₁' tyInt)
+    (ih₂ : Π (s₂ : Store) (e₂' : CoreExp), Step s e₂ s₂ e₂' → HasTy e₂' tyInt)
+    (st : Step s (eAdd e₁ e₂) s' e')
+  : HasTy e' t
+ := maybe-ind (prod Store CoreExp)
+      (λ (m₁ : Maybe (prod Store CoreExp)),
+        Path (Maybe (prod Store CoreExp)) (stepCore s e₁) m₁ →
+        Path (Maybe (prod Store CoreExp))
+          (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+            (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+              (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                (λ (n₁ : ℕ),
+                  maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                    (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                    (asInt e₂))
+                (asInt e₁))
+              (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+              (stepCore s e₂))
+            (λ (p₁ : prod Store CoreExp), just (prod Store CoreExp) (p₁.1, eAdd p₁.2 e₂))
+            m₁)
+          (just (prod Store CoreExp) (s', e')) →
+        HasTy e' t)
+      (λ (_ : Path (Maybe (prod Store CoreExp)) (stepCore s e₁) (nothing (prod Store CoreExp))),
+        maybe-ind (prod Store CoreExp)
+          (λ (m₂ : Maybe (prod Store CoreExp)),
+            Path (Maybe (prod Store CoreExp)) (stepCore s e₂) m₂ →
+            Path (Maybe (prod Store CoreExp))
+              (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+                (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                  (λ (n₁ : ℕ),
+                    maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                      (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                      (asInt e₂))
+                  (asInt e₁))
+                (λ (p₂ : prod Store CoreExp), just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2))
+                m₂)
+              (just (prod Store CoreExp) (s', e')) →
+            HasTy e' t)
+          (λ (_ : Path (Maybe (prod Store CoreExp)) (stepCore s e₂) (nothing (prod Store CoreExp))),
+            maybe-ind ℕ
+              (λ (a₁ : Maybe ℕ),
+                Path (Maybe (prod Store CoreExp))
+                  (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                    (λ (n₁ : ℕ),
+                      maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                        (asInt e₂))
+                    a₁)
+                  (just (prod Store CoreExp) (s', e')) →
+                HasTy e' t)
+              (λ (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+                ind₀ (HasTy e' t) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+              (λ (n₁ : ℕ),
+                maybe-ind ℕ
+                  (λ (a₂ : Maybe ℕ),
+                    Path (Maybe (prod Store CoreExp))
+                      (maybe-rec ℕ (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                        (λ (n₂ : ℕ), just (prod Store CoreExp) (s, eInt (plus n₁ n₂)))
+                        a₂)
+                      (just (prod Store CoreExp) (s', e')) →
+                    HasTy e' t)
+                  (λ (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+                    ind₀ (HasTy e' t) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+                  (λ (n₂ : ℕ) (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, eInt (plus n₁ n₂))) (just (prod Store CoreExp) (s', e'))),
+                    pcomp (Maybe CoreTy) (inferTy e') (just CoreTy tyInt) (just CoreTy t)
+                      (<i> inferTy ((justInjPair (s, eInt (plus n₁ n₂)) (s', e') hq @ -i).2))
+                      (<i> just CoreTy (pt @ i)))
+                  (asInt e₂))
+              (asInt e₁))
+          (λ (p₂ : prod Store CoreExp)
+             (hp₂ : Path (Maybe (prod Store CoreExp)) (stepCore s e₂) (just (prod Store CoreExp) p₂))
+             (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (p₂.1, eAdd e₁ p₂.2)) (just (prod Store CoreExp) (s', e'))),
+            pcomp (Maybe CoreTy) (inferTy e') (checkAddTy (inferTy e₁) (inferTy p₂.2)) (just CoreTy t)
+              (<i> inferTy ((justInjPair (p₂.1, eAdd e₁ p₂.2) (s', e') hq @ -i).2))
+              (pcomp (Maybe CoreTy) (checkAddTy (inferTy e₁) (inferTy p₂.2)) (just CoreTy tyInt) (just CoreTy t)
+                (<i> checkAddTy (h₁ @ i) (ih₂ p₂.1 p₂.2 hp₂ @ i))
+                (<i> just CoreTy (pt @ i))))
+          (stepCore s e₂) (<_> stepCore s e₂))
+      (λ (p₁ : prod Store CoreExp)
+         (hp₁ : Path (Maybe (prod Store CoreExp)) (stepCore s e₁) (just (prod Store CoreExp) p₁))
+         (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (p₁.1, eAdd p₁.2 e₂)) (just (prod Store CoreExp) (s', e'))),
+        pcomp (Maybe CoreTy) (inferTy e') (checkAddTy (inferTy p₁.2) (inferTy e₂)) (just CoreTy t)
+          (<i> inferTy ((justInjPair (p₁.1, eAdd p₁.2 e₂) (s', e') hq @ -i).2))
+          (pcomp (Maybe CoreTy) (checkAddTy (inferTy p₁.2) (inferTy e₂)) (just CoreTy tyInt) (just CoreTy t)
+            (<i> checkAddTy (ih₁ p₁.1 p₁.2 hp₁ @ i) (h₂ @ i))
+            (<i> just CoreTy (pt @ i))))
+      (stepCore s e₁) (<_> stepCore s e₁) st
+
+def preservIf (s s' : Store) (c t f e' : CoreExp) (ty : CoreTy)
+    (hc : HasTy c tyBool) (ht : HasTy t ty) (hf : HasTy f ty)
+    (ihc : Π (sc : Store) (c' : CoreExp), Step s c sc c' → HasTy c' tyBool)
+    (st : Step s (eIf c t f) s' e')
+  : HasTy e' ty
+ := maybe-ind (prod Store CoreExp)
+      (λ (mc : Maybe (prod Store CoreExp)),
+        Path (Maybe (prod Store CoreExp)) (stepCore s c) mc →
+        Path (Maybe (prod Store CoreExp))
+          (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+            (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+              (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+              (asBool c))
+            (λ (pc : prod Store CoreExp), just (prod Store CoreExp) (pc.1, eIf pc.2 t f))
+            mc)
+          (just (prod Store CoreExp) (s', e')) →
+        HasTy e' ty)
+      (λ (_ : Path (Maybe (prod Store CoreExp)) (stepCore s c) (nothing (prod Store CoreExp))),
+        maybe-ind 𝟐
+          (λ (ab : Maybe 𝟐),
+            Path (Maybe (prod Store CoreExp))
+              (maybe-rec 𝟐 (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp))
+                (λ (b : 𝟐), just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                ab)
+              (just (prod Store CoreExp) (s', e')) →
+            HasTy e' ty)
+          (λ (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+            ind₀ (HasTy e' ty) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+          (ind₂
+            (λ (b : 𝟐),
+              Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, ind₂ (λ (_ : 𝟐), CoreExp) f t b))
+                   (just (prod Store CoreExp) (s', e')) → HasTy e' ty)
+            (λ (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, f)) (just (prod Store CoreExp) (s', e'))),
+              pcomp (Maybe CoreTy) (inferTy e') (inferTy f) (just CoreTy ty)
+                (<i> inferTy ((justInjPair (s, f) (s', e') hq @ -i).2)) hf)
+            (λ (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, t)) (just (prod Store CoreExp) (s', e'))),
+              pcomp (Maybe CoreTy) (inferTy e') (inferTy t) (just CoreTy ty)
+                (<i> inferTy ((justInjPair (s, t) (s', e') hq @ -i).2)) ht))
+          (asBool c))
+      (λ (pc : prod Store CoreExp)
+         (hpc : Path (Maybe (prod Store CoreExp)) (stepCore s c) (just (prod Store CoreExp) pc))
+         (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (pc.1, eIf pc.2 t f)) (just (prod Store CoreExp) (s', e'))),
+        pcomp (Maybe CoreTy) (inferTy e') (checkIfTy (inferTy pc.2) (inferTy t) (inferTy f)) (just CoreTy ty)
+          (<i> inferTy ((justInjPair (pc.1, eIf pc.2 t f) (s', e') hq @ -i).2))
+          (pcomp (Maybe CoreTy) (checkIfTy (inferTy pc.2) (inferTy t) (inferTy f))
+                 (checkIfTy (just CoreTy tyBool) (just CoreTy ty) (just CoreTy ty)) (just CoreTy ty)
+            (<i> checkIfTy (ihc pc.1 pc.2 hpc @ i) (ht @ i) (hf @ i))
+            (ind₃ (λ (x : CoreTy), Path (Maybe CoreTy) (checkIfTy (just CoreTy tyBool) (just CoreTy x) (just CoreTy x)) (just CoreTy x))
+              (<_> just CoreTy tyUnit) (<_> just CoreTy tyBool) (<_> just CoreTy tyInt) ty)))
+      (stepCore s c) (<_> stepCore s c) st
+
+def preservLetReg (s s' : Store) (r : ℕ) (b e' : CoreExp) (ty : CoreTy)
+    (hb : HasTy b ty)
+    (ihb : Π (sb : Store) (b' : CoreExp), Step (succ s) b sb b' → HasTy b' ty)
+    (st : Step s (eLetReg r b) s' e')
+  : HasTy e' ty
+ := maybe-ind (prod Store CoreExp)
+      (λ (mb : Maybe (prod Store CoreExp)),
+        Path (Maybe (prod Store CoreExp)) (stepCore (succ s) b) mb →
+        Path (Maybe (prod Store CoreExp))
+          (maybe-rec (prod Store CoreExp) (Maybe (prod Store CoreExp))
+            (just (prod Store CoreExp) (s, b))
+            (λ (pb : prod Store CoreExp), just (prod Store CoreExp) (s, eLetReg r pb.2))
+            mb)
+          (just (prod Store CoreExp) (s', e')) →
+        HasTy e' ty)
+      (λ (_ : Path (Maybe (prod Store CoreExp)) (stepCore (succ s) b) (nothing (prod Store CoreExp)))
+         (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, b)) (just (prod Store CoreExp) (s', e'))),
+        pcomp (Maybe CoreTy) (inferTy e') (inferTy b) (just CoreTy ty)
+          (<i> inferTy ((justInjPair (s, b) (s', e') hq @ -i).2)) hb)
+      (λ (pb : prod Store CoreExp)
+         (hpb : Path (Maybe (prod Store CoreExp)) (stepCore (succ s) b) (just (prod Store CoreExp) pb))
+         (hq : Path (Maybe (prod Store CoreExp)) (just (prod Store CoreExp) (s, eLetReg r pb.2)) (just (prod Store CoreExp) (s', e'))),
+        pcomp (Maybe CoreTy) (inferTy e') (inferTy pb.2) (just CoreTy ty)
+          (<i> inferTy ((justInjPair (s, eLetReg r pb.2) (s', e') hq @ -i).2))
+          (ihb pb.1 pb.2 hpb))
+      (stepCore (succ s) b) (<_> stepCore (succ s) b) st
+
+def preservation (e : CoreExp) : Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy e t → Step s e s' e' → HasTy e' t
+ := indᵂ ExpTag ExpShape
+      (λ (x : CoreExp), Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy x t → Step s x s' e' → HasTy e' t)
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp)
+         (ih : Π (i : ExpShape k) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (ch i) t → Step s (ch i) s' e' → HasTy e' t),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), Π (p : ExpShape tag → CoreExp),
+            (Π (i : ExpShape tag) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t) →
+            (Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (sup ExpTag ExpShape tag p) t → Step s (sup ExpTag ExpShape tag p) s' e' → HasTy e' t))
+          (λ (u₁ : 𝟏) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+             (s s' : Store) (e' : CoreExp) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) u₁) p) t)
+             (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+            ind₀ (HasTy e' t) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp),
+              (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y)) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t) →
+              (Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p) t →
+              Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p) s' e' → HasTy e' t))
+            (λ (b : 𝟐) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+               (s s' : Store) (e' : CoreExp) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (tagBool b) p) t)
+               (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+              ind₀ (HasTy e' t) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp),
+                (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z))) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t) →
+                (Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p) t →
+                Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p) s' e' → HasTy e' t))
+              (λ (n : ℕ) (p : 𝟎 → CoreExp) (_ : Π (i : 𝟎) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+                 (s s' : Store) (e' : CoreExp) (t : CoreTy) (_ : HasTy (sup ExpTag ExpShape (tagInt n) p) t)
+                 (hp : Path (Maybe (prod Store CoreExp)) (nothing (prod Store CoreExp)) (just (prod Store CoreExp) (s', e'))),
+                ind₀ (HasTy e' t) (nothingNeqJust (prod Store CoreExp) (s', e') hp))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp),
+                  (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w)))) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t) →
+                  (Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p) t →
+                  Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p) s' e' → HasTy e' t))
+                (λ (u₂ : 𝟏) (p : 𝟐 → CoreExp) (ihA : Π (i : 𝟐) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+                   (s s' : Store) (e' : CoreExp) (t : CoreTy)
+                   (ht : Path (Maybe CoreTy) (checkAddTy (inferTy (p 0₂)) (inferTy (p 1₂))) (just CoreTy t))
+                   (st : Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inl 𝟏 (+ 𝟏 ℕ) u₂)))) p) s' e'),
+                  preservAdd s s' (p 0₂) (p 1₂) e' t
+                    (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).1
+                    (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).2.1
+                    (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).2.2
+                    (λ (s₁ : Store) (e₁' : CoreExp), ihA 0₂ s s₁ e₁' tyInt (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).1)
+                    (λ (s₂ : Store) (e₂' : CoreExp), ihA 1₂ s s₂ e₂' tyInt (checkAddTyInv (inferTy (p 0₂)) (inferTy (p 1₂)) t ht).2.1)
+                    st)
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → CoreExp),
+                    (Π (i : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u))))) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t) →
+                    (Π (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p) t →
+                    Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p) s' e' → HasTy e' t))
+                  (λ (u₃ : 𝟏) (p : 𝟑 → CoreExp) (ihI : Π (i : 𝟑) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+                     (s s' : Store) (e' : CoreExp) (t : CoreTy)
+                     (ht : Path (Maybe CoreTy) (checkIfTy (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃))) (just CoreTy t))
+                     (st : Step s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inl 𝟏 ℕ u₃))))) p) s' e'),
+                    preservIf s s' (p 0₃) (p 1₃) (p 2₃) e' t
+                      (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).1
+                      (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).2.1
+                      (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).2.2
+                      (λ (sc : Store) (c' : CoreExp), ihI 0₃ s sc c' tyBool (checkIfTyInv (inferTy (p 0₃)) (inferTy (p 1₃)) (inferTy (p 2₃)) t ht).1)
+                      st)
+                  (λ (r : ℕ) (p : 𝟏 → CoreExp) (ihL : Π (i : 𝟏) (s s' : Store) (e' : CoreExp) (t : CoreTy), HasTy (p i) t → Step s (p i) s' e' → HasTy e' t)
+                     (s s' : Store) (e' : CoreExp) (t : CoreTy) (ht : HasTy (p ★) t)
+                     (st : Step s (sup ExpTag ExpShape (tagLetReg r) p) s' e'),
+                    preservLetReg s s' r (p ★) e' t ht
+                      (λ (sb : Store) (b' : CoreExp), ihL ★ (succ s) sb b' t ht)
+                      st)))))
+          k ch ih)
+      e
+
+--- 6. Theorem T0.6: Multi-Step Type Safety (Lee-Crary-Harper: n-Step Reduction Never Gets Stuck!)
+
+def Steps (n : ℕ) : Store → CoreExp → Store → CoreExp → U
+ := __ind_nat (λ (_ : ℕ), Store → CoreExp → Store → CoreExp → U)
+      (λ (s : Store) (e : CoreExp) (s' : Store) (e' : CoreExp),
+        Path (prod Store CoreExp) (s, e) (s', e'))
+      (λ (_ : ℕ) (ih : Store → CoreExp → Store → CoreExp → U)
+         (s : Store) (e : CoreExp) (s' : Store) (e' : CoreExp),
+        Σ (s₁ : Store) (e₁ : CoreExp), prod (Step s e s₁ e₁) (ih s₁ e₁ s' e'))
+      n
+
+def multiPreservation (n : ℕ)
+  : Π (s s' : Store) (e e' : CoreExp) (t : CoreTy), HasTy e t → Steps n s e s' e' → HasTy e' t
+ := ℕ-ind
+      (λ (k : ℕ), Π (s s' : Store) (e e' : CoreExp) (t : CoreTy), HasTy e t → Steps k s e s' e' → HasTy e' t)
+      (λ (s s' : Store) (e e' : CoreExp) (t : CoreTy) (h : HasTy e t) (eq : Path (prod Store CoreExp) (s, e) (s', e')),
+        pcomp (Maybe CoreTy) (inferTy e') (inferTy e) (just CoreTy t)
+          (<i> inferTy ((eq @ -i).2)) h)
+      (λ (k : ℕ) (ih : Π (s s' : Store) (e e' : CoreExp) (t : CoreTy), HasTy e t → Steps k s e s' e' → HasTy e' t)
+         (s s' : Store) (e e' : CoreExp) (t : CoreTy) (h : HasTy e t)
+         (sts : Σ (s₁ : Store) (e₁ : CoreExp), prod (Step s e s₁ e₁) (Steps k s₁ e₁ s' e')),
+        ih sts.1 s' sts.2.1 e' t (preservation e s sts.1 sts.2.1 t h sts.2.2.1) sts.2.2.2)
+      n
+
+def typeSafety (n : ℕ) (s s' : Store) (e e' : CoreExp) (t : CoreTy)
+    (h : HasTy e t) (sts : Steps n s e s' e')
+  : NotStuck s' e'
+ := progress e' s' t (multiPreservation n s s' e e' t h sts)

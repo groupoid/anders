@@ -1,0 +1,154 @@
+{- Kyiv ML Mid-Level Pass 2: ClosIL & Flat Closure Conversion Simulation (T3.2):
+   - Recursive W-type ClosExp with explicit flat-environment depth ClosEnv.
+   - Recursive lowering pass lowerToClos : FlatExp → ClosExp.
+   - Genuine double-inductive simulation theorem closSim (0 axioms).
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module clos where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/semantics
+import library/foundations/kyivml/flat
+
+--- 1. ClosIL Recursive W-Type AST & Flat Environment Frame Depth
+
+def ClosEnv : U := ℕ
+def ClosTag : U := FlatTag
+def ClosShape (t : ClosTag) : U := FlatShape t
+def ClosExp : U := W (t : ClosTag), ClosShape t
+
+def cUnit : ClosExp := sup ClosTag ClosShape ftUnit (λ (z : 𝟎), ind₀ ClosExp z)
+def cBool (b : 𝟐) : ClosExp := sup ClosTag ClosShape (ftBool b) (λ (z : 𝟎), ind₀ ClosExp z)
+def cInt (n : ℕ) : ClosExp := sup ClosTag ClosShape (ftInt n) (λ (z : 𝟎), ind₀ ClosExp z)
+def cAdd (e₁ e₂ : ClosExp) : ClosExp
+ := sup ClosTag ClosShape ftAdd (ind₂ (λ (_ : 𝟐), ClosExp) e₁ e₂)
+def cCond (c t f : ClosExp) : ClosExp
+ := sup ClosTag ClosShape ftCond (ind₃ (λ (_ : 𝟑), ClosExp) c t f)
+def cLetReg (r : ℕ) (b : ClosExp) : ClosExp
+ := sup ClosTag ClosShape (ftLetReg r) (λ (_ : 𝟏), b)
+
+--- 2. Clocked Big-Step Semantics for ClosIL (Parameterized by Flat ClosEnv)
+
+def evalClosStep (recCl : Store → ClosEnv → ClosExp → EvalRes) (s : Store) (env : ClosEnv) (e : ClosExp) : EvalRes
+ := W-rec ClosTag ClosShape (Store → ClosEnv → EvalRes)
+      (λ (k : ClosTag) (ch : ClosShape k → ClosExp) (_ : ClosShape k → Store → ClosEnv → EvalRes) (st : Store) (ev : ClosEnv),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ClosTag), (ClosShape tag → ClosExp) → EvalRes)
+          (λ (_ : 𝟏) (_ : 𝟎 → ClosExp), rVal st valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → ClosExp) → EvalRes)
+            (λ (b : 𝟐) (_ : 𝟎 → ClosExp), rVal st (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → ClosExp) → EvalRes)
+              (λ (n : ℕ) (_ : 𝟎 → ClosExp), rVal st (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → ClosExp) → EvalRes)
+                (λ (_ : 𝟏) (f : 𝟐 → ClosExp),
+                  evalAddRes (recCl st ev (f 0₂)) (λ (s₁ : Store), recCl s₁ ev (f 1₂)))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → ClosExp) → EvalRes)
+                  (λ (_ : 𝟏) (f : 𝟑 → ClosExp),
+                    evalIfRes (recCl st ev (f 0₃)) (λ (s₁ : Store), recCl s₁ ev (f 1₃)) (λ (s₁ : Store), recCl s₁ ev (f 2₃)))
+                  (λ (_ : ℕ) (f : 𝟏 → ClosExp),
+                    evalLetRegRes st (recCl (succ st) (succ ev) (f ★)))))))
+          k ch)
+      e s env
+
+def evalClos (fuel : ℕ) : Store → ClosEnv → ClosExp → EvalRes
+ := ℕ-ind (λ (_ : ℕ), Store → ClosEnv → ClosExp → EvalRes)
+      (λ (_ : Store) (_ : ClosEnv) (_ : ClosExp), rTimeout)
+      (λ (_ : ℕ) (prev : Store → ClosEnv → ClosExp → EvalRes), evalClosStep prev)
+      fuel
+
+--- 3. Recursive Lowering Pass: FlatExp → ClosExp
+
+def lowerToClos (e : FlatExp) : ClosExp
+ := W-rec FlatTag FlatShape ClosExp
+      (λ (k : FlatTag) (_ : FlatShape k → FlatExp) (ih : FlatShape k → ClosExp),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : FlatTag), (FlatShape tag → ClosExp) → ClosExp)
+          (λ (_ : 𝟏) (_ : 𝟎 → ClosExp), cUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → ClosExp) → ClosExp)
+            (λ (b : 𝟐) (_ : 𝟎 → ClosExp), cBool b)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → ClosExp) → ClosExp)
+              (λ (n : ℕ) (_ : 𝟎 → ClosExp), cInt n)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → ClosExp) → ClosExp)
+                (λ (_ : 𝟏) (f : 𝟐 → ClosExp), cAdd (f 0₂) (f 1₂))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → ClosExp) → ClosExp)
+                  (λ (_ : 𝟏) (f : 𝟑 → ClosExp), cCond (f 0₃) (f 1₃) (f 2₃))
+                  (λ (r : ℕ) (f : 𝟏 → ClosExp), cLetReg r (f ★))))))
+          k ih)
+      e
+
+--- 4. Theorem T3.2: Genuine Inductive ClosIL Simulation
+
+def closStepSim (recCl : Store → ClosEnv → ClosExp → EvalRes) (recF : Store → FlatExp → EvalRes)
+    (hrec : Π (s : Store) (env : ClosEnv) (x : FlatExp), Path EvalRes (recCl s env (lowerToClos x)) (recF s x))
+    (s : Store) (env : ClosEnv) (e : FlatExp)
+  : Path EvalRes (evalClosStep recCl s env (lowerToClos e)) (evalFlatStep recF s e)
+ := indᵂ FlatTag FlatShape
+      (λ (x : FlatExp), Path EvalRes (evalClosStep recCl s env (lowerToClos x)) (evalFlatStep recF s x))
+      (λ (k : FlatTag) (ch : FlatShape k → FlatExp)
+         (_ : Π (i : FlatShape k), Path EvalRes (evalClosStep recCl s env (lowerToClos (ch i))) (evalFlatStep recF s (ch i))),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : FlatTag), Π (p : FlatShape tag → FlatExp),
+            Path EvalRes (evalClosStep recCl s env (lowerToClos (sup FlatTag FlatShape tag p)))
+                         (evalFlatStep recF s (sup FlatTag FlatShape tag p)))
+          (λ (_ : 𝟏) (_ : 𝟎 → FlatExp), <_> rVal s valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (p : FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → FlatExp),
+              Path EvalRes (evalClosStep recCl s env (lowerToClos (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+                           (evalFlatStep recF s (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+            (λ (b : 𝟐) (_ : 𝟎 → FlatExp), <_> rVal s (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (p : FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → FlatExp),
+                Path EvalRes (evalClosStep recCl s env (lowerToClos (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+                             (evalFlatStep recF s (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+              (λ (n : ℕ) (_ : 𝟎 → FlatExp), <_> rVal s (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)), Π (p : FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → FlatExp),
+                  Path EvalRes (evalClosStep recCl s env (lowerToClos (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                               (evalFlatStep recF s (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                (λ (_ : 𝟏) (p : 𝟐 → FlatExp),
+                  <i> evalAddRes (hrec s env (p 0₂) @ i) (λ (s₁ : Store), hrec s₁ env (p 1₂) @ i))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ), Π (p : FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → FlatExp),
+                    Path EvalRes (evalClosStep recCl s env (lowerToClos (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                                 (evalFlatStep recF s (sup FlatTag FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                  (λ (_ : 𝟏) (p : 𝟑 → FlatExp),
+                    <i> evalIfRes (hrec s env (p 0₃) @ i) (λ (s₁ : Store), hrec s₁ env (p 1₃) @ i) (λ (s₁ : Store), hrec s₁ env (p 2₃) @ i))
+                  (λ (_ : ℕ) (p : 𝟏 → FlatExp),
+                    <i> evalLetRegRes s (hrec (succ s) (succ env) (p ★) @ i))))))
+          k ch)
+      e
+
+def closSim (fuel : ℕ) : Π (s : Store) (env : ClosEnv) (e : FlatExp),
+    Path EvalRes (evalClos fuel s env (lowerToClos e)) (evalFlat fuel s e)
+ := ℕ-ind
+      (λ (k : ℕ), Π (s : Store) (env : ClosEnv) (e : FlatExp),
+        Path EvalRes (evalClos k s env (lowerToClos e)) (evalFlat k s e))
+      (λ (_ : Store) (_ : ClosEnv) (_ : FlatExp), <_> rTimeout)
+      (λ (k : ℕ) (ih : Π (s : Store) (env : ClosEnv) (e : FlatExp),
+                         Path EvalRes (evalClos k s env (lowerToClos e)) (evalFlat k s e))
+         (s : Store) (env : ClosEnv) (e : FlatExp),
+        closStepSim (evalClos k) (evalFlat k) ih s env e)
+      fuel

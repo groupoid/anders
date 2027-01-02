@@ -1,0 +1,108 @@
+{- Kyiv ML Budgeting RTOS Scheduler Verification (T4.7-T4.10):
+   - Primary Policy: seL4 MCS Sporadic Server (BTRON TCB.slicetime / slicecnt)
+     + ARINC 653 Static Frames (BTRON btron_plane_cfg_t / async_rt.h).
+   - Extensions: CBS (Constant Bandwidth Server) temporal isolation & EDF-VD mode switch.
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module scheduler where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/btronmem
+import library/foundations/kyivml/budget
+
+--- 1. Primary Policy Part A: seL4 MCS Sporadic Server (BTRON TCB.slicetime)
+
+def SporadicCfg : U := prod ℕ ℕ
+def scBudget (c : SporadicCfg) : ℕ := c.1
+def scPeriod (c : SporadicCfg) : ℕ := c.2
+
+def SporadicState : U := prod ℕ ℕ
+def ssRemaining (s : SporadicState) : ℕ := s.1
+def ssConsumed (s : SporadicState) : ℕ := s.2
+
+def SporadicWF (c : SporadicCfg) (s : SporadicState) : U
+ := Path ℕ (plus (ssRemaining s) (ssConsumed s)) (scBudget c)
+
+def sporadicInit (c : SporadicCfg) : SporadicState := (scBudget c, zero)
+
+def sporadicInitWF (c : SporadicCfg) : SporadicWF c (sporadicInit c)
+ := plus-zero-r (scBudget c)
+
+-- Charge d ticks from remaining budget (given d + rem' = remaining):
+def sporadicCharge (c : SporadicCfg) (s : SporadicState) (d rem' : ℕ)
+    (hfit : Path ℕ (plus rem' d) (ssRemaining s))
+  : SporadicState
+ := (rem', plus d (ssConsumed s))
+
+-- Theorem T4.7: seL4 MCS / TCB.slicetime Charge & Refill Preservation
+def sel4McsChargeSafe (c : SporadicCfg) (s : SporadicState) (d rem' : ℕ)
+    (wf : SporadicWF c s)
+    (hfit : Path ℕ (plus rem' d) (ssRemaining s))
+  : SporadicWF c (sporadicCharge c s d rem' hfit)
+ := pcomp ℕ (plus rem' (plus d (ssConsumed s))) (plus (plus rem' d) (ssConsumed s)) (scBudget c)
+      (plus-assoc rem' d (ssConsumed s))
+      (pcomp ℕ (plus (plus rem' d) (ssConsumed s)) (plus (ssRemaining s) (ssConsumed s)) (scBudget c)
+        (cong ℕ ℕ (λ (u : ℕ), plus u (ssConsumed s)) (plus rem' d) (ssRemaining s) hfit)
+        wf)
+
+def sel4McsConsumedBound (c : SporadicCfg) (s : SporadicState) (wf : SporadicWF c s)
+  : le (ssConsumed s) (scBudget c)
+ := (ssRemaining s,
+     pcomp ℕ (plus (ssConsumed s) (ssRemaining s)) (plus (ssRemaining s) (ssConsumed s)) (scBudget c)
+       (plus-comm (ssConsumed s) (ssRemaining s)) wf)
+
+def sel4McsRefillSafe (c : SporadicCfg) : SporadicWF c (sporadicInit c)
+ := sporadicInitWF c
+
+--- 2. Primary Policy Part B: ARINC 653 / BTRON btron_plane_cfg_t Static Frames
+
+def FrameWindow : U := prod ℕ ℕ
+def fwStart (w : FrameWindow) : ℕ := w.1
+def fwLen (w : FrameWindow) : ℕ := w.2
+def fwEnd (w : FrameWindow) : ℕ := plus (fwStart w) (fwLen w)
+
+def InWindow (w : FrameWindow) (t : ℕ) : U
+ := prod (le (fwStart w) t) (le (succ t) (fwEnd w))
+
+-- Theorem T4.8: ARINC 653 / btron_plane_cfg_t Temporal Partitioning (No Overlap + Major Frame Fit)
+def arinc653FramePartition (w1 w2 : FrameWindow) (t1 t2 : ℕ)
+    (disj : le (fwEnd w1) (fwStart w2))
+    (in1 : InWindow w1 t1) (in2 : InWindow w2 t2)
+  : ¬ (Path ℕ t1 t2)
+ := λ (eq : Path ℕ t1 t2),
+      ltAsymAbsurd t1 t2
+        (le-trans (succ t1) (fwEnd w1) t2 in1.2
+          (le-trans (fwEnd w1) (fwStart w2) t2 disj in2.1))
+        (subst ℕ (λ (x : ℕ), le x t1) t1 t2 eq (leRefl t1))
+
+def arinc653MajorFrameFit (w1 w2 : FrameWindow) (majorFrame : ℕ)
+    (h1 : le (fwEnd w1) (fwStart w2))
+    (h2 : le (fwEnd w2) majorFrame)
+  : le (plus (fwLen w1) (fwLen w2)) majorFrame
+ := le-trans (plus (fwLen w1) (fwLen w2)) (fwEnd w2) majorFrame
+      (le-trans (plus (fwLen w1) (fwLen w2)) (plus (fwEnd w1) (fwLen w2)) (fwEnd w2)
+        (le-plus-r (fwLen w1) (fwEnd w1) (fwLen w2)
+          (subst ℕ (λ (x : ℕ), le (fwLen w1) x)
+            (plus (fwLen w1) (fwStart w1)) (fwEnd w1)
+            (plus-comm (fwLen w1) (fwStart w1))
+            (lePlusLeft (fwLen w1) (fwStart w1))))
+        (le-plus-r (fwEnd w1) (fwStart w2) (fwLen w2) h1))
+      h2
+
+--- 3. Extension A: CBS (Constant Bandwidth Server) Temporal Isolation (T4.9)
+
+def cbsTemporalIsolation (taskUsage : ℕ → ℕ) (Q : ℕ)
+    (hthrottle : Π (period : ℕ), le (taskUsage period) Q) (k : ℕ)
+  : le (cumCost taskUsage k) (mult k Q)
+ := guardedTaskProductive taskUsage Q hthrottle k
+
+--- 4. Extension B: EDF-VD Dual-Criticality Mode Switch Safety (T4.10)
+
+def edfVdModeSwitchSafe (qHi qLo majorFrame : ℕ)
+    (hNormal : le (plus qHi qLo) majorFrame)
+  : le qHi majorFrame
+ := le-trans qHi (plus qHi qLo) majorFrame (lePlusLeft qHi qLo) hNormal

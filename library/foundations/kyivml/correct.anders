@@ -1,0 +1,65 @@
+{- Kyiv ML Milestone 1 End-to-End Compiler Correctness Theorem (T7.1):
+   Composes CoreIL -> FlatIL -> ClosIL -> ArenaIL -> FCode16 on BTRON.PRO ForthVM.
+   - sokhatskyFCode16Correct (T7.1): End-to-end semantics preservation (0 axioms).
+   - sokhatskyFCode16Safe: Well-typed CoreExp compiled to FCode16 never hits rTyErr on ForthVM.
+   - fcode16Backend : TargetBackend: First concrete verified backend instance.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module correct where
+import library/foundations/mltt/proto
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/typing
+import library/foundations/kyivml/semantics
+import library/foundations/kyivml/btronmem
+import library/foundations/kyivml/arena
+import library/foundations/kyivml/fcode16
+import library/foundations/kyivml/target
+
+--- 1. End-to-End Kyiv ML Compiler Pipeline: CoreExp → FCodeProg
+
+def compileToFCode16 (e : CoreExp) : FCodeProg
+ := compileFCode (compileMid e)
+
+--- 2. Theorem T7.1: End-to-End FCode16 Compiler Correctness (Milestone 1)
+
+def sokhatskyFCode16Correct (fuel : ℕ) (s : Store) (vm : ForthVMState) (e : CoreExp)
+  : Path EvalRes (evalForthVM fuel s vm (compileToFCode16 e)) (evalCore fuel s e)
+ := pcomp EvalRes
+      (evalForthVM fuel s vm (compileToFCode16 e))
+      (evalArena fuel s (vmArena vm) (compileMid e))
+      (evalCore fuel s e)
+      (fcodeVMSim fuel s vm (compileMid e))
+      (midPipelineSim fuel s (vmArena vm) e)
+
+--- 3. Corollary: End-to-End Compiled FCode16 Type Safety on ForthVM (No Type Errors)
+
+def sokhatskyFCode16Safe (fuel : ℕ) (s : Store) (vm : ForthVMState) (e : CoreExp) (t : CoreTy)
+    (ht : HasTy e t)
+  : ¬ (IsTypeError (evalForthVM fuel s vm (compileToFCode16 e)))
+ := λ (err : IsTypeError (evalForthVM fuel s vm (compileToFCode16 e))),
+      bigStepSound fuel s e t ht
+        (subst EvalRes IsTypeError
+          (evalForthVM fuel s vm (compileToFCode16 e))
+          (evalCore fuel s e)
+          (sokhatskyFCode16Correct fuel s vm e)
+          err)
+
+--- 4. Concrete Verified TargetBackend Instance for BTRON.PRO ForthVM (FCode16)
+
+def fcode16Backend : TargetBackend
+ := (FCodeProg,
+     (ForthVMState,
+      (compileToFCode16,
+       (evalForthVM,
+        sokhatskyFCode16Correct))))
+
+--- Non-Vacuity Witness: End-to-End Compiled Nested Expression Evaluates to 5 on ForthVM
+def milestone1Witness
+  : Path EvalRes
+      (evalForthVM four zero (initArena zero ten, zero)
+        (compileToFCode16 (eLetReg zero (eAdd (eInt two) (eInt three)))))
+      (rVal zero (valInt five))
+ := <_> rVal zero (valInt five)

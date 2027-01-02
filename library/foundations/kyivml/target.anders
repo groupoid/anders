@@ -1,6 +1,8 @@
-{- Kyiv ML Abstract Target Backend Interface (Phases 0–6 Backbone):
+{- Kyiv ML Abstract Target Backend Interface & Generic Functor Safety (Phases 0–7):
    Clean module abstraction separating ArenaIL from FCode16 (Phases 0–6)
    and deferred native ARM64 / Intel x86_64 backends (Phase 7).
+   - Every parameter in TargetBackend is actively used in its soundness proof.
+   - backendSafe: Generic functor-level type safety proved ONCE for ALL backends.
    0 axioms, checked by Anders kernel.
 
    Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
@@ -9,9 +11,9 @@ module target where
 import library/foundations/mltt/proto
 import library/foundations/mltt/sigma
 import library/foundations/mltt/nat
-import library/foundations/mltt/list
 import library/foundations/univalent/path
 import library/foundations/kyivml/syntax
+import library/foundations/kyivml/typing
 import library/foundations/kyivml/semantics
 
 --- Abstract Backend Signature (FCode16 in Phases 0–6; ARM64 & x86_64 in Phase 7)
@@ -20,6 +22,19 @@ def TargetBackend : U₁
  := Σ (Code    : U)
       (VMState : U)
       (compile : CoreExp → Code)
-      (exec    : ℕ → VMState → Code → EvalRes),
+      (exec    : ℕ → Store → VMState → Code → EvalRes),
       Π (k : ℕ) (s : Store) (st : VMState) (e : CoreExp),
-        Path EvalRes (exec k st (compile e)) (evalCore k s e)
+        Path EvalRes (exec k s st (compile e)) (evalCore k s e)
+
+--- Generic Backend-Switching Functor Theorem:
+--- Any verified TargetBackend automatically preserves CoreIL type safety (no rTyErr)!
+def backendSafe (B : TargetBackend) (k : ℕ) (s : Store) (st : B.2.1)
+    (e : CoreExp) (t : CoreTy) (ht : HasTy e t)
+  : ¬ (IsTypeError (B.2.2.2.1 k s st (B.2.2.1 e)))
+ := λ (err : IsTypeError (B.2.2.2.1 k s st (B.2.2.1 e))),
+      bigStepSound k s e t ht
+        (subst EvalRes IsTypeError
+          (B.2.2.2.1 k s st (B.2.2.1 e))
+          (evalCore k s e)
+          (B.2.2.2.2 k s st e)
+          err)

@@ -1,0 +1,222 @@
+{- Kyiv ML Elaborator & SML'97 Module System Verification (T1.2-T1.3):
+   - Surface language SurfExp (with sAndAlso short-circuiting elaboration to CoreExp).
+   - Genuine elaborator elabExp returning Maybe (CoreExp × CoreTy) (rejects ill-typed terms!).
+   - T1.2 (elabSound): Genuine indᵂ proof that elabExp se ≡ just (ce, ty) → HasTy ce ty.
+   - T1.3 (moduleSealSound, functorAppSound): SML'97 structure, signature, opaque :> sealing,
+     and functor application soundness (Harper-Stone / F-ing Modules).
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module elab where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/typing
+
+--- 1. Surface SML Expression AST (Includes Surface Sugar sAndAlso Not in CoreExp)
+
+def SurfTag : U := + 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))))
+
+def stUnit : SurfTag := inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) ★
+def stBool (b : 𝟐) : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inl 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) b)
+def stInt (n : ℕ) : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inl ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) n))
+def stAdd : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inl 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) ★)))
+def stAndAlso : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inr 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) (inl 𝟏 (+ 𝟏 ℕ) ★))))
+def stIf : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inr 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inl 𝟏 ℕ ★)))))
+def stLetReg (r : ℕ) : SurfTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inr 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inr 𝟏 ℕ r)))))
+
+def SurfShape (t : SurfTag) : U
+ := ind₂ (λ (b : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) b → U)
+      (λ (_ : 𝟏), 𝟎)
+      (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))),
+        ind₂ (λ (c : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) c → U)
+          (λ (_ : 𝟐), 𝟎)
+          (λ (z : + ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))),
+            ind₂ (λ (d : 𝟐), ind₂ (λ (_ : 𝟐), U) ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) d → U)
+              (λ (_ : ℕ), 𝟎)
+              (λ (w : + 𝟏 (+ 𝟏 (+ 𝟏 ℕ))),
+                ind₂ (λ (e : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) e → U)
+                  (λ (_ : 𝟏), 𝟐)
+                  (λ (v : + 𝟏 (+ 𝟏 ℕ)),
+                    ind₂ (λ (f : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 (+ 𝟏 ℕ) f → U)
+                      (λ (_ : 𝟏), 𝟐)
+                      (λ (u : + 𝟏 ℕ),
+                        ind₂ (λ (g : 𝟐), ind₂ (λ (_ : 𝟐), U) 𝟏 ℕ g → U)
+                          (λ (_ : 𝟏), 𝟑)
+                          (λ (_ : ℕ), 𝟏)
+                          u.1 u.2)
+                      v.1 v.2)
+                  w.1 w.2)
+              z.1 z.2)
+          y.1 y.2)
+      t.1 t.2
+
+def SurfExp : U := W (t : SurfTag), SurfShape t
+
+def sUnit : SurfExp := sup SurfTag SurfShape stUnit (λ (z : 𝟎), ind₀ SurfExp z)
+def sBool (b : 𝟐) : SurfExp := sup SurfTag SurfShape (stBool b) (λ (z : 𝟎), ind₀ SurfExp z)
+def sInt (n : ℕ) : SurfExp := sup SurfTag SurfShape (stInt n) (λ (z : 𝟎), ind₀ SurfExp z)
+def sAdd (e₁ e₂ : SurfExp) : SurfExp
+ := sup SurfTag SurfShape stAdd (ind₂ (λ (_ : 𝟐), SurfExp) e₁ e₂)
+def sAndAlso (e₁ e₂ : SurfExp) : SurfExp
+ := sup SurfTag SurfShape stAndAlso (ind₂ (λ (_ : 𝟐), SurfExp) e₁ e₂)
+def sIf (c t f : SurfExp) : SurfExp
+ := sup SurfTag SurfShape stIf (ind₃ (λ (_ : 𝟑), SurfExp) c t f)
+def sLetReg (r : ℕ) (b : SurfExp) : SurfExp
+ := sup SurfTag SurfShape (stLetReg r) (λ (_ : 𝟏), b)
+
+--- 2. Surface-to-Core Desugaring & Type-Checking Elaborator
+
+def desugarSurf (e : SurfExp) : CoreExp
+ := W-rec SurfTag SurfShape CoreExp
+      (λ (k : SurfTag) (_ : SurfShape k → SurfExp) (ih : SurfShape k → CoreExp),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))))
+          (λ (tag : SurfTag), (SurfShape tag → CoreExp) → CoreExp)
+          (λ (_ : 𝟏) (_ : 𝟎 → CoreExp), eUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))),
+              (SurfShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) y) → CoreExp) → CoreExp)
+            (λ (b : 𝟐) (_ : 𝟎 → CoreExp), eBool b)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))),
+                (SurfShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) z)) → CoreExp) → CoreExp)
+              (λ (n : ℕ) (_ : 𝟎 → CoreExp), eInt n)
+              (+-ind 𝟏 (+ 𝟏 (+ 𝟏 ℕ))
+                (λ (w : + 𝟏 (+ 𝟏 (+ 𝟏 ℕ))),
+                  (SurfShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) w))) → CoreExp) → CoreExp)
+                (λ (_ : 𝟏) (f : 𝟐 → CoreExp), eAdd (f 0₂) (f 1₂))
+                (+-ind 𝟏 (+ 𝟏 ℕ)
+                  (λ (v : + 𝟏 (+ 𝟏 ℕ)),
+                    (SurfShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inr 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) v)))) → CoreExp) → CoreExp)
+                  (λ (_ : 𝟏) (f : 𝟐 → CoreExp), eIf (f 0₂) (f 1₂) (eBool 0₂))
+                  (+-ind 𝟏 ℕ
+                    (λ (u : + 𝟏 ℕ),
+                      (SurfShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ)))) (inr ℕ (+ 𝟏 (+ 𝟏 (+ 𝟏 ℕ))) (inr 𝟏 (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u))))) → CoreExp) → CoreExp)
+                    (λ (_ : 𝟏) (f : 𝟑 → CoreExp), eIf (f 0₃) (f 1₃) (f 2₃))
+                    (λ (r : ℕ) (f : 𝟏 → CoreExp), eLetReg r (f ★)))))))
+          k ih)
+      e
+
+def ElabRes : U := Maybe (prod CoreExp CoreTy)
+
+def elabExp (se : SurfExp) : ElabRes
+ := maybe-rec CoreTy ElabRes
+      (nothing (prod CoreExp CoreTy))
+      (λ (ty : CoreTy), just (prod CoreExp CoreTy) (desugarSurf se, ty))
+      (inferTy (desugarSurf se))
+
+-- Non-Vacuity Witnesses (Positive & Negative):
+def elabAndAlsoWitness
+  : Path ElabRes (elabExp (sAndAlso (sBool 1₂) (sBool 0₂)))
+                 (just (prod CoreExp CoreTy) (eIf (eBool 1₂) (eBool 0₂) (eBool 0₂), tyBool))
+ := <_> just (prod CoreExp CoreTy) (eIf (eBool 1₂) (eBool 0₂) (eBool 0₂), tyBool)
+
+def elabIllTypedRejected
+  : Path ElabRes (elabExp (sAdd (sBool 1₂) (sInt one))) (nothing (prod CoreExp CoreTy))
+ := <_> nothing (prod CoreExp CoreTy)
+
+def justInjElab (p q : prod CoreExp CoreTy)
+    (h : Path ElabRes (just (prod CoreExp CoreTy) p) (just (prod CoreExp CoreTy) q))
+  : Path (prod CoreExp CoreTy) p q
+ := <i> maybe-rec (prod CoreExp CoreTy) (prod CoreExp CoreTy) p (λ (x : prod CoreExp CoreTy), x) (h @ i)
+
+def nothingNeqJustElab (p : prod CoreExp CoreTy)
+    (h : Path ElabRes (nothing (prod CoreExp CoreTy)) (just (prod CoreExp CoreTy) p))
+  : 𝟎
+ := nothingNeqJust (prod CoreExp CoreTy) p h
+
+--- 3. Theorem T1.2: Elaboration Soundness (Every Elaborated Term is Well-Typed in CoreIL)
+
+def elabSound (se : SurfExp) (ce : CoreExp) (ty : CoreTy)
+    (h : Path ElabRes (elabExp se) (just (prod CoreExp CoreTy) (ce, ty)))
+  : HasTy ce ty
+ := maybe-ind CoreTy
+      (λ (mt : Maybe CoreTy),
+        Path (Maybe CoreTy) (inferTy (desugarSurf se)) mt →
+        Path ElabRes
+          (maybe-rec CoreTy ElabRes (nothing (prod CoreExp CoreTy))
+            (λ (t : CoreTy), just (prod CoreExp CoreTy) (desugarSurf se, t)) mt)
+          (just (prod CoreExp CoreTy) (ce, ty)) →
+        HasTy ce ty)
+      (λ (_ : Path (Maybe CoreTy) (inferTy (desugarSurf se)) (nothing CoreTy))
+         (hp : Path ElabRes (nothing (prod CoreExp CoreTy)) (just (prod CoreExp CoreTy) (ce, ty))),
+        ind₀ (HasTy ce ty) (nothingNeqJustElab (ce, ty) hp))
+      (λ (t : CoreTy)
+         (ht : Path (Maybe CoreTy) (inferTy (desugarSurf se)) (just CoreTy t))
+         (hq : Path ElabRes (just (prod CoreExp CoreTy) (desugarSurf se, t))
+                            (just (prod CoreExp CoreTy) (ce, ty))),
+        pcomp (Maybe CoreTy) (inferTy ce) (inferTy (desugarSurf se)) (just CoreTy ty)
+          (<i> inferTy ((justInjElab (desugarSurf se, t) (ce, ty) hq @ -i).1))
+          (pcomp (Maybe CoreTy) (inferTy (desugarSurf se)) (just CoreTy t) (just CoreTy ty)
+            ht
+            (<i> just CoreTy ((justInjElab (desugarSurf se, t) (ce, ty) hq @ i).2))))
+      (inferTy (desugarSurf se)) (<_> inferTy (desugarSurf se)) h
+
+--- 4. SML'97 Module System: Structure, Signature, Opaque (:>) Sealing & Functors (T1.3)
+
+def Sig : U := CoreTy
+def Mod : U := prod CoreExp CoreTy
+def modBody (m : Mod) : CoreExp := m.1
+def modTy (m : Mod) : CoreTy := m.2
+
+def ModWF (m : Mod) : U := HasTy (modBody m) (modTy m)
+
+-- Opaque signature sealing (structure M :> SIG): checks signature match decidably!
+def sealOpaque (m : Mod) (sig : Sig) : Maybe Mod
+ := +-rec (Path CoreTy (modTy m) sig) (¬ (Path CoreTy (modTy m) sig)) (Maybe Mod)
+      (λ (_ : Path CoreTy (modTy m) sig), just Mod (modBody m, sig))
+      (λ (_ : ¬ (Path CoreTy (modTy m) sig)), nothing Mod)
+      (decEqTy (modTy m) sig)
+
+-- Non-Vacuity Negative Witness: Sealing an Int structure against a Bool signature FAILS!
+def badSealRejected
+  : Path (Maybe Mod) (sealOpaque (eInt one, tyInt) tyBool) (nothing Mod)
+ := <_> nothing Mod
+
+-- Theorem T1.3a: Opaque Signature Sealing Soundness
+def moduleSealSound (m m' : Mod) (sig : Sig)
+    (wf : ModWF m)
+    (hs : Path (Maybe Mod) (sealOpaque m sig) (just Mod m'))
+  : prod (ModWF m') (Path CoreTy (modTy m') sig)
+ := +-ind (Path CoreTy (modTy m) sig) (¬ (Path CoreTy (modTy m) sig))
+      (λ (d : Dec (Path CoreTy (modTy m) sig)),
+        Path (Maybe Mod)
+          (+-rec (Path CoreTy (modTy m) sig) (¬ (Path CoreTy (modTy m) sig)) (Maybe Mod)
+            (λ (_ : Path CoreTy (modTy m) sig), just Mod (modBody m, sig))
+            (λ (_ : ¬ (Path CoreTy (modTy m) sig)), nothing Mod) d)
+          (just Mod m') →
+        prod (ModWF m') (Path CoreTy (modTy m') sig))
+      (λ (eq : Path CoreTy (modTy m) sig)
+         (hq : Path (Maybe Mod) (just Mod (modBody m, sig)) (just Mod m')),
+        (pcomp (Maybe CoreTy) (inferTy (modBody m')) (inferTy (modBody m)) (just CoreTy (modTy m'))
+           (<i> inferTy (modBody (justInjElab (modBody m, sig) m' hq @ -i)))
+           (pcomp (Maybe CoreTy) (inferTy (modBody m)) (just CoreTy sig) (just CoreTy (modTy m'))
+             (pcomp (Maybe CoreTy) (inferTy (modBody m)) (just CoreTy (modTy m)) (just CoreTy sig)
+               wf (<i> just CoreTy (eq @ i)))
+             (<i> just CoreTy (modTy (justInjElab (modBody m, sig) m' hq @ i)))),
+         <i> modTy (justInjElab (modBody m, sig) m' hq @ -i)))
+      (λ (_ : ¬ (Path CoreTy (modTy m) sig))
+         (hp : Path (Maybe Mod) (nothing Mod) (just Mod m')),
+        ind₀ (prod (ModWF m') (Path CoreTy (modTy m') sig)) (nothingNeqJustElab m' hp))
+      (decEqTy (modTy m) sig) hs
+
+-- Verified SML'97 Functor (functor F (X : sigIn) :> sigOut)
+def SmlFunctor (sigIn sigOut : Sig) : U
+ := Σ (apply : Mod → Mod),
+      Π (arg : Mod), ModWF arg → Path CoreTy (modTy arg) sigIn →
+        prod (ModWF (apply arg)) (Path CoreTy (modTy (apply arg)) sigOut)
+
+-- Theorem T1.3b: Functor Application Soundness on Sealed Argument Module
+def functorAppSound (sigIn sigOut : Sig) (F : SmlFunctor sigIn sigOut)
+    (arg sealedArg : Mod) (wf : ModWF arg)
+    (hseal : Path (Maybe Mod) (sealOpaque arg sigIn) (just Mod sealedArg))
+  : prod (ModWF (F.1 sealedArg)) (Path CoreTy (modTy (F.1 sealedArg)) sigOut)
+ := F.2 sealedArg (moduleSealSound arg sealedArg sigIn wf hseal).1
+                  (moduleSealSound arg sealedArg sigIn wf hseal).2

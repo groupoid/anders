@@ -1,0 +1,208 @@
+{- Kyiv ML Mid-Level Pass 3: ArenaIL, Tofte-Talpin Lexical Arena Inference & Pipeline Simulation (T3.3):
+   - Recursive W-type ArenaExp with explicit static ArenaId & lexical region nesting.
+   - Recursive lowering pass lowerToArena : ℕ → ClosExp → ArenaExp.
+   - Static WCET/arena budget inference inferArenaBudget : ArenaExp → Budget.
+   - Genuine double-inductive simulation arenaSim (T3.3) & composed midPipelineSim (CoreIL -> ArenaIL).
+   0 axioms, checked by Anders kernel.
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module arena where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/semantics
+import library/foundations/kyivml/btronmem
+import library/foundations/kyivml/budget
+import library/foundations/kyivml/flat
+import library/foundations/kyivml/clos
+
+--- 1. ArenaIL Recursive W-Type AST (Explicit Static Arena IDs)
+
+def ArenaTag : U := ClosTag
+def ArenaShape (t : ArenaTag) : U := ClosShape t
+def ArenaExp : U := W (t : ArenaTag), ArenaShape t
+
+def aUnit : ArenaExp := sup ArenaTag ArenaShape ftUnit (λ (z : 𝟎), ind₀ ArenaExp z)
+def aBool (b : 𝟐) : ArenaExp := sup ArenaTag ArenaShape (ftBool b) (λ (z : 𝟎), ind₀ ArenaExp z)
+def aInt (n : ℕ) : ArenaExp := sup ArenaTag ArenaShape (ftInt n) (λ (z : 𝟎), ind₀ ArenaExp z)
+def aAdd (e₁ e₂ : ArenaExp) : ArenaExp
+ := sup ArenaTag ArenaShape ftAdd (ind₂ (λ (_ : 𝟐), ArenaExp) e₁ e₂)
+def aCond (c t f : ArenaExp) : ArenaExp
+ := sup ArenaTag ArenaShape ftCond (ind₃ (λ (_ : 𝟑), ArenaExp) c t f)
+def aLetReg (arenaId : ℕ) (b : ArenaExp) : ArenaExp
+ := sup ArenaTag ArenaShape (ftLetReg arenaId) (λ (_ : 𝟏), b)
+
+--- 2. Static WCET & Arena Budget Inference on ArenaIL
+
+def inferArenaBudget (e : ArenaExp) : Budget
+ := W-rec ArenaTag ArenaShape Budget
+      (λ (k : ArenaTag) (_ : ArenaShape k → ArenaExp) (ih : ArenaShape k → Budget),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ArenaTag), (ArenaShape tag → Budget) → Budget)
+          (λ (_ : 𝟏) (_ : 𝟎 → Budget), mkBudget one zero one)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → Budget) → Budget)
+            (λ (_ : 𝟐) (_ : 𝟎 → Budget), mkBudget one zero one)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → Budget) → Budget)
+              (λ (_ : ℕ) (_ : 𝟎 → Budget), mkBudget one zero one)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → Budget) → Budget)
+                (λ (_ : 𝟏) (f : 𝟐 → Budget), addBudget (mkBudget one zero two) (addBudget (f 0₂) (f 1₂)))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → Budget) → Budget)
+                  (λ (_ : 𝟏) (f : 𝟑 → Budget), addBudget (mkBudget one zero one) (addBudget (f 0₃) (addBudget (f 1₃) (f 2₃))))
+                  (λ (_ : ℕ) (f : 𝟏 → Budget), addBudget (mkBudget two one one) (f ★))))))
+          k ih)
+      e
+
+--- 3. Clocked Arena-Aware Big-Step Semantics (With O(1) Arena Mark/Rewind)
+
+def evalArenaStep (recA : Store → ArenaState → ArenaExp → EvalRes)
+    (s : Store) (a : ArenaState) (e : ArenaExp) : EvalRes
+ := W-rec ArenaTag ArenaShape (Store → ArenaState → EvalRes)
+      (λ (k : ArenaTag) (ch : ArenaShape k → ArenaExp) (_ : ArenaShape k → Store → ArenaState → EvalRes)
+         (st : Store) (ar : ArenaState),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ArenaTag), (ArenaShape tag → ArenaExp) → EvalRes)
+          (λ (_ : 𝟏) (_ : 𝟎 → ArenaExp), rVal st valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → ArenaExp) → EvalRes)
+            (λ (b : 𝟐) (_ : 𝟎 → ArenaExp), rVal st (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → ArenaExp) → EvalRes)
+              (λ (n : ℕ) (_ : 𝟎 → ArenaExp), rVal st (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → ArenaExp) → EvalRes)
+                (λ (_ : 𝟏) (f : 𝟐 → ArenaExp),
+                  evalAddRes (recA st ar (f 0₂)) (λ (s₁ : Store), recA s₁ ar (f 1₂)))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ArenaShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → ArenaExp) → EvalRes)
+                  (λ (_ : 𝟏) (f : 𝟑 → ArenaExp),
+                    evalIfRes (recA st ar (f 0₃)) (λ (s₁ : Store), recA s₁ ar (f 1₃)) (λ (s₁ : Store), recA s₁ ar (f 2₃)))
+                  (λ (_ : ℕ) (f : 𝟏 → ArenaExp),
+                    evalLetRegRes st (recA (succ st) (rewindArena ar (markArena ar)) (f ★)))))))
+          k ch)
+      e s a
+
+def evalArena (fuel : ℕ) : Store → ArenaState → ArenaExp → EvalRes
+ := ℕ-ind (λ (_ : ℕ), Store → ArenaState → ArenaExp → EvalRes)
+      (λ (_ : Store) (_ : ArenaState) (_ : ArenaExp), rTimeout)
+      (λ (_ : ℕ) (prev : Store → ArenaState → ArenaExp → EvalRes), evalArenaStep prev)
+      fuel
+
+--- 4. Recursive Lexical Arena Inference Pass: ClosExp → ArenaExp
+
+def lowerToArena (e : ClosExp) : ℕ → ArenaExp
+ := W-rec ClosTag ClosShape (ℕ → ArenaExp)
+      (λ (k : ClosTag) (_ : ClosShape k → ClosExp) (ih : ClosShape k → ℕ → ArenaExp) (depth : ℕ),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ClosTag), (ClosShape tag → ℕ → ArenaExp) → ArenaExp)
+          (λ (_ : 𝟏) (_ : 𝟎 → ℕ → ArenaExp), aUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → ℕ → ArenaExp) → ArenaExp)
+            (λ (b : 𝟐) (_ : 𝟎 → ℕ → ArenaExp), aBool b)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → ℕ → ArenaExp) → ArenaExp)
+              (λ (n : ℕ) (_ : 𝟎 → ℕ → ArenaExp), aInt n)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → ℕ → ArenaExp) → ArenaExp)
+                (λ (_ : 𝟏) (f : 𝟐 → ℕ → ArenaExp), aAdd (f 0₂ depth) (f 1₂ depth))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → ℕ → ArenaExp) → ArenaExp)
+                  (λ (_ : 𝟏) (f : 𝟑 → ℕ → ArenaExp), aCond (f 0₃ depth) (f 1₃ depth) (f 2₃ depth))
+                  (λ (_ : ℕ) (f : 𝟏 → ℕ → ArenaExp), aLetReg depth (f ★ (succ depth)))))))
+          k ih)
+      e
+
+--- 5. Theorem T3.3: Genuine Inductive ArenaIL Simulation
+
+def arenaStepSim (recA : Store → ArenaState → ArenaExp → EvalRes) (recCl : Store → ClosEnv → ClosExp → EvalRes)
+    (hrec : Π (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (x : ClosExp),
+              Path EvalRes (recA s a (lowerToArena x d)) (recCl s env x))
+    (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (e : ClosExp)
+  : Path EvalRes (evalArenaStep recA s a (lowerToArena e d)) (evalClosStep recCl s env e)
+ := indᵂ ClosTag ClosShape
+      (λ (x : ClosExp), Path EvalRes (evalArenaStep recA s a (lowerToArena x d)) (evalClosStep recCl s env x))
+      (λ (k : ClosTag) (ch : ClosShape k → ClosExp)
+         (_ : Π (i : ClosShape k), Path EvalRes (evalArenaStep recA s a (lowerToArena (ch i) d)) (evalClosStep recCl s env (ch i))),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ClosTag), Π (p : ClosShape tag → ClosExp),
+            Path EvalRes (evalArenaStep recA s a (lowerToArena (sup ClosTag ClosShape tag p) d))
+                         (evalClosStep recCl s env (sup ClosTag ClosShape tag p)))
+          (λ (_ : 𝟏) (_ : 𝟎 → ClosExp), <_> rVal s valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (p : ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → ClosExp),
+              Path EvalRes (evalArenaStep recA s a (lowerToArena (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p) d))
+                           (evalClosStep recCl s env (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+            (λ (b : 𝟐) (_ : 𝟎 → ClosExp), <_> rVal s (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (p : ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → ClosExp),
+                Path EvalRes (evalArenaStep recA s a (lowerToArena (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p) d))
+                             (evalClosStep recCl s env (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+              (λ (n : ℕ) (_ : 𝟎 → ClosExp), <_> rVal s (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)), Π (p : ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → ClosExp),
+                  Path EvalRes (evalArenaStep recA s a (lowerToArena (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p) d))
+                               (evalClosStep recCl s env (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                (λ (_ : 𝟏) (p : 𝟐 → ClosExp),
+                  <i> evalAddRes (hrec s a env d (p 0₂) @ i) (λ (s₁ : Store), hrec s₁ a env d (p 1₂) @ i))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ), Π (p : ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → ClosExp),
+                    Path EvalRes (evalArenaStep recA s a (lowerToArena (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p) d))
+                                 (evalClosStep recCl s env (sup ClosTag ClosShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                  (λ (_ : 𝟏) (p : 𝟑 → ClosExp),
+                    <i> evalIfRes (hrec s a env d (p 0₃) @ i) (λ (s₁ : Store), hrec s₁ a env d (p 1₃) @ i) (λ (s₁ : Store), hrec s₁ a env d (p 2₃) @ i))
+                  (λ (_ : ℕ) (p : 𝟏 → ClosExp),
+                    <i> evalLetRegRes s (hrec (succ s) (rewindArena a (markArena a)) (succ env) (succ d) (p ★) @ i))))))
+          k ch)
+      e
+
+def arenaSim (fuel : ℕ) : Π (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (e : ClosExp),
+    Path EvalRes (evalArena fuel s a (lowerToArena e d)) (evalClos fuel s env e)
+ := ℕ-ind
+      (λ (k : ℕ), Π (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (e : ClosExp),
+        Path EvalRes (evalArena k s a (lowerToArena e d)) (evalClos k s env e))
+      (λ (_ : Store) (_ : ArenaState) (_ : ClosEnv) (_ : ℕ) (_ : ClosExp), <_> rTimeout)
+      (λ (k : ℕ) (ih : Π (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (e : ClosExp),
+                         Path EvalRes (evalArena k s a (lowerToArena e d)) (evalClos k s env e))
+         (s : Store) (a : ArenaState) (env : ClosEnv) (d : ℕ) (e : ClosExp),
+        arenaStepSim (evalArena k) (evalClos k) ih s a env d e)
+      fuel
+
+--- 6. Composed Mid-Level Compiler Pipeline Simulation: CoreIL -> FlatIL -> ClosIL -> ArenaIL
+
+def compileMid (e : CoreExp) : ArenaExp
+ := lowerToArena (lowerToClos (lowerToFlat e)) zero
+
+def midPipelineSim (fuel : ℕ) (s : Store) (a : ArenaState) (e : CoreExp)
+  : Path EvalRes (evalArena fuel s a (compileMid e)) (evalCore fuel s e)
+ := pcomp EvalRes
+      (evalArena fuel s a (compileMid e))
+      (evalClos fuel s zero (lowerToClos (lowerToFlat e)))
+      (evalCore fuel s e)
+      (arenaSim fuel s a zero zero (lowerToClos (lowerToFlat e)))
+      (pcomp EvalRes
+        (evalClos fuel s zero (lowerToClos (lowerToFlat e)))
+        (evalFlat fuel s (lowerToFlat e))
+        (evalCore fuel s e)
+        (closSim fuel s zero (lowerToFlat e))
+        (flatSim fuel s e))

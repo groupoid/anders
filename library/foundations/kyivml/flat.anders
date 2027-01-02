@@ -1,0 +1,162 @@
+{- Kyiv ML Mid-Level Pass 1: FlatIL & Decision-Tree Flattening Simulation (T3.1):
+   - Recursive W-type FlatExp with normalized conditional decision-tree nodes.
+   - Recursive lowering pass lowerToFlat : CoreExp → FlatExp.
+   - Genuine double-inductive simulation theorem flatSim (0 axioms).
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module flat where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/inductive
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/syntax
+import library/foundations/kyivml/semantics
+
+--- 1. FlatIL Recursive W-Type AST (Normalized Decision-Tree Branching)
+
+def FlatTag : U := + 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+
+def ftUnit : FlatTag := inl 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) ★
+def ftBool (b : 𝟐) : FlatTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inl 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) b)
+def ftInt (n : ℕ) : FlatTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inl ℕ (+ 𝟏 (+ 𝟏 ℕ)) n))
+def ftAdd : FlatTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inl 𝟏 (+ 𝟏 ℕ) ★)))
+def ftCond : FlatTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inl 𝟏 ℕ ★))))
+def ftLetReg (r : ℕ) : FlatTag := inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) (inr 𝟏 ℕ r))))
+
+def FlatShape (t : FlatTag) : U := ExpShape t
+def FlatExp : U := W (t : FlatTag), FlatShape t
+
+def fUnit : FlatExp := sup FlatTag FlatShape ftUnit (λ (z : 𝟎), ind₀ FlatExp z)
+def fBool (b : 𝟐) : FlatExp := sup FlatTag FlatShape (ftBool b) (λ (z : 𝟎), ind₀ FlatExp z)
+def fInt (n : ℕ) : FlatExp := sup FlatTag FlatShape (ftInt n) (λ (z : 𝟎), ind₀ FlatExp z)
+def fAdd (e₁ e₂ : FlatExp) : FlatExp
+ := sup FlatTag FlatShape ftAdd (ind₂ (λ (_ : 𝟐), FlatExp) e₁ e₂)
+def fCond (c t f : FlatExp) : FlatExp
+ := sup FlatTag FlatShape ftCond (ind₃ (λ (_ : 𝟑), FlatExp) c t f)
+def fLetReg (r : ℕ) (b : FlatExp) : FlatExp
+ := sup FlatTag FlatShape (ftLetReg r) (λ (_ : 𝟏), b)
+
+--- 2. Clocked Big-Step Semantics for FlatIL
+
+def evalFlatStep (recF : Store → FlatExp → EvalRes) (s : Store) (e : FlatExp) : EvalRes
+ := W-rec FlatTag FlatShape (Store → EvalRes)
+      (λ (k : FlatTag) (ch : FlatShape k → FlatExp) (_ : FlatShape k → Store → EvalRes) (st : Store),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : FlatTag), (FlatShape tag → FlatExp) → EvalRes)
+          (λ (_ : 𝟏) (_ : 𝟎 → FlatExp), rVal st valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → FlatExp) → EvalRes)
+            (λ (b : 𝟐) (_ : 𝟎 → FlatExp), rVal st (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → FlatExp) → EvalRes)
+              (λ (n : ℕ) (_ : 𝟎 → FlatExp), rVal st (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → FlatExp) → EvalRes)
+                (λ (_ : 𝟏) (f : 𝟐 → FlatExp),
+                  evalAddRes (recF st (f 0₂)) (λ (s₁ : Store), recF s₁ (f 1₂)))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (FlatShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → FlatExp) → EvalRes)
+                  (λ (_ : 𝟏) (f : 𝟑 → FlatExp),
+                    evalIfRes (recF st (f 0₃)) (λ (s₁ : Store), recF s₁ (f 1₃)) (λ (s₁ : Store), recF s₁ (f 2₃)))
+                  (λ (_ : ℕ) (f : 𝟏 → FlatExp),
+                    evalLetRegRes st (recF (succ st) (f ★)))))))
+          k ch)
+      e s
+
+def evalFlat (fuel : ℕ) : Store → FlatExp → EvalRes
+ := ℕ-ind (λ (_ : ℕ), Store → FlatExp → EvalRes)
+      (λ (_ : Store) (_ : FlatExp), rTimeout)
+      (λ (_ : ℕ) (prev : Store → FlatExp → EvalRes), evalFlatStep prev)
+      fuel
+
+--- 3. Recursive Lowering Pass: CoreExp → FlatExp
+
+def lowerToFlat (e : CoreExp) : FlatExp
+ := W-rec ExpTag ExpShape FlatExp
+      (λ (k : ExpTag) (_ : ExpShape k → CoreExp) (ih : ExpShape k → FlatExp),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), (ExpShape tag → FlatExp) → FlatExp)
+          (λ (_ : 𝟏) (_ : 𝟎 → FlatExp), fUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))),
+              (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → FlatExp) → FlatExp)
+            (λ (b : 𝟐) (_ : 𝟎 → FlatExp), fBool b)
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))),
+                (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → FlatExp) → FlatExp)
+              (λ (n : ℕ) (_ : 𝟎 → FlatExp), fInt n)
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)),
+                  (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → FlatExp) → FlatExp)
+                (λ (_ : 𝟏) (f : 𝟐 → FlatExp), fAdd (f 0₂) (f 1₂))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ),
+                    (ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → FlatExp) → FlatExp)
+                  (λ (_ : 𝟏) (f : 𝟑 → FlatExp), fCond (f 0₃) (f 1₃) (f 2₃))
+                  (λ (r : ℕ) (f : 𝟏 → FlatExp), fLetReg r (f ★))))))
+          k ih)
+      e
+
+--- 4. Theorem T3.1: Genuine Inductive FlatIL Forward/Backward Simulation
+
+def flatStepSim (recF : Store → FlatExp → EvalRes) (recC : Store → CoreExp → EvalRes)
+    (hrec : Π (s : Store) (x : CoreExp), Path EvalRes (recF s (lowerToFlat x)) (recC s x))
+    (s : Store) (e : CoreExp)
+  : Path EvalRes (evalFlatStep recF s (lowerToFlat e)) (evalStep recC s e)
+ := indᵂ ExpTag ExpShape
+      (λ (x : CoreExp), Path EvalRes (evalFlatStep recF s (lowerToFlat x)) (evalStep recC s x))
+      (λ (k : ExpTag) (ch : ExpShape k → CoreExp)
+         (_ : Π (i : ExpShape k), Path EvalRes (evalFlatStep recF s (lowerToFlat (ch i))) (evalStep recC s (ch i))),
+        +-ind 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))))
+          (λ (tag : ExpTag), Π (p : ExpShape tag → CoreExp),
+            Path EvalRes (evalFlatStep recF s (lowerToFlat (sup ExpTag ExpShape tag p)))
+                         (evalStep recC s (sup ExpTag ExpShape tag p)))
+          (λ (_ : 𝟏) (_ : 𝟎 → CoreExp), <_> rVal s valUnit)
+          (+-ind 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))
+            (λ (y : + 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) → CoreExp),
+              Path EvalRes (evalFlatStep recF s (lowerToFlat (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+                           (evalStep recC s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) y) p)))
+            (λ (b : 𝟐) (_ : 𝟎 → CoreExp), <_> rVal s (valBool b))
+            (+-ind ℕ (+ 𝟏 (+ 𝟏 ℕ))
+              (λ (z : + ℕ (+ 𝟏 (+ 𝟏 ℕ))), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) → CoreExp),
+                Path EvalRes (evalFlatStep recF s (lowerToFlat (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+                             (evalStep recC s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) z)) p)))
+              (λ (n : ℕ) (_ : 𝟎 → CoreExp), <_> rVal s (valInt n))
+              (+-ind 𝟏 (+ 𝟏 ℕ)
+                (λ (w : + 𝟏 (+ 𝟏 ℕ)), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) → CoreExp),
+                  Path EvalRes (evalFlatStep recF s (lowerToFlat (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                               (evalStep recC s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) w))) p)))
+                (λ (_ : 𝟏) (p : 𝟐 → CoreExp),
+                  <i> evalAddRes (hrec s (p 0₂) @ i) (λ (s₁ : Store), hrec s₁ (p 1₂) @ i))
+                (+-ind 𝟏 ℕ
+                  (λ (u : + 𝟏 ℕ), Π (p : ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) → CoreExp),
+                    Path EvalRes (evalFlatStep recF s (lowerToFlat (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                                 (evalStep recC s (sup ExpTag ExpShape (inr 𝟏 (+ 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ)))) (inr 𝟐 (+ ℕ (+ 𝟏 (+ 𝟏 ℕ))) (inr ℕ (+ 𝟏 (+ 𝟏 ℕ)) (inr 𝟏 (+ 𝟏 ℕ) u)))) p)))
+                  (λ (_ : 𝟏) (p : 𝟑 → CoreExp),
+                    <i> evalIfRes (hrec s (p 0₃) @ i) (λ (s₁ : Store), hrec s₁ (p 1₃) @ i) (λ (s₁ : Store), hrec s₁ (p 2₃) @ i))
+                  (λ (_ : ℕ) (p : 𝟏 → CoreExp),
+                    <i> evalLetRegRes s (hrec (succ s) (p ★) @ i))))))
+          k ch)
+      e
+
+def flatSim (fuel : ℕ) : Π (s : Store) (e : CoreExp), Path EvalRes (evalFlat fuel s (lowerToFlat e)) (evalCore fuel s e)
+ := ℕ-ind
+      (λ (k : ℕ), Π (s : Store) (e : CoreExp), Path EvalRes (evalFlat k s (lowerToFlat e)) (evalCore k s e))
+      (λ (_ : Store) (_ : CoreExp), <_> rTimeout)
+      (λ (k : ℕ) (ih : Π (s : Store) (e : CoreExp), Path EvalRes (evalFlat k s (lowerToFlat e)) (evalCore k s e))
+         (s : Store) (e : CoreExp),
+        flatStepSim (evalFlat k) (evalCore k) ih s e)
+      fuel
+
+--- Non-Vacuity Witness: Flattened nested Add computes identically to CoreExp
+def flatSimWitnessAdd
+  : Path EvalRes (evalFlat three zero (lowerToFlat (eAdd (eInt two) (eInt three)))) (rVal zero (valInt five))
+ := <_> rVal zero (valInt five)

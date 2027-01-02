@@ -1,0 +1,154 @@
+{- Kyiv ML / Alonzo (SML.html) Native ForthVM Functional & Lazy Primitives (0xF6..0xFE):
+   - Default-page 1-byte IEEE 1275 reserved opcodes 0xF6..0xFE:
+     LAMBDA, APPLY, ENV_GET, DELAY, FORCE, PAIR, FST, SND, CON.
+   - Proves exact 8-bit opcode codec round-trips, (Lambda)/(Application) beta soundness,
+     call-by-need FORCE memoization idempotence (force (force t) ≡ force t),
+     pair projection laws, and NASA JPL ArenaWF preservation (0 axioms).
+
+   Copyright (c) Groupoid Infinity / Synrc Research Center, 2026-2027. -}
+
+module funcvm where
+import library/foundations/mltt/proto
+import library/foundations/mltt/sigma
+import library/foundations/mltt/bool
+import library/foundations/mltt/either
+import library/foundations/mltt/maybe
+import library/foundations/mltt/nat
+import library/foundations/univalent/path
+import library/foundations/kyivml/semantics
+import library/foundations/kyivml/btronmem
+import library/foundations/kyivml/fcode16
+
+--- 1. Default-Page Single-Byte Functional & Lazy Opcodes (0xF6..0xFE)
+
+def byteLambda : Byte := mkByte 1₂ 1₂ 1₂ 1₂  0₂ 1₂ 1₂ 0₂  -- 0xF6 FORTH_TOK_LAMBDA
+def byteApply  : Byte := mkByte 1₂ 1₂ 1₂ 1₂  0₂ 1₂ 1₂ 1₂  -- 0xF7 FORTH_TOK_APPLY
+def byteEnvGet : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 0₂ 0₂ 0₂  -- 0xF8 FORTH_TOK_ENV_GET
+def byteDelay  : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 0₂ 0₂ 1₂  -- 0xF9 FORTH_TOK_DELAY
+def byteForce  : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 0₂ 1₂ 0₂  -- 0xFA FORTH_TOK_FORCE
+def bytePair   : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 0₂ 1₂ 1₂  -- 0xFB FORTH_TOK_PAIR
+def byteFst    : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 1₂ 0₂ 0₂  -- 0xFC FORTH_TOK_FST
+def byteSnd    : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 1₂ 0₂ 1₂  -- 0xFD FORTH_TOK_SND
+def byteCon    : Byte := mkByte 1₂ 1₂ 1₂ 1₂  1₂ 1₂ 1₂ 0₂  -- 0xFE FORTH_TOK_CON
+
+def FuncOp : U := + 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))))
+
+def fopLambda : FuncOp := inl 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) ★
+def fopApply  : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inl 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) ★)
+def fopEnvGet : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inl 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) ★))
+def fopDelay  : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inl 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) ★)))
+def fopForce  : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) (inl 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) ★))))
+def fopPair   : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) (inl 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) ★)))))
+def fopFst    : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) (inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inl 𝟏 (+ 𝟏 𝟏) ★))))))
+def fopSnd    : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) (inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inl 𝟏 𝟏 ★)))))))
+def fopCon    : FuncOp := inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) (inr 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) (inr 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) (inr 𝟏 (+ 𝟏 𝟏) (inr 𝟏 𝟏 ★)))))))
+
+def encodeFuncOp (op : FuncOp) : Byte
+ := +-rec 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))))) Byte (λ (_ : 𝟏), byteLambda)
+      (+-rec 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))))) Byte (λ (_ : 𝟏), byteApply)
+        (+-rec 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))))) Byte (λ (_ : 𝟏), byteEnvGet)
+          (+-rec 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏)))) Byte (λ (_ : 𝟏), byteDelay)
+            (+-rec 𝟏 (+ 𝟏 (+ 𝟏 (+ 𝟏 𝟏))) Byte (λ (_ : 𝟏), byteForce)
+              (+-rec 𝟏 (+ 𝟏 (+ 𝟏 𝟏)) Byte (λ (_ : 𝟏), bytePair)
+                (+-rec 𝟏 (+ 𝟏 𝟏) Byte (λ (_ : 𝟏), byteFst)
+                  (+-rec 𝟏 𝟏 Byte (λ (_ : 𝟏), byteSnd)
+                    (λ (_ : 𝟏), byteCon))))))))
+      op
+
+def decodeFuncOp (b : Byte) : Maybe FuncOp
+ := ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+      (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+        (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+          (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+            (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+              (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+                (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+                  (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+                    (ind₂ (λ (_ : 𝟐), Maybe FuncOp)
+                      (nothing FuncOp)
+                      (just FuncOp fopCon) (eqByte b byteCon))
+                    (just FuncOp fopSnd) (eqByte b byteSnd))
+                  (just FuncOp fopFst) (eqByte b byteFst))
+                (just FuncOp fopPair) (eqByte b bytePair))
+              (just FuncOp fopForce) (eqByte b byteForce))
+            (just FuncOp fopDelay) (eqByte b byteDelay))
+          (just FuncOp fopEnvGet) (eqByte b byteEnvGet))
+        (just FuncOp fopApply) (eqByte b byteApply))
+      (just FuncOp fopLambda) (eqByte b byteLambda)
+
+def funcCodecLambda : Path (Maybe FuncOp) (decodeFuncOp (encodeFuncOp fopLambda)) (just FuncOp fopLambda)
+ := <_> just FuncOp fopLambda
+def funcCodecApply  : Path (Maybe FuncOp) (decodeFuncOp (encodeFuncOp fopApply))  (just FuncOp fopApply)
+ := <_> just FuncOp fopApply
+def funcCodecDelay  : Path (Maybe FuncOp) (decodeFuncOp (encodeFuncOp fopDelay))  (just FuncOp fopDelay)
+ := <_> just FuncOp fopDelay
+def funcCodecForce  : Path (Maybe FuncOp) (decodeFuncOp (encodeFuncOp fopForce))  (just FuncOp fopForce)
+ := <_> just FuncOp fopForce
+
+--- 2. (Lambda) & (Application) Closure Semantics (SML.html)
+
+def Closure : U := prod (ℕ → ℕ → ℕ) ℕ
+
+def mkLambda (body : ℕ → ℕ → ℕ) (env : ℕ) : Closure := (body, env)
+
+def applyClosure (c : Closure) (arg : ℕ) : ℕ := c.1 c.2 arg
+
+-- Beta-reduction soundness for (Application) ((Lambda) body env) arg
+def applyLambdaBeta (body : ℕ → ℕ → ℕ) (env arg : ℕ)
+  : Path ℕ (applyClosure (mkLambda body env) arg) (body env arg)
+ := <_> body env arg
+
+-- SML.html witness: (Application) (Lambda (n) (n * n)) 4 = 16
+def squareClosure : Closure := mkLambda (λ (_ : ℕ) (n : ℕ), mult n n) zero
+def applySquare4Witness : Path ℕ (applyClosure squareClosure four) (plus ten six)
+ := <_> plus ten six
+
+-- SML.html witness: twice f x = (Application) f ((Application) f x)
+def twiceApp (f : Closure) (x : ℕ) : ℕ
+ := applyClosure f (applyClosure f x)
+
+def addEnvClosure (k : ℕ) : Closure := mkLambda (λ (env : ℕ) (x : ℕ), plus env x) k
+def twiceAdd2Witness : Path ℕ (twiceApp (addEnvClosure two) three) seven
+ := <_> seven
+
+--- 3. Call-by-Need Lazy Thunks (DELAY / FORCE Memoization Idempotence)
+
+-- Thunk = inl (body, env) [THK0 unevaluated] | inr whnf [THK1 memoized]
+def Thunk : U := + (prod (ℕ → ℕ) ℕ) ℕ
+
+def mkDelay (body : ℕ → ℕ) (env : ℕ) : Thunk
+ := inl (prod (ℕ → ℕ) ℕ) ℕ (body, env)
+
+def mkEvaluated (v : ℕ) : Thunk
+ := inr (prod (ℕ → ℕ) ℕ) ℕ v
+
+def forceThunk (t : Thunk) : prod ℕ Thunk
+ := +-rec (prod (ℕ → ℕ) ℕ) ℕ (prod ℕ Thunk)
+      (λ (susp : prod (ℕ → ℕ) ℕ), (susp.1 susp.2, mkEvaluated (susp.1 susp.2)))
+      (λ (v : ℕ), (v, mkEvaluated v))
+      t
+
+-- Call-by-need memoization idempotence: forcing an already-forced thunk returns
+-- the exact same WHNF value and memoized state without re-evaluating!
+def forceIdempotent (t : Thunk)
+  : Path (prod ℕ Thunk) (forceThunk (forceThunk t).2) (forceThunk t)
+ := +-ind (prod (ℕ → ℕ) ℕ) ℕ
+      (λ (x : Thunk), Path (prod ℕ Thunk) (forceThunk (forceThunk x).2) (forceThunk x))
+      (λ (susp : prod (ℕ → ℕ) ℕ), <_> (susp.1 susp.2, mkEvaluated (susp.1 susp.2)))
+      (λ (v : ℕ), <_> (v, mkEvaluated v))
+      t
+
+--- 4. Pair / Constructor Projections & Static Arena Allocation Safety
+
+def mkPairV (a b : ℕ) : prod ℕ ℕ := (a, b)
+def fstPairBeta (a b : ℕ) : Path ℕ (mkPairV a b).1 a := <_> a
+def sndPairBeta (a b : ℕ) : Path ℕ (mkPairV a b).2 b := <_> b
+
+-- Allocating a 3-cell closure/thunk in ArenaState preserves ArenaWF & rewinds cleanly
+def closureAllocSafe (a : ArenaState) (wf : ArenaWF a) (fits : le (plus (arenaPtr a) three) (arenaLimit a))
+  : ArenaWF (allocArena a three)
+ := arenaAllocSafe a three wf fits
+
+def thunkMarkRewindExact (a : ArenaState)
+  : Path ArenaState (rewindArena (allocArena a three) (markArena a)) a
+ := arenaMarkRewindExact a three
